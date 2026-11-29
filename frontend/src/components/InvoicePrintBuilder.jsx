@@ -12,6 +12,7 @@ import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDes
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceMarqueeSelection} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceCanvasScaleSettings} from "../utils/invoiceCanvasScale.js";
 import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold} from "../utils/invoiceCanvasInteraction.js";
+import {getInvoiceBuilderShortcutAction} from "../utils/invoiceBuilderKeyboard.js";
 import {getInvoiceBlockGroupMemberIds,assignInvoiceBlockGroup,expandInvoiceBlockGroupSelection,moveInvoiceLayerStack,ungroupInvoiceBlocks} from "../utils/invoiceBlockGroups.js";
 
 const API=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
@@ -684,52 +685,68 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   useEffect(()=>{
     const handleShortcut=event=>{
       if(!event.target?.closest?.(".invoice-builder-overlay"))return;
+      if(event.isComposing||event.altKey)return;
       if(event.target.closest("input,textarea,select,[contenteditable=true]"))return;
-      const key=String(event.key||"").toLowerCase();
-      if(event.ctrlKey||event.metaKey){
-        if(key==="z"){
-          event.preventDefault();
-          if(event.shiftKey)redo();
-          else undo();
-        }else if(key==="y"){
-          event.preventDefault();
-          redo();
-        }
+      const action=getInvoiceBuilderShortcutAction(event,{snapToGrid});
+      if(!action)return;
+      if(action==="undo"){
+        event.preventDefault();
+        undo();
         return;
       }
-      if(!selectedBlockId||!["arrowleft","arrowright","arrowup","arrowdown"].includes(key))return;
-      event.preventDefault();
-      const step=snapToGrid?2:(event.shiftKey?1:0.25);
-      if(selectedBlockIds.length>1||selectedPersistentGroupId){
-        const group=selectedPersistentGroupId
-          ?activeTemplate.blocks.filter(item=>item.groupId===selectedPersistentGroupId)
-          :activeTemplate.blocks.filter(item=>selectedBlockIds.includes(item.id));
-        const dx=key==="arrowleft"?-step:key==="arrowright"?step:0;
-        const dy=key==="arrowup"?-step:key==="arrowdown"?step:0;
-        const patches=getInvoiceGroupMovePatches(group,dx,dy);
-        if(patches.length){
-          const byId=new Map(patches.map(item=>[item.id,item]));
-          updateActive({blocks:activeTemplate.blocks.map(item=>byId.has(item.id)?{...item,x:byId.get(item.id).x,y:byId.get(item.id).y}:item)});
-        }
+      if(action==="redo"){
+        event.preventDefault();
+        redo();
         return;
       }
-      const block=activeTemplate.blocks.find(item=>item.id===selectedBlockId);
-      if(!block)return;
-      const patch={};
-      if(key==="arrowleft")patch.x=clamp(block.x-step,0,100-block.w);
-      if(key==="arrowright")patch.x=clamp(block.x+step,0,100-block.w);
-      if(key==="arrowup")patch.y=clamp(block.y-step,0,100-block.h);
-      if(key==="arrowdown")patch.y=clamp(block.y+step,0,100-block.h);
-      updateBlock(block.id,patch);
+      if(action==="duplicate"){
+        if(!selectedBlock||selectedBlockIds.length!==1||selectedPersistentGroupId)return;
+        event.preventDefault();
+        duplicateSelectedBlock();
+        return;
+      }
+      if(action==="delete"){
+        if(!selectedBlockId)return;
+        event.preventDefault();
+        if(selectedBlocks.length>1||selectedPersistentGroupId)removeSelectedBlocks();
+        else removeBlock();
+        return;
+      }
+      if(action.type==="nudge"){
+        if(!selectedBlockId)return;
+        event.preventDefault();
+        nudgeSelectedBlocks(action.dx,action.dy,action.step);
+      }
     };
     window.addEventListener("keydown",handleShortcut);
     return ()=>window.removeEventListener("keydown",handleShortcut);
-  },[history,selectedBlockId,selectedBlockIds,selectedPersistentGroupId,activeTemplate,snapToGrid]);
+  },[history,selectedBlockId,selectedBlockIds,selectedPersistentGroupId,selectedBlock,selectedBlocks,activeTemplate,snapToGrid]);
   const updateActive=(patch,options={})=>{
     updateDesign({...localDesign,templates:localDesign.templates.map(template=>template.id===activeTemplate.id?{...template,...patch}:template)},options);
   };
   const updateBlock=(blockId,patch,options={})=>{
     updateActive({blocks:activeTemplate.blocks.map(block=>block.id===blockId?{...block,...patch}:block)},options);
+  };
+  const nudgeSelectedBlocks=(dx,dy,step=1)=>{
+    const selection=selectedArrangementBlocks;
+    if(selection.length>1&&selectedArrangementBounds){
+      const moveX=clamp(dx*step,-selectedArrangementBounds.left,100-selectedArrangementBounds.right);
+      const moveY=clamp(dy*step,-selectedArrangementBounds.top,100-selectedArrangementBounds.bottom);
+      if(Math.abs(moveX)<0.0001&&Math.abs(moveY)<0.0001)return;
+      const patches=getInvoiceGroupMovePatches(selection,moveX,moveY);
+      const byId=new Map(patches.map(patch=>[patch.id,patch]));
+      updateActive({blocks:activeTemplate.blocks.map(block=>byId.has(block.id)
+        ?{...block,x:byId.get(block.id).x,y:byId.get(block.id).y}
+        :block
+      )});
+      return;
+    }
+    const block=selection[0]||selectedBlock;
+    if(!block)return;
+    updateBlock(block.id,{
+      x:clamp(block.x+dx*step,0,100-block.w),
+      y:clamp(block.y+dy*step,0,100-block.h)
+    });
   };
   const groupSelectedBlocks=()=>{
     if(selectedBlocks.length<2)return;
@@ -2061,10 +2078,27 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
             </div>
             <div className="invoice-builder-canvas-footer">
               <span className="invoice-builder-canvas-help"><i className="bi bi-arrows-move me-1"/>Drag blank space to select several. Drag an element to move it.</span>
+              <details className="invoice-builder-shortcut-guide">
+                <summary><i className="bi bi-keyboard me-1" aria-hidden="true"/>Keyboard tips</summary>
+                <div className="invoice-builder-shortcut-guide-panel">
+                  <span><kbd>← ↑ → ↓</kbd> Move selected elements</span>
+                  <span><kbd>Shift</kbd> + arrow Move farther</span>
+                  <span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>D</kbd> Copy one element</span>
+                  <span><kbd>Delete</kbd> Remove selection</span>
+                  <span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd> Undo · <kbd>Shift</kbd> + <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd> Redo</span>
+                </div>
+              </details>
               <button type="button" className={"invoice-builder-touch-move-toggle"+(touchMoveMode?" is-active":"")} onClick={()=>setTouchMoveMode(value=>!value)} aria-pressed={touchMoveMode} title={touchMoveMode?"Turn off drag mode so the page can scroll normally":"Turn on drag mode to move invoice elements with your finger"}>
                 <i className="bi bi-arrows-move me-1"/>{touchMoveMode?"Move mode on":"Move elements"}
               </button>
               <span className="invoice-builder-touch-move-help">{touchMoveMode?"Drag an element to move it. Turn Move mode off to scroll the page.":"Swipe to scroll and tap an element to edit. Turn on Move elements when you need to drag."}</span>
+              {selectedBlockId&&<div className="invoice-builder-mobile-nudge" role="group" aria-label="Move selected invoice elements">
+                <span>Move selection</span>
+                <button type="button" onClick={()=>nudgeSelectedBlocks(-1,0,1)} aria-label="Move selected elements left" title="Move left"><i className="bi bi-arrow-left" aria-hidden="true"/></button>
+                <button type="button" onClick={()=>nudgeSelectedBlocks(0,-1,1)} aria-label="Move selected elements up" title="Move up"><i className="bi bi-arrow-up" aria-hidden="true"/></button>
+                <button type="button" onClick={()=>nudgeSelectedBlocks(0,1,1)} aria-label="Move selected elements down" title="Move down"><i className="bi bi-arrow-down" aria-hidden="true"/></button>
+                <button type="button" onClick={()=>nudgeSelectedBlocks(1,0,1)} aria-label="Move selected elements right" title="Move right"><i className="bi bi-arrow-right" aria-hidden="true"/></button>
+              </div>}
               <div className="invoice-builder-canvas-zoom" aria-label="Page zoom controls">
                 <button type="button" aria-label="Zoom out" title="Zoom out" onClick={()=>setCanvasZoom(value=>Math.max(0.25,Math.round((value-0.1)*100)/100))} disabled={canvasZoom<=0.25}><i className="bi bi-dash-lg"/></button>
                 <span aria-live="polite">{effectiveCanvasScalePercent}%</span>

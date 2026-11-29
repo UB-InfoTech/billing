@@ -11,7 +11,6 @@ import {analyzeInvoicePagination} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
-import {getInvoiceHtmlImportTableSummary} from "../utils/invoiceHtmlImporter.js";
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceMarqueeSelection} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
 import {getInvoiceCanvasScaleSettings} from "../utils/invoiceCanvasScale.js";
@@ -1380,7 +1379,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     if(localDesign.templates.length>=12){setError("You can keep up to 12 invoice designs. Delete an unused design first.");if(htmlImportRef.current)htmlImportRef.current.value="";return;}
     setHtmlImporting(true);
     try{
-      const {convertInvoiceHtml}=await import("../utils/invoiceHtmlImporter.js");
+      const {convertInvoiceHtml,getInvoiceHtmlImportTableSummary}=await import("../utils/invoiceHtmlImporter.js");
       const imported=await convertInvoiceHtml(file);
       const template=createBlankInvoiceDesignTemplate(createId("html"),imported.name);
       template.templateKey="html-import";template.pageSize=imported.pageSize||"A4";template.orientation=imported.orientation||"portrait";template.blocks=imported.blocks.slice(0,300);template.elementLimit=Math.min(300,Math.max(80,Math.ceil(template.blocks.length/20)*20));

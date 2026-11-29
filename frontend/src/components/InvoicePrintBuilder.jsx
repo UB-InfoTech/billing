@@ -253,6 +253,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [layoutPlanPreview,setLayoutPlanPreview]=useState(null);
   const [renderedLayoutPlanPreview,setRenderedLayoutPlanPreview]=useState(null);
   const [importedFile,setImportedFile]=useState(null);
+  const [importedFileUrl,setImportedFileUrl]=useState("");
   const [referencePageCount,setReferencePageCount]=useState(1);
   const [referencePageCountKnown,setReferencePageCountKnown]=useState(false);
   const [referencePageInput,setReferencePageInput]=useState("1");
@@ -1337,9 +1338,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setMessage("Deleted "+ids.length+" selected elements. Use Undo to restore them.");
   };
   const loadImportedReferenceFile=async()=>{
-    if(importedFile)return importedFile;
     const background=activeTemplate.background||{};
     const url=String(background.url||"");
+    if(importedFile&&importedFileUrl===url)return importedFile;
     const match=url.match(/^\/uploads\/invoice-designs\/[a-f0-9]{24}-[a-f0-9]{24}\.(pdf|jpe?g|png|webp)$/i);
     if(!match){
       throw new Error("This saved reference could not be loaded. Import the original file again to continue.");
@@ -1367,6 +1368,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       .replace(/[^a-z0-9_-]+/gi,"-").replace(/^-+|-+$/g,"").slice(0,50)||"Invoice-reference";
     const file=new File([blob],safeName+"."+extension,{type:mimeType});
     setImportedFile(file);
+    setImportedFileUrl(url);
     return file;
   };
 
@@ -1419,6 +1421,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setLayoutScanError("");
     setLayoutScanLoading(false);
     setImportedFile(null);
+    setImportedFileUrl("");
     setReferencePageCount(1);
     setReferencePageCountKnown(false);
     setReferencePageInput("1");
@@ -1432,6 +1435,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       const response=await axios.post(API+"/api/invoice-config/background",data,auth());
       const background=response.data||{};
       setImportedFile(file);
+      setImportedFileUrl(background.url||"");
       setOcrView("suggested");
       setHighlightedOcrLineId("");
       const isUntouchedStarter=!activeTemplate.background?.url
@@ -2566,7 +2570,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   </div>
                 </div>
                 <div className="d-flex flex-wrap gap-2">
-                  <button type="button" className="btn btn-sm btn-outline-danger" onClick={()=>{referenceScanRequestRef.current+=1;setPlacingField(false);setLayoutScan(null);setLayoutScanError("");setImportedFile(null);setOcrScan(null);setOcrError("");setHighlightedOcrLineId("");updateActive({templateKey:"clean",background:{url:"",type:"none",locked:true,visible:true,pageNumber:1,pageCount:1},blocks:activeTemplate.blocks.map(block=>block.type==="field"?{...block,showLabel:true}:block)});}}>Remove</button>
+                  <button type="button" className="btn btn-sm btn-outline-danger" onClick={()=>{referenceScanRequestRef.current+=1;setPlacingField(false);setLayoutScan(null);setLayoutScanError("");setImportedFile(null);setImportedFileUrl("");setOcrScan(null);setOcrError("");setHighlightedOcrLineId("");updateActive({templateKey:"clean",background:{url:"",type:"none",locked:true,visible:true,pageNumber:1,pageCount:1},blocks:activeTemplate.blocks.map(block=>block.type==="field"?{...block,showLabel:true}:block)});}}>Remove</button>
                 </div>
                 <div className="invoice-builder-smart-scan mt-3">
                   <strong><span className="invoice-builder-import-step-tag">STEP 1</span><i className="bi bi-magic me-1"/>Find the layout</strong>

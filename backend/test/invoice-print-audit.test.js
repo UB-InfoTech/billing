@@ -50,16 +50,39 @@ test("actual print audit validates multipage item continuity and repeated headin
  assert.equal(result.pageCount,2);
 });
 
-test("actual print audit warns about gaps, duplicate rows and empty continuation tables",async()=>{
+test("actual print audit blocks gaps, duplicate rows and empty continuation tables",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
  const table=(id,rows)=>({id,type:"items_table",bounds:{left:10,top:100,right:780,bottom:900},contentHeight:800,clientHeight:800,contentWidth:770,clientWidth:770,headerVisible:true,rows,images:[]});
  const result=analyzeRenderedInvoiceMetrics({pages:[
   {pageNumber:1,width:794,height:1123,blocks:[table("items-1",[{itemNumber:1,label:"A",bottom:250},{itemNumber:3,label:"C",bottom:300},{itemNumber:3,label:"Duplicate",bottom:350}])]},
   {pageNumber:2,width:794,height:1123,blocks:[table("items-2",[])]}
  ]});
- assert.ok(result.warnings.some(issue=>issue.title==="Item numbering skips or changes order"));
- assert.ok(result.warnings.some(issue=>issue.title==="An invoice item is repeated"));
+ const sequence=result.warnings.find(issue=>issue.title==="Invoice item numbers are missing or out of order");
+ assert.ok(sequence);
+ assert.equal(sequence.severity,"error");
+ assert.equal(sequence.expectedItemNumber,2);
+ assert.equal(sequence.sequenceIssue,"missing-before");
+ assert.ok(result.warnings.some(issue=>issue.title==="An invoice item is repeated"&&issue.severity==="error"));
  assert.ok(result.warnings.some(issue=>issue.title==="An item-table page is empty"));
+ assert.equal(result.hasErrors,true);
+});
+
+test("actual print audit blocks cross-page item reordering even when the row total matches",async()=>{
+ const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const table=(id,rows)=>({id,type:"items_table",bounds:{left:10,top:100,right:780,bottom:900},contentHeight:800,clientHeight:800,contentWidth:770,clientWidth:770,headerVisible:true,rows,images:[]});
+ const result=analyzeRenderedInvoiceMetrics({pages:[
+  {pageNumber:1,expectedPageCount:2,expectedInvoiceItemCount:4,itemCount:2,width:794,height:1123,blocks:[table("items-1",[{itemNumber:1,label:"A"},{itemNumber:2,label:"B"}])]},
+  {pageNumber:2,expectedPageCount:2,expectedInvoiceItemCount:4,itemCount:2,width:794,height:1123,blocks:[table("items-2",[{itemNumber:4,label:"D"},{itemNumber:3,label:"C"}])]}
+ ]});
+ const sequenceIssues=result.warnings.filter(issue=>issue.title==="Invoice item numbers are missing or out of order");
+ assert.equal(result.renderedInvoiceItemCount,4);
+ assert.equal(result.expectedInvoiceItemCount,4);
+ assert.equal(result.warnings.some(issue=>issue.id==="invoice-item-count-mismatch"),false);
+ assert.equal(sequenceIssues.length,2);
+ assert.ok(sequenceIssues.every(issue=>issue.severity==="error"));
+ assert.ok(sequenceIssues.some(issue=>issue.sequenceIssue==="missing-before"&&issue.expectedItemNumber===3&&issue.itemNumber===4));
+ assert.ok(sequenceIssues.some(issue=>issue.sequenceIssue==="out-of-order"&&issue.expectedItemNumber===5&&issue.itemNumber===3));
+ assert.equal(result.hasErrors,true);
 });
 
 test("browser invoice measurement extracts page, block, row and table heading geometry",async()=>{

@@ -65,7 +65,10 @@ test("an empty selection produces no placements",()=>{
 
 
 test("checked OCR fields restore hidden existing fields without using another element slot",()=>{
- const blocks=[{id:"hidden-invoice",type:"field",fieldKey:"invoice_no",visible:false}];
+ const blocks=[
+  {id:"hidden-invoice",type:"field",fieldKey:"invoice_no",visible:false},
+  ...Array.from({length:79},(_,index)=>({id:"existing-"+index,type:"text"}))
+ ];
  const plan=planInvoiceOcrBatchPlacement([
   row("ocr-invoice","invoice_no",printedBox(70,8),95)
  ],blocks,80);

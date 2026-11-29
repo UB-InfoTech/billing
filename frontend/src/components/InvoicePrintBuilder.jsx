@@ -1512,17 +1512,20 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       ?{...block,...restoreById.get(block.id)}
       :block
     );
-    const created=plan.additions.map(item=>makeBlock(
-      createId("ocr"),
-      "field",
-      item.fieldKey,
-      FIELD_LABELS[item.fieldKey]||"Invoice field",
-      positionPatch(item).x,
-      positionPatch(item).y,
-      positionPatch(item).w,
-      positionPatch(item).h,
-      {showLabel:false}
-    ));
+    const created=plan.additions.map(item=>{
+      const position=positionPatch(item);
+      return makeBlock(
+        createId("ocr"),
+        "field",
+        item.fieldKey,
+        FIELD_LABELS[item.fieldKey]||"Invoice field",
+        position.x,
+        position.y,
+        position.w,
+        position.h,
+        {showLabel:false}
+      );
+    });
     updateActive({blocks:[...updatedBlocks,...created]});
     const restoredIds=plan.restorations.map(item=>item.existingBlockId);
     const createdIds=created.map(block=>block.id);

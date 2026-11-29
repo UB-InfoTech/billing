@@ -700,7 +700,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         return;
       }
       if(action==="duplicate"){
-        if(!selectedBlock||selectedBlockIds.length!==1||selectedPersistentGroupId)return;
+        if(!selectedBlock)return;
         event.preventDefault();
         duplicateSelectedBlock();
         return;
@@ -708,7 +708,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       if(action==="delete"){
         if(!selectedBlockId)return;
         event.preventDefault();
-        if(selectedBlocks.length>1||selectedPersistentGroupId)removeSelectedBlocks();
+        if(selectedArrangementBlocks.length>1)removeSelectedBlocks();
         else removeBlock();
         return;
       }

@@ -377,16 +377,21 @@ function paginateInvoiceRows(rows,normalCapacityMm,finalCapacityMm,hasClosingRes
         finalHeight+=candidateHeight;
       }
       if(finalStart===cursor){
-        // Keep item text at its chosen size. When the final-page closing area
-        // leaves no room for this row, move totals and closing details to a
-        // dedicated final page instead of shrinking the row automatically.
+        // The row(s) were fitted into the final page's available space.
+        pages.push(rows.slice(cursor));
+        cursor=rows.length;
+        break;
+      }
+      if(finalStart>cursor&&finalStart<rows.length)take=finalStart-cursor;
+      else{
+        // No row fits beside the closing details at its chosen font size.
+        // Keep the row(s) together and put totals/closing details on a
+        // dedicated final page instead of shrinking the text automatically.
         pages.push(rows.slice(cursor));
         cursor=rows.length;
         pages.push([]);
         break;
       }
-      if(finalStart>cursor&&finalStart<rows.length)take=finalStart-cursor;
-      else{pages.push(rows.slice(cursor));cursor=rows.length;pages.push([]);break;}
     }
     pages.push(rows.slice(cursor,cursor+take));cursor+=take;
   }

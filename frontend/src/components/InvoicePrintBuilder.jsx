@@ -253,6 +253,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [layoutPlanPreview,setLayoutPlanPreview]=useState(null);
   const [renderedLayoutPlanPreview,setRenderedLayoutPlanPreview]=useState(null);
   const [importedFile,setImportedFile]=useState(null);
+  const [referencePageCount,setReferencePageCount]=useState(1);
+  const [referencePageInput,setReferencePageInput]=useState("1");
   const [ocrScan,setOcrScan]=useState(null);
   const [ocrLoading,setOcrLoading]=useState(false);
   const [ocrProgress,setOcrProgress]=useState({stage:"",progress:0});
@@ -295,6 +297,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const marqueeRef=useRef(null);
   const previewRequestRef=useRef(0);
   const starterTemplateSnapshotRef=useRef(null);
+  const referenceScanRequestRef=useRef(0);
 
   useEffect(()=>{
     let active=true;
@@ -479,6 +482,23 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     ()=>localDesign.templates.find(template=>template.id===localDesign.activeTemplateId)||localDesign.templates[0]||makeTemplate("clean-default","Clean","clean"),
     [localDesign]
   );
+  useEffect(()=>{
+    const background=activeTemplate.background||{};
+    if(background.type==="pdf"){
+      const count=Math.max(1,Math.min(9999,Math.floor(Number(background.pageCount)||1)));
+      const page=Math.max(1,Math.min(count,Math.floor(Number(background.pageNumber)||1)));
+      setReferencePageCount(count);
+      setReferencePageInput(String(page));
+    }else{
+      setReferencePageCount(1);
+      setReferencePageInput("1");
+    }
+  },[
+    activeTemplate.id,
+    activeTemplate.background?.type,
+    activeTemplate.background?.pageCount,
+    activeTemplate.background?.pageNumber
+  ]);
   const printPageNavigation=buildInvoicePageNavigation(printPreviewAudit?.pageLayouts,printPreviewAudit?.warnings);
   const visibleTemplatePresets=INVOICE_DESIGN_PRESETS.filter(preset=>(templateCategory==="All industries"||preset.category===templateCategory)&&(!templateSearch.trim()||(preset.name+" "+preset.category+" "+preset.description).toLowerCase().includes(templateSearch.trim().toLowerCase())));
   const selectedTemplatePreset=visibleTemplatePresets.find(preset=>preset.key===selectedTemplateKey)||visibleTemplatePresets[0]||null;
@@ -1348,12 +1368,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const acceptedType=fileType==="application/pdf"||["image/jpeg","image/png","image/webp"].includes(fileType)||supportedExtension;
     if(!acceptedType){setError("Choose a PDF, JPG, PNG or WebP invoice design.");if(importRef.current)importRef.current.value="";return;}
     if(Number(file.size)>12*1024*1024){setError("This file is larger than 12 MB. Please choose a smaller invoice design.");if(importRef.current)importRef.current.value="";return;}
+    referenceScanRequestRef.current+=1;
     setError("");
     setMessage("");
     setLayoutScan(null);
     setLayoutScanError("");
     setLayoutScanLoading(false);
     setImportedFile(null);
+    setReferencePageCount(1);
+    setReferencePageInput("1");
     setOcrScan(null);
     setOcrError("");
     setOcrProgress({stage:"",progress:0});
@@ -1372,35 +1395,95 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       const importedBlocks=isUntouchedStarter?[]:activeTemplate.blocks.map(block=>
         block.type==="field"?{...block,showLabel:false}:block
       );
+      setLayoutScanLoading(true);
+      let scan=null;
+      let scanError="";
+      try{
+        scan=await scanImportedInvoiceLayout(file,1);
+      }catch(error){
+        scanError=error.message||"This file could not be scanned automatically. Guided field placement is still available.";
+      }
+      const pageCount=Math.max(1,Math.min(9999,Math.floor(Number(scan?.pageCount)||1)));
+      const pageNumber=Math.max(1,Math.min(pageCount,Math.floor(Number(scan?.pageNumber)||1)));
       updateActive({
         templateKey:"imported",
         ...(isUntouchedStarter?{name:file.name.replace(/\.[^.]+$/,"").slice(0,60)||"Imported invoice"}:{}),
         blocks:importedBlocks,
-        background:{url:background.url||"",type:background.type||"image",locked:true,visible:true}
+        background:{
+          url:background.url||"",
+          type:background.type||"image",
+          locked:true,
+          visible:true,
+          pageNumber,
+          pageCount
+        }
       });
-      setMessage(isUntouchedStarter
-        ?"Your design is imported safely. The page is ready for editable fields; the original stays locked."
-        :"Your new reference is imported. Existing fields were kept in place and their extra labels hidden; review their positions.");
-      setLayoutScanLoading(true);
-      try{
-        const scan=await scanImportedInvoiceLayout(file);
+      setReferencePageCount(pageCount);
+      setReferencePageInput(String(pageNumber));
+      if(scan){
         setLayoutScan(scan);
-        const pageScope=scan.pageCount>1
-          ?" Page 1 of "+scan.pageCount+" was scanned; other pages are not used for this one-page layout."
+        const pageScope=pageCount>1
+          ?" Page "+pageNumber+" of "+pageCount+" was scanned; choose another page to inspect a different part of the PDF."
           :"";
         setMessage(scan.table
           ?"Scan complete. A likely invoice item-table area was found. Apply the suggested layout and review the editable fields."+pageScope
           :"Scan complete. No clear item-table grid was found, so the assistant will use a standard layout as a starting point."+pageScope);
-      }catch(scanError){
-        setLayoutScanError(scanError.message||"This file could not be scanned automatically. Guided field placement is still available.");
-      }finally{
-        setLayoutScanLoading(false);
+      }else{
+        setLayoutScanError(scanError);
+        setMessage(isUntouchedStarter
+          ?"Your design is imported safely. The page is ready for editable fields; the original stays locked."
+          :"Your new reference is imported. Existing fields were kept in place and their extra labels hidden; review their positions.");
       }
     }catch(uploadError){
       setError(uploadError.response?.data?.message||"Unable to import this design. Use a PDF, JPG, PNG or WebP file up to 12 MB.");
     }finally{
       setUploading(false);
+      setLayoutScanLoading(false);
       if(importRef.current)importRef.current.value="";
+    }
+  };
+
+  const applyReferencePageSelection=async()=>{
+    if(!importedFile||activeTemplate.background?.type!=="pdf")return;
+    const requestedPage=Number(referencePageInput);
+    if(!Number.isInteger(requestedPage)||requestedPage<1||requestedPage>referencePageCount){
+      setLayoutScanError("Choose a PDF page between 1 and "+referencePageCount+".");
+      return;
+    }
+    if(requestedPage===Number(activeTemplate.background.pageNumber)||requestedPage===Number(activeTemplate.background.pageNumber||1)){
+      setLayoutScanError("");
+      return;
+    }
+    const requestId=++referenceScanRequestRef.current;
+    setLayoutScanLoading(true);
+    setLayoutScanError("");
+    setLayoutScan(null);
+    setOcrScan(null);
+    setOcrError("");
+    setHighlightedOcrLineId("");
+    try{
+      const scan=await scanImportedInvoiceLayout(importedFile,requestedPage);
+      if(requestId!==referenceScanRequestRef.current)return;
+      const pageCount=Math.max(1,Math.min(9999,Math.floor(Number(scan.pageCount)||referencePageCount)));
+      const pageNumber=Math.max(1,Math.min(pageCount,Math.floor(Number(scan.pageNumber)||requestedPage)));
+      updateActive({
+        background:{...activeTemplate.background,pageNumber,pageCount}
+      });
+      setReferencePageCount(pageCount);
+      setReferencePageInput(String(pageNumber));
+      setLayoutScan(scan);
+      const pageScope=pageCount>1
+        ?"Page "+pageNumber+" of "+pageCount+" was scanned."
+        :"The only PDF page was scanned.";
+      setMessage(scan.table
+        ?"Likely item-table area found on "+pageScope+" Apply the suggested layout and review the editable fields."
+        :"No clear item-table grid was found on "+pageScope+" Use the standard layout or guided field placement.");
+    }catch(scanError){
+      if(requestId===referenceScanRequestRef.current){
+        setLayoutScanError(scanError.message||"This PDF page could not be scanned. The locked original remains available.");
+      }
+    }finally{
+      if(requestId===referenceScanRequestRef.current)setLayoutScanLoading(false);
     }
   };
   const runOcrScan=async()=>{
@@ -1408,27 +1491,31 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       setOcrError("Re-import this PDF or image to run text recognition on it.");
       return;
     }
+    const selectedPage=activeTemplate.background?.type==="pdf"
+      ?Math.max(1,Math.min(referencePageCount,Math.floor(Number(activeTemplate.background.pageNumber)||1)))
+      :1;
     setOcrLoading(true);
     setOcrError("");
     setOcrScan(null);
-    setOcrProgress({stage:"Preparing first page",progress:0});
+    setOcrProgress({stage:"Preparing page "+selectedPage,progress:0});
     try{
       const {scanImportedInvoiceText}=await import("../utils/invoiceOcrScanner.js");
-      const result=await scanImportedInvoiceText(importedFile,setOcrProgress);
+      const result=await scanImportedInvoiceText(importedFile,setOcrProgress,selectedPage);
+      setReferencePageCount(result.pageCount||referencePageCount);
+      setReferencePageInput(String(result.page||selectedPage));
       setOcrScan({...result,lines:result.lines.map(line=>({...line,selectedField:line.fieldKey||"",applyToDesign:false}))});
       setOcrShowAllLines(false);
       setOcrView("suggested");
       setHighlightedOcrLineId("");
       setMessage(result.lines.length
-        ?"Text recognition complete. Use Place at detected area where a value position was found, or choose manual placement to click the page."
-        :"No readable text was found on the first page. You can still use smart layout scanning and guided placement.");
+        ?"Text recognition complete on page "+result.page+" of "+result.pageCount+". Review each match before placing its live invoice field."
+        :"No readable text was found on page "+result.page+" of "+result.pageCount+". You can still use smart layout scanning and guided placement.");
     }catch(ocrScanError){
       setOcrError(ocrScanError.message||"Text recognition could not read this file. Guided field placement is still available.");
     }finally{
       setOcrLoading(false);
     }
   };
-
   const updateOcrMapping=(lineId,fieldKey)=>{
     setOcrScan(previous=>previous?{
       ...previous,

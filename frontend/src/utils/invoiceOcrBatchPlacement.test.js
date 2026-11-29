@@ -62,3 +62,30 @@ test("an empty selection produces no placements",()=>{
  assert.equal(plan.selectedCount,0);
  assert.deepEqual(plan.placements,[]);
 });
+
+
+test("checked OCR fields restore hidden existing fields without using another element slot",()=>{
+ const blocks=[
+  {id:"hidden-invoice",type:"field",fieldKey:"invoice_no",visible:false},
+  ...Array.from({length:79},(_,index)=>({id:"existing-"+index,type:"text"}))
+ ];
+ const plan=planInvoiceOcrBatchPlacement([
+  row("ocr-invoice","invoice_no",printedBox(70,8),95)
+ ],blocks,80);
+ assert.equal(plan.placements.length,1);
+ assert.equal(plan.restorations.length,1);
+ assert.equal(plan.additions.length,0);
+ assert.equal(plan.placements[0].existingBlockId,"hidden-invoice");
+ assert.equal(plan.skipped.alreadyPresent,0);
+ assert.equal(plan.skipped.elementLimit,0);
+ assert.equal(plan.available,0);
+});
+
+test("locked hidden existing fields are not silently restored",()=>{
+ const blocks=[{id:"locked-invoice",type:"field",fieldKey:"invoice_no",visible:false,locked:true}];
+ const plan=planInvoiceOcrBatchPlacement([
+  row("ocr-invoice","invoice_no",printedBox(70,8),95)
+ ],blocks,80);
+ assert.equal(plan.placements.length,0);
+ assert.equal(plan.skipped.lockedExisting,1);
+});

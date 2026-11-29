@@ -13,12 +13,21 @@ function planInvoiceOcrBatchPlacement(lines=[],blocks=[],elementLimit=80){
     estimatedPosition:0,
     invalidPosition:0,
     alreadyPresent:0,
+    lockedExisting:0,
     duplicate:0,
     elementLimit:0
   };
-  const existingKeys=new Set((Array.isArray(blocks)?blocks:[])
-    .filter(block=>block?.type==="field"&&block.fieldKey)
-    .map(block=>block.fieldKey));
+  const existingVisibleKeys=new Set();
+  const existingHiddenByKey=new Map();
+  (Array.isArray(blocks)?blocks:[]).forEach(block=>{
+    if(block?.type!=="field"||!block.fieldKey)return;
+    if(block.visible!==false){
+      existingVisibleKeys.add(block.fieldKey);
+    }else if(!existingHiddenByKey.has(block.fieldKey)
+      ||(existingHiddenByKey.get(block.fieldKey)?.locked===true&&block.locked!==true)){
+      existingHiddenByKey.set(block.fieldKey,block);
+    }
+  });
   const candidates=[];
 
   (Array.isArray(lines)?lines:[]).forEach(line=>{
@@ -41,20 +50,26 @@ function planInvoiceOcrBatchPlacement(lines=[],blocks=[],elementLimit=80){
       skipped.invalidPosition+=1;
       return;
     }
-    if(existingKeys.has(fieldKey)){
+    if(existingVisibleKeys.has(fieldKey)){
       skipped.alreadyPresent+=1;
+      return;
+    }
+    const hiddenExisting=existingHiddenByKey.get(fieldKey);
+    if(hiddenExisting?.locked===true){
+      skipped.lockedExisting+=1;
       return;
     }
     candidates.push({
       lineId:line.id,
       fieldKey,
+      ...(hiddenExisting?{existingBlockId:hiddenExisting.id}:{}),
       box:{x:Number(box.x),y:Number(box.y),w:Number(box.w),h:Number(box.h)},
       confidence:Math.max(0,Math.min(100,Number(line.confidence)||0))
     });
   });
 
-  // A field can only be added once. Prefer the strongest OCR match, with
-  // top-to-bottom page order as a stable tie-breaker.
+  // A field can only be added or restored once. Prefer the strongest OCR
+  // match, with top-to-bottom page order as a stable tie-breaker.
   candidates.sort((a,b)=>b.confidence-a.confidence||a.box.y-b.box.y||a.box.x-b.box.x);
   const chosen=[];
   const usedKeys=new Set();
@@ -69,11 +84,17 @@ function planInvoiceOcrBatchPlacement(lines=[],blocks=[],elementLimit=80){
 
   const limit=Math.min(300,Math.max(80,Number(elementLimit)||80));
   const available=Math.max(0,limit-(Array.isArray(blocks)?blocks.length:0));
-  const placements=chosen.slice(0,available).sort((a,b)=>a.box.y-b.box.y||a.box.x-b.box.x);
-  skipped.elementLimit=Math.max(0,chosen.length-placements.length);
+  const restorations=chosen.filter(item=>item.existingBlockId);
+  const additions=chosen.filter(item=>!item.existingBlockId);
+  const acceptedAdditions=additions.slice(0,available);
+  skipped.elementLimit=Math.max(0,additions.length-acceptedAdditions.length);
+  const placements=[...restorations,...acceptedAdditions]
+    .sort((a,b)=>a.box.y-b.box.y||a.box.x-b.box.x);
 
   return {
     placements,
+    restorations,
+    additions:acceptedAdditions,
     selectedCount:(Array.isArray(lines)?lines:[]).filter(line=>line?.applyToDesign===true).length,
     skipped,
     skippedCount:Object.values(skipped).reduce((sum,count)=>sum+count,0),

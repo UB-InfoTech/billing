@@ -1489,29 +1489,59 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const placeSelectedOcrFields=()=>{
     const plan=planInvoiceOcrBatchPlacement(ocrScan?.lines||[],activeTemplate.blocks,activeTemplate.elementLimit);
     if(!plan.placements.length){
-      setOcrError("No checked fields have a clear printed value position to add together. Use the individual placement options for estimated or unclear positions.");
+      setOcrError("No checked fields have a clear printed value position to add or restore. Use the individual placement options for estimated or unclear positions.");
       return;
     }
-    const created=plan.placements.map(item=>makeBlock(
-      createId("ocr"),
-      "field",
-      item.fieldKey,
-      FIELD_LABELS[item.fieldKey]||"Invoice field",
-      clamp(item.box.x,0,100-item.box.w),
-      clamp(item.box.y,0,100-item.box.h),
-      clamp(item.box.w,3,48),
-      clamp(item.box.h,2,10),
-      {showLabel:false}
-    ));
-    updateActive({blocks:[...activeTemplate.blocks,...created]});
+    const positionPatch=item=>{
+      const width=clamp(item.box.w,3,48);
+      const height=clamp(item.box.h,2,10);
+      return {
+        x:clamp(item.box.x,0,100-width),
+        y:clamp(item.box.y,0,100-height),
+        w:width,
+        h:height,
+        visible:true,
+        showLabel:false
+      };
+    };
+    const restoreById=new Map(plan.restorations.map(item=>[
+      item.existingBlockId,
+      positionPatch(item)
+    ]));
+    const updatedBlocks=activeTemplate.blocks.map(block=>restoreById.has(block.id)
+      ?{...block,...restoreById.get(block.id)}
+      :block
+    );
+    const created=plan.additions.map(item=>{
+      const position=positionPatch(item);
+      return makeBlock(
+        createId("ocr"),
+        "field",
+        item.fieldKey,
+        FIELD_LABELS[item.fieldKey]||"Invoice field",
+        position.x,
+        position.y,
+        position.w,
+        position.h,
+        {showLabel:false}
+      );
+    });
+    updateActive({blocks:[...updatedBlocks,...created]});
+    const restoredIds=plan.restorations.map(item=>item.existingBlockId);
     const createdIds=created.map(block=>block.id);
-    setSelectedBlockIds(createdIds);
-    setSelectedBlockId(createdIds[0]||"");
-    setPlacementField(created[0]?.fieldKey||"company_name");
+    const selectedIds=[...restoredIds,...createdIds];
+    setSelectedBlockIds(selectedIds);
+    setSelectedBlockId(selectedIds[0]||"");
+    setPlacementField(plan.additions[0]?.fieldKey||plan.restorations[0]?.fieldKey||"company_name");
     setPlacingField(false);
     setMobilePanel("design");
     setOcrError("");
-    setMessage("Added "+created.length+" checked invoice field"+(created.length===1?"":"s")+" with detected printed positions. Review the highlighted fields on the page. Use Undo to remove the entire batch."+(plan.skippedCount?" "+plan.skippedCount+" checked line"+(plan.skippedCount===1?" was":"s were")+" left out because the field already exists, the position needs manual review, or the design limit was reached.":""));
+    const addedCount=created.length;
+    const restoredCount=restoredIds.length;
+    const actions=[];
+    if(addedCount)actions.push("added "+addedCount+" new field"+(addedCount===1?"":"s"));
+    if(restoredCount)actions.push("restored "+restoredCount+" hidden field"+(restoredCount===1?"":"s"));
+    setMessage(actions.join(" and ")+". Check the selected fields on the page and adjust their position if needed. Use Undo to reverse the entire batch."+(plan.skippedCount?" "+plan.skippedCount+" checked line"+(plan.skippedCount===1?" was":"s were")+" left out because the field already exists, the position needs manual review, the field is locked, or the design limit was reached.":""));
   };
 
   const startMarqueeSelection=event=>{

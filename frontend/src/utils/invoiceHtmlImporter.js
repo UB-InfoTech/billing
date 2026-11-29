@@ -31,7 +31,7 @@ function cssLengthToPixels(value){
 }
 
 function detectInvoiceHtmlPageGeometry(styles=""){
-  const pageRules=[...String(styles||"").matchAll(/@page(?:\s+[^\{]+)?\s*\{([^}]*)\}/gi)];
+  const pageRules=[...String(styles||"").matchAll(/@page(?:\s+[^{]+)?\s*\{([^}]*)\}/gi)];
   const sizeValue=pageRules
     .map(match=>match[1].match(/(?:^|;)\s*size\s*:\s*([^;]+)/i)?.[1])
     .find(Boolean);
@@ -364,7 +364,7 @@ async function convertInvoiceHtml(file){
       const textNodes=getDirectTextNodes(element);
       if(!textNodes.length)continue;
       const style=toComputedStyle(element,view);
-      textNodes.forEach((textNode,nodeIndex)=>{
+      textNodes.forEach(textNode=>{
         if(blocks.length>=MAX_BLOCKS||consumedElements.has(element))return;
         const raw=String(textNode.nodeValue||"").replace(/\s+/g," ").trim();
         if(raw.length<2)return;

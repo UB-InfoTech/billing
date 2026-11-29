@@ -14,6 +14,7 @@ import {getInvoiceCanvasScaleSettings} from "../utils/invoiceCanvasScale.js";
 import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold} from "../utils/invoiceCanvasInteraction.js";
 import {getInvoiceBuilderShortcutAction} from "../utils/invoiceBuilderKeyboard.js";
 import {getInvoiceBlockGroupMemberIds,assignInvoiceBlockGroup,expandInvoiceBlockGroupSelection,moveInvoiceLayerStack,ungroupInvoiceBlocks} from "../utils/invoiceBlockGroups.js";
+import {filterInvoiceLayerRows,isInvoiceLayerLocked,areInvoiceLayersMovable} from "../utils/invoiceLayerHelpers.js";
 
 const API=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
 const auth=()=>({headers:{"x-auth-token":localStorage.getItem("token")||""}});
@@ -222,6 +223,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [marqueeSelection,setMarqueeSelection]=useState(null);
   const [collapsedLayerGroups,setCollapsedLayerGroups]=useState([]);
   const [layerDropTargetId,setLayerDropTargetId]=useState("");
+  const [layerSearch,setLayerSearch]=useState("");
   const [history,setHistory]=useState({past:[],future:[]});
   const [alignmentGuides,setAlignmentGuides]=useState({vertical:[],horizontal:[]});
   const [showGrid,setShowGrid]=useState(false);
@@ -560,6 +562,21 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setSelectedBlockId(blockId);
     setSelectedBlockIds(ids);
   };
+  const filteredLayerRows=filterInvoiceLayerRows(layerRows,layerSearch);
+  const toggleBlockLock=blockId=>{
+    const block=activeTemplate.blocks.find(item=>item.id===blockId);
+    if(!block)return;
+    const locked=block.locked!==true;
+    updateBlock(blockId,{locked});
+    setMessage((locked?"Locked ":"Unlocked ")+(block.label||block.text||"element")+". "+(locked?"Its position and size are protected until you unlock it.":"You can move and resize it again."));
+  };
+  const toggleLayerGroupLock=groupId=>{
+    const members=activeTemplate.blocks.filter(block=>block.groupId===groupId);
+    if(!members.length)return;
+    const locked=!members.every(block=>isInvoiceLayerLocked(block));
+    updateActive({blocks:activeTemplate.blocks.map(block=>block.groupId===groupId?{...block,locked}:block)});
+    setMessage((locked?"Locked ":"Unlocked ")+(members[0].groupName||"saved group")+". "+(locked?"Its elements cannot be moved or resized until unlocked.":"Its elements can be moved and resized again."));
+  };
   const toggleBlockOrGroupSelection=blockId=>{
     const block=activeTemplate.blocks.find(item=>item.id===blockId);
     const groupIds=block?.groupId?getInvoiceBlockGroupMemberIds(activeTemplate.blocks,block.groupId,true):[];
@@ -587,19 +604,27 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const targetKey="block:"+block.id;
     return (
       <div
-        className={(selectedBlockIds.includes(block.id)?"is-selected ":"")+(canReorder&&layerDropTargetId===targetKey?"is-drop-target":"")}
+        className={(selectedBlockIds.includes(block.id)?"is-selected ":"")+(isInvoiceLayerLocked(block)?"is-locked ":"")+(canReorder&&layerDropTargetId===targetKey?"is-drop-target":"")}
         key={block.id}
         onDragOver={canReorder?event=>handleLayerDragOver(event,targetKey):undefined}
         onDrop={canReorder?event=>handleLayerDrop(event,[block.id]):undefined}
       >
         {canReorder&&<span className="invoice-builder-layer-grip" draggable onDragStart={event=>startLayerDrag(event,[block.id])} onDragEnd={clearLayerDrag} title="Drag to change layer order" aria-hidden="true"><i className="bi bi-grip-vertical"/></span>}
-        <button type="button" className="invoice-builder-layer-select" onClick={()=>selectBlockOrGroup(block.id)}>
+        <button type="button" className="invoice-builder-layer-select" onClick={()=>selectBlockOrGroup(block.id)} aria-pressed={selectedBlockIds.includes(block.id)}>
           <i className={"bi "+(block.type==="field"?"bi-braces":block.type==="items_table"?"bi-table":block.type==="image"||block.type==="logo"?"bi-image":block.type==="shape"?"bi-square":block.type==="divider"?"bi-dash":"bi-fonts")}/>
           <span>{block.label||block.text||block.type.replace("_"," ")}</span>
+          {isInvoiceLayerLocked(block)&&<i className="bi bi-lock-fill invoice-builder-layer-locked-mark" aria-label="Locked" title="Locked position and size"/>}
         </button>
-        <button type="button" className="invoice-builder-layer-visibility" title={block.visible===false?"Show element":"Hide element"} onClick={()=>updateBlock(block.id,{visible:block.visible===false})}>
+        <button type="button" className="invoice-builder-layer-lock" aria-label={(isInvoiceLayerLocked(block)?"Unlock ":"Lock ")+(block.label||"element")} aria-pressed={isInvoiceLayerLocked(block)} title={isInvoiceLayerLocked(block)?"Unlock position and size":"Lock position and size"} onClick={()=>toggleBlockLock(block.id)}>
+          <i className={"bi "+(isInvoiceLayerLocked(block)?"bi-lock-fill":"bi-unlock")}/>
+        </button>
+        <button type="button" className="invoice-builder-layer-visibility" aria-label={(block.visible===false?"Show ":"Hide ")+(block.label||"element")} aria-pressed={block.visible!==false} title={block.visible===false?"Show element":"Hide element"} onClick={()=>updateBlock(block.id,{visible:block.visible===false})}>
           <i className={"bi "+(block.visible===false?"bi-eye-slash":"bi-eye")}/>
         </button>
+        {canReorder&&<span className="invoice-builder-layer-mobile-order" role="group" aria-label="Change layer order">
+          <button type="button" aria-label="Bring element forward" title="Bring forward" onClick={()=>moveLayerIds([block.id],1)}><i className="bi bi-chevron-up"/></button>
+          <button type="button" aria-label="Send element backward" title="Send backward" onClick={()=>moveLayerIds([block.id],-1)}><i className="bi bi-chevron-down"/></button>
+        </span>}
       </div>
     );
   };
@@ -729,6 +754,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
   const nudgeSelectedBlocks=(dx,dy,step=1)=>{
     const selection=selectedArrangementBlocks;
+    if(!areInvoiceLayersMovable(selection)){setMessage("Unlock every selected element before moving it.");return;}
     if(selection.length>1&&selectedArrangementBounds){
       const moveX=clamp(dx*step,-selectedArrangementBounds.left,100-selectedArrangementBounds.right);
       const moveY=clamp(dy*step,-selectedArrangementBounds.top,100-selectedArrangementBounds.bottom);
@@ -776,6 +802,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
   const moveSelectedBlocksTo=(axis,value)=>{
     if(!selectedArrangementBounds||!["x","y"].includes(axis))return;
+    if(!areInvoiceLayersMovable(selectedArrangementBlocks)){setMessage("Unlock every selected element before changing its position.");return;}
     if(String(value).trim()==="")return;
     const requested=Number(value);
     if(!Number.isFinite(requested))return;
@@ -811,10 +838,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     )});
   };
   const alignSelectedBlock=alignment=>{
+    if(selectedBlock?.locked===true){setMessage("Unlock this element before changing its position.");return;}
     const patch=getInvoiceBlockAlignmentPatch(selectedBlock,alignment);
     if(patch)updateBlock(selectedBlock.id,patch);
   };
   const alignSelectedBlocks=alignment=>{
+    if(!areInvoiceLayersMovable(selectedArrangementBlocks)){setMessage("Unlock every selected element before arranging their positions.");return;}
     const blocksToArrange=selectedPersistentGroupId
       ?activeTemplate.blocks.filter(block=>block.groupId===selectedPersistentGroupId)
       :selectedBlocks;
@@ -832,6 +861,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setMessage("Aligned "+changed.length+" selected elements. Use Undo to restore their previous positions.");
   };
   const distributeSelectedBlocks=axis=>{
+    if(selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))){setMessage("Unlock every selected element before changing its spacing.");return;}
     const blocksToArrange=selectedPersistentGroupId
       ?activeTemplate.blocks.filter(block=>block.groupId===selectedPersistentGroupId)
       :selectedBlocks;
@@ -1111,11 +1141,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const copy={...selectedBlock,id:createId("element"),x:clamp(selectedBlock.x+2,0,100-selectedBlock.w),y:clamp(selectedBlock.y+2,0,100-selectedBlock.h),label:(selectedBlock.label||"Element")+" copy"};
     updateActive({blocks:[...activeTemplate.blocks,copy]});selectSingleBlock(copy.id);
   };
-  const moveSelectedLayer=direction=>{
-    if(!selectedBlock)return;
-    const movingIds=selectedPersistentGroupId
-      ?activeTemplate.blocks.filter(block=>block.groupId===selectedPersistentGroupId).map(block=>block.id)
-      :selectedBlocks.length>1?selectedBlockIds:[selectedBlock.id];
+  const moveLayerIds=(blockIds,direction)=>{
+    const movingIds=expandInvoiceBlockGroupSelection(activeTemplate.blocks,blockIds);
     const movingIndexes=activeTemplate.blocks
       .map((block,index)=>movingIds.includes(block.id)?index:-1)
       .filter(index=>index>=0);
@@ -1123,16 +1150,18 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const targetIndex=direction>0?Math.max(...movingIndexes)+1:Math.min(...movingIndexes)-1;
     const targetBlock=activeTemplate.blocks[targetIndex];
     if(!targetBlock)return;
-    const result=moveInvoiceLayerStack(
-      activeTemplate.blocks,
-      movingIds,
-      [targetBlock.id],
-      direction>0?"above":"below"
-    );
+    const result=moveInvoiceLayerStack(activeTemplate.blocks,movingIds,[targetBlock.id],direction>0?"above":"below");
     if(!result.changed)return;
     updateActive({blocks:result.blocks});
     setMessage((movingIds.length>1?"Moved "+movingIds.length+" selected elements":"Moved the selected element")+
       (direction>0?" in front of the next layer.":" behind the previous layer."));
+  };
+  const moveSelectedLayer=direction=>{
+    if(!selectedBlock)return;
+    const movingIds=selectedPersistentGroupId
+      ?activeTemplate.blocks.filter(block=>block.groupId===selectedPersistentGroupId).map(block=>block.id)
+      :selectedBlocks.length>1?selectedBlockIds:[selectedBlock.id];
+    moveLayerIds(movingIds,direction);
   };
   const startLayerDrag=(event,blockIds)=>{
     const ids=expandInvoiceBlockGroupSelection(activeTemplate.blocks,blockIds);
@@ -1389,6 +1418,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setAlignmentGuides({vertical:[],horizontal:[]});
   };
   const startBlockDrag=(event,block)=>{
+    if(isInvoiceLayerLocked(block))return;
     if(event.target.closest("[data-resize-handle]"))return;
     const nestedButton=event.target.closest("button");
     if(nestedButton&&nestedButton!==event.currentTarget)return;
@@ -1397,26 +1427,28 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       event.preventDefault();
       return;
     }
-    event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
     const savedGroupBlocks=block.groupId
       ?activeTemplate.blocks.filter(item=>item.groupId===block.groupId)
       :[];
     const isSavedGroupMove=savedGroupBlocks.length>1;
     const isSelectedGroupMove=selectedBlocks.length>1&&selectedBlocks.some(item=>item.id===block.id);
     const isGroupMove=isSavedGroupMove||isSelectedGroupMove;
+    const moveBlocks=isSavedGroupMove?savedGroupBlocks:isSelectedGroupMove?selectedBlocks:[];
+    if(!areInvoiceLayersMovable(moveBlocks))return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     if(isSavedGroupMove){
       setSelectedBlockId(block.id);
       setSelectedBlockIds(savedGroupBlocks.map(item=>item.id));
     }else if(isSelectedGroupMove)setSelectedBlockId(block.id);
     else selectSingleBlock(block.id);
-    const moveBlocks=isSavedGroupMove?savedGroupBlocks:isSelectedGroupMove?selectedBlocks:[];
     const groupBlocks=isGroupMove?moveBlocks.map(item=>({id:item.id,x:item.x,y:item.y,w:item.w,h:item.h})):[];
     const next={id:block.id,mode:isGroupMove?"group-move":"move",groupBlocks,startX:event.clientX,startY:event.clientY,pointerType:event.pointerType,x:block.x,y:block.y,w:block.w,h:block.h,initialDesign:currentDesignRef.current,didMove:false};
     draggingRef.current=next;
     setDragging(next);
   };
   const startBlockResize=(event,block,handle="se")=>{
+    if(isInvoiceLayerLocked(block))return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -1428,6 +1460,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
   const startGroupResize=(event,blocks,handle="se")=>{
     if(!Array.isArray(blocks)||blocks.length<2)return;
+    if(!areInvoiceLayersMovable(blocks)){setMessage("Unlock every selected element before resizing them together.");return;}
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -1948,7 +1981,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                         }} onPointerDown={event=>{if(!placingField)startBlockDrag(event,block);}} aria-label={"Move "+(block.label||"invoice element")}>
                           {renderBlockContent(block)}
                         </button>
-                        {selectedBlockIds.length===1&&selectedBlockId===block.id&&(
+                        {selectedBlockIds.length===1&&selectedBlockId===block.id&&block.locked!==true&&(
                           <div className="invoice-builder-resize-overlay" style={{left:block.x+"%",top:block.y+"%",width:block.w+"%",height:block.h+"%"}} aria-hidden="true">
                             {RESIZE_HANDLES.map(handle=>(
                               <span key={handle} className={"invoice-builder-resize-handle handle-"+handle} data-resize-handle={handle} onPointerDown={event=>startBlockResize(event,block,handle)}/>
@@ -1979,9 +2012,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                                 <i className="bi bi-align-start" aria-hidden="true"/> <span>Align</span> <i className="bi bi-chevron-down" aria-hidden="true"/>
                               </summary>
                               <div className="invoice-builder-context-align-menu" role="group" aria-label="Choose alignment">
-                                <button type="button" onClick={event=>{alignSelectedBlock("left");event.currentTarget.closest("details")?.removeAttribute("open");}}>Left</button>
-                                <button type="button" onClick={event=>{alignSelectedBlock("center");event.currentTarget.closest("details")?.removeAttribute("open");}}>Center</button>
-                                <button type="button" onClick={event=>{alignSelectedBlock("right");event.currentTarget.closest("details")?.removeAttribute("open");}}>Right</button>
+                                <button type="button" disabled={isInvoiceLayerLocked(selectedBlock)} onClick={event=>{alignSelectedBlock("left");event.currentTarget.closest("details")?.removeAttribute("open");}}>Left</button>
+                                <button type="button" disabled={isInvoiceLayerLocked(selectedBlock)} onClick={event=>{alignSelectedBlock("center");event.currentTarget.closest("details")?.removeAttribute("open");}}>Center</button>
+                                <button type="button" disabled={isInvoiceLayerLocked(selectedBlock)} onClick={event=>{alignSelectedBlock("right");event.currentTarget.closest("details")?.removeAttribute("open");}}>Right</button>
                               </div>
                             </details>
                             <button type="button" className="is-danger" onClick={removeBlock} title="Delete this element" aria-label="Delete this element">
@@ -1991,7 +2024,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                         )}
                       </React.Fragment>
                     ))}
-                    {isMultiSelection&&selectedArrangementBounds&&(
+                    {isMultiSelection&&selectedArrangementBounds&&!selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))&&(
                       <div
                         className="invoice-builder-resize-overlay invoice-builder-group-resize-overlay"
                         style={{
@@ -2033,11 +2066,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           <div className="invoice-builder-context-position-menu">
                             <label>
                               <span>Left edge (%)</span>
-                              <input key={"left-"+selectedArrangementBounds.left.toFixed(1)+"-"+selectedArrangementBlocks.map(block=>block.id).join(":")} type="number" min="0" max={Math.max(0,100-(selectedArrangementBounds.right-selectedArrangementBounds.left))} step="0.1" defaultValue={selectedArrangementBounds.left.toFixed(1)} onBlur={event=>moveSelectedBlocksTo("x",event.target.value)} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/>
+                              <input key={"left-"+selectedArrangementBounds.left.toFixed(1)+"-"+selectedArrangementBlocks.map(block=>block.id).join(":")} type="number" disabled={selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))} min="0" max={Math.max(0,100-(selectedArrangementBounds.right-selectedArrangementBounds.left))} step="0.1" defaultValue={selectedArrangementBounds.left.toFixed(1)} onBlur={event=>moveSelectedBlocksTo("x",event.target.value)} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/>
                             </label>
                             <label>
                               <span>Top edge (%)</span>
-                              <input key={"top-"+selectedArrangementBounds.top.toFixed(1)+"-"+selectedArrangementBlocks.map(block=>block.id).join(":")} type="number" min="0" max={Math.max(0,100-(selectedArrangementBounds.bottom-selectedArrangementBounds.top))} step="0.1" defaultValue={selectedArrangementBounds.top.toFixed(1)} onBlur={event=>moveSelectedBlocksTo("y",event.target.value)} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/>
+                              <input key={"top-"+selectedArrangementBounds.top.toFixed(1)+"-"+selectedArrangementBlocks.map(block=>block.id).join(":")} type="number" disabled={selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))} min="0" max={Math.max(0,100-(selectedArrangementBounds.bottom-selectedArrangementBounds.top))} step="0.1" defaultValue={selectedArrangementBounds.top.toFixed(1)} onBlur={event=>moveSelectedBlocksTo("y",event.target.value)} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/>
                             </label>
                             <small>All selected elements move together. Press Enter or tap away to apply.</small>
                           </div>
@@ -2048,16 +2081,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           </summary>
                           <div className="invoice-builder-context-align-menu invoice-builder-context-arrange-menu" role="group" aria-label="Arrangement actions">
                             <strong>Line up</strong>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("left");event.currentTarget.closest("details")?.removeAttribute("open");}}>Left edges</button>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("center");event.currentTarget.closest("details")?.removeAttribute("open");}}>Centres</button>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("right");event.currentTarget.closest("details")?.removeAttribute("open");}}>Right edges</button>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("top");event.currentTarget.closest("details")?.removeAttribute("open");}}>Top edges</button>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("middle");event.currentTarget.closest("details")?.removeAttribute("open");}}>Middle</button>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("bottom");event.currentTarget.closest("details")?.removeAttribute("open");}}>Bottom edges</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))} onClick={event=>{alignSelectedBlocks("left");event.currentTarget.closest("details")?.removeAttribute("open");}}>Left edges</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))} onClick={event=>{alignSelectedBlocks("center");event.currentTarget.closest("details")?.removeAttribute("open");}}>Centres</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))} onClick={event=>{alignSelectedBlocks("right");event.currentTarget.closest("details")?.removeAttribute("open");}}>Right edges</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))} onClick={event=>{alignSelectedBlocks("top");event.currentTarget.closest("details")?.removeAttribute("open");}}>Top edges</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))} onClick={event=>{alignSelectedBlocks("middle");event.currentTarget.closest("details")?.removeAttribute("open");}}>Middle</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))} onClick={event=>{alignSelectedBlocks("bottom");event.currentTarget.closest("details")?.removeAttribute("open");}}>Bottom edges</button>
                             <span className="invoice-builder-context-menu-divider"/>
                             <strong>Space evenly</strong>
-                            <button type="button" disabled={selectedArrangementCount<3} onClick={event=>{distributeSelectedBlocks("horizontal");event.currentTarget.closest("details")?.removeAttribute("open");}}>Across the page</button>
-                            <button type="button" disabled={selectedArrangementCount<3} onClick={event=>{distributeSelectedBlocks("vertical");event.currentTarget.closest("details")?.removeAttribute("open");}}>Down the page</button>
+                            <button type="button" disabled={selectedArrangementCount<3||selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))} onClick={event=>{distributeSelectedBlocks("horizontal");event.currentTarget.closest("details")?.removeAttribute("open");}}>Across the page</button>
+                            <button type="button" disabled={selectedArrangementCount<3||selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))} onClick={event=>{distributeSelectedBlocks("vertical");event.currentTarget.closest("details")?.removeAttribute("open");}}>Down the page</button>
                           </div>
                         </details>
                         {selectedPersistentGroupId
@@ -2393,18 +2426,19 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 <div className="invoice-builder-position-group">
                   <strong>Across the page</strong>
                   <div role="group" aria-label="Position across the page">
-                    {["left","center","right"].map(value=><button type="button" className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value==="center"?"Center":value[0].toUpperCase()+value.slice(1)}</button>)}
+                    {["left","center","right"].map(value=><button type="button" disabled={isInvoiceLayerLocked(selectedBlock)} className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value==="center"?"Center":value[0].toUpperCase()+value.slice(1)}</button>)}
                   </div>
                 </div>
                 <div className="invoice-builder-position-group">
                   <strong>Down the page</strong>
                   <div role="group" aria-label="Position down the page">
-                    {["top","middle","bottom"].map(value=><button type="button" className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}
+                    {["top","middle","bottom"].map(value=><button type="button" disabled={isInvoiceLayerLocked(selectedBlock)} className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}
                   </div>
                 </div>
                 <h4>Position and size</h4>
+                {isInvoiceLayerLocked(selectedBlock)&&<p className="invoice-builder-lock-note"><i className="bi bi-lock-fill me-1"/>This element is locked. Unlock it in the Elements list to change its position or size.</p>}
                 <div className="invoice-builder-number-grid">
-                  {[[ "Left", "x"],["Top","y"],["Width","w"],["Height","h"]].map(([label,key])=><div key={key}><label className="form-label">{label} (%)</label><input type="number" min={0} max={100} className="form-control form-control-sm" value={selectedBlock[key]} onChange={event=>updateBlock(selectedBlock.id,{[key]:clamp(event.target.value,0,100)})}/></div>)}
+                  {[[ "Left", "x"],["Top","y"],["Width","w"],["Height","h"]].map(([label,key])=><div key={key}><label className="form-label">{label} (%)</label><input type="number" disabled={isInvoiceLayerLocked(selectedBlock)} min={0} max={100} className="form-control form-control-sm" value={selectedBlock[key]} onChange={event=>updateBlock(selectedBlock.id,{[key]:clamp(event.target.value,0,100)})}/></div>)}
                 </div>
                 <h4>Appearance</h4>
                 {selectedBlock.type!=="shape"&&selectedBlock.type!=="image"&&<div className="invoice-builder-number-grid">
@@ -2445,32 +2479,47 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
             </section>
             <section className="invoice-builder-property-card invoice-builder-layers">
               <div className="d-flex justify-content-between align-items-center gap-2 mb-1"><h3 className="mb-0">Elements on this page</h3><small>{activeTemplate.blocks.length}/{activeTemplate.elementLimit||80}</small></div>
-              <small className="invoice-builder-layer-hint">Drag the grip to change which elements appear in front. Saved groups move together.</small>
-              {activeTemplate.blocks.length===0?<p>Start by adding a field, text, image, divider or accent shape.</p>:<div className="invoice-builder-layer-list">
-                {layerRows.map(row=>row.type==="group"?(
-                  <div
-                    className={"invoice-builder-layer-group"+(row.blocks.some(block=>selectedBlockIds.includes(block.id))?" is-selected":"")+(layerDropTargetId==="group:"+row.id?" is-drop-target":"")}
-                    key={"group-"+row.id}
-                    onDragOver={event=>handleLayerDragOver(event,"group:"+row.id)}
-                    onDrop={event=>handleLayerDrop(event,row.blocks.map(block=>block.id))}
-                  >
-                    <div className="invoice-builder-layer-group-heading">
-                      <span className="invoice-builder-layer-grip" draggable onDragStart={event=>startLayerDrag(event,row.blocks.map(block=>block.id))} onDragEnd={clearLayerDrag} title="Drag to move this group" aria-hidden="true"><i className="bi bi-grip-vertical"/></span>
-                      <button type="button" className="invoice-builder-layer-group-select" onClick={()=>selectLayerGroup(row.id)} aria-pressed={row.blocks.some(block=>selectedBlockIds.includes(block.id))}>
-                        <i className="bi bi-folder-fill"/>
-                        <span><strong>{row.name}</strong><small>{row.blocks.length} element(s)</small></span>
-                      </button>
-                      <button type="button" className="invoice-builder-layer-collapse" onClick={()=>toggleCollapsedLayerGroup(row.id)} aria-label={collapsedLayerGroups.includes(row.id)?"Expand group":"Collapse group"} aria-expanded={!collapsedLayerGroups.includes(row.id)}>
-                        <i className={"bi "+(collapsedLayerGroups.includes(row.id)?"bi-chevron-right":"bi-chevron-down")}/>
-                      </button>
-                      <button type="button" className="invoice-builder-layer-visibility" title={row.blocks.every(block=>block.visible===false)?"Show group":"Hide group"} onClick={()=>toggleLayerGroupVisibility(row.id)}>
-                        <i className={"bi "+(row.blocks.every(block=>block.visible===false)?"bi-eye-slash":"bi-eye")}/>
-                      </button>
+              <small className="invoice-builder-layer-hint">Search, lock or hide elements. Drag to reorder on desktop, or use the arrows on a phone.</small>
+              <label className="invoice-builder-layer-search">
+                <i className="bi bi-search" aria-hidden="true"/>
+                <input type="search" value={layerSearch} onChange={event=>setLayerSearch(event.target.value)} placeholder="Find an element…" aria-label="Search invoice elements"/>
+                {layerSearch&&<button type="button" aria-label="Clear element search" onClick={()=>setLayerSearch("")}><i className="bi bi-x-lg"/></button>}
+              </label>
+              {activeTemplate.blocks.length===0?<p>Start by adding a field, text, image, divider or accent shape.</p>:filteredLayerRows.length===0
+                ?<div className="invoice-builder-layer-empty">No elements match “{layerSearch}”. Try another word.</div>
+                :<div className="invoice-builder-layer-list" aria-live="polite">
+                  {filteredLayerRows.map(row=>row.type==="group"?(
+                    <div
+                      className={"invoice-builder-layer-group"+(row.blocks.some(block=>selectedBlockIds.includes(block.id))?" is-selected":"")+(activeTemplate.blocks.some(block=>block.groupId===row.id&&isInvoiceLayerLocked(block))?" has-locked-elements":"")+(layerDropTargetId==="group:"+row.id?" is-drop-target":"")}
+                      key={"group-"+row.id}
+                      onDragOver={event=>handleLayerDragOver(event,"group:"+row.id)}
+                      onDrop={event=>handleLayerDrop(event,activeTemplate.blocks.filter(block=>block.groupId===row.id).map(block=>block.id))}
+                    >
+                      <div className="invoice-builder-layer-group-heading">
+                        <span className="invoice-builder-layer-grip" draggable onDragStart={event=>startLayerDrag(event,row.blocks.map(block=>block.id))} onDragEnd={clearLayerDrag} title="Drag to move this group" aria-hidden="true"><i className="bi bi-grip-vertical"/></span>
+                        <button type="button" className="invoice-builder-layer-group-select" onClick={()=>selectLayerGroup(row.id)} aria-pressed={row.blocks.some(block=>selectedBlockIds.includes(block.id))}>
+                          <i className="bi bi-folder-fill"/>
+                          <span><strong>{row.name}</strong><small>{activeTemplate.blocks.filter(block=>block.groupId===row.id).length} element(s) · {activeTemplate.blocks.filter(block=>block.groupId===row.id&&isInvoiceLayerLocked(block)).length} locked</small></span>
+                        </button>
+                        <span className="invoice-builder-layer-mobile-order" role="group" aria-label="Change group layer order">
+                          <button type="button" aria-label="Bring group forward" title="Bring forward" onClick={()=>moveLayerIds(row.blocks.map(block=>block.id),1)}><i className="bi bi-chevron-up"/></button>
+                          <button type="button" aria-label="Send group backward" title="Send backward" onClick={()=>moveLayerIds(row.blocks.map(block=>block.id),-1)}><i className="bi bi-chevron-down"/></button>
+                        </span>
+                        <button type="button" className="invoice-builder-layer-collapse" onClick={()=>toggleCollapsedLayerGroup(row.id)} aria-label={collapsedLayerGroups.includes(row.id)?"Expand group":"Collapse group"} aria-expanded={!collapsedLayerGroups.includes(row.id)}>
+                          <i className={"bi "+(collapsedLayerGroups.includes(row.id)?"bi-chevron-right":"bi-chevron-down")}/>
+                        </button>
+                        <button type="button" className="invoice-builder-layer-lock" aria-label={(activeTemplate.blocks.filter(block=>block.groupId===row.id).length>0&&activeTemplate.blocks.filter(block=>block.groupId===row.id).every(isInvoiceLayerLocked)?"Unlock ":"Lock ")+row.name} aria-pressed={activeTemplate.blocks.filter(block=>block.groupId===row.id).length>0&&activeTemplate.blocks.filter(block=>block.groupId===row.id).every(isInvoiceLayerLocked)} title={activeTemplate.blocks.filter(block=>block.groupId===row.id).length>0&&activeTemplate.blocks.filter(block=>block.groupId===row.id).every(isInvoiceLayerLocked)?"Unlock entire group":"Lock entire group"} onClick={()=>toggleLayerGroupLock(row.id)}>
+                          <i className={"bi "+(activeTemplate.blocks.filter(block=>block.groupId===row.id).length>0&&activeTemplate.blocks.filter(block=>block.groupId===row.id).every(isInvoiceLayerLocked)?"bi-lock-fill":"bi-unlock")}/>
+                        </button>
+                        <button type="button" className="invoice-builder-layer-visibility" aria-label={(activeTemplate.blocks.filter(block=>block.groupId===row.id).every(block=>block.visible===false)?"Show ":"Hide ")+row.name} aria-pressed={activeTemplate.blocks.some(block=>block.groupId===row.id&&block.visible!==false)} title={activeTemplate.blocks.filter(block=>block.groupId===row.id).every(block=>block.visible===false)?"Show group":"Hide group"} onClick={()=>toggleLayerGroupVisibility(row.id)}>
+                          <i className={"bi "+(activeTemplate.blocks.filter(block=>block.groupId===row.id).every(block=>block.visible===false)?"bi-eye-slash":"bi-eye")}/>
+                        </button>
+                      </div>
+                      {!collapsedLayerGroups.includes(row.id)&&<div className="invoice-builder-layer-group-items">{row.blocks.map(block=>renderLayerBlock(block,false))}</div>}
                     </div>
-                    {!collapsedLayerGroups.includes(row.id)&&<div className="invoice-builder-layer-group-items">{row.blocks.map(block=>renderLayerBlock(block,false))}</div>}
-                  </div>
-                ):renderLayerBlock(row.block,true))}
-              </div>}
+                  ):renderLayerBlock(row.block,true))}
+                </div>}
+              {layerSearch&&filteredLayerRows.length>0&&<small className="invoice-builder-layer-result-count">Showing {filteredLayerRows.reduce((count,row)=>count+(row.type==="group"?row.blocks.length:1),0)} matching element(s)</small>}
             </section>
           </aside>
         </div>

@@ -879,13 +879,19 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       return;
     }
     const extraPercent=(overflow+8)/canvasHeight*100;
-    const nextHeight=clamp(selectedBlock.h+extraPercent,selectedBlock.h,100-selectedBlock.y);
+    const requestedHeight=selectedBlock.h+extraPercent;
+    const maximumHeight=Math.max(selectedBlock.h,100-selectedBlock.y);
+    const nextHeight=clamp(requestedHeight,selectedBlock.h,maximumHeight);
     if(nextHeight<=selectedBlock.h+0.01){
       setMessage("There is no more room below this element. Move it higher or widen the box to show all text.");
       return;
     }
     updateBlock(selectedBlock.id,{h:nextHeight});
-    setMessage("Expanded the text box to reveal more content. Font size remains "+(Number(selectedBlock.fontSize)||12)+" px.");
+    const stillClipped=requestedHeight>maximumHeight+0.01;
+    setMessage((stillClipped
+      ?"Expanded the text box as far as the page allows. Move it higher or widen it to show the remaining text. "
+      :"Expanded the text box to reveal all content. "
+    )+"Font size remains "+(Number(selectedBlock.fontSize)||12)+" px.");
   };
   const alignSelectedBlocks=alignment=>{
     if(!areInvoiceLayersMovable(selectedArrangementBlocks)){setMessage("Unlock every selected element before arranging their positions.");return;}
@@ -2483,7 +2489,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                     ["bottom-right","Bottom right","bi-arrow-down-right"]
                   ].map(([preset,label,icon])=><button type="button" key={preset} title={"Place "+label.toLowerCase()} aria-label={"Place "+label.toLowerCase()} disabled={isInvoiceLayerLocked(selectedBlock)} onClick={()=>placeSelectedBlock(preset)}><i className={"bi "+icon} aria-hidden="true"/><span>{label}</span></button>)}
                 </div>
-                <details className="invoice-builder-position-advanced"><summary>Exact position and alignment</summary>
+                <details className="invoice-builder-position-advanced"><summary>More positioning controls</summary><p className="invoice-builder-position-help">Set exact values or line the element up with a page edge.</p>
                 <p className="invoice-builder-position-help">Place this element neatly on the page without changing its size.</p>
                 <div className="invoice-builder-position-group">
                   <strong>Across the page</strong>
@@ -2497,12 +2503,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                     {["top","middle","bottom"].map(value=><button type="button" disabled={isInvoiceLayerLocked(selectedBlock)} className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}
                   </div>
                 </div>
-                </details>
                 <h4>Position and size</h4>
                 {isInvoiceLayerLocked(selectedBlock)&&<p className="invoice-builder-lock-note"><i className="bi bi-lock-fill me-1"/>This element is locked. Unlock it in the Elements list to change its position or size.</p>}
                 <div className="invoice-builder-number-grid">
                   {[[ "Left", "x"],["Top","y"],["Width","w"],["Height","h"]].map(([label,key])=><div key={key}><label className="form-label">{label} (%)</label><input type="number" disabled={isInvoiceLayerLocked(selectedBlock)} min={0} max={100} className="form-control form-control-sm" value={selectedBlock[key]} onChange={event=>updateBlock(selectedBlock.id,{[key]:clamp(event.target.value,0,100)})}/></div>)}
                 </div>
+                </details>
                 <h4>Appearance</h4>
                 {selectedBlock.type!=="shape"&&selectedBlock.type!=="image"&&<div className="invoice-builder-number-grid">
                   <div><label className="form-label">Text size</label><input type="number" min={6} max={48} className="form-control form-control-sm" value={selectedBlock.fontSize} onChange={event=>updateBlock(selectedBlock.id,{fontSize:clamp(event.target.value,6,48)})}/></div>

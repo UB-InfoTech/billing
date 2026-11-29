@@ -1583,3 +1583,43 @@
   .invoice-builder-context-position-menu label{font-size:12px}
   .invoice-builder-context-position-menu input{min-height:44px;font-size:14px}
 }
+
+
+/* Keyboard help and precise touch movement controls for the canvas. */
+.invoice-builder-shortcut-guide{position:relative;display:inline-flex;align-items:center;z-index:12}
+.invoice-builder-shortcut-guide>summary{
+  display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:6px 10px;
+  border:1px solid #d9e2ec;border-radius:7px;background:#fff;color:#53677e;
+  font-size:11px;font-weight:700;cursor:pointer;list-style:none;white-space:nowrap;
+}
+.invoice-builder-shortcut-guide>summary::-webkit-details-marker{display:none}
+.invoice-builder-shortcut-guide[open]>summary{border-color:#9dbbd9;background:#f4f8fd;color:#245f98}
+.invoice-builder-shortcut-guide-panel{
+  position:absolute;left:0;bottom:calc(100% + 7px);z-index:30;display:grid;gap:7px;
+  width:280px;max-width:calc(100vw - 28px);padding:11px;
+  border:1px solid #dce5ee;border-radius:10px;background:#fff;
+  box-shadow:0 10px 26px rgba(32,54,78,.16);color:#4c6178;font-size:11px;
+}
+.invoice-builder-shortcut-guide-panel span{display:flex;align-items:center;flex-wrap:wrap;gap:4px;line-height:1.45}
+.invoice-builder-shortcut-guide-panel kbd{
+  display:inline-block;padding:2px 5px;border:1px solid #d7e0e9;border-bottom-width:2px;
+  border-radius:5px;background:#f7f9fb;color:#40566e;font:600 10px/1.2 inherit;
+}
+.invoice-builder-mobile-nudge{display:none}
+@media(max-width:760px){
+  .invoice-builder-shortcut-guide{order:3;width:100%;justify-content:center}
+  .invoice-builder-shortcut-guide>summary{min-height:40px;font-size:12px}
+  .invoice-builder-shortcut-guide-panel{position:static;width:100%;max-width:100%;margin-top:6px;box-shadow:none}
+  .invoice-builder-shortcut-guide[open]{display:grid;grid-template-columns:1fr;gap:5px;width:100%}
+  .invoice-builder-mobile-nudge{
+    display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:100%;
+    padding:6px 8px;border:1px solid #e0e7ef;border-radius:9px;background:#f8fafc;
+  }
+  .invoice-builder-mobile-nudge>span{margin-right:3px;color:#52677d;font-size:12px;font-weight:750}
+  .invoice-builder-mobile-nudge>button{
+    display:inline-flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;
+    border:1px solid #cfdae6;border-radius:8px;background:#fff;color:#315b82;font-size:17px;
+    touch-action:manipulation;
+  }
+  .invoice-builder-mobile-nudge>button:active{background:#eaf3fc;border-color:#8fb6dc}
+}

@@ -2044,3 +2044,26 @@
   .invoice-builder-template-detail{max-height:162px;grid-template-columns:74px minmax(0,1fr)}
   .invoice-builder-template-detail-preview{height:116px}
 }
+
+
+/* Keep template choices compact on phones while giving the active design room. */
+@media(max-width:760px){
+  .invoice-builder-template-card-preview{height:108px}
+  .invoice-builder-template-detail{
+    max-height:184px;
+    grid-template-columns:84px minmax(0,1fr);
+    gap:6px 11px;
+    padding:10px 12px;
+  }
+  .invoice-builder-template-detail-preview{height:130px}
+  .invoice-builder-template-detail>p{max-height:36px;font-size:10px;line-height:1.4}
+  .invoice-builder-template-use{min-height:44px;font-size:11px}
+}
+@media(max-width:380px){
+  .invoice-builder-template-card-preview{height:96px}
+  .invoice-builder-template-detail{
+    max-height:174px;
+    grid-template-columns:74px minmax(0,1fr);
+  }
+  .invoice-builder-template-detail-preview{height:116px}
+}

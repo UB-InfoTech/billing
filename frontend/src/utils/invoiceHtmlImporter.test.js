@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {detectInvoiceHtmlPageGeometry} from "./invoiceHtmlImporter.js";
+import {detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle} from "./invoiceHtmlImporter.js";
 
 test("HTML print declarations preserve A4 and A5 orientation",()=>{
  assert.deepEqual(detectInvoiceHtmlPageGeometry("@page { size: A4 portrait; }"),{
@@ -43,4 +43,14 @@ test("missing or automatic page declarations use the normal A4 portrait canvas",
  assert.equal(detectInvoiceHtmlPageGeometry("").pageSize,"A4");
  assert.equal(detectInvoiceHtmlPageGeometry("@page { size: auto; }").orientation,"portrait");
  assert.equal(detectInvoiceHtmlPageGeometry("").warning,"");
+});
+
+
+test("measurement styles keep landscape width and height independent",()=>{
+ const a4=buildInvoiceHtmlBaseStyle(1123,794);
+ const a5=buildInvoiceHtmlBaseStyle(794,559);
+ assert.match(a4,/width:1123px!important/);
+ assert.match(a4,/height:794px!important/);
+ assert.match(a5,/width:794px!important/);
+ assert.match(a5,/height:559px!important/);
 });

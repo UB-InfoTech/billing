@@ -157,7 +157,10 @@ function sanitizeTemplate(template,index,ownerId){
       url:safeBackground,
       type:safeBackground?(extension==="pdf"?"pdf":"image"):"none",
       locked:rawBackground.locked!==false,
-      visible:rawBackground.visible!==false
+      visible:rawBackground.visible!==false,
+      pageNumber:safeBackground&&extension==="pdf"
+        ?Math.floor(clamp(rawBackground.pageNumber,1,9999,1))
+        :1
     },
     blocks:(Array.isArray(template.blocks)?template.blocks:DEFAULT_BLOCKS).slice(0,elementLimit).map((block,blockIndex)=>sanitizeBlock(block,blockIndex,Boolean(safeBackground))).filter(Boolean)
   };

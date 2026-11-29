@@ -23,7 +23,8 @@ function planInvoiceOcrBatchPlacement(lines=[],blocks=[],elementLimit=80){
     if(block?.type!=="field"||!block.fieldKey)return;
     if(block.visible!==false){
       existingVisibleKeys.add(block.fieldKey);
-    }else if(!existingHiddenByKey.has(block.fieldKey)){
+    }else if(!existingHiddenByKey.has(block.fieldKey)
+      ||(existingHiddenByKey.get(block.fieldKey)?.locked===true&&block.locked!==true)){
       existingHiddenByKey.set(block.fieldKey,block);
     }
   });

@@ -134,8 +134,8 @@ function buildInvoiceSmartLayout(scan){
     {type:"field",fieldKey:"customer_address",label:"Customer address",x:5,y:30,w:46,h:8},
     {type:"field",fieldKey:"invoice_date",label:"Invoice date",x:58,y:24,w:37,h:4,align:"right"},
     {type:"field",fieldKey:"due_date",label:"Due date",x:58,y:29,w:37,h:4,align:"right"},
-    {type:"items_table",fieldKey:"items",label:"Invoice items",x:tableX,y:tableY,w:tableWidth,h:tableHeight,fontSize:8},
-    {type:"totals",fieldKey:"totals",label:"Invoice totals",x:64,y:bottom,w:31,h:14,align:"right",fontSize:9},
+    {type:"items_table",fieldKey:"items",label:"Invoice items",x:tableX,y:tableY,w:tableWidth,h:tableHeight,fontSize:11.5},
+    {type:"totals",fieldKey:"totals",label:"Invoice totals",x:64,y:bottom,w:31,h:14,align:"right",fontSize:10.8},
     {type:"field",fieldKey:"terms",label:"Terms and conditions",x:5,y:bottom,w:54,h:12},
     {type:"field",fieldKey:"signature",label:"Authorised signatory",x:63,y:94,w:32,h:4,align:"right",bold:true}
   ];

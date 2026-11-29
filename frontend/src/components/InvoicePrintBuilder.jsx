@@ -254,6 +254,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [renderedLayoutPlanPreview,setRenderedLayoutPlanPreview]=useState(null);
   const [importedFile,setImportedFile]=useState(null);
   const [referencePageCount,setReferencePageCount]=useState(1);
+  const [referencePageCountKnown,setReferencePageCountKnown]=useState(false);
   const [referencePageInput,setReferencePageInput]=useState("1");
   const [ocrScan,setOcrScan]=useState(null);
   const [ocrLoading,setOcrLoading]=useState(false);
@@ -484,14 +485,20 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   );
   useEffect(()=>{
     referenceScanRequestRef.current+=1;
+    setLayoutScanLoading(false);
+  },[activeTemplate.id,activeTemplate.background?.url]);
+  useEffect(()=>{
     const background=activeTemplate.background||{};
     if(background.type==="pdf"){
+      const known=background.pageCountKnown===true;
       const count=Math.max(1,Math.min(9999,Math.floor(Number(background.pageCount)||1)));
-      const page=Math.max(1,Math.min(count,Math.floor(Number(background.pageNumber)||1)));
+      const page=Math.max(1,Math.min(known?count:9999,Math.floor(Number(background.pageNumber)||1)));
       setReferencePageCount(count);
+      setReferencePageCountKnown(known);
       setReferencePageInput(String(page));
     }else{
       setReferencePageCount(1);
+      setReferencePageCountKnown(false);
       setReferencePageInput("1");
     }
   },[
@@ -499,6 +506,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     activeTemplate.background?.url,
     activeTemplate.background?.type,
     activeTemplate.background?.pageCount,
+    activeTemplate.background?.pageCountKnown,
     activeTemplate.background?.pageNumber
   ]);
   const printPageNavigation=buildInvoicePageNavigation(printPreviewAudit?.pageLayouts,printPreviewAudit?.warnings);
@@ -1328,6 +1336,31 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     selectSingleBlock("");
     setMessage("Deleted "+ids.length+" selected elements. Use Undo to restore them.");
   };
+  const loadImportedPdfReference=async()=>{
+    if(importedFile)return importedFile;
+    const background=activeTemplate.background||{};
+    const url=String(background.url||"");
+    if(background.type!=="pdf"||!/^\/uploads\/invoice-designs\/[a-f0-9]{24}-[a-f0-9]{24}\.pdf$/i.test(url)){
+      throw new Error("This saved PDF reference could not be loaded. Import the original PDF again to continue.");
+    }
+    const response=await axios.get(API+url,{...auth(),responseType:"blob"});
+    const blob=response.data;
+    if(!blob||!Number(blob.size)){
+      throw new Error("The saved PDF reference is empty or unavailable.");
+    }
+    if(Number(blob.size)>12*1024*1024){
+      throw new Error("This saved PDF is larger than the 12 MB import limit.");
+    }
+    if(typeof File==="undefined"){
+      throw new Error("This browser cannot reopen the saved PDF automatically. Import the original file again.");
+    }
+    const safeName=String(activeTemplate.name||"Invoice reference")
+      .replace(/[^a-z0-9_-]+/gi,"-").replace(/^-+|-+$/g,"").slice(0,50)||"Invoice-reference";
+    const file=new File([blob],safeName+".pdf",{type:"application/pdf"});
+    setImportedFile(file);
+    return file;
+  };
+
   const handleHtmlUpload=async file=>{
     if(!file)return;
     setError("");setMessage("");
@@ -1378,6 +1411,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setLayoutScanLoading(false);
     setImportedFile(null);
     setReferencePageCount(1);
+    setReferencePageCountKnown(false);
     setReferencePageInput("1");
     setOcrScan(null);
     setOcrError("");
@@ -1417,10 +1451,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
           locked:true,
           visible:true,
           pageNumber,
-          pageCount
+          pageCount,
+          pageCountKnown:background.type==="pdf"&&Boolean(scan?.pageCount)
         }
       });
       setReferencePageCount(pageCount);
+      setReferencePageCountKnown(background.type==="pdf"&&Boolean(scan?.pageCount));
       setReferencePageInput(String(pageNumber));
       if(scan){
         setLayoutScan(scan);
@@ -1446,13 +1482,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
 
   const applyReferencePageSelection=async()=>{
-    if(!importedFile||activeTemplate.background?.type!=="pdf")return;
+    if(activeTemplate.background?.type!=="pdf")return;
     const requestedPage=Number(referencePageInput);
-    if(!Number.isInteger(requestedPage)||requestedPage<1||requestedPage>referencePageCount){
-      setLayoutScanError("Choose a PDF page between 1 and "+referencePageCount+".");
+    if(!Number.isInteger(requestedPage)||requestedPage<1||requestedPage>9999
+      ||(referencePageCountKnown&&requestedPage>referencePageCount)){
+      setLayoutScanError(referencePageCountKnown
+        ?"Choose a PDF page between 1 and "+referencePageCount+"."
+        :"Choose a whole page number greater than zero.");
       return;
     }
-    if(requestedPage===(Number(activeTemplate.background.pageNumber)||1)){
+    if(referencePageCountKnown&&requestedPage===(Number(activeTemplate.background.pageNumber)||1)){
       setLayoutScanError("");
       return;
     }
@@ -1464,52 +1503,64 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setOcrError("");
     setHighlightedOcrLineId("");
     try{
-      const scan=await scanImportedInvoiceLayout(importedFile,requestedPage);
+      const file=await loadImportedPdfReference();
       if(requestId!==referenceScanRequestRef.current)return;
-      const pageCount=Math.max(1,Math.min(9999,Math.floor(Number(scan.pageCount)||referencePageCount)));
+      const scan=await scanImportedInvoiceLayout(file,requestedPage);
+      if(requestId!==referenceScanRequestRef.current)return;
+      const pageCount=Math.max(1,Math.min(9999,Math.floor(Number(scan.pageCount)||1)));
       const pageNumber=Math.max(1,Math.min(pageCount,Math.floor(Number(scan.pageNumber)||requestedPage)));
       updateActive({
-        background:{...activeTemplate.background,pageNumber,pageCount}
+        background:{...activeTemplate.background,pageNumber,pageCount,pageCountKnown:true}
       });
       setReferencePageCount(pageCount);
+      setReferencePageCountKnown(true);
       setReferencePageInput(String(pageNumber));
       setLayoutScan(scan);
-      const pageScope=pageCount>1
-        ?"Page "+pageNumber+" of "+pageCount+" was scanned."
-        :"The only PDF page was scanned.";
+      const pageScope=pageNumber!==requestedPage
+        ?"This PDF has "+pageCount+" pages, so page "+pageNumber+" is the last available page."
+        :pageCount>1
+          ?"Page "+pageNumber+" of "+pageCount+" was scanned."
+          :"The only PDF page was scanned.";
       setMessage(scan.table
-        ?"Likely item-table area found on "+pageScope+" Apply the suggested layout and review the editable fields."
-        :"No clear item-table grid was found on "+pageScope+" Use the standard layout or guided field placement.");
+        ?"Likely item-table area found. "+pageScope+" Apply the suggested layout and review the editable fields."
+        :"No clear item-table grid was found. "+pageScope+" Use the standard layout or guided field placement.");
     }catch(scanError){
       if(requestId===referenceScanRequestRef.current){
-        setLayoutScanError(scanError.message||"This PDF page could not be scanned. The locked original remains available.");
+        setLayoutScanError(scanError.response?.data?.message||scanError.message||"This PDF page could not be scanned. The locked original remains available.");
       }
     }finally{
       if(requestId===referenceScanRequestRef.current)setLayoutScanLoading(false);
     }
   };
   const runOcrScan=async()=>{
-    if(!importedFile){
-      setOcrError("Re-import this PDF or image to run text recognition on it.");
+    if(!activeTemplate.background?.url){
+      setOcrError("Import a PDF or image reference before reading printed text.");
       return;
     }
-    const selectedPage=activeTemplate.background?.type==="pdf"
-      ?Math.max(1,Math.min(referencePageCount,Math.floor(Number(activeTemplate.background.pageNumber)||1)))
+    const selectedPage=activeTemplate.background.type==="pdf"
+      ?Math.max(1,Math.min(referencePageCountKnown?referencePageCount:9999,Math.floor(Number(activeTemplate.background.pageNumber)||1)))
       :1;
     setOcrLoading(true);
     setOcrError("");
     setOcrScan(null);
     setOcrProgress({stage:"Preparing page "+selectedPage,progress:0});
     try{
+      const file=activeTemplate.background.type==="pdf"
+        ?await loadImportedPdfReference()
+        :importedFile;
+      if(!file)throw new Error("The image reference is not available in this session. Re-import it to run text recognition.");
       const {scanImportedInvoiceText}=await import("../utils/invoiceOcrScanner.js");
-      const result=await scanImportedInvoiceText(importedFile,setOcrProgress,selectedPage);
+      const result=await scanImportedInvoiceText(file,setOcrProgress,selectedPage);
       const resultPageCount=Math.max(1,Math.min(9999,Math.floor(Number(result.pageCount)||1)));
       const resultPage=Math.max(1,Math.min(resultPageCount,Math.floor(Number(result.page)||selectedPage)));
       setReferencePageCount(resultPageCount);
+      setReferencePageCountKnown(activeTemplate.background.type==="pdf");
       setReferencePageInput(String(resultPage));
-      if(activeTemplate.background?.type==="pdf"
-        &&(resultPageCount!==Number(activeTemplate.background.pageCount||1)||resultPage!==Number(activeTemplate.background.pageNumber||1))){
-        updateActive({background:{...activeTemplate.background,pageNumber:resultPage,pageCount:resultPageCount}});
+      if(activeTemplate.background.type==="pdf"
+        &&(resultPageCount!==Number(activeTemplate.background.pageCount||1)
+          ||resultPage!==Number(activeTemplate.background.pageNumber||1)
+          ||activeTemplate.background.pageCountKnown!==true)){
+        updateActive({background:{...activeTemplate.background,pageNumber:resultPage,pageCount:resultPageCount,pageCountKnown:true}});
       }
       setOcrScan({...result,lines:result.lines.map(line=>({...line,selectedField:line.fieldKey||"",applyToDesign:false}))});
       setOcrShowAllLines(false);
@@ -1519,7 +1570,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         ?"Text recognition complete on page "+resultPage+" of "+resultPageCount+". Review each match before placing its live invoice field."
         :"No readable text was found on page "+resultPage+" of "+resultPageCount+". You can still use smart layout scanning and guided placement.");
     }catch(ocrScanError){
-      setOcrError(ocrScanError.message||"Text recognition could not read this file. Guided field placement is still available.");
+      setOcrError(ocrScanError.response?.data?.message||ocrScanError.message||"Text recognition could not read this file. Guided field placement is still available.");
     }finally{
       setOcrLoading(false);
     }
@@ -2480,22 +2531,22 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       id="invoice-reference-page"
                       type="number"
                       min="1"
-                      max={referencePageCount}
+                      max={referencePageCountKnown?referencePageCount:9999}
                       step="1"
                       value={referencePageInput}
                       onChange={event=>setReferencePageInput(event.target.value)}
-                      disabled={!importedFile||uploading||layoutScanLoading||ocrLoading}
+                      disabled={uploading||layoutScanLoading||ocrLoading}
                     />
-                    <span>of {referencePageCount}</span>
+                    <span>{referencePageCountKnown?"of "+referencePageCount:"PDF pages"}</span>
                     <button
                       type="button"
                       className="btn btn-sm btn-primary"
                       onClick={applyReferencePageSelection}
-                      disabled={!importedFile||uploading||layoutScanLoading||ocrLoading||!Number.isInteger(Number(referencePageInput))||Number(referencePageInput)<1||Number(referencePageInput)>referencePageCount||Number(referencePageInput)===(Number(activeTemplate.background.pageNumber)||1)}
+                      disabled={uploading||layoutScanLoading||ocrLoading||!Number.isInteger(Number(referencePageInput))||Number(referencePageInput)<1||Number(referencePageInput)>9999||(referencePageCountKnown&&Number(referencePageInput)>referencePageCount)||(referencePageCountKnown&&Number(referencePageInput)===(Number(activeTemplate.background.pageNumber)||1))}
                     >Use page</button>
                   </div>
                   <small>The locked preview, table scan and text recognition all use this selected page.</small>
-                  {!importedFile&&<small className="invoice-builder-reference-page-note">Re-import the PDF in this session to scan a different page.</small>}
+                  {!importedFile&&<small className="invoice-builder-reference-page-note">The saved PDF is loaded automatically when you choose a page or run text recognition.</small>}
                 </div>}
                 <div className="invoice-builder-import-flow">
                   <div className="invoice-builder-import-flow-step">

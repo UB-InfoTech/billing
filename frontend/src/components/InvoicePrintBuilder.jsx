@@ -1184,6 +1184,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
           lockedCount+=1;
           return;
         }
+        if(existing.visible===false)restoredCount+=1;
         if(repositionExisting){
           const hasGeometryChange=["x","y","w","h"].some(key=>Number(existing[key])!==Number(patch[key]));
           const hasStyleChange=["fontSize","bold","align","showLabel"].some(key=>
@@ -1196,7 +1197,6 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
           }
         }else{
           const restorePatch={visible:true,...(suggestion.type==="field"?{showLabel:false}:{})};
-          if(existing.visible===false)restoredCount+=1;
           if(existing.visible===false||(suggestion.type==="field"&&existing.showLabel!==false)){
             blocks[existingIndex]={...existing,...restorePatch};
             changed=true;
@@ -1217,7 +1217,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const actions=[];
     if(addedCount)actions.push("added "+addedCount+" missing field"+(addedCount===1?"":"s"));
     if(repositionedCount)actions.push("repositioned "+repositionedCount+" existing element"+(repositionedCount===1?"":"s"));
-    if(restoredCount&&!repositionExisting)actions.push("restored "+restoredCount+" hidden field"+(restoredCount===1?"":"s"));
+    if(restoredCount)actions.push("restored "+restoredCount+" hidden field"+(restoredCount===1?"":"s"));
     if(!changed){
       setMessage((repositionExisting
         ?"No matching editable fields needed repositioning."

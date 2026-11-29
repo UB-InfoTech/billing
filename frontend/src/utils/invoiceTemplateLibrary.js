@@ -57,6 +57,7 @@ const items=(id,x,y,w,h,preset,fontSize,padding)=>{
     tableRowBackground:"#ffffff",
     tableAlternateRowBackground:minimal?"#f7f9fb":preset.soft,
     alternateRows:true,
+    autoFitText:false,
     columns:preset.columns.map((item,index)=>({...item,order:index}))
   });
 };

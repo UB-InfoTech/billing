@@ -41,3 +41,19 @@ test("invalid input is handled safely",()=>{
   assert.deepEqual(filterInvoiceLayerRows(null,"anything"),[]);
   assert.deepEqual(filterInvoiceLayerRows(rows,null).length,3);
 });
+
+test("locked layer positions and sizes are protected",()=>{
+  const {isInvoiceLayerLocked,areInvoiceLayersMovable}=requireHelpers();
+  assert.equal(isInvoiceLayerLocked({id:"free"}),false);
+  assert.equal(isInvoiceLayerLocked({id:"protected",locked:true}),true);
+  assert.equal(areInvoiceLayersMovable([{id:"a"},{id:"b"}]),true);
+  assert.equal(areInvoiceLayersMovable([{id:"a"},{id:"b",locked:true}]),false);
+  assert.equal(areInvoiceLayersMovable([]),false);
+});
+
+function requireHelpers(){
+  return {
+    isInvoiceLayerLocked:helperExports.isInvoiceLayerLocked,
+    areInvoiceLayersMovable:helperExports.areInvoiceLayersMovable
+  };
+}

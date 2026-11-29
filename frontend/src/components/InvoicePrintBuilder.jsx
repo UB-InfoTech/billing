@@ -684,6 +684,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   },[fieldSearch]);
   const highlightedOcrLine=ocrScan?.lines.find(line=>line.id===highlightedOcrLineId)||null;
   const referenceReady=Boolean(activeTemplate.background?.url);
+  const importedReferenceFileReady=Boolean(importedFile&&importedFileUrl===activeTemplate.background?.url);
   const designChosen=referenceReady||activeTemplate.templateKey!=="blank";
   const liveFieldCount=activeTemplate.blocks.filter(block=>block.visible!==false&&["field","items_table","totals","logo"].includes(block.type)).length;
   const previewFields=previewInvoice?.fields||SAMPLE_VALUES;
@@ -2532,7 +2533,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 </div>
                 <div className="invoice-builder-import-file">
                   <i className={"bi "+(activeTemplate.background.type==="pdf"?"bi-file-earmark-pdf":"bi-image")}/>
-                  <div><strong>{importedFile?.name||"Imported reference file"}</strong><small>{activeTemplate.background.type.toUpperCase()} reference · {importedFile?Math.max(1,Math.round(importedFile.size/1024))+" KB · ":""}Original kept safe</small></div>
+                  <div><strong>{importedReferenceFileReady?importedFile.name:"Saved reference file"}</strong><small>{activeTemplate.background.type.toUpperCase()} reference · {importedReferenceFileReady?Math.max(1,Math.round(importedFile.size/1024))+" KB · ":""}Original kept safe</small></div>
                 </div>
                 {activeTemplate.background.type==="pdf"&&<div className="invoice-builder-reference-page-control">
                   <label htmlFor="invoice-reference-page">PDF page to work on</label>
@@ -2556,6 +2557,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                     >Use page</button>
                   </div>
                   <small>The locked preview, table scan and text recognition all use this selected page.</small>
+                  <small>This one selected page is reused as the background on each printed invoice page. The original multi-page PDF stays unchanged.</small>
                   {!importedFile&&<small className="invoice-builder-reference-page-note">The saved PDF is loaded automatically when you choose a page or run text recognition.</small>}
                 </div>}
                 <div className="invoice-builder-import-flow">
@@ -2591,10 +2593,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 <div className="invoice-builder-ocr-card mt-3">
                   <strong><span className="invoice-builder-import-step-tag">STEP 2</span><i className="bi bi-text-paragraph me-1"/>Match printed text</strong>
                   <p>Reads English text on the selected PDF page and suggests matching invoice fields. Check each suggestion before placing it; recognised text is not used as a saved invoice value.</p>
-                  <button type="button" className="btn btn-sm btn-outline-primary w-100" onClick={runOcrScan} disabled={!importedFile||ocrLoading}>
+                  <button type="button" className="btn btn-sm btn-outline-primary w-100" onClick={runOcrScan} disabled={!activeTemplate.background?.url||ocrLoading}>
                     {ocrLoading?<><span className="spinner-border spinner-border-sm me-1"/>Reading text…</>:<><i className="bi bi-search me-1"/>Find text and suggest fields</>}
                   </button>
-                  {!importedFile&&<div className="small text-secondary mt-2">Re-import this reference file to run OCR.</div>}
+                  {!importedReferenceFileReady&&<div className="small text-secondary mt-2">The saved reference file is loaded automatically when you run text recognition.</div>}
                   {ocrLoading&&<div className="invoice-builder-ocr-progress mt-2">
                     <div className="d-flex justify-content-between gap-2"><span>{ocrProgress.stage||"Preparing"}</span><span>{Math.round((ocrProgress.progress||0)*100)}%</span></div>
                     <div className="progress mt-1" role="progressbar" aria-label="Text recognition progress" aria-valuenow={Math.round((ocrProgress.progress||0)*100)} aria-valuemin="0" aria-valuemax="100"><div className="progress-bar" style={{width:Math.round((ocrProgress.progress||0)*100)+"%"}}/></div>

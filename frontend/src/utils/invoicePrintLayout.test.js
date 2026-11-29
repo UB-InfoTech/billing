@@ -1443,6 +1443,15 @@ test("all built-in decorative accents keep their exact dimensions after safe lay
  });
 });
 
+test("every built-in invoice template has non-overlapping default foreground elements",()=>{
+ INVOICE_DESIGN_PRESETS.forEach(preset=>{
+  const design=createInvoiceDesignTemplate("overlap-qa-"+preset.key,preset.key);
+  const overlaps=analyzeInvoiceLayout(design.blocks,preset.columns)
+    .filter(issue=>issue.title==="Possible element overlap");
+  assert.deepEqual(overlaps,[],preset.key+" keeps the default text, fields, table and totals separated");
+ });
+});
+
 test("overlap findings identify both affected elements without treating overlap as auto-fixable",()=>{
  const warnings=analyzeInvoiceLayout([
   {id:"first",type:"text",label:"Invoice title",x:5,y:5,w:40,h:12,visible:true},

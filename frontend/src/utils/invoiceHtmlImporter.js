@@ -13,6 +13,78 @@ const VALUE_WIDTHS={
   subtotal:20,discount:20,taxable_value:20,cgst:18,sgst:18,igst:18,
   grand_total:22,amount_paid:20,balance_due:20,bank_details:40,terms:44,signature:30
 };
+
+const PAGE_PRESETS={
+  A4:{width:794,height:1123},
+  A5:{width:559,height:794},
+  Letter:{width:816,height:1056}
+};
+
+function cssLengthToPixels(value){
+  const match=String(value||"").trim().match(/^([\d.]+)\s*(mm|cm|in|pt|px)$/i);
+  if(!match)return null;
+  const amount=Number(match[1]);
+  if(!Number.isFinite(amount)||amount<=0)return null;
+  const unit=match[2].toLowerCase();
+  const factors={mm:96/25.4,cm:96/2.54,in:96,pt:96/72,px:1};
+  return amount*factors[unit];
+}
+
+function detectInvoiceHtmlPageGeometry(styles=""){
+  const pageRules=[...String(styles||"").matchAll(/@page(?:\s+[^\{]+)?\s*\{([^}]*)\}/gi)];
+  const sizeValue=pageRules
+    .map(match=>match[1].match(/(?:^|;)\s*size\s*:\s*([^;]+)/i)?.[1])
+    .find(Boolean);
+  if(!sizeValue)return {pageSize:"A4",orientation:"portrait",...PAGE_PRESETS.A4,warning:""};
+
+  const named=String(sizeValue).trim().match(/^(a4|a5|letter)(?:\s+(portrait|landscape))?$/i);
+  if(named){
+    const pageSize=named[1].toLowerCase()==="letter"?"Letter":named[1].toUpperCase();
+    const orientation=(named[2]||"portrait").toLowerCase();
+    const base=PAGE_PRESETS[pageSize];
+    return {
+      pageSize,orientation,
+      width:orientation==="landscape"?base.height:base.width,
+      height:orientation==="landscape"?base.width:base.height,
+      warning:""
+    };
+  }
+
+  const dimensions=String(sizeValue).trim().match(/^([\d.]+\s*(?:mm|cm|in|pt|px))\s+([\d.]+\s*(?:mm|cm|in|pt|px))(?:\s+(portrait|landscape))?$/i);
+  if(dimensions){
+    const sourceWidth=cssLengthToPixels(dimensions[1]);
+    const sourceHeight=cssLengthToPixels(dimensions[2]);
+    if(sourceWidth&&sourceHeight){
+      const orientation=(dimensions[3]|| (sourceWidth>sourceHeight?"landscape":"portrait")).toLowerCase();
+      const width=orientation==="landscape"?Math.max(sourceWidth,sourceHeight):Math.min(sourceWidth,sourceHeight);
+      const height=orientation==="landscape"?Math.min(sourceWidth,sourceHeight):Math.max(sourceWidth,sourceHeight);
+      const matches=Object.entries(PAGE_PRESETS).map(([pageSize,base])=>({
+        pageSize,
+        error:Math.abs(width-base.width)+Math.abs(height-base.height),
+        base
+      })).sort((a,b)=>a.error-b.error);
+      if(matches[0]?.error<=24){
+        const match=matches[0];
+        return {
+          pageSize:match.pageSize,orientation,
+          width:orientation==="landscape"?match.base.height:match.base.width,
+          height:orientation==="landscape"?match.base.width:match.base.height,
+          warning:""
+        };
+      }
+    }
+  }
+
+  const orientation=/\blandscape\b/i.test(sizeValue)?"landscape":"portrait";
+  const base=PAGE_PRESETS.A4;
+  return {
+    pageSize:"A4",orientation,
+    width:orientation==="landscape"?base.height:base.width,
+    height:orientation==="landscape"?base.width:base.height,
+    warning:"This HTML design specifies a custom paper size. It was measured using A4 "+orientation+"; check the Paper setting after import."
+  };
+}
+
 const FIELD_LABELS={
   invoice_no:"Invoice number",challan_no:"Challan number",eway_bill:"E-Way Bill",
   invoice_date:"Invoice date",due_date:"Due date",customer_address:"Customer address",
@@ -110,12 +182,12 @@ function colorToHex(value,fallback="#172335"){
   return "#"+rgb.slice(1,4).map(part=>Math.max(0,Math.min(255,Number(part))).toString(16).padStart(2,"0")).join("");
 }
 
-function normalizeRect(rect,pageRect){
+function normalizeRect(rect,pageRect,pageWidth=PAGE_WIDTH,pageHeight=PAGE_HEIGHT){
   if(!rect||!pageRect||rect.width<=1||rect.height<=1)return null;
-  const x=Math.max(0,Math.min(100,(rect.left-pageRect.left)/PAGE_WIDTH*100));
-  const y=Math.max(0,Math.min(100,(rect.top-pageRect.top)/PAGE_HEIGHT*100));
-  const right=Math.max(x,Math.min(100,(rect.right-pageRect.left)/PAGE_WIDTH*100));
-  const bottom=Math.max(y,Math.min(100,(rect.bottom-pageRect.top)/PAGE_HEIGHT*100));
+  const x=Math.max(0,Math.min(100,(rect.left-pageRect.left)/pageWidth*100));
+  const y=Math.max(0,Math.min(100,(rect.top-pageRect.top)/pageHeight*100));
+  const right=Math.max(x,Math.min(100,(rect.right-pageRect.left)/pageWidth*100));
+  const bottom=Math.max(y,Math.min(100,(rect.bottom-pageRect.top)/pageHeight*100));
   if(right-x<0.3||bottom-y<0.15)return null;
   return {x,y,w:right-x,h:bottom-y};
 }
@@ -197,18 +269,21 @@ function siblingValueRect(labelNode,labelElement,doc){
   return null;
 }
 
-async function createMeasurementFrame(safeDocument){
+async function createMeasurementFrame(safeDocument,pageGeometry){
+  const pageWidth=pageGeometry.width;
+  const pageHeight=pageGeometry.height;
   const frame=document.createElement("iframe");
   frame.setAttribute("title","Safely reading imported invoice HTML");
   frame.setAttribute("sandbox","allow-same-origin");
   frame.setAttribute("aria-hidden","true");
   frame.tabIndex=-1;
   Object.assign(frame.style,{
-    position:"fixed",left:"-12000px",top:"0",width:PAGE_WIDTH+"px",height:PAGE_HEIGHT+"px",
+    position:"fixed",left:"-12000px",top:"0",width:pageWidth+"px",height:pageHeight+"px",
     border:"0",opacity:"0",pointerEvents:"none"
   });
+  const baseStyle=BASE_STYLE.replaceAll(PAGE_WIDTH+"px",pageWidth+"px").replaceAll(PAGE_HEIGHT+"px",pageHeight+"px");
   const html="<!doctype html><html><head><meta charset=\"utf-8\">"+CSP
-    +"<style>"+BASE_STYLE+"</style><style>"+safeDocument.styles+"</style></head><body>"
+    +"<style>"+baseStyle+"</style><style>"+safeDocument.styles+"</style></head><body>"
     +safeDocument.body+"</body></html>";
   const loaded=new Promise((resolve,reject)=>{
     frame.addEventListener("load",resolve,{once:true});
@@ -223,7 +298,7 @@ async function createMeasurementFrame(safeDocument){
   page.id="invoice-import-page";
   while(doc.body.firstChild)page.appendChild(doc.body.firstChild);
   doc.body.appendChild(page);
-  doc.body.style.cssText="margin:0;padding:0;width:"+PAGE_WIDTH+"px;height:"+PAGE_HEIGHT+"px;overflow:hidden;background:#fff";
+  doc.body.style.cssText="margin:0;padding:0;width:"+pageWidth+"px;height:"+pageHeight+"px;overflow:hidden;background:#fff";
   const pageRect=page.getBoundingClientRect();
   return {frame,doc,view:doc.defaultView,page,pageRect};
 }
@@ -239,9 +314,10 @@ async function convertInvoiceHtml(file){
   const source=await file.text();
   if(!source.trim())throw new Error("This HTML file is empty.");
   const safeDocument=sanitizeInvoiceHtmlSource(source);
+  const pageGeometry=detectInvoiceHtmlPageGeometry(safeDocument.styles);
   let measured;
   try{
-    measured=await createMeasurementFrame(safeDocument);
+    measured=await createMeasurementFrame(safeDocument,pageGeometry);
     const {doc,view,page,pageRect}=measured;
     const blocks=[];
     const consumedElements=new Set();
@@ -260,7 +336,7 @@ async function convertInvoiceHtml(file){
       .sort((a,b)=>(b.rows*b.columns)-(a.rows*a.columns));
     const itemTable=tables[0]?.table||null;
     if(itemTable){
-      const box=normalizeRect(itemTable.getBoundingClientRect(),pageRect);
+      const box=normalizeRect(itemTable.getBoundingClientRect(),pageRect,pageGeometry.width,pageGeometry.height);
       if(box)add(makeBlock("html-items-table","items_table","items","Invoice items",box,toComputedStyle(itemTable,view)));
       itemTable.setAttribute("data-imported-items","true");
       itemTable.querySelectorAll("*").forEach(element=>consumedElements.add(element));
@@ -268,7 +344,7 @@ async function convertInvoiceHtml(file){
     let imageCount=0,omittedImages=0,matchedFieldCount=0,staticTextCount=0,totalImageCharacters=0;
     const images=[...page.querySelectorAll("img")].filter(image=>!image.closest("[data-imported-items]"));
     images.forEach((image,index)=>{
-      const rect=normalizeRect(image.getBoundingClientRect(),pageRect);
+      const rect=normalizeRect(image.getBoundingClientRect(),pageRect,pageGeometry.width,pageGeometry.height);
       const src=String(image.getAttribute("src")||"");
       if(rect&&/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(src)&&src.length<=MAX_DATA_IMAGE_LENGTH&&totalImageCharacters+src.length<=MAX_TOTAL_IMAGE_LENGTH){
         const candidate=makeBlock("html-image-"+index,"image","",image.alt||"Imported image",rect,toComputedStyle(image,view),{imageUrl:src});
@@ -298,7 +374,7 @@ async function convertInvoiceHtml(file){
           }
           if(!targetRect)targetRect=siblingValueRect(textNode,element,doc);
           if(targetRect){
-            const box=normalizeRect(targetRect,pageRect);
+            const box=normalizeRect(targetRect,pageRect,pageGeometry.width,pageGeometry.height);
             if(box){
               add(makeBlock("html-field-"+blocks.length,"field",match.fieldKey,FIELD_LABELS[match.fieldKey]||match.label,box,style));
               matchedFieldCount+=1;
@@ -310,13 +386,13 @@ async function convertInvoiceHtml(file){
           const labelRect=rectForTextRange(doc,textNode,0,String(textNode.nodeValue||"").length)||element.getBoundingClientRect();
           const right=labelRect.right-pageRect.left;
           const center=(labelRect.top+labelRect.bottom)/2-pageRect.top;
-          const width=Math.min(VALUE_WIDTHS[match.fieldKey]||22,Math.max(0,(PAGE_WIDTH-right-12)/PAGE_WIDTH*100));
+          const width=Math.min(VALUE_WIDTHS[match.fieldKey]||22,Math.max(0,(pageGeometry.width-right-12)/pageGeometry.width*100));
           if(width>=8){
             const box={
-              x:(right+7)/PAGE_WIDTH*100,
-              y:Math.max(0,(center-15)/PAGE_HEIGHT*100),
+              x:(right+7)/pageGeometry.width*100,
+              y:Math.max(0,(center-15)/pageGeometry.height*100),
               w:width,
-              h:Math.max(2.5,Math.min(6,labelRect.height/PAGE_HEIGHT*100+0.5))
+              h:Math.max(2.5,Math.min(6,labelRect.height/pageGeometry.height*100+0.5))
             };
             add(makeBlock("html-field-"+blocks.length,"field",match.fieldKey,FIELD_LABELS[match.fieldKey]||match.label,box,style));
             matchedFieldCount+=1;
@@ -324,7 +400,7 @@ async function convertInvoiceHtml(file){
           return;
         }
         const fullRect=rectForTextRange(doc,textNode,0,String(textNode.nodeValue||"").length)||element.getBoundingClientRect();
-        const box=normalizeRect(fullRect,pageRect);
+        const box=normalizeRect(fullRect,pageRect,pageGeometry.width,pageGeometry.height);
         if(!box)return;
         const candidate=makeBlock("html-text-"+blocks.length,"text","",raw,box,style,{text:raw,label:""});
         add(candidate);staticTextCount+=1;
@@ -334,11 +410,13 @@ async function convertInvoiceHtml(file){
     const warnings=[];
     if(blocks.length>=MAX_BLOCKS)warnings.push("The first 80 editable elements were imported; the rest were left out.");
     if(omittedImages)warnings.push(omittedImages+" external or oversized image(s) were skipped. Use an embedded image or import a PDF/image reference to preserve them.");
+    if(pageGeometry.warning)warnings.push(pageGeometry.warning);
     if(safeDocument.externalStylesheetCount)warnings.push("External CSS files were skipped for safety. Embed the design styles inside a style section before importing.");
     if(safeDocument.removedScripts)warnings.push("Scripts were removed; only the static HTML design was converted.");
     return {
       blocks,
-      pageSize:"A4",
+      pageSize:pageGeometry.pageSize,
+      orientation:pageGeometry.orientation,
       name:file.name.replace(/\.(html?|HTML?)$/i,"").slice(0,60)||"Imported HTML design",
       matchedFieldCount,staticTextCount,imageCount,
       warning:warnings.join(" ")
@@ -348,4 +426,4 @@ async function convertInvoiceHtml(file){
   }
 }
 
-export {convertInvoiceHtml,sanitizeInvoiceHtmlSource};
+export {convertInvoiceHtml,sanitizeInvoiceHtmlSource,detectInvoiceHtmlPageGeometry};

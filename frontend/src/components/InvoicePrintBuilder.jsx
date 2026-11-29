@@ -1503,8 +1503,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     try{
       const {scanImportedInvoiceText}=await import("../utils/invoiceOcrScanner.js");
       const result=await scanImportedInvoiceText(importedFile,setOcrProgress,selectedPage);
-      setReferencePageCount(result.pageCount||referencePageCount);
-      setReferencePageInput(String(result.page||selectedPage));
+      const resultPageCount=Math.max(1,Math.min(9999,Math.floor(Number(result.pageCount)||1)));
+      const resultPage=Math.max(1,Math.min(resultPageCount,Math.floor(Number(result.page)||selectedPage)));
+      setReferencePageCount(resultPageCount);
+      setReferencePageInput(String(resultPage));
+      if(activeTemplate.background?.type==="pdf"
+        &&(resultPageCount!==Number(activeTemplate.background.pageCount||1)||resultPage!==Number(activeTemplate.background.pageNumber||1))){
+        updateActive({background:{...activeTemplate.background,pageNumber:resultPage,pageCount:resultPageCount}});
+      }
       setOcrScan({...result,lines:result.lines.map(line=>({...line,selectedField:line.fieldKey||"",applyToDesign:false}))});
       setOcrShowAllLines(false);
       setOcrView("suggested");

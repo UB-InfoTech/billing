@@ -184,7 +184,7 @@ test("invoice design sanitization allows safe editable blocks and owner-owned PD
     activeTemplateId:"imported",
     templates:[{
       id:"imported",name:"Imported invoice",templateKey:"imported",
-      background:{url,type:"pdf",locked:true,pageNumber:3},
+      background:{url,type:"pdf",locked:true,pageNumber:3,pageCount:5},
       blocks:[
         {id:"invoice-number",type:"field",fieldKey:"invoice_no",x:12,y:14,w:30,h:5,fontSize:13,bold:true,color:"#123456",showLabel:false},
         {id:"note",type:"text",text:"Thank you",x:8,y:90,w:40,h:5},
@@ -198,6 +198,7 @@ test("invoice design sanitization allows safe editable blocks and owner-owned PD
   assert.equal(design.templates[0].background.url,url);
   assert.equal(design.templates[0].background.type,"pdf");
   assert.equal(design.templates[0].background.pageNumber,3);
+  assert.equal(design.templates[0].background.pageCount,5);
   assert.deepEqual(design.templates[0].blocks.map(block=>block.type),["field","text"]);
   assert.equal(design.templates[0].blocks[0].color,"#123456");
   assert.equal(design.templates[0].blocks[0].showLabel,false);
@@ -1004,4 +1005,22 @@ test("PDF background page numbers are clamped and image references always use pa
  assert.equal(saved.templates[0].background.pageNumber,1);
  assert.equal(saved.templates[1].background.pageNumber,9999);
  assert.equal(saved.templates[2].background.pageNumber,1);
+});
+
+
+test("PDF reference page settings are bounded by the saved page count",()=>{
+ const owner="64b000000000000000000001";
+ const pdfUrl="/uploads/invoice-designs/"+owner+"-0123456789abcdef01234567.pdf";
+ const imageUrl="/uploads/invoice-designs/"+owner+"-1123456789abcdef01234567.png";
+ const saved=sanitizeInvoiceDesign({
+  templates:[
+   {id:"too-low",background:{url:pdfUrl,pageNumber:0,pageCount:6},blocks:[]},
+   {id:"too-high",background:{url:pdfUrl,pageNumber:9,pageCount:6},blocks:[]},
+   {id:"missing-count",background:{url:pdfUrl,pageNumber:8},blocks:[]},
+   {id:"image",background:{url:imageUrl,pageNumber:8,pageCount:9},blocks:[]}
+  ]
+ },owner);
+ assert.deepEqual(saved.templates.map(template=>[
+  template.background.pageNumber,template.background.pageCount
+ ]),[[1,6],[6,6],[1,1],[1,1]]);
 });

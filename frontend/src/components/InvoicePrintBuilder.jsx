@@ -1516,8 +1516,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       setOcrView("suggested");
       setHighlightedOcrLineId("");
       setMessage(result.lines.length
-        ?"Text recognition complete on page "+result.page+" of "+result.pageCount+". Review each match before placing its live invoice field."
-        :"No readable text was found on page "+result.page+" of "+result.pageCount+". You can still use smart layout scanning and guided placement.");
+        ?"Text recognition complete on page "+resultPage+" of "+resultPageCount+". Review each match before placing its live invoice field."
+        :"No readable text was found on page "+resultPage+" of "+resultPageCount+". You can still use smart layout scanning and guided placement.");
     }catch(ocrScanError){
       setOcrError(ocrScanError.message||"Text recognition could not read this file. Guided field placement is still available.");
     }finally{

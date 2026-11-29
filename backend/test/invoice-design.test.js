@@ -977,3 +977,13 @@ test("industry invoice presets render readable live business, customer, item and
   assert.ok(html.includes("data-block-type=\"totals\""),key+" renders invoice totals");
  }
 });
+
+
+test("built-in and blank invoice templates use printer-safe default margins",async()=>{
+ const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+ const expected={top:4,right:4,bottom:4,left:4};
+ INVOICE_DESIGN_PRESETS.forEach(preset=>{
+  assert.deepEqual(createInvoiceDesignTemplate("margin-"+preset.key,preset.key).printMargins,expected,preset.key+" starts printer-safe");
+ });
+ assert.deepEqual(createBlankInvoiceDesignTemplate("blank-safe").printMargins,expected);
+});

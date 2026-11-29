@@ -338,7 +338,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   return {
     id,name:preset.name,templateKey:key,pageSize:preset.pageSize||"A4",
     orientation:preset.orientation||"portrait",elementLimit:80,
-    printMargins:{top:0,right:0,bottom:0,left:0},
+    printMargins:{top:4,right:4,bottom:4,left:4},
     background:{url:"",type:"none",locked:true,visible:true},
     blocks
   };
@@ -347,7 +347,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
 function createBlankInvoiceDesignTemplate(id,name="Blank design"){
   return {
     id,name,templateKey:"blank",pageSize:"A4",orientation:"portrait",elementLimit:80,
-    printMargins:{top:0,right:0,bottom:0,left:0},
+    printMargins:{top:4,right:4,bottom:4,left:4},
     background:{url:"",type:"none",locked:true,visible:true},blocks:[]
   };
 }

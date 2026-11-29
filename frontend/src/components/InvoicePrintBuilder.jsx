@@ -483,6 +483,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     [localDesign]
   );
   useEffect(()=>{
+    referenceScanRequestRef.current+=1;
     const background=activeTemplate.background||{};
     if(background.type==="pdf"){
       const count=Math.max(1,Math.min(9999,Math.floor(Number(background.pageCount)||1)));
@@ -495,6 +496,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     }
   },[
     activeTemplate.id,
+    activeTemplate.background?.url,
     activeTemplate.background?.type,
     activeTemplate.background?.pageCount,
     activeTemplate.background?.pageNumber
@@ -1450,7 +1452,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       setLayoutScanError("Choose a PDF page between 1 and "+referencePageCount+".");
       return;
     }
-    if(requestedPage===Number(activeTemplate.background.pageNumber)||requestedPage===Number(activeTemplate.background.pageNumber||1)){
+    if(requestedPage===(Number(activeTemplate.background.pageNumber)||1)){
       setLayoutScanError("");
       return;
     }
@@ -2501,7 +2503,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   </div>
                 </div>
                 <div className="d-flex flex-wrap gap-2">
-                  <button type="button" className="btn btn-sm btn-outline-danger" onClick={()=>{setPlacingField(false);setLayoutScan(null);setLayoutScanError("");setImportedFile(null);setOcrScan(null);setOcrError("");setHighlightedOcrLineId("");updateActive({templateKey:"clean",background:{url:"",type:"none",locked:true,visible:true},blocks:activeTemplate.blocks.map(block=>block.type==="field"?{...block,showLabel:true}:block)});}}>Remove</button>
+                  <button type="button" className="btn btn-sm btn-outline-danger" onClick={()=>{referenceScanRequestRef.current+=1;setPlacingField(false);setLayoutScan(null);setLayoutScanError("");setImportedFile(null);setOcrScan(null);setOcrError("");setHighlightedOcrLineId("");updateActive({templateKey:"clean",background:{url:"",type:"none",locked:true,visible:true,pageNumber:1,pageCount:1},blocks:activeTemplate.blocks.map(block=>block.type==="field"?{...block,showLabel:true}:block)});}}>Remove</button>
                 </div>
                 <div className="invoice-builder-smart-scan mt-3">
                   <strong><span className="invoice-builder-import-step-tag">STEP 1</span><i className="bi bi-magic me-1"/>Find the layout</strong>

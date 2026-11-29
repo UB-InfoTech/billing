@@ -1,7 +1,7 @@
 const DEFAULT_FIELDS={
  company_name:"Your Business Name",
  company_address:"Business address · Surat, Gujarat",
- company_gstin:"GSTIN: 24ABCDE1234F1Z5",
+ company_gstin:"24ABCDE1234F1Z5",
  company_phone:"+91 98765 43210",
  company_email:"accounts@yourbusiness.in",
  customer_name:"Customer Company",
@@ -177,7 +177,6 @@ const DEFAULT_ITEMS=[
 
 function normalizeRow(row={},index=0){
  return {
-  sr:String(index+1).padStart(2,"0"),
   ...DEFAULT_ROW,
   description:index===0?"Product or service":"Additional item",
   ...row,

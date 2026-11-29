@@ -1464,3 +1464,13 @@ test("every built-in invoice preview uses its own industry-specific sample detai
   });
  }
 });
+
+
+test("all ready-made and blank invoice designs start with printer-safe margins",()=>{
+ const safeMargins={top:4,right:4,bottom:4,left:4};
+ INVOICE_DESIGN_PRESETS.forEach(preset=>{
+  const design=createInvoiceDesignTemplate("safe-margin-"+preset.key,preset.key);
+  assert.deepEqual(design.printMargins,safeMargins,preset.key+" starts with 4 mm margins");
+  assert.equal(getInvoiceMarginWarnings(design.pageSize,design.orientation,design.printMargins).some(issue=>issue.id==="printer-safe-margin"),false,preset.key+" does not show a default printer-safe-margin warning");
+ });
+});

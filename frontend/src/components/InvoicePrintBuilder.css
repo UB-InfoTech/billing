@@ -1623,3 +1623,53 @@
   }
   .invoice-builder-mobile-nudge>button:active{background:#eaf3fc;border-color:#8fb6dc}
 }
+
+/* Prevent movement and resizing while an element is locked. */
+.invoice-builder-layer-list>div.is-locked{background:#fbfcfe}
+.invoice-builder-layer-select .invoice-builder-layer-locked-mark{color:#587b9f;font-size:10px}
+.invoice-builder-layer-lock,
+.invoice-builder-layer-visibility{
+  display:grid;place-items:center;flex:0 0 30px;width:30px;height:32px;
+  border:0;border-radius:6px;background:transparent;color:#8190a2;cursor:pointer;
+}
+.invoice-builder-layer-lock:hover,.invoice-builder-layer-visibility:hover{background:#eaf1f9;color:#2d639b}
+.invoice-builder-layer-lock[aria-pressed=true]{background:#eef4fb;color:#315f8e}
+.invoice-builder-layer-search{
+  display:flex;align-items:center;gap:8px;min-height:42px;margin:7px 0 9px;padding:0 10px;
+  border:1px solid #dce5ee;border-radius:8px;background:#fff;color:#8493a5;
+}
+.invoice-builder-layer-search:focus-within{border-color:#85acd2;box-shadow:0 0 0 3px rgba(58,120,177,.1)}
+.invoice-builder-layer-search>i{font-size:13px}
+.invoice-builder-layer-search input{flex:1;min-width:0;min-height:38px;border:0;outline:0;background:transparent;color:#344b64;font-size:13px}
+.invoice-builder-layer-search input::placeholder{color:#94a1b1}
+.invoice-builder-layer-search>button{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:6px;background:transparent;color:#71849a}
+.invoice-builder-layer-empty{padding:14px 10px;border:1px dashed #d8e1eb;border-radius:8px;color:#78889b;font-size:12px;line-height:1.5}
+.invoice-builder-layer-result-count{display:block;margin-top:6px;color:#71849a;font-size:10px}
+.invoice-builder-layer-mobile-order{display:none}
+.invoice-builder-layer-group-heading>.invoice-builder-layer-mobile-order{
+  display:none;align-items:center;gap:2px;
+}
+.invoice-builder-layer-mobile-order>button{
+  display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;
+  border:1px solid #dce5ee;border-radius:6px;background:#fff;color:#536e89;cursor:pointer;
+}
+.invoice-builder-layer-mobile-order>button:hover{background:#f1f6fb;color:#245f98}
+@media(max-width:760px){
+  .invoice-builder-layer-search{min-height:46px}
+  .invoice-builder-layer-search input{min-height:42px;font-size:14px}
+  .invoice-builder-layer-lock,.invoice-builder-layer-visibility{flex-basis:40px;width:40px;height:40px;font-size:15px}
+  .invoice-builder-layer-mobile-order{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto}
+  .invoice-builder-layer-group-heading>.invoice-builder-layer-mobile-order{display:inline-flex}
+  .invoice-builder-layer-mobile-order>button{flex-basis:38px;width:38px;height:40px;font-size:14px}
+  .invoice-builder-layer-group-select{min-width:0;gap:5px}
+  .invoice-builder-layer-group-select strong{font-size:12px}
+  .invoice-builder-layer-group-select small{font-size:10px}
+  .invoice-builder-layer-list{max-height:min(46vh,440px);gap:7px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .invoice-builder-layer-list>div{min-height:48px;gap:3px;padding:3px}
+  .invoice-builder-layer-select{gap:6px;padding:6px 4px}
+  .invoice-builder-layer-select span{font-size:12px}
+  .invoice-builder-layer-grip{display:none}
+  .invoice-builder-layer-group-heading .invoice-builder-layer-grip{display:none}
+  .invoice-builder-layer-group-items{gap:4px;margin-left:6px;padding-left:5px}
+  .invoice-builder-layer-group-items>div{min-height:46px}
+}

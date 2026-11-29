@@ -1392,3 +1392,16 @@ test("ready-made invoice templates use more legible print sizes for tables, tota
     assert.ok(terms.fontSize>=9.5,preset.name+" keeps terms legible");
   });
 });
+
+
+test("overlap findings identify both affected elements without treating overlap as auto-fixable",()=>{
+ const warnings=analyzeInvoiceLayout([
+  {id:"first",type:"text",label:"Invoice title",x:5,y:5,w:40,h:12,visible:true},
+  {id:"second",type:"field",label:"Invoice number",x:20,y:8,w:30,h:10,visible:true}
+ ]);
+ const overlap=warnings.find(issue=>issue.title==="Possible element overlap");
+ assert.ok(overlap);
+ assert.equal(overlap.blockId,"first");
+ assert.equal(overlap.overlappingBlockId,"second");
+ assert.equal(overlap.fixable,false);
+});

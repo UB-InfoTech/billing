@@ -3,6 +3,7 @@ import axios from "axios";
 import "./InvoicePrintBuilder.css";
 import {buildInvoiceSmartLayout,scanImportedInvoiceLayout} from "../utils/invoiceLayoutScanner.js";
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
+import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js";
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics} from "../utils/invoiceRenderedPrintCheck.js";
@@ -257,6 +258,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [ocrProgress,setOcrProgress]=useState({stage:"",progress:0});
   const [ocrError,setOcrError]=useState("");
   const [ocrView,setOcrView]=useState("suggested");
+  const [ocrShowAllLines,setOcrShowAllLines]=useState(false);
   const [highlightedOcrLineId,setHighlightedOcrLineId]=useState("");
   const [fieldSearch,setFieldSearch]=useState("");
   const [expandedFieldGroups,setExpandedFieldGroups]=useState(["Business details","Customer details"]);
@@ -638,9 +640,13 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const visibleOcrLines=useMemo(()=>{
     if(!ocrScan)return [];
     const source=ocrView==="suggested"?ocrScan.lines.filter(line=>line.selectedField):ocrScan.lines;
-    return source.slice(0,30);
-  },[ocrScan,ocrView]);
+    return source.slice(0,ocrShowAllLines?60:30);
+  },[ocrScan,ocrView,ocrShowAllLines]);
   const suggestedOcrCount=ocrScan?.lines.filter(line=>line.selectedField).length||0;
+  const ocrAvailableLineCount=ocrView==="suggested"
+    ?(ocrScan?.lines.filter(line=>line.selectedField).length||0)
+    :(ocrScan?.lines.length||0);
+  const ocrBatchPlan=planInvoiceOcrBatchPlacement(ocrScan?.lines||[],activeTemplate.blocks,activeTemplate.elementLimit);
   const filteredFieldGroups=useMemo(()=>{
     const query=fieldSearch.trim().toLowerCase();
     return FIELD_GROUPS.map(group=>({...group,items:group.items.filter(([key,label])=>!query||label.toLowerCase().includes(query)||key.replace(/_/g," ").includes(query))})).filter(group=>group.items.length);
@@ -1406,7 +1412,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     try{
       const {scanImportedInvoiceText}=await import("../utils/invoiceOcrScanner.js");
       const result=await scanImportedInvoiceText(importedFile,setOcrProgress);
-      setOcrScan({...result,lines:result.lines.map(line=>({...line,selectedField:line.fieldKey||""}))});
+      setOcrScan({...result,lines:result.lines.map(line=>({...line,selectedField:line.fieldKey||"",applyToDesign:false}))});
+      setOcrShowAllLines(false);
       setOcrView("suggested");
       setHighlightedOcrLineId("");
       setMessage(result.lines.length
@@ -1423,8 +1430,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setOcrScan(previous=>previous?{
       ...previous,
       lines:previous.lines.map(line=>line.id===lineId
-        ?{...line,selectedField:fieldKey,valueBox:inferOcrValueBox({...line,selectedField:fieldKey},previous.lines)}
+        ?{...line,selectedField:fieldKey,applyToDesign:false,valueBox:inferOcrValueBox({...line,selectedField:fieldKey},previous.lines)}
         :line)
+    }:previous);
+  };
+
+  const toggleOcrBatchSelection=(lineId,checked)=>{
+    setOcrScan(previous=>previous?{
+      ...previous,
+      lines:previous.lines.map(line=>line.id===lineId?{...line,applyToDesign:checked}:line)
     }:previous);
   };
 
@@ -1467,6 +1481,34 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setOcrError("");
     const placementDescription=box.kind==="estimated"?"in the suggested space":"over the detected value";
     setMessage((FIELD_LABELS[fieldKey]||"Invoice field")+" placed "+placementDescription+". Check the preview and adjust its size or position if needed.");
+  };
+  
+  const placeSelectedOcrFields=()=>{
+    const plan=planInvoiceOcrBatchPlacement(ocrScan?.lines||[],activeTemplate.blocks,activeTemplate.elementLimit);
+    if(!plan.placements.length){
+      setOcrError("No checked fields have a clear printed value position to add together. Use the individual placement options for estimated or unclear positions.");
+      return;
+    }
+    const created=plan.placements.map(item=>makeBlock(
+      createId("ocr"),
+      "field",
+      item.fieldKey,
+      FIELD_LABELS[item.fieldKey]||"Invoice field",
+      clamp(item.box.x,0,100-item.box.w),
+      clamp(item.box.y,0,100-item.box.h),
+      clamp(item.box.w,3,48),
+      clamp(item.box.h,2,10),
+      {showLabel:false}
+    ));
+    updateActive({blocks:[...activeTemplate.blocks,...created]});
+    const createdIds=created.map(block=>block.id);
+    setSelectedBlockIds(createdIds);
+    setSelectedBlockId(createdIds[0]||"");
+    setPlacementField(created[0]?.fieldKey||"company_name");
+    setPlacingField(false);
+    setMobilePanel("design");
+    setOcrError("");
+    setMessage("Added "+created.length+" checked invoice field"+(created.length===1?"":"s")+" with detected printed positions. Review the highlighted fields on the page. Use Undo to remove the entire batch."+(plan.skippedCount?" "+plan.skippedCount+" checked line"+(plan.skippedCount===1?" was":"s were")+" left out because the field already exists, the position needs manual review, or the design limit was reached.":""));
   };
 
   const startMarqueeSelection=event=>{
@@ -2350,6 +2392,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       <strong>{suggestedOcrCount} suggested fields · {ocrScan.lines.length} text lines</strong>
                       <small>First page · English</small>
                     </div>
+                    <div className="invoice-builder-ocr-batch">
+                      <div>
+                        <strong>{ocrBatchPlan.placements.length} ready to add</strong>
+                        <small>Tick the detected printed values you want to place together. Estimated spaces and existing fields are left for individual review.</small>
+                      </div>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={placeSelectedOcrFields} disabled={!ocrBatchPlan.placements.length}>
+                        <i className="bi bi-check2-square me-1"/>Place checked fields
+                      </button>
+                    </div>
                     <div className="invoice-builder-ocr-view-switch" role="group" aria-label="Which detected text to show">
                       <button type="button" className={ocrView==="suggested"?"is-active":""} onClick={()=>setOcrView("suggested")}>Suggested fields</button>
                       <button type="button" className={ocrView==="all"?"is-active":""} onClick={()=>setOcrView("all")}>All detected text</button>
@@ -2374,6 +2425,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                                 </optgroup>
                               ))}
                             </select>
+                            {line.selectedField&&line.valueBox?.kind==="printed"&&<label className="invoice-builder-ocr-batch-select">
+                              <input type="checkbox" checked={Boolean(line.applyToDesign)} onChange={event=>toggleOcrBatchSelection(line.id,event.target.checked)}/>
+                              <span>Include</span>
+                            </label>}
                             <div className="invoice-builder-ocr-map-actions">
                               <button type="button" className={"btn btn-sm "+(highlightedOcrLineId===line.id?"btn-outline-primary":"btn-light border")} onClick={()=>setHighlightedOcrLineId(highlightedOcrLineId===line.id?"":line.id)}><i className="bi bi-eye me-1"/>{highlightedOcrLineId===line.id?"Hide area":"Show area"}</button>
                               {line.valueBox&&<button type="button" className="btn btn-sm btn-primary" disabled={!line.selectedField} onClick={()=>placeOcrMappingAtDetectedArea(line)}>{line.valueBox.kind==="estimated"?"Place in suggested space":"Place over detected value"}</button>}
@@ -2383,7 +2438,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           </div>
                         </div>
                       ))}
-                    {(ocrView==="suggested"?ocrScan.lines.filter(line=>line.selectedField):ocrScan.lines).length>30&&<div className="small text-secondary mt-2">Showing the first 30. Use field search or guided placement for other details.</div>}
+                    {ocrAvailableLineCount>30&&<button type="button" className="invoice-builder-ocr-show-more" onClick={()=>setOcrShowAllLines(value=>!value)}>
+                      {ocrShowAllLines?"Show first 30 detected lines":"Show all "+ocrAvailableLineCount+" detected lines"}
+                    </button>}
                   </div>}
                   <div className="invoice-builder-import-step-footnote">Text recognition runs in your browser. Its English language file is downloaded on first use; your document is not sent to an external OCR service.</div>
                 </div>

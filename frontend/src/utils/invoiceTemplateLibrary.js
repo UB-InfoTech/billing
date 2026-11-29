@@ -142,7 +142,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
       backgroundColor:"#ffffff",borderColor:preset.border,borderWidth:.5,borderRadius:2
     }));
     blocks.push(field("company-name","company_name",19,landscape?2.2:2.6,61,landscape?4.1:4.8,{
-      fontSize:compact?19:landscape?20:21,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
+      fontSize:compact?20.5:landscape?20:21,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
     }));
     blocks.push(field("company-address","company_address",19.2,landscape?6.4:7.6,60,landscape?2.1:2.8,{
       fontSize:10.8,color:"#596b7f",showLabel:false

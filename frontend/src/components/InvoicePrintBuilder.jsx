@@ -9,6 +9,7 @@ import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics} from "../u
 import {analyzeInvoicePagination} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
+import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceMarqueeSelection} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
 import {getInvoiceCanvasScaleSettings} from "../utils/invoiceCanvasScale.js";
@@ -140,6 +141,7 @@ const TEMPLATE_THUMBNAIL_VALUES={
 
 function renderTemplateThumbnail(preset){
   const template=createInvoiceDesignTemplate("gallery-"+preset.key,preset.key);
+  const preview=getInvoiceTemplatePreviewData(preset.key);
   return (
     <div className="invoice-builder-template-thumb" style={{aspectRatio:preset.orientation==="landscape"?"297 / 210":"210 / 297"}} aria-hidden="true">
       {template.blocks.filter(block=>block.visible!==false).map((block,index)=>{
@@ -153,6 +155,10 @@ function renderTemplateThumbnail(preset){
           fontSize:fontSize+"px",
           fontWeight:block.bold?800:500,
           fontStyle:block.italic?"italic":"normal",
+          fontFamily:block.fontFamily||"Arial",
+          lineHeight:Number(block.lineHeight)||1.12,
+          letterSpacing:(Number(block.letterSpacing)||0)*.16+"px",
+          textTransform:block.textTransform||"none",
           textAlign:block.align||"left",
           color:block.color||"#172335",
           backgroundColor:block.backgroundColor&&block.backgroundColor!=="transparent"?block.backgroundColor:"transparent",
@@ -163,13 +169,12 @@ function renderTemplateThumbnail(preset){
         };
         let content=null;
         if(block.type==="field"){
-          const value=TEMPLATE_THUMBNAIL_VALUES[block.fieldKey]||block.label||"Invoice detail";
+          const value=preview.fields[block.fieldKey]??TEMPLATE_THUMBNAIL_VALUES[block.fieldKey]??block.label??"Invoice detail";
           content=<>{block.label&&block.showLabel!==false&&<span className="template-thumb-field-label">{block.label}: </span>}{value}</>;
         }else if(block.type==="text"){
           content=block.text||block.label;
         }else if(block.type==="items_table"){
           const columns=(block.columns||[]).filter(column=>column.visible!==false);
-          const samples={sr:"01",designNumber:"ST-240",description:"Premium fabric / product",hsnCode:"5208",quantity:"12",qtyUnit:"MTR",cut:"5.5",MTR:"66",shortPcs:"2",unitPrice:"₹ 450",amount:"₹ 29,700",discount:"5%",taxable:"₹ 28,215"};
           const gridColumns=columns.map(column=>Math.max(1,Number(column.width)||1)+"fr").join(" ")||"1fr";
           content=(
             <div className="template-thumb-items" style={{borderColor:block.tableBorderColor||preset.border}}>
@@ -182,9 +187,9 @@ function renderTemplateThumbnail(preset){
                   borderBottomColor:block.tableBorderColor||preset.border
                 }}
               >{columns.map(column=><span key={column.key}>{column.label}</span>)}</div>
-              {["Premium cotton fabric","Embroidered work"].map((label,rowIndex)=>(
-                <div className="template-thumb-items-row" key={label} style={{gridTemplateColumns:gridColumns,backgroundColor:rowIndex%2?(block.tableAlternateRowBackground||"#f7f9fc"):(block.tableRowBackground||"#fff"),borderBottomColor:block.tableBorderColor||preset.border}}>
-                  {columns.map(column=><span key={column.key}>{column.key==="description"?label:(samples[column.key]||"—")}</span>)}
+              {preview.items.map((sampleRow,rowIndex)=>(
+                <div className="template-thumb-items-row" key={sampleRow.sr||rowIndex} style={{gridTemplateColumns:gridColumns,backgroundColor:rowIndex%2?(block.tableAlternateRowBackground||"#f7f9fc"):(block.tableRowBackground||"#fff"),borderBottomColor:block.tableBorderColor||preset.border}}>
+                  {columns.map(column=><span key={column.key}>{sampleRow[column.key]??"—"}</span>)}
                 </div>
               ))}
             </div>
@@ -192,15 +197,15 @@ function renderTemplateThumbnail(preset){
         }else if(block.type==="totals"){
           content=(
             <div className="template-thumb-totals">
-              <div><span>Subtotal</span><b>₹ 10,000</b></div>
-              <div><span>Discount</span><b>− ₹ 500</b></div>
-              <div><span>Taxable value</span><b>₹ 9,500</b></div>
-              <div><span>CGST</span><b>₹ 855</b></div>
-              <div><span>SGST</span><b>₹ 855</b></div>
-              <div><span>Round off</span><b>₹ 0</b></div>
-              <div className="template-thumb-total-final"><span>Invoice total</span><b>₹ 11,210</b></div>
-              <div><span>Paid</span><b>₹ 5,000</b></div>
-              <div><span>Due</span><b>₹ 6,210</b></div>
+              <div><span>Subtotal</span><b>{preview.totals.subtotal}</b></div>
+              <div><span>Discount</span><b>{preview.totals.discount}</b></div>
+              <div><span>Taxable value</span><b>{preview.totals.taxable_value}</b></div>
+              <div><span>CGST</span><b>{preview.totals.cgst}</b></div>
+              <div><span>SGST</span><b>{preview.totals.sgst}</b></div>
+              <div><span>Round off</span><b>{preview.totals.round_off}</b></div>
+              <div className="template-thumb-total-final"><span>Invoice total</span><b>{preview.totals.grand_total}</b></div>
+              <div><span>Paid</span><b>{preview.totals.amount_paid}</b></div>
+              <div><span>Due</span><b>{preview.totals.balance_due}</b></div>
             </div>
           );
         }else if(block.type==="logo"){
@@ -2675,12 +2680,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
             <div>
               <span className="invoice-builder-template-eyebrow">INVOICE DESIGN LIBRARY</span>
               <strong>Choose a professional invoice</strong>
-              <small>Preview the complete page before selecting. Your existing designs will stay safe.</small>
+              <small>See each layout with realistic sample details. Your existing design stays safe until you select it.</small>
             </div>
             <button type="button" className="btn btn-light border" onClick={()=>setShowTemplateLibrary(false)} aria-label="Close templates"><i className="bi bi-x-lg"/></button>
           </header>
           <div className="invoice-builder-template-intro">
-            <div><strong>{INVOICE_DESIGN_PRESETS.length} ready-to-use designs</strong><span>Built for real business documents and Indian GST billing.</span></div>
+            <div><strong>{INVOICE_DESIGN_PRESETS.length} ready-to-use designs</strong><span>Industry-specific layouts with sample business, customer, item and payment details.</span></div>
             <button type="button" className="btn btn-outline-primary" onClick={createBlankDesign}><i className="bi bi-plus-lg me-1"/>Start with a blank page</button>
           </div>
           <div className="invoice-builder-template-filters">
@@ -2699,7 +2704,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
             <div className="invoice-builder-template-results">
               <div className="invoice-builder-template-results-heading">
                 <strong>{visibleTemplatePresets.length} {visibleTemplatePresets.length===1?"design":"designs"} found</strong>
-                <small>Select a design to see a larger preview</small>
+                <small>Choose any card to inspect its complete layout and included details</small>
               </div>
               {visibleTemplatePresets.length?(
                 <div className="invoice-builder-template-grid">
@@ -2710,12 +2715,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       role="button"
                       tabIndex={0}
                       aria-pressed={selectedTemplatePreset?.key===preset.key}
+                      aria-label={"Select "+preset.name+" invoice design"}
                       onClick={()=>setSelectedTemplateKey(preset.key)}
                       onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setSelectedTemplateKey(preset.key);}}}
                     >
                       <div className="invoice-builder-template-card-top">
                         <span>{preset.pageSize||"A4"}</span>
                         <span>{preset.orientation==="landscape"?"Landscape":"Portrait"}</span>
+                        {selectedTemplatePreset?.key===preset.key&&<span className="invoice-builder-template-selected-label"><i className="bi bi-check-circle-fill me-1"/>Selected</span>}
                       </div>
                       <div className="invoice-builder-template-card-preview">{renderTemplateThumbnail(preset)}</div>
                       <div className="invoice-builder-template-card-copy">
@@ -2743,7 +2750,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   <small>{selectedTemplatePreset.category}</small>
                 </div>
                 <div className="invoice-builder-template-detail-preview">{renderTemplateThumbnail(selectedTemplatePreset)}</div>
-                <p>{selectedTemplatePreset.description}</p>
+                <p className="invoice-builder-template-best-for"><strong>Best for</strong>{selectedTemplatePreset.description}</p>
                 <div className="invoice-builder-template-specs">
                   <span><i className="bi bi-file-earmark" aria-hidden="true"/>{selectedTemplatePreset.pageSize||"A4"} paper</span>
                   <span><i className="bi bi-arrows-angle-expand" aria-hidden="true"/>{selectedTemplatePreset.orientation==="landscape"?"Landscape":"Portrait"}</span>
@@ -2756,7 +2763,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
             )}
           </div>
           <footer className="invoice-builder-template-footer">
-            <small>Your current design is not changed until you select “Use this design”.</small>
+            <small>These gallery values are examples only. Your own customer, invoice and payment details appear in the actual print preview. Nothing changes until you select “Use this design”.</small>
             <button type="button" className="btn btn-light border" onClick={()=>setShowTemplateLibrary(false)}>Close</button>
           </footer>
         </div>

@@ -46,7 +46,7 @@ export function analyzeInvoiceLayout(blocks=[],defaultColumns=[]){
   if(![ax,ay,aw,ah,bx,by,bw,bh].every(Number.isFinite))continue;
   const ox=Math.min(ax+aw,bx+bw)-Math.max(ax,bx),oy=Math.min(ay+ah,by+bh)-Math.max(ay,by);
   if(ox>1&&oy>1&&ox*oy>Math.min(aw*ah,bw*bh)*.18){
-   issues.push({severity:"warning",title:"Possible element overlap",detail:labelFor(a)+" overlaps "+labelFor(b)+". Confirm in print preview.",fixable:false});
+   issues.push({severity:"warning",title:"Possible element overlap",detail:labelFor(a)+" overlaps "+labelFor(b)+". Confirm in print preview.",fixable:false,blockId:a.id,overlappingBlockId:b.id});
   }
  }
  return issues;

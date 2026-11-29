@@ -1673,3 +1673,10 @@
   .invoice-builder-layer-group-items{gap:4px;margin-left:6px;padding-left:5px}
   .invoice-builder-layer-group-items>div{min-height:46px}
 }
+
+.invoice-builder-lock-note{
+  display:flex;align-items:flex-start;gap:5px;margin:0 0 9px;padding:8px 10px;
+  border:1px solid #dce7f1;border-radius:7px;background:#f5f8fc;color:#56708b;
+  font-size:11px;line-height:1.45;
+}
+.invoice-builder-layer-group.has-locked-elements .invoice-builder-layer-group-select>i{color:#587b9f}

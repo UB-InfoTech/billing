@@ -1178,7 +1178,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         ...(suggestion.type==="field"?{showLabel:false}:{}),
         ...(suggestion.fontSize?{fontSize:suggestion.fontSize}:{}),
         ...(suggestion.bold!==undefined?{bold:suggestion.bold}:{}),
-        ...(suggestion.align?{align:suggestion.align}:{})
+        ...(suggestion.align?{align:suggestion.align}:{}),
+        ...(suggestion.type==="items_table"?{autoFitText:false}:{})
       };
       if(existingIndex>=0){
         const existing=blocks[existingIndex];

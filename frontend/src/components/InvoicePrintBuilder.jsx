@@ -867,28 +867,46 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       setMessage("Unlock this element before changing its height.");
       return;
     }
-    const canvas=canvasRef.current;
-    const canvasHeight=canvas?.getBoundingClientRect()?.height||0;
-    if(!canvasHeight)return;
-    const element=Array.from(canvas.querySelectorAll("[data-invoice-block-id]"))
-      .find(node=>node.dataset.invoiceBlockId===selectedBlock.id);
-    if(!element)return;
-    const overflow=Math.max(0,element.scrollHeight-element.clientHeight);
-    if(overflow<=1){
-      setMessage("This text already fits inside its box. Font size has not been changed.");
+    const isMobile=window.matchMedia?.("(max-width: 760px)").matches||false;
+    const returnToEdit=isMobile&&mobilePanel==="settings";
+    const measureAndFit=()=>{
+      const canvas=canvasRef.current;
+      const canvasHeight=canvas?.getBoundingClientRect()?.height||0;
+      const element=canvas
+        ?Array.from(canvas.querySelectorAll("[data-invoice-block-id]"))
+          .find(node=>node.dataset.invoiceBlockId===selectedBlock.id)
+        :null;
+      const finish=()=>{if(returnToEdit)setMobilePanel("settings");};
+      if(!canvasHeight||!element){
+        setMessage("The page could not be measured. Open the Page tab and try again.");
+        finish();
+        return;
+      }
+      const overflow=Math.max(0,element.scrollHeight-element.clientHeight);
+      if(overflow<=1){
+        setMessage("This text already fits inside its box. Font size has not been changed.");
+        finish();
+        return;
+      }
+      const fitPatch=getInvoiceTextFitHeightPatch(selectedBlock,{overflowPx:overflow,canvasHeight});
+      if(!fitPatch||!fitPatch.changed){
+        setMessage("There is no more room below this element. Move it higher or widen the box to show all text.");
+        finish();
+        return;
+      }
+      updateBlock(selectedBlock.id,{h:fitPatch.h});
+      setMessage((fitPatch.capped
+        ?"Expanded the text box as far as the page allows. Move it higher or widen it to show the remaining text. "
+        :"Expanded the text box to reveal all content. "
+      )+"Font size remains "+(Number(selectedBlock.fontSize)||12)+" px.");
+      finish();
+    };
+    if(returnToEdit){
+      setMobilePanel("design");
+      window.requestAnimationFrame(()=>window.requestAnimationFrame(measureAndFit));
       return;
     }
-    const fitPatch=getInvoiceTextFitHeightPatch(selectedBlock,{overflowPx:overflow,canvasHeight});
-    if(!fitPatch||!fitPatch.changed){
-      setMessage("There is no more room below this element. Move it higher or widen the box to show all text.");
-      return;
-    }
-    updateBlock(selectedBlock.id,{h:fitPatch.h});
-    const stillClipped=fitPatch.capped;
-    setMessage((stillClipped
-      ?"Expanded the text box as far as the page allows. Move it higher or widen it to show the remaining text. "
-      :"Expanded the text box to reveal all content. "
-    )+"Font size remains "+(Number(selectedBlock.fontSize)||12)+" px.");
+    measureAndFit();
   };
   const alignSelectedBlocks=alignment=>{
     if(!areInvoiceLayersMovable(selectedArrangementBlocks)){setMessage("Unlock every selected element before arranging their positions.");return;}

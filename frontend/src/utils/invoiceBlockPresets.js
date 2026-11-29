@@ -33,4 +33,28 @@ function getInvoiceBlockPositionPresetPatch(block,preset,margin=5){
   return {x:clamp(left,0,100-width),y:clamp(top,0,100-height)};
 }
 
-export {getInvoiceBlockPositionPresetPatch};
+/**
+ * Expand a text element vertically to reveal its measured overflow.
+ * The font size is deliberately not included in the returned patch.
+ */
+function getInvoiceTextFitHeightPatch(block,{overflowPx,canvasHeight,breathingRoomPx=8}={}){
+  if(!block)return null;
+  const y=finite(block.y);
+  const height=finite(block.h);
+  const overflow=finite(overflowPx);
+  const pageHeight=finite(canvasHeight);
+  const breathingRoom=finite(breathingRoomPx);
+  if([y,height,overflow,pageHeight,breathingRoom].some(value=>value===null)
+    ||height<=0||height>100||pageHeight<=0||overflow<0||breathingRoom<0)return null;
+  if(overflow<=1)return {h:height,changed:false,capped:false};
+  const maxHeight=Math.max(height,100-y);
+  const requested=height+(overflow+breathingRoom)/pageHeight*100;
+  const nextHeight=clamp(requested,height,maxHeight);
+  return {
+    h:nextHeight,
+    changed:nextHeight>height+0.01,
+    capped:requested>maxHeight+0.01
+  };
+}
+
+export {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch};

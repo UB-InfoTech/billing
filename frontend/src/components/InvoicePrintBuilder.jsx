@@ -1336,27 +1336,36 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     selectSingleBlock("");
     setMessage("Deleted "+ids.length+" selected elements. Use Undo to restore them.");
   };
-  const loadImportedPdfReference=async()=>{
+  const loadImportedReferenceFile=async()=>{
     if(importedFile)return importedFile;
     const background=activeTemplate.background||{};
     const url=String(background.url||"");
-    if(background.type!=="pdf"||!/^\/uploads\/invoice-designs\/[a-f0-9]{24}-[a-f0-9]{24}\.pdf$/i.test(url)){
-      throw new Error("This saved PDF reference could not be loaded. Import the original PDF again to continue.");
+    const match=url.match(/^\/uploads\/invoice-designs\/[a-f0-9]{24}-[a-f0-9]{24}\.(pdf|jpe?g|png|webp)$/i);
+    if(!match){
+      throw new Error("This saved reference could not be loaded. Import the original file again to continue.");
+    }
+    const extension=match[1].toLowerCase();
+    const isPdf=extension==="pdf";
+    if((isPdf&&background.type!=="pdf")||(!isPdf&&background.type!=="image")){
+      throw new Error("The saved reference file type does not match its design settings.");
     }
     const response=await axios.get(API+url,{...auth(),responseType:"blob"});
     const blob=response.data;
     if(!blob||!Number(blob.size)){
-      throw new Error("The saved PDF reference is empty or unavailable.");
+      throw new Error("The saved reference file is empty or unavailable.");
     }
     if(Number(blob.size)>12*1024*1024){
-      throw new Error("This saved PDF is larger than the 12 MB import limit.");
+      throw new Error("This saved reference is larger than the 12 MB import limit.");
     }
     if(typeof File==="undefined"){
-      throw new Error("This browser cannot reopen the saved PDF automatically. Import the original file again.");
+      throw new Error("This browser cannot reopen the saved reference automatically. Import the original file again.");
     }
+    const mimeType=isPdf?"application/pdf":
+      extension==="png"?"image/png":
+      extension==="webp"?"image/webp":"image/jpeg";
     const safeName=String(activeTemplate.name||"Invoice reference")
       .replace(/[^a-z0-9_-]+/gi,"-").replace(/^-+|-+$/g,"").slice(0,50)||"Invoice-reference";
-    const file=new File([blob],safeName+".pdf",{type:"application/pdf"});
+    const file=new File([blob],safeName+"."+extension,{type:mimeType});
     setImportedFile(file);
     return file;
   };
@@ -1503,7 +1512,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setOcrError("");
     setHighlightedOcrLineId("");
     try{
-      const file=await loadImportedPdfReference();
+      const file=await loadImportedReferenceFile();
       if(requestId!==referenceScanRequestRef.current)return;
       const scan=await scanImportedInvoiceLayout(file,requestedPage);
       if(requestId!==referenceScanRequestRef.current)return;
@@ -1545,10 +1554,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setOcrScan(null);
     setOcrProgress({stage:"Preparing page "+selectedPage,progress:0});
     try{
-      const file=activeTemplate.background.type==="pdf"
-        ?await loadImportedPdfReference()
-        :importedFile;
-      if(!file)throw new Error("The image reference is not available in this session. Re-import it to run text recognition.");
+      const file=await loadImportedReferenceFile();
       const {scanImportedInvoiceText}=await import("../utils/invoiceOcrScanner.js");
       const result=await scanImportedInvoiceText(file,setOcrProgress,selectedPage);
       const resultPageCount=Math.max(1,Math.min(9999,Math.floor(Number(result.pageCount)||1)));

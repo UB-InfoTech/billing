@@ -2780,78 +2780,120 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 onLoad={handleActualPreviewLoad}
               />
               {printPreviewAudit&&(
-                <aside className={"invoice-builder-rendered-audit "+(printPreviewAudit.warnings.length?"has-warnings":"is-clear")} role="status" aria-live="polite">
-                  <strong><i className={"bi "+(printPreviewAudit.hasErrors?"bi-x-circle":printPreviewAudit.warnings.length?"bi-exclamation-triangle":"bi-check-circle")}/>{printPreviewAudit.pageCount} page{printPreviewAudit.pageCount===1?"":"s"} measured{Number.isFinite(printPreviewAudit.expectedInvoiceItemCount)?" · "+printPreviewAudit.renderedInvoiceItemCount+"/"+printPreviewAudit.expectedInvoiceItemCount+" invoice items verified":""} · {printPreviewAudit.hasErrors?printPreviewAudit.warnings.filter(issue=>issue.severity==="error").length+" critical issue(s) blocking print":printPreviewAudit.warnings.length?printPreviewAudit.warnings.length+" issue"+(printPreviewAudit.warnings.length===1?"":"s")+" to review":"No measured clipping detected"}</strong>
+                <aside className={"invoice-builder-rendered-audit "+(printPreviewAudit.hasErrors?"has-errors":printPreviewAudit.warnings.length?"has-warnings":"is-clear")} aria-labelledby="invoice-builder-rendered-audit-title" aria-live="polite">
+                  <header className="invoice-builder-rendered-audit-header">
+                    <div className="invoice-builder-rendered-audit-title">
+                      <span className={"invoice-builder-rendered-audit-status "+(printPreviewAudit.hasErrors?"is-blocked":printPreviewAudit.warnings.length?"is-review":"is-clear")}>
+                        <i className={"bi "+(printPreviewAudit.hasErrors?"bi-exclamation-octagon-fill":printPreviewAudit.warnings.length?"bi-exclamation-circle":"bi-check-circle-fill")}/>
+                        {printPreviewAudit.hasErrors?"Printing paused":printPreviewAudit.warnings.length?"Review recommended":"Print looks good"}
+                      </span>
+                      <h3 id="invoice-builder-rendered-audit-title">Actual print check</h3>
+                      <p>{printPreviewAudit.pageCount} page{printPreviewAudit.pageCount===1?"":"s"} measured in this browser{Number.isFinite(printPreviewAudit.expectedInvoiceItemCount)?" · "+printPreviewAudit.renderedInvoiceItemCount+" of "+printPreviewAudit.expectedInvoiceItemCount+" invoice items found":""}</p>
+                    </div>
+                  </header>
+                  <div className="invoice-builder-rendered-audit-counts">
+                    <div className={printPreviewAudit.hasErrors?"has-count-issues":""}>
+                      <strong>{printPreviewAudit.warnings.filter(issue=>issue.severity==="error").length}</strong><span>Critical</span>
+                    </div>
+                    <div>
+                      <strong>{printPreviewAudit.warnings.filter(issue=>issue.severity!=="error").length}</strong><span>Warnings</span>
+                    </div>
+                    <div>
+                      <strong>{printPreviewAudit.pageCount}</strong><span>Pages checked</span>
+                    </div>
+                  </div>
                   {renderedLayoutOptimizationSuggestions.length>0&&(
-                    <section className="invoice-builder-coordinated-optimizer" aria-label="Coordinated invoice layout optimizer">
+                    <section className="invoice-builder-coordinated-optimizer" aria-label="Suggested layout improvements">
                       <div className="invoice-builder-coordinated-optimizer-heading">
-                        <div><strong>Coordinated layout optimizer</strong><small>{renderedLayoutOptimizationSuggestions.length} safe change(s) based on this rendered preview</small></div>
-                        <button type="button" className="btn btn-sm btn-outline-primary" onClick={openRenderedLayoutPlanPreview}>Review combined fixes</button>
+                        <div><strong>Suggested layout improvements</strong><small>{renderedLayoutOptimizationSuggestions.length} safe change(s) available</small></div>
+                        <button type="button" className="btn btn-primary" onClick={openRenderedLayoutPlanPreview}>Preview fixes</button>
                       </div>
-                      <p>Uses measured item-row height and closing-section collisions to suggest safe column, text, table-space or closing-element changes. Page count and clipping are rechecked when you reopen Actual print.</p>
+                      <p>Review the changes before applying. Invoice quantities, rates, discounts, taxes, totals and payments stay unchanged.</p>
                       {renderedLayoutPlanPreview&&(
                         <div className="invoice-builder-coordinated-review">
                           <div className="invoice-builder-layout-plan-review-heading">
-                            <div><strong>Before and after</strong><small>{printPreviewAudit.pageCount} page(s) measured before these changes · {renderedLayoutPlanPreview.appliedCount} ready to apply</small></div>
+                            <div><strong>Before and after</strong><small>{printPreviewAudit.pageCount} page(s) measured · {renderedLayoutPlanPreview.appliedCount} safe change(s) ready</small></div>
                             <button type="button" className="btn btn-sm btn-light border" onClick={()=>setRenderedLayoutPlanPreview(null)}>Close</button>
                           </div>
                           <ul>{renderedLayoutPlanPreview.changes.map(change=><li key={change.id}><div><b>{change.title}</b><small>{change.summary}</small></div></li>)}</ul>
-                          <small className="invoice-builder-coordinated-review-note">These are safe layout recommendations, not a promise of fewer pages. The next preview runs the paginator again and measures the real result. Invoice quantities, rates, discounts, taxes, totals and payments are not changed.</small>
+                          <small className="invoice-builder-coordinated-review-note">These changes are not a promise of fewer pages. Reopen Actual print after applying to measure the result and recalculate page breaks.</small>
                           <div className="invoice-builder-layout-plan-actions">
-                            <button type="button" className="btn btn-sm btn-light border" onClick={()=>setRenderedLayoutPlanPreview(null)}>Keep current design</button>
-                            <button type="button" className="btn btn-sm btn-primary" onClick={applyRenderedLayoutPlanPreview}>Apply reviewed changes</button>
+                            <button type="button" className="btn btn-light border" onClick={()=>setRenderedLayoutPlanPreview(null)}>Keep current design</button>
+                            <button type="button" className="btn btn-primary" onClick={applyRenderedLayoutPlanPreview} disabled={!renderedLayoutPlanPreview.appliedCount}>Apply {renderedLayoutPlanPreview.appliedCount} safe {renderedLayoutPlanPreview.appliedCount===1?"fix":"fixes"}</button>
                           </div>
+                          <small className="invoice-builder-coordinated-review-undo">Use Undo in the designer to restore the previous design.</small>
                         </div>
                       )}
                     </section>
                   )}
                   {printPreviewAudit.pageLayouts?.length>0&&(
-                    <div className="invoice-builder-page-inspector">
-                      <strong>Page-by-page layout</strong>
+                    <section className="invoice-builder-page-inspector" aria-label="Page-by-page print summary">
+                      <div className="invoice-builder-audit-section-heading"><strong>Page-by-page summary</strong><span>{printPreviewAudit.pageLayouts.length} pages</span></div>
                       <div className="invoice-builder-page-inspector-list">
                         {printPageNavigation.map(page=>(
                           <div className="invoice-builder-page-inspector-item" key={page.pageNumber}>
-                            <div><b>Page {page.pageNumber}</b><span>{page.closingOnly?"Closing details only":page.itemCount+" item row"+(page.itemCount===1?"":"s")}</span></div>
+                            <div className="invoice-builder-page-inspector-item-heading">
+                              <div><b>Page {page.pageNumber}</b><span>{page.closingOnly?"Closing details only":page.itemCount+" item row"+(page.itemCount===1?"":"s")}</span></div>
+                              <span className={"invoice-builder-page-inspector-state "+(page.errorCount?"has-errors":page.warningCount?"has-warnings":"is-clear")}>{page.errorCount?page.errorCount+" critical":page.warningCount?page.warningCount+" warning(s)":"Clear"}</span>
+                            </div>
                             {page.renderedItemHeightMm!==null&&page.itemCapacityMm>0&&<small>Item rows use {page.renderedItemHeightMm.toFixed(1)} of {page.itemCapacityMm.toFixed(1)} mm ({page.itemSpaceUsedPercent}%)</small>}
                             {page.reservedClosingSpaceMm>0.5&&<small>Reserves {page.reservedClosingSpaceMm.toFixed(1)} mm for closing details</small>}
-                            <div className="d-flex align-items-center justify-content-between gap-2">
-                              <small className={page.errorCount?"text-danger":page.warningCount?"text-warning":"text-success"}>{page.errorCount?page.errorCount+" critical":page.warningCount?page.warningCount+" warning(s)":"No page issues"}{page.errorCount&&page.warningCount?" · "+page.warningCount+" warning(s)":""}</small>
-                              <button type="button" className="btn btn-sm btn-outline-primary" onClick={()=>jumpToPrintPage(page.pageNumber)} aria-label={"View invoice page "+page.pageNumber}>View page</button>
-                            </div>
+                            <button type="button" className="btn btn-outline-primary" onClick={()=>jumpToPrintPage(page.pageNumber)} aria-label={"View invoice page "+page.pageNumber}>View this page <i className="bi bi-arrow-up-right ms-1"/></button>
                           </div>
                         ))}
                       </div>
+                    </section>
+                  )}
+                  {printPreviewAudit.warnings.length>0?(
+                    <section className="invoice-builder-rendered-findings" aria-label="Print issues and corrections">
+                      <div className="invoice-builder-audit-section-heading">
+                        <div><strong>Issues to review</strong><small>{printPreviewAudit.warnings.length} finding(s) in the measured preview</small></div>
+                        {printPreviewAudit.warnings.length>8&&<button type="button" className="btn btn-light border" onClick={()=>setShowAllPrintWarnings(value=>!value)}>{showAllPrintWarnings?"Show fewer":"Show all "+printPreviewAudit.warnings.length}</button>}
+                      </div>
+                      <ul>{(showAllPrintWarnings?printPreviewAudit.warnings:printPreviewAudit.warnings.slice(0,8)).map((issue,index)=>{
+                        const issueBlock=activeTemplate.blocks.find(block=>block.id===issue.blockId);
+                        const shrinkableWarnings=["Text or totals may be clipped","Item table may be too wide","An item cell is clipped","An item row is taller than planned","An item row overlaps invoice closing details","An item row exceeds the table area","An item row extends beyond the page","Blank table content may be clipped","Invoice items exceed their allocated page space"];
+                        const canReduceText=issueBlock&&issueBlock.visible!==false&&["field","text","totals","blank_table","items_table"].includes(issue.blockType)&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
+                        const canOptimizeColumn=Boolean(issueBlock&&issueBlock.type==="items_table"&&issue.title==="An invoice item row is taller than planned"&&issue.columnKey&&issue.actualLines>issue.estimatedLines&&buildInvoiceColumnOptimizationPreview(issueBlock,issue,previewColumns));
+                        return <li key={issue.id||index} className={issue.severity==="error"?"is-error":"is-warning"}>
+                          <div className="invoice-builder-rendered-finding-meta">
+                            <span className={issue.severity==="error"?"is-error":"is-warning"}>{issue.severity==="error"?"Critical":"Warning"}</span>
+                            {Number(issue.pageNumber)>0&&<span>Page {issue.pageNumber}</span>}
+                          </div>
+                          <div className="invoice-builder-rendered-finding-copy"><strong>{issue.title}</strong><p>{issue.detail}</p></div>
+                          <div className="invoice-builder-rendered-finding-actions">
+                            {Number(issue.pageNumber)>0&&<button type="button" className="btn btn-light border" onClick={()=>jumpToPrintPage(issue.pageNumber)}><i className="bi bi-file-earmark-text me-1"/>View page {issue.pageNumber}</button>}
+                            {issue.blockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.blockId);closeActualPrintPreview();}}><i className="bi bi-pencil me-1"/>Edit element</button>}
+                            {issue.overlappingBlockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.overlappingBlockId);closeActualPrintPreview();}}><i className="bi bi-layers me-1"/>Edit overlapping element</button>}
+                            {canReduceText&&<button type="button" className="btn btn-outline-primary" onClick={()=>{const result=reduceInvoiceBlockFontSize(activeTemplate.blocks,issue.blockId,1);if(result.changed){updateActive({blocks:result.blocks});selectSingleBlock(issue.blockId);closeActualPrintPreview();setMessage("Text size reduced by up to 1 pt. Reopen Actual print to check the result. Use Undo to restore the previous size.");}}}><i className="bi bi-type me-1"/>Reduce text by up to 1 pt</button>}
+                            {canOptimizeColumn&&<button type="button" className="btn btn-outline-primary" onClick={()=>openColumnOptimizationPreview(issue)}><i className="bi bi-layout-three-columns me-1"/>Compare column widths</button>}
+                          </div>
+                        </li>;
+                      })}</ul>
+                    </section>
+                  ):(
+                    <div className="invoice-builder-rendered-audit-success">
+                      <i className="bi bi-check-circle-fill"/>
+                      <div><strong>No measured clipping detected</strong><p>The rendered pages passed the current layout checks. Confirm the browser print-dialog settings below before printing.</p></div>
                     </div>
                   )}
-                  {printPreviewAudit.warnings.length>0&&(
-                    <>
-                    <ul>{(showAllPrintWarnings?printPreviewAudit.warnings:printPreviewAudit.warnings.slice(0,8)).map((issue,index)=>{
-                    const issueBlock=activeTemplate.blocks.find(block=>block.id===issue.blockId);
-                    const shrinkableWarnings=["Text or totals may be clipped","Item table may be too wide","An item cell is clipped","An item row is taller than planned","An item row overlaps invoice closing details","An item row exceeds the table area","An item row extends beyond the page","Blank table content may be clipped","Invoice items exceed their allocated page space"];
-                    const canReduceText=issueBlock&&issueBlock.visible!==false&&["field","text","totals","blank_table","items_table"].includes(issue.blockType)&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
-                    const canOptimizeColumn=Boolean(issueBlock&&issueBlock.type==="items_table"&&issue.title==="An invoice item row is taller than planned"&&issue.columnKey&&issue.actualLines>issue.estimatedLines&&buildInvoiceColumnOptimizationPreview(issueBlock,issue,previewColumns));
-                    return <li key={issue.id||index}><div><b>{issue.title}</b> — {issue.detail}</div>{Number(issue.pageNumber)>0&&<button type="button" className="invoice-builder-audit-edit" onClick={()=>jumpToPrintPage(issue.pageNumber)}>View page {issue.pageNumber}</button>}{issue.blockId&&<button type="button" className="invoice-builder-audit-edit" onClick={()=>{selectSingleBlock(issue.blockId);closeActualPrintPreview();}}>Edit this element</button>}{issue.overlappingBlockId&&<button type="button" className="invoice-builder-audit-edit" onClick={()=>{selectSingleBlock(issue.overlappingBlockId);closeActualPrintPreview();}}>Edit overlapping element</button>}{canReduceText&&<button type="button" className="invoice-builder-audit-edit" onClick={()=>{const result=reduceInvoiceBlockFontSize(activeTemplate.blocks,issue.blockId,1);if(result.changed){updateActive({blocks:result.blocks});selectSingleBlock(issue.blockId);closeActualPrintPreview();setMessage("Text size reduced by up to 1 pt. Reopen Actual print to check the result. Use Undo to restore the previous size.");}}}>Reduce text size by up to 1 pt</button>}{canOptimizeColumn&&<button type="button" className="invoice-builder-audit-edit" onClick={()=>openColumnOptimizationPreview(issue)}>Preview column width change</button>}</li>;
-                  })}</ul>
-                    {columnOptimizationPreview&&(
-                      <section className="invoice-builder-column-width-preview" aria-label="Column width comparison">
-                        <div className="invoice-builder-column-width-preview-heading">
-                          <div><strong>Preview recommended column widths</strong><small>{columnOptimizationPreview.targetColumnLabel} · {columnOptimizationPreview.currentTargetWidth.toFixed(1)}% → {columnOptimizationPreview.suggestedTargetWidth.toFixed(1)}%</small></div>
-                          <button type="button" className="btn btn-sm btn-light border" onClick={()=>setColumnOptimizationPreview(null)}>Close</button>
-                        </div>
-                        <p>Compare every visible column before applying. The total remains 100%; hidden columns and column order are preserved.</p>
-                        <div className="invoice-builder-column-width-comparison">
-                          <div><b>Current</b>{columnOptimizationPreview.beforeColumns.filter(column=>column&&column.visible!==false).map(column=><div className="invoice-builder-column-width-row" key={column.key}><span>{column.label||column.key}</span><strong>{Number(column.width).toFixed(1)}%</strong><div className="invoice-builder-column-width-track"><i style={{width:Math.max(0,Math.min(100,Number(column.width)))+"%"}}/></div></div>)}</div>
-                          <div><b>Proposed</b>{columnOptimizationPreview.afterColumns.filter(column=>column&&column.visible!==false).map(column=><div className={"invoice-builder-column-width-row"+(column.key===columnOptimizationPreview.targetColumnKey?" is-target":"")} key={column.key}><span>{column.label||column.key}</span><strong>{Number(column.width).toFixed(1)}%</strong><div className="invoice-builder-column-width-track"><i style={{width:Math.max(0,Math.min(100,Number(column.width)))+"%"}}/></div></div>)}</div>
-                        </div>
-                        <div className="invoice-builder-column-width-preview-summary"><strong>Table width: {columnOptimizationPreview.visibleTotalBefore.toFixed(1)}% → {columnOptimizationPreview.visibleTotalAfter.toFixed(1)}%</strong><small>This gives the identified column more room to reduce wrapping. Review Actual print after applying; other rows may wrap differently too.</small></div>
-                        <div className="invoice-builder-column-width-preview-actions">
-                          <button type="button" className="btn btn-sm btn-light border" onClick={()=>setColumnOptimizationPreview(null)}>Keep current widths</button>
-                          <button type="button" className="btn btn-sm btn-primary" onClick={applyColumnOptimizationPreview}>Apply recommended widths</button>
-                        </div>
-                      </section>
-                    )}
-                    {printPreviewAudit.warnings.length>8&&<button type="button" className="invoice-builder-audit-edit" onClick={()=>setShowAllPrintWarnings(value=>!value)}>{showAllPrintWarnings?"Show fewer issues":"Show all "+printPreviewAudit.warnings.length+" issues"}</button>}
-                    </>
+                  {columnOptimizationPreview&&(
+                    <section className="invoice-builder-column-width-preview" aria-label="Column width comparison">
+                      <div className="invoice-builder-column-width-preview-heading">
+                        <div><strong>Preview recommended column widths</strong><small>{columnOptimizationPreview.targetColumnLabel} · {columnOptimizationPreview.currentTargetWidth.toFixed(1)}% → {columnOptimizationPreview.suggestedTargetWidth.toFixed(1)}%</small></div>
+                        <button type="button" className="btn btn-sm btn-light border" onClick={()=>setColumnOptimizationPreview(null)}>Close</button>
+                      </div>
+                      <p>Compare every visible column before applying. The total remains 100%; hidden columns and column order are preserved.</p>
+                      <div className="invoice-builder-column-width-comparison">
+                        <div><b>Current</b>{columnOptimizationPreview.beforeColumns.filter(column=>column&&column.visible!==false).map(column=><div className="invoice-builder-column-width-row" key={column.key}><span>{column.label||column.key}</span><strong>{Number(column.width).toFixed(1)}%</strong><div className="invoice-builder-column-width-track"><i style={{width:Math.max(0,Math.min(100,Number(column.width)))+"%"}}/></div></div>)}</div>
+                        <div><b>Proposed</b>{columnOptimizationPreview.afterColumns.filter(column=>column&&column.visible!==false).map(column=><div className={"invoice-builder-column-width-row"+(column.key===columnOptimizationPreview.targetColumnKey?" is-target":"")} key={column.key}><span>{column.label||column.key}</span><strong>{Number(column.width).toFixed(1)}%</strong><div className="invoice-builder-column-width-track"><i style={{width:Math.max(0,Math.min(100,Number(column.width)))+"%"}}/></div></div>)}</div>
+                      </div>
+                      <div className="invoice-builder-column-width-preview-summary"><strong>Table width: {columnOptimizationPreview.visibleTotalBefore.toFixed(1)}% → {columnOptimizationPreview.visibleTotalAfter.toFixed(1)}%</strong><small>This gives the identified column more room to reduce wrapping. Review Actual print after applying; other rows may wrap differently too.</small></div>
+                      <div className="invoice-builder-column-width-preview-actions">
+                        <button type="button" className="btn btn-light border" onClick={()=>setColumnOptimizationPreview(null)}>Keep current widths</button>
+                        <button type="button" className="btn btn-primary" onClick={applyColumnOptimizationPreview}>Apply recommended widths</button>
+                      </div>
+                    </section>
                   )}
                 </aside>
               )}

@@ -2166,3 +2166,66 @@
   .invoice-builder-ocr-batch-select{min-height:38px;padding:6px 10px}
   .invoice-builder-ocr-show-more{min-height:44px}
 }
+
+
+/* Imported PDF page selector */
+.invoice-builder-reference-page-control{
+  display:grid;
+  gap:6px;
+  margin:-2px 0 12px;
+  padding:10px;
+  border:1px solid #d8e5f1;
+  border-radius:9px;
+  background:#f6f9fd;
+}
+.invoice-builder-reference-page-control>label{
+  margin:0;
+  color:#385876;
+  font-size:11px;
+  font-weight:800;
+}
+.invoice-builder-reference-page-control>div{
+  display:grid;
+  grid-template-columns:minmax(64px,82px) auto minmax(86px,110px);
+  align-items:center;
+  gap:7px;
+}
+.invoice-builder-reference-page-control input{
+  width:100%;
+  min-width:0;
+  min-height:38px;
+  padding:6px 8px;
+  border:1px solid #cfdbe8;
+  border-radius:7px;
+  background:#fff;
+  color:#29445f;
+  font-size:13px;
+  font-weight:750;
+}
+.invoice-builder-reference-page-control>div>span{
+  color:#71869b;
+  font-size:10px;
+  white-space:nowrap;
+}
+.invoice-builder-reference-page-control .btn{
+  min-height:38px;
+  padding:6px 9px;
+  font-size:10px;
+  font-weight:750;
+}
+.invoice-builder-reference-page-control>small{
+  color:#6e8298;
+  font-size:10px;
+  line-height:1.45;
+}
+.invoice-builder-reference-page-control .invoice-builder-reference-page-note{
+  color:#8b6b30;
+}
+@media(max-width:760px){
+  .invoice-builder-reference-page-control{gap:7px;padding:10px}
+  .invoice-builder-reference-page-control>label{font-size:11px}
+  .invoice-builder-reference-page-control>div{grid-template-columns:minmax(64px,84px) auto minmax(90px,112px);gap:8px}
+  .invoice-builder-reference-page-control input{min-height:42px;font-size:14px}
+  .invoice-builder-reference-page-control .btn{min-height:42px;font-size:11px}
+  .invoice-builder-reference-page-control>small{font-size:10px}
+}

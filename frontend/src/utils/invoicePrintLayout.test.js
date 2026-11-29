@@ -1423,6 +1423,26 @@ test("small text and field elements remain subject to print readability checks",
  assert.equal(warnings.filter(issue=>issue.title==="Element may be too small").length,2);
 });
 
+test("all built-in decorative accents keep their exact dimensions after safe layout review",()=>{
+ INVOICE_DESIGN_PRESETS.forEach(preset=>{
+  const design=createInvoiceDesignTemplate("decoration-qa-"+preset.key,preset.key);
+  const decorations=design.blocks.filter(block=>["shape","divider"].includes(block.type));
+  const warnings=analyzeInvoiceLayout(design.blocks,preset.columns);
+  const smallDecorationIds=new Set(warnings
+    .filter(issue=>issue.title==="Element may be too small")
+    .map(issue=>issue.blockId));
+  decorations.forEach(block=>{
+   assert.equal(smallDecorationIds.has(block.id),false,preset.key+" does not warn that "+block.id+" is unreadable text");
+  });
+  const fixed=applySafeInvoiceLayoutFixes(design.blocks,preset.columns);
+  decorations.forEach(block=>{
+   const after=fixed.blocks.find(item=>item.id===block.id);
+   assert.equal(after.w,block.w,preset.key+" preserves "+block.id+" width");
+   assert.equal(after.h,block.h,preset.key+" preserves "+block.id+" height");
+  });
+ });
+});
+
 test("overlap findings identify both affected elements without treating overlap as auto-fixable",()=>{
  const warnings=analyzeInvoiceLayout([
   {id:"first",type:"text",label:"Invoice title",x:5,y:5,w:40,h:12,visible:true},

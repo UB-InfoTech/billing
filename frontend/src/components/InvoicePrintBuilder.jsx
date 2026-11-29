@@ -754,7 +754,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
   const nudgeSelectedBlocks=(dx,dy,step=1)=>{
     const selection=selectedArrangementBlocks;
-    if(selection.some(block=>isInvoiceLayerLocked(block))){setMessage("Unlock every selected element before moving it.");return;}
+    if(!areInvoiceLayersMovable(selection)){setMessage("Unlock every selected element before moving it.");return;}
     if(selection.length>1&&selectedArrangementBounds){
       const moveX=clamp(dx*step,-selectedArrangementBounds.left,100-selectedArrangementBounds.right);
       const moveY=clamp(dy*step,-selectedArrangementBounds.top,100-selectedArrangementBounds.bottom);
@@ -802,7 +802,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
   const moveSelectedBlocksTo=(axis,value)=>{
     if(!selectedArrangementBounds||!["x","y"].includes(axis))return;
-    if(selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))){setMessage("Unlock every selected element before changing its position.");return;}
+    if(!areInvoiceLayersMovable(selectedArrangementBlocks)){setMessage("Unlock every selected element before changing its position.");return;}
     if(String(value).trim()==="")return;
     const requested=Number(value);
     if(!Number.isFinite(requested))return;
@@ -843,7 +843,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     if(patch)updateBlock(selectedBlock.id,patch);
   };
   const alignSelectedBlocks=alignment=>{
-    if(selectedArrangementBlocks.some(block=>isInvoiceLayerLocked(block))){setMessage("Unlock every selected element before arranging their positions.");return;}
+    if(!areInvoiceLayersMovable(selectedArrangementBlocks)){setMessage("Unlock every selected element before arranging their positions.");return;}
     const blocksToArrange=selectedPersistentGroupId
       ?activeTemplate.blocks.filter(block=>block.groupId===selectedPersistentGroupId)
       :selectedBlocks;
@@ -1434,7 +1434,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const isSelectedGroupMove=selectedBlocks.length>1&&selectedBlocks.some(item=>item.id===block.id);
     const isGroupMove=isSavedGroupMove||isSelectedGroupMove;
     const moveBlocks=isSavedGroupMove?savedGroupBlocks:isSelectedGroupMove?selectedBlocks:[];
-    if(moveBlocks.some(item=>isInvoiceLayerLocked(item)))return;
+    if(!areInvoiceLayersMovable(moveBlocks))return;
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     if(isSavedGroupMove){
@@ -1460,7 +1460,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
   const startGroupResize=(event,blocks,handle="se")=>{
     if(!Array.isArray(blocks)||blocks.length<2)return;
-    if(blocks.some(block=>isInvoiceLayerLocked(block))){setMessage("Unlock every selected element before resizing them together.");return;}
+    if(!areInvoiceLayersMovable(blocks)){setMessage("Unlock every selected element before resizing them together.");return;}
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -2490,16 +2490,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 :<div className="invoice-builder-layer-list" aria-live="polite">
                   {filteredLayerRows.map(row=>row.type==="group"?(
                     <div
-                      className={"invoice-builder-layer-group"+(row.blocks.some(block=>selectedBlockIds.includes(block.id))?" is-selected":"")+(row.blocks.some(block=>isInvoiceLayerLocked(block))?" has-locked-elements":"")+(layerDropTargetId==="group:"+row.id?" is-drop-target":"")}
+                      className={"invoice-builder-layer-group"+(row.blocks.some(block=>selectedBlockIds.includes(block.id))?" is-selected":"")+(activeTemplate.blocks.some(block=>block.groupId===row.id&&isInvoiceLayerLocked(block))?" has-locked-elements":"")+(layerDropTargetId==="group:"+row.id?" is-drop-target":"")}
                       key={"group-"+row.id}
                       onDragOver={event=>handleLayerDragOver(event,"group:"+row.id)}
-                      onDrop={event=>handleLayerDrop(event,row.blocks.map(block=>block.id))}
+                      onDrop={event=>handleLayerDrop(event,activeTemplate.blocks.filter(block=>block.groupId===row.id).map(block=>block.id))}
                     >
                       <div className="invoice-builder-layer-group-heading">
                         <span className="invoice-builder-layer-grip" draggable onDragStart={event=>startLayerDrag(event,row.blocks.map(block=>block.id))} onDragEnd={clearLayerDrag} title="Drag to move this group" aria-hidden="true"><i className="bi bi-grip-vertical"/></span>
                         <button type="button" className="invoice-builder-layer-group-select" onClick={()=>selectLayerGroup(row.id)} aria-pressed={row.blocks.some(block=>selectedBlockIds.includes(block.id))}>
                           <i className="bi bi-folder-fill"/>
-                          <span><strong>{row.name}</strong><small>{row.blocks.length} element(s) · {row.blocks.filter(block=>isInvoiceLayerLocked(block)).length} locked</small></span>
+                          <span><strong>{row.name}</strong><small>{activeTemplate.blocks.filter(block=>block.groupId===row.id).length} element(s) · {activeTemplate.blocks.filter(block=>block.groupId===row.id&&isInvoiceLayerLocked(block)).length} locked</small></span>
                         </button>
                         <span className="invoice-builder-layer-mobile-order" role="group" aria-label="Change group layer order">
                           <button type="button" aria-label="Bring group forward" title="Bring forward" onClick={()=>moveLayerIds(row.blocks.map(block=>block.id),1)}><i className="bi bi-chevron-up"/></button>
@@ -2508,10 +2508,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                         <button type="button" className="invoice-builder-layer-collapse" onClick={()=>toggleCollapsedLayerGroup(row.id)} aria-label={collapsedLayerGroups.includes(row.id)?"Expand group":"Collapse group"} aria-expanded={!collapsedLayerGroups.includes(row.id)}>
                           <i className={"bi "+(collapsedLayerGroups.includes(row.id)?"bi-chevron-right":"bi-chevron-down")}/>
                         </button>
-                        <button type="button" className="invoice-builder-layer-lock" aria-label={(row.blocks.every(block=>isInvoiceLayerLocked(block))?"Unlock ":"Lock ")+row.name} aria-pressed={row.blocks.every(block=>isInvoiceLayerLocked(block))} title={row.blocks.every(block=>isInvoiceLayerLocked(block))?"Unlock entire group":"Lock entire group"} onClick={()=>toggleLayerGroupLock(row.id)}>
+                        <button type="button" className="invoice-builder-layer-lock" aria-label={(activeTemplate.blocks.filter(block=>block.groupId===row.id).length>0&&activeTemplate.blocks.filter(block=>block.groupId===row.id).every(isInvoiceLayerLocked)?"Unlock ":"Lock ")+row.name} aria-pressed={row.blocks.every(block=>isInvoiceLayerLocked(block))} title={row.blocks.every(block=>isInvoiceLayerLocked(block))?"Unlock entire group":"Lock entire group"} onClick={()=>toggleLayerGroupLock(row.id)}>
                           <i className={"bi "+(row.blocks.every(block=>isInvoiceLayerLocked(block))?"bi-lock-fill":"bi-unlock")}/>
                         </button>
-                        <button type="button" className="invoice-builder-layer-visibility" aria-label={(row.blocks.every(block=>block.visible===false)?"Show ":"Hide ")+row.name} aria-pressed={row.blocks.some(block=>block.visible!==false)} title={row.blocks.every(block=>block.visible===false)?"Show group":"Hide group"} onClick={()=>toggleLayerGroupVisibility(row.id)}>
+                        <button type="button" className="invoice-builder-layer-visibility" aria-label={(activeTemplate.blocks.filter(block=>block.groupId===row.id).every(block=>block.visible===false)?"Show ":"Hide ")+row.name} aria-pressed={activeTemplate.blocks.some(block=>block.groupId===row.id&&block.visible!==false)} title={row.blocks.every(block=>block.visible===false)?"Show group":"Hide group"} onClick={()=>toggleLayerGroupVisibility(row.id)}>
                           <i className={"bi "+(row.blocks.every(block=>block.visible===false)?"bi-eye-slash":"bi-eye")}/>
                         </button>
                       </div>

@@ -235,6 +235,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [canvasFitScale,setCanvasFitScale]=useState(1);
   const [canvasZoom,setCanvasZoom]=useState(1);
   const [showPrintCheck,setShowPrintCheck]=useState(false);
+  const [showAllDesignWarnings,setShowAllDesignWarnings]=useState(false);
   const [uploading,setUploading]=useState(false);
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
@@ -1998,7 +1999,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 {!previewRecordId&&<small className="invoice-builder-preview-help">No invoice needed. Check the design with sample details first; nothing will be saved.</small>}
               </div>
               <div className="invoice-builder-page-settings">
-                <button type="button" className={"btn btn-sm "+(designWarnings.length?"btn-outline-warning":"btn-light border")} onClick={()=>setShowPrintCheck(value=>!value)} aria-expanded={showPrintCheck} title="Review potential print-layout issues"><i className="bi bi-clipboard-check me-1"/>{showPrintCheck?"Hide print check":"Print check"} {designWarnings.length?("(" +designWarnings.length+")"):"✓"}</button>
+                <button type="button" className={"invoice-builder-layout-review-trigger "+(designWarnings.some(issue=>issue.severity==="error")?"has-errors":designWarnings.length?"has-warnings":"is-clear")} onClick={()=>setShowPrintCheck(value=>!value)} aria-expanded={showPrintCheck} aria-controls="invoice-builder-layout-review" title="Review invoice layout, text fit and overlapping elements"><i className="bi bi-clipboard2-check"/><span>{showPrintCheck?"Hide layout review":"Review layout"}</span><b>{designWarnings.length||"✓"}</b></button>
                 <label>Paper</label><select value={activeTemplate.pageSize} onChange={event=>setPageSize(event.target.value)}><option value="A4">A4</option><option value="A5">A5</option><option value="Letter">Letter</option></select>
                 <select aria-label="Page orientation" value={activeTemplate.orientation} onChange={event=>updateActive({orientation:event.target.value})}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
                 <details className="invoice-builder-margin-settings"><summary>Margins</summary><div className="invoice-builder-margin-popover"><strong>Printable area (mm)</strong><div className="invoice-builder-margin-grid">{[["Top","top"],["Right","right"],["Bottom","bottom"],["Left","left"]].map(([label,key])=><label key={key}>{label}<input type="number" min="0" max="25" step="1" className="form-control form-control-sm" value={printMargins[key]??0} onChange={event=>updateActive({printMargins:{...printMargins,[key]:Math.max(0,Math.min(25,Number(event.target.value)||0))}})}/></label>)}</div><button type="button" className="btn btn-sm btn-outline-primary w-100 mt-2" onClick={()=>updateActive({printMargins:{top:4,right:4,bottom:4,left:4}})}>Set 4 mm printer-safe margins</button><small>4 mm is a common safe distance for ordinary printers, not a guarantee for every device. Elements are positioned inside this printable area. Imported reference backgrounds stay full-page.</small></div></details>
@@ -2007,13 +2008,71 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
               </div>
             </div>
 
-            {showPrintCheck&&<div ref={printCheckRef} className="invoice-builder-print-check" role="status"><div className="invoice-builder-print-check-heading"><strong>{designWarnings.length?("Layout check · "+designWarnings.length+" issue"+(designWarnings.length===1?"":"s")+" to review"):"Layout check · No estimated issues found"}</strong><button type="button" className="btn btn-sm btn-light border" onClick={()=>setShowPrintCheck(false)}>Close</button></div>{layoutOptimizationSuggestions.length>0&&<section className="invoice-builder-optimization"><div className="invoice-builder-optimization-heading"><div><strong>Layout assistant</strong><small>{layoutOptimizationSuggestions.length} safe suggestion(s) available · review before applying</small></div><button type="button" className="btn btn-sm btn-primary" onClick={openLayoutPlanPreview}>Review changes</button></div><ul>{layoutOptimizationSuggestions.map(suggestion=><li key={suggestion.id}><div><b>{suggestion.title}</b><small>{suggestion.detail}</small></div><button type="button" className="btn btn-sm btn-outline-primary" onClick={()=>applyLayoutSuggestion(suggestion)}>Apply</button></li>)}</ul>{layoutPlanPreview&&<div className="invoice-builder-layout-plan-review" aria-live="polite"><div className="invoice-builder-layout-plan-review-heading"><div><strong>Review the combined changes</strong><small>{layoutPlanPreview.appliedCount} ready to apply{layoutPlanPreview.skippedCount?" · "+layoutPlanPreview.skippedCount+" skipped":""}</small></div><button type="button" className="btn btn-sm btn-light border" onClick={()=>setLayoutPlanPreview(null)}>Close</button></div>{layoutPlanPreview.changes.length>0?<ul>{layoutPlanPreview.changes.map(change=><li key={change.id}><div><b>{change.title}</b><small>{change.summary}</small></div></li>)}</ul>:<small>No changes are available in this review.</small>}{layoutPlanPreview.skippedCount>0&&<small className="invoice-builder-layout-plan-note">Skipped suggestions could not be applied safely. Your design will not be changed by those suggestions.</small>}<div className="invoice-builder-layout-plan-actions"><button type="button" className="btn btn-sm btn-light border" onClick={()=>setLayoutPlanPreview(null)}>Keep current design</button><button type="button" className="btn btn-sm btn-primary" onClick={applyLayoutPlanPreview} disabled={!layoutPlanPreview.appliedCount}>Apply reviewed changes</button></div></div>}</section>}{designWarnings.length>0?<ul>{designWarnings.slice(0,8).map((issue,index)=>{
-                const issueBlock=activeTemplate.blocks.find(block=>block.id===issue.blockId);
-                const canFitText=issue.fixAction==="fit-text"&&issueBlock&&issueBlock.visible!==false&&["field","text"].includes(issueBlock.type)&&Number(issue.suggestedFontSize)>=6&&Number(issue.suggestedFontSize)<Number(issueBlock.fontSize||10);
-                const canSetSafeMargins=issue.fixAction==="set-printer-safe-margins"&&issue.recommendedMargins;
-                const canNormalizeMargins=issue.fixAction==="normalize-print-margins"&&issue.normalizedMargins;
-                return <li key={issue.id||index}><div><span className={issue.severity==="error"?"text-danger":"text-warning"}>{issue.title}</span> — {issue.detail}</div>{canFitText&&<button type="button" className="invoice-builder-audit-edit" onClick={()=>{updateBlock(issue.blockId,{fontSize:issue.suggestedFontSize});selectSingleBlock(issue.blockId);setMessage("Text size adjusted to "+issue.suggestedFontSize+" px. Recheck the actual print preview.");}}>Fit text to box · {issue.suggestedFontSize} px</button>}{canSetSafeMargins&&<button type="button" className="invoice-builder-audit-edit" onClick={()=>{updateActive({printMargins:issue.recommendedMargins});setMessage("Applied 4 mm printer-safe design margins. Recheck the actual print preview.");}}>Set 4 mm safe margins</button>}{canNormalizeMargins&&<button type="button" className="invoice-builder-audit-edit" onClick={()=>{updateActive({printMargins:issue.normalizedMargins});setMessage("Margin values normalized to the supported 0–25 mm range.");}}>Normalize margins</button>}</li>;
-              })}</ul>:<small>No obvious layout problems were estimated. Confirm the final design in Actual print before printing.</small>}{designWarnings.length>0&&<small>Text-fit checks are estimates. Confirm the final result using Actual print.</small>}</div>}
+            {showPrintCheck&&<section ref={printCheckRef} id="invoice-builder-layout-review" className="invoice-builder-print-check" aria-labelledby="invoice-builder-layout-review-title" aria-live="polite">
+              <header className="invoice-builder-print-check-heading">
+                <div className="invoice-builder-layout-review-title">
+                  <div className="invoice-builder-layout-review-status">
+                    <span className={designWarnings.some(issue=>issue.severity==="error")?"is-warning":designWarnings.length?"is-review":"is-clear"}>
+                      <i className={"bi "+(designWarnings.some(issue=>issue.severity==="error")?"bi-exclamation-circle":designWarnings.length?"bi-info-circle":"bi-check-circle")}/>
+                      {designWarnings.some(issue=>issue.severity==="error")?"Needs attention":designWarnings.length?"Review recommended":"Looking good"}
+                    </span>
+                    <span>{designWarnings.length} {designWarnings.length===1?"finding":"findings"}</span>
+                  </div>
+                  <h3 id="invoice-builder-layout-review-title">Invoice layout review</h3>
+                  <p>Check text fit, page boundaries, spacing, item columns and overlapping elements before printing.</p>
+                </div>
+                <button type="button" className="invoice-builder-layout-review-close" onClick={()=>setShowPrintCheck(false)} aria-label="Close layout review"><i className="bi bi-x-lg"/></button>
+              </header>
+              <div className="invoice-builder-layout-review-summary">
+                <div><strong>{designWarnings.length}</strong><span>Things to review</span></div>
+                <div><strong>{layoutOptimizationSuggestions.length}</strong><span>Safe fixes available</span></div>
+              </div>
+              {layoutOptimizationSuggestions.length>0&&<section className="invoice-builder-optimization" aria-label="Suggested layout fixes">
+                <div className="invoice-builder-optimization-heading">
+                  <div><strong>Suggested fixes</strong><small>Preview the changes together before applying. Invoice amounts and tax calculations are not changed.</small></div>
+                  <button type="button" className="btn btn-primary" onClick={openLayoutPlanPreview}>Preview {layoutOptimizationSuggestions.length} {layoutOptimizationSuggestions.length===1?"fix":"fixes"}</button>
+                </div>
+                <ul>{layoutOptimizationSuggestions.map(suggestion=><li key={suggestion.id}>
+                  <div><b>{suggestion.title}</b><small>{suggestion.detail}</small></div>
+                </li>)}</ul>
+                {layoutPlanPreview&&<div className="invoice-builder-layout-plan-review" aria-live="polite">
+                  <div className="invoice-builder-layout-plan-review-heading">
+                    <div><strong>Before and after</strong><small>{layoutPlanPreview.appliedCount} safe change(s) ready to apply{layoutPlanPreview.skippedCount?" · "+layoutPlanPreview.skippedCount+" skipped":""}</small></div>
+                    <button type="button" className="btn btn-light border" onClick={()=>setLayoutPlanPreview(null)}>Close preview</button>
+                  </div>
+                  {layoutPlanPreview.changes.length>0?<ul>{layoutPlanPreview.changes.map(change=><li key={change.id}><div><b>{change.title}</b><small>{change.summary}</small></div></li>)}</ul>:<p className="invoice-builder-layout-review-empty">No changes are available in this review.</p>}
+                  {layoutPlanPreview.skippedCount>0&&<p className="invoice-builder-layout-plan-note">Some recommendations could not be applied safely. Those elements will remain unchanged.</p>}
+                  <div className="invoice-builder-layout-plan-actions">
+                    <button type="button" className="btn btn-light border" onClick={()=>setLayoutPlanPreview(null)}>Keep current layout</button>
+                    <button type="button" className="btn btn-primary" onClick={applyLayoutPlanPreview} disabled={!layoutPlanPreview.appliedCount}>Apply {layoutPlanPreview.appliedCount} safe {layoutPlanPreview.appliedCount===1?"fix":"fixes"}</button>
+                  </div>
+                  <small className="invoice-builder-layout-review-undo">You can undo all applied changes together.</small>
+                </div>}
+              </section>}
+              {designWarnings.length>0?<div className="invoice-builder-layout-findings">
+                <div className="invoice-builder-layout-findings-heading"><strong>What needs checking</strong><span>{designWarnings.length} total</span></div>
+                <ul>{(showAllDesignWarnings?designWarnings:designWarnings.slice(0,8)).map((issue,index)=>{
+                  const canFitText=issue.fixAction==="fit-text"&&issue.blockId;
+                  const canSetSafeMargins=issue.fixAction==="set-printer-safe-margins"&&issue.recommendedMargins;
+                  const canNormalizeMargins=issue.fixAction==="normalize-print-margins"&&issue.normalizedMargins;
+                  return <li key={issue.id||index} className={issue.severity==="error"?"is-error":"is-warning"}>
+                    <div className="invoice-builder-layout-finding-copy">
+                      <span className="invoice-builder-layout-finding-level">{issue.severity==="error"?"Needs attention":"Check"}</span>
+                      <div><strong>{issue.title}</strong><p>{issue.detail}</p></div>
+                    </div>
+                    <div className="invoice-builder-layout-finding-actions">
+                      {issue.blockId&&<button type="button" className="btn btn-light border" onClick={()=>selectSingleBlock(issue.blockId)}><i className="bi bi-cursor me-1"/>Select element</button>}
+                      {issue.overlappingBlockId&&<button type="button" className="btn btn-light border" onClick={()=>selectSingleBlock(issue.overlappingBlockId)}><i className="bi bi-layers me-1"/>Select overlapping element</button>}
+                      {canFitText&&<button type="button" className="btn btn-outline-primary" onClick={openLayoutPlanPreview}><i className="bi bi-eye me-1"/>Preview text fit</button>}
+                      {canSetSafeMargins&&<button type="button" className="btn btn-outline-primary" onClick={()=>{updateActive({printMargins:issue.recommendedMargins});setMessage("Applied 4 mm printer-safe design margins. Recheck the actual print preview.");}}>Apply 4 mm safe margins</button>}
+                      {canNormalizeMargins&&<button type="button" className="btn btn-outline-primary" onClick={()=>{updateActive({printMargins:issue.normalizedMargins});setMessage("Margin values normalized to the supported 0–25 mm range.");}}>Correct margin values</button>}
+                    </div>
+                  </li>;
+                })}</ul>
+                {designWarnings.length>8&&<button type="button" className="invoice-builder-layout-findings-toggle" onClick={()=>setShowAllDesignWarnings(value=>!value)}>{showAllDesignWarnings?"Show fewer findings":"Show all "+designWarnings.length+" findings"}</button>}
+                <p className="invoice-builder-layout-review-footnote">These are design-time estimates. Run the actual print check to measure rendered text, images, item rows and page breaks in your browser.</p>
+              </div>:<div className="invoice-builder-layout-review-success"><i className="bi bi-check-circle-fill"/><div><strong>No estimated layout problems found</strong><p>Run the actual print check once to confirm the final pages in your browser.</p></div></div>}
+            </section>}
             <div ref={canvasScrollRef} className="invoice-builder-canvas-scroll">
               <div className="invoice-builder-page-frame" style={{width:Math.round(basePageWidth*effectiveCanvasScale)+"px",aspectRatio:String(canvasRatio)}}>
                 <div className={"invoice-builder-page "+(activeTemplate.orientation==="landscape"?"is-landscape":"")} style={{width:basePageWidth+"px",minWidth:basePageWidth+"px",maxWidth:"none",height:"100%",aspectRatio:String(canvasRatio),transform:"scale("+effectiveCanvasScale+")",transformOrigin:"top left"}}>

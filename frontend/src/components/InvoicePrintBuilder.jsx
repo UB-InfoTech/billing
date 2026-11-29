@@ -1149,11 +1149,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setMobilePanel("design");
   };
 
-  const applySmartLayout=()=>{
+  const applySmartLayout=({repositionExisting=false}={})=>{
     if(!layoutScan)return;
     const plan=buildInvoiceSmartLayout(layoutScan);
     const blocks=activeTemplate.blocks.map(block=>({...block}));
     let tableBlockId="";
+    let addedCount=0;
+    let repositionedCount=0;
+    let restoredCount=0;
+    let lockedCount=0;
+    let changed=false;
     plan.blocks.forEach(suggestion=>{
       const existingIndex=blocks.findIndex(block=>
         suggestion.type==="items_table"
@@ -1173,21 +1178,62 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         ...(suggestion.align?{align:suggestion.align}:{})
       };
       if(existingIndex>=0){
-        blocks[existingIndex]={...blocks[existingIndex],visible:true,...(suggestion.type==="field"?{showLabel:false}:{})};
-        if(suggestion.type==="items_table")tableBlockId=blocks[existingIndex].id;
+        const existing=blocks[existingIndex];
+        if(suggestion.type==="items_table")tableBlockId=existing.id;
+        if(isInvoiceLayerLocked(existing)){
+          lockedCount+=1;
+          return;
+        }
+        if(repositionExisting){
+          const hasGeometryChange=["x","y","w","h"].some(key=>Number(existing[key])!==Number(patch[key]));
+          const hasStyleChange=["fontSize","bold","align","showLabel"].some(key=>
+            Object.prototype.hasOwnProperty.call(patch,key)&&existing[key]!==patch[key]
+          );
+          if(hasGeometryChange)repositionedCount+=1;
+          if(hasGeometryChange||hasStyleChange||existing.visible===false){
+            blocks[existingIndex]={...existing,...patch};
+            changed=true;
+          }
+        }else{
+          const restorePatch={visible:true,...(suggestion.type==="field"?{showLabel:false}:{})};
+          if(existing.visible===false)restoredCount+=1;
+          if(existing.visible===false||(suggestion.type==="field"&&existing.showLabel!==false)){
+            blocks[existingIndex]={...existing,...restorePatch};
+            changed=true;
+          }
+        }
       }else{
         const id=createId("auto");
         const created=makeBlock(id,suggestion.type,suggestion.fieldKey,suggestion.label,
           suggestion.x,suggestion.y,suggestion.w,suggestion.h,patch);
         blocks.push(created);
+        addedCount+=1;
+        changed=true;
         if(suggestion.type==="items_table")tableBlockId=id;
       }
     });
-    updateActive({blocks});
+    if(changed)updateActive({blocks});
     if(tableBlockId)selectSingleBlock(tableBlockId);
-    setMessage(plan.tableDetected
-      ?"Suggested fields were added around the detected table. Any fields you had already positioned were kept in place."
-      :"A standard starting layout was added because no clear table grid was found. Existing field positions were kept; please check the table area.");
+    const actions=[];
+    if(addedCount)actions.push("added "+addedCount+" missing field"+(addedCount===1?"":"s"));
+    if(repositionedCount)actions.push("repositioned "+repositionedCount+" existing element"+(repositionedCount===1?"":"s"));
+    if(restoredCount&&!repositionExisting)actions.push("restored "+restoredCount+" hidden field"+(restoredCount===1?"":"s"));
+    if(!changed){
+      setMessage((repositionExisting
+        ?"No matching editable fields needed repositioning."
+        :"No missing fields needed adding. Existing positions were kept.")+
+        (lockedCount?" "+lockedCount+" locked element"+(lockedCount===1?" was":"s were")+" left unchanged.":""));
+      return;
+    }
+    const layoutDescription=plan.tableDetected
+      ?"the detected item table"
+      :"the standard starting layout";
+    setMessage(actions.join(" and ")+". Applied around "+layoutDescription+". "+
+      (repositionExisting
+        ?"Undo restores the previous positions. "
+        :"Existing positions were kept; use Reposition existing fields only when you want to move them. ")+
+      (lockedCount?lockedCount+" locked element"+(lockedCount===1?" was":"s were")+" left unchanged. ":"")+
+      "Review the page before printing.");
   };
 
   const placeFieldOnCanvas=event=>{
@@ -2585,10 +2631,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       :(layoutScan.pageCount>1?"Page "+(layoutScan.pageNumber||1)+" of "+layoutScan.pageCount+" scanned · ":"Page scanned · ")+"item table needs manual positioning"}
                   </div>}
                   {layoutScanError&&<div className="small text-warning mb-2">{layoutScanError}</div>}
-                  <button type="button" className="btn btn-sm btn-primary w-100" onClick={applySmartLayout} disabled={!layoutScan||layoutScanLoading}>
-                    <i className="bi bi-stars me-1"/>Add suggested fields
-                  </button>
-                  <small className="invoice-builder-import-step-footnote">Fields already on your page keep their positions. Missing fields are added around the suggested item table.</small>
+                  <div className="invoice-builder-smart-scan-actions">
+                    <button type="button" className="btn btn-sm btn-primary" onClick={()=>applySmartLayout()} disabled={!layoutScan||layoutScanLoading}>
+                      <i className="bi bi-plus-circle me-1"/>Add missing fields
+                    </button>
+                    <button type="button" className="btn btn-sm btn-outline-primary" onClick={()=>applySmartLayout({repositionExisting:true})} disabled={!layoutScan||layoutScanLoading}>
+                      <i className="bi bi-arrows-move me-1"/>Reposition existing fields
+                    </button>
+                  </div>
+                  <small className="invoice-builder-import-step-footnote">Add missing fields keeps existing positions. Reposition moves matching unlocked fields to the detected layout; locked elements stay protected. Use Undo to restore the previous layout.</small>
                 </div>
                 <div className="invoice-builder-ocr-card mt-3">
                   <strong><span className="invoice-builder-import-step-tag">STEP 2</span><i className="bi bi-text-paragraph me-1"/>Match printed text</strong>

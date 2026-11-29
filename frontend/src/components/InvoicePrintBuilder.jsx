@@ -1315,7 +1315,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       const {convertInvoiceHtml}=await import("../utils/invoiceHtmlImporter.js");
       const imported=await convertInvoiceHtml(file);
       const template=createBlankInvoiceDesignTemplate(createId("html"),imported.name);
-      template.templateKey="html-import";template.pageSize=imported.pageSize||"A4";template.blocks=imported.blocks.slice(0,300);template.elementLimit=Math.min(300,Math.max(80,Math.ceil(template.blocks.length/20)*20));
+      template.templateKey="html-import";template.pageSize=imported.pageSize||"A4";template.orientation=imported.orientation||"portrait";template.blocks=imported.blocks.slice(0,300);template.elementLimit=Math.min(300,Math.max(80,Math.ceil(template.blocks.length/20)*20));
       updateDesign({...localDesign,activeTemplateId:template.id,templates:[...localDesign.templates,template]});
       selectSingleBlock(template.blocks[0]?.id||"");setShowTemplateLibrary(false);
       const summary=imported.matchedFieldCount+" live fields, "+imported.staticTextCount+" text elements"+(imported.imageCount?", "+imported.imageCount+" embedded images":"");

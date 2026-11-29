@@ -170,7 +170,8 @@ function estimateInvoiceItemRow(item,columns,metrics,table,options={},itemNumber
   let result=measure(defaultFontSize,defaultPaddingPx);
   let fontSize=defaultFontSize;
   let cellPaddingPx=defaultPaddingPx;
-  if(result.rowHeightMm>maxRowHeightMm+0.01){
+  const autoFitText=options.autoFitText===undefined?table.autoFitText!==false:options.autoFitText===true;
+  if(autoFitText&&result.rowHeightMm>maxRowHeightMm+0.01){
     const fontCandidates=[];
     for(let candidate=defaultFontSize;candidate>6;candidate=Math.max(6,candidate-1)){
       fontCandidates.push(Number(candidate.toFixed(2)));
@@ -376,7 +377,13 @@ function paginateInvoiceRows(rows,normalCapacityMm,finalCapacityMm,hasClosingRes
         finalHeight+=candidateHeight;
       }
       if(finalStart===cursor){
-        pages.push(rows.slice(cursor));cursor=rows.length;break;
+        // Keep item text at its chosen size. When the final-page closing area
+        // leaves no room for this row, move totals and closing details to a
+        // dedicated final page instead of shrinking the row automatically.
+        pages.push(rows.slice(cursor));
+        cursor=rows.length;
+        pages.push([]);
+        break;
       }
       if(finalStart>cursor&&finalStart<rows.length)take=finalStart-cursor;
       else{pages.push(rows.slice(cursor));cursor=rows.length;pages.push([]);break;}
@@ -393,6 +400,7 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
   const itemTable=tableMetrics?.table||null;
   const sourceItems=Array.isArray(items)?items:[];
   const columns=itemTable?getColumns(itemTable,options):[];
+  const rowLayoutOptions={...options,autoFitText:itemTable?.autoFitText===undefined?options.autoFitText:itemTable.autoFitText===true};
   const closingLayout=getFinalPageClosingLayout(itemTable,visibleBlocks,tableMetrics);
   const normalCapacityMm=tableMetrics?Math.max(0,tableMetrics.tableHeightMm-HEADER_HEIGHT_MM-SAFETY_GAP_MM):null;
   const finalCapacityMm=tableMetrics?Math.max(0,normalCapacityMm-closingLayout.reservedClosingSpaceMm):null;
@@ -401,7 +409,7 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
     pageRows.push(sourceItems.map((item,index)=>({item,itemNumber:index+1,rowHeightMm:MIN_ROW_HEIGHT_MM,estimatedLines:1})));
   }else{
     const estimatedRows=sourceItems.map((item,index)=>{
-      const estimate=estimateInvoiceItemRow(item,columns,tableMetrics,itemTable,options,index+1);
+      const estimate=estimateInvoiceItemRow(item,columns,tableMetrics,itemTable,rowLayoutOptions,index+1);
       return {
         item,itemNumber:index+1,rowHeightMm:estimate.rowHeightMm,estimatedLines:estimate.lineCount,
         columnEstimates:estimate.columnEstimates,fontSize:estimate.fontSize,
@@ -409,9 +417,9 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
         exceedsTableArea:estimate.exceedsTableArea
       };
     });
-    const fitRowToFinalCapacity=(row,maxHeightMm)=>{
+    const fitRowToFinalCapacity=rowLayoutOptions.autoFitText===false?null:(row,maxHeightMm)=>{
       const estimate=estimateInvoiceItemRow(
-        row.item,columns,tableMetrics,itemTable,options,row.itemNumber,maxHeightMm
+        row.item,columns,tableMetrics,itemTable,rowLayoutOptions,row.itemNumber,maxHeightMm
       );
       return estimate.exceedsTableArea?null:{...row,...estimate};
     };

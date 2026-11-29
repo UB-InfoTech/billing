@@ -28,8 +28,16 @@ function getInvoiceBlockPositionPresetPatch(block,preset,margin=5){
   const inset=clamp(parsedMargin===null?5:parsedMargin,0,30);
   const horizontal=preset.endsWith("left")?"left":preset.endsWith("right")?"right":"center";
   const vertical=preset.startsWith("top-")?"top":preset.startsWith("bottom-")?"bottom":"middle";
-  const left=horizontal==="left"?inset:horizontal==="right"?100-inset-width:(100-width)/2;
-  const top=vertical==="top"?inset:vertical==="bottom"?100-inset-height:(100-height)/2;
+  const left=horizontal==="left"
+    ?inset
+    :horizontal==="right"
+      ?(width+inset>100?100-width:100-inset-width)
+      :(100-width)/2;
+  const top=vertical==="top"
+    ?inset
+    :vertical==="bottom"
+      ?(height+inset>100?100-height:100-inset-height)
+      :(100-height)/2;
   return {x:clamp(left,0,100-width),y:clamp(top,0,100-height)};
 }
 

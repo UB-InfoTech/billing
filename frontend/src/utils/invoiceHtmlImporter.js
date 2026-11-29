@@ -35,7 +35,7 @@ function detectInvoiceHtmlPageGeometry(styles=""){
   const sizeValue=pageRules
     .map(match=>match[1].match(/(?:^|;)\s*size\s*:\s*([^;]+)/i)?.[1])
     .find(Boolean);
-  if(!sizeValue)return {pageSize:"A4",orientation:"portrait",...PAGE_PRESETS.A4,warning:""};
+  if(!sizeValue||/^auto$/i.test(String(sizeValue).trim()))return {pageSize:"A4",orientation:"portrait",...PAGE_PRESETS.A4,warning:""};
 
   const named=String(sizeValue).trim().match(/^(a4|a5|letter)(?:\s+(portrait|landscape))?$/i);
   if(named){

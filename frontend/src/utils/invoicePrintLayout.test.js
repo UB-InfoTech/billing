@@ -1447,3 +1447,20 @@ test("ready-made designs keep all foreground content within the page after layou
 function findTemplateBlock(template,id){
  return template.blocks.find(block=>block.id===id);
 }
+
+
+test("every built-in invoice preview uses its own industry-specific sample details",async()=>{
+ const {getInvoiceTemplatePreviewData}=await import("./invoiceTemplatePreviewData.js");
+ for(const preset of INVOICE_DESIGN_PRESETS){
+  const preview=getInvoiceTemplatePreviewData(preset.key);
+  assert.ok(preview.fields.company_name,preset.key+" has a sample business name");
+  assert.ok(preview.fields.customer_name,preset.key+" has a sample customer");
+  assert.equal(preview.items.length,2,preset.key+" has two sample item rows");
+  assert.notEqual(preview.items[0].description,preview.items[1].description,preset.key+" has distinct item examples");
+  assert.ok(preview.totals.grand_total,preset.key+" has a sample total");
+  const columns=preset.columns.filter(column=>column.visible!==false);
+  columns.forEach(column=>{
+   assert.ok(preview.items.some(row=>String(row[column.key]??"").trim()),preset.key+" has a visible sample for "+column.key);
+  });
+ }
+});

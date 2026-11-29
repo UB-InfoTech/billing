@@ -43,12 +43,23 @@ const text=(id,value,x,y,w,h,extra={})=>block(id,"text","",value,x,y,w,h,{text:v
 const shape=(id,x,y,w,h,backgroundColor,extra={})=>block(id,"shape","","",x,y,w,h,{backgroundColor,...extra});
 const line=(id,x,y,w,color="#cbd5e1")=>block(id,"divider","","Divider",x,y,w,.55,{color,borderWidth:0});
 const logo=(id,x,y,w,h,extra={})=>block(id,"logo","logo","Business logo",x,y,w,h,{align:"center",padding:0,...extra});
-const items=(id,x,y,w,h,preset,fontSize,padding)=>block(id,"items_table","items","Invoice items",x,y,w,h,{
-  fontSize,tableHeaderBackground:preset.accent,tableHeaderColor:"#ffffff",
-  tableBorderColor:preset.border,tableBorderWidth:.7,tableCellPadding:padding,
-  tableRowBackground:"#ffffff",tableAlternateRowBackground:preset.soft,
-  alternateRows:true,columns:preset.columns.map((item,index)=>({...item,order:index}))
-});
+const items=(id,x,y,w,h,preset,fontSize,padding)=>{
+  const minimal=preset.header==="minimal";
+  const softHeader=preset.header==="split";
+  const darkHeader=preset.header==="dark";
+  return block(id,"items_table","items","Invoice items",x,y,w,h,{
+    fontSize,
+    tableHeaderBackground:minimal?"#ffffff":softHeader?preset.soft:darkHeader?preset.deep:preset.accent,
+    tableHeaderColor:minimal||softHeader?"#263b50":"#ffffff",
+    tableBorderColor:preset.border,
+    tableBorderWidth:minimal?.55:.75,
+    tableCellPadding:padding,
+    tableRowBackground:"#ffffff",
+    tableAlternateRowBackground:minimal?"#f7f9fb":preset.soft,
+    alternateRows:true,
+    columns:preset.columns.map((item,index)=>({...item,order:index}))
+  });
+};
 const totals=(id,x,y,w,h,preset,fontSize)=>block(id,"totals","totals","Invoice totals",x,y,w,h,{
   fontSize,color:preset.deep
 });
@@ -57,115 +68,214 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   const preset=INVOICE_DESIGN_PRESETS.find(item=>item.key===key)||INVOICE_DESIGN_PRESETS.find(item=>item.key==="modern-business");
   const compact=preset.pageSize==="A5";
   const landscape=preset.orientation==="landscape";
-  const band=["band","dark","warm"].includes(preset.header);
+  const isBand=preset.header==="band";
+  const isDark=preset.header==="dark";
+  const isWarm=preset.header==="warm";
+  const isCenter=preset.header==="center";
+  const isSplit=preset.header==="split";
+  const brandFont=["jewellery-premium","professional-services","executive-minimal"].includes(preset.key)?"Georgia":"Arial";
   const blocks=[];
-  // Use the top third for identity and billing details, then reserve a larger
-  // printable area for line items. A4 portrait fits more rows; landscape and
-  // A5 keep their proportions without forcing the closing totals off-page.
-  const tableTop=45.5;
-  const tableHeight=compact?27:(landscape?32.5:34);
+
+  // Landscape invoices use a shorter identity area and more vertical room for
+  // the line-item table. A5 keeps a deliberately compact table and a larger
+  // closing area; portrait A4 balances both without compressing the totals.
+  const tableTop=landscape?40.8:45.5;
+  const tableHeight=landscape?35.5:compact?27:35.5;
   const footerTop=tableTop+tableHeight+1;
   const footerHeight=100-footerTop-1;
-  const itemFont=compact?11.5:(landscape?12.4:12.8);
+  const itemFont=compact?11.5:landscape?12.4:12.8;
   const smallFont=compact?10.8:11.4;
+  const panelTop=landscape?22.2:25;
+  const panelHeight=landscape?15.6:17.2;
+  const titleTop=landscape?16.2:19.2;
+  const headerRuleY=landscape?15.4:18.2;
 
-  if(band){
-    const height=18.5;
+  if(isBand){
+    const height=landscape?15.6:18.5;
     blocks.push(shape("brand-band",0,0,100,height,preset.deep));
-    blocks.push(field("company-name","company_name",5.5,2.4,71,5.4,{
-      fontSize:compact?20:21.5,bold:true,color:"#ffffff",showLabel:false,lineHeight:1.08
+    blocks.push(field("company-name","company_name",5.5,landscape?2.0:2.4,71,landscape?4.1:5.4,{
+      fontSize:compact?20:landscape?20.5:21.5,bold:true,color:"#ffffff",showLabel:false,lineHeight:1.08,fontFamily:brandFont
     }));
-    blocks.push(field("company-address","company_address",5.7,8.1,70,3.0,{
-      fontSize:11,color:"#f5f8fb",showLabel:false
+    blocks.push(field("company-address","company_address",5.7,landscape?6.3:8.1,70,landscape?2.1:3.0,{
+      fontSize:10.8,color:"#f5f8fb",showLabel:false,lineHeight:1.15
     }));
-    blocks.push(field("company-phone","company_phone",5.7,11.4,31,2.2,{
-      fontSize:10.8,color:"#ffffff",showLabel:false
+    blocks.push(field("company-phone","company_phone",5.7,landscape?9.0:11.4,31,landscape?1.8:2.2,{
+      fontSize:10.4,color:"#ffffff",showLabel:false
     }));
-    blocks.push(field("company-email","company_email",37.5,11.4,35,2.2,{
-      fontSize:10.5,color:"#ffffff",showLabel:false
+    blocks.push(field("company-email","company_email",37.5,landscape?9.0:11.4,35,landscape?1.8:2.2,{
+      fontSize:10.1,color:"#ffffff",showLabel:false
     }));
-    blocks.push(field("company-gstin","company_gstin",5.7,14.2,67,2.4,{
-      fontSize:10.5,bold:true,color:"#ffffff",showLabel:true
+    blocks.push(field("company-gstin","company_gstin",5.7,landscape?11.5:14.2,67,landscape?2.1:2.4,{
+      fontSize:10.2,bold:true,color:"#ffffff",showLabel:true
     }));
-    blocks.push(logo("business-logo",84,2.5,10.5,13.5,{
+    blocks.push(logo("business-logo",84,landscape?2.0:2.5,10.5,landscape?11.2:13.5,{
       backgroundColor:"#ffffff",borderColor:"#ffffff",borderWidth:.4,borderRadius:2
     }));
-  }else if(preset.header==="center"){
-    blocks.push(shape("top-accent",0,0,100,1.2,preset.accent));
-    blocks.push(logo("business-logo",5,3.0,11.5,11.5));
-    blocks.push(field("company-name","company_name",18.5,2.8,63,5.2,{
-      fontSize:21.5,bold:true,align:"center",color:preset.deep,showLabel:false
+  }else if(isDark){
+    const height=landscape?15.6:18.2;
+    blocks.push(shape("dark-brand-band",0,0,100,height,preset.deep));
+    blocks.push(shape("premium-accent-stripe",0,0,1.4,height,preset.accent));
+    blocks.push(field("company-name","company_name",6.5,landscape?2.0:2.5,68,landscape?4.0:5.0,{
+      fontSize:compact?20:landscape?20:22,bold:true,color:"#ffffff",showLabel:false,lineHeight:1.08,fontFamily:"Georgia"
     }));
-    blocks.push(field("company-address","company_address",18.5,8.2,63,3.0,{
-      fontSize:11,align:"center",color:"#536579",showLabel:false
+    blocks.push(field("company-address","company_address",6.7,landscape?6.2:7.8,66,landscape?2.2:2.8,{
+      fontSize:10.8,color:"#f3eee2",showLabel:false
     }));
-    blocks.push(field("company-phone","company_phone",20,11.5,28,2.2,{
-      fontSize:10.5,align:"center",color:"#536579",showLabel:false
+    blocks.push(field("company-phone","company_phone",6.7,landscape?9.0:10.9,29,2,{
+      fontSize:10.4,color:"#ffffff",showLabel:false
     }));
-    blocks.push(field("company-email","company_email",49,11.5,31,2.2,{
-      fontSize:10.3,align:"center",color:"#536579",showLabel:false
+    blocks.push(field("company-email","company_email",36.5,landscape?9.0:10.9,36,2,{
+      fontSize:10.2,color:"#ffffff",showLabel:false
     }));
-    blocks.push(field("company-gstin","company_gstin",20,14.3,60,2.2,{
-      fontSize:10.4,bold:true,align:"center",color:preset.accent,showLabel:true
+    blocks.push(field("company-gstin","company_gstin",6.7,landscape?11.6:13.6,65,2.1,{
+      fontSize:10.2,bold:true,color:"#f4dfb5",showLabel:true
     }));
-    blocks.push(line("header-rule",5,18.2,90,preset.border));
-  }else{
-    blocks.push(shape("top-accent",0,0,100,preset.header==="minimal"?1.1:1.5,preset.accent));
-    blocks.push(logo("business-logo",5,3.0,11.5,11.5));
-    blocks.push(field("company-name","company_name",19,2.8,59,5.4,{
-      fontSize:20.5,bold:true,color:preset.deep,showLabel:false
+    blocks.push(logo("business-logo",84,landscape?2.0:2.6,10.5,landscape?11.2:13.1,{
+      backgroundColor:"#ffffff",borderColor:preset.accent,borderWidth:.7,borderRadius:1
     }));
-    blocks.push(field("company-address","company_address",19.2,8.3,59,3.0,{
-      fontSize:11,color:"#596b7f",showLabel:false
+  }else if(isWarm){
+    const height=landscape?15.6:18;
+    blocks.push(shape("warm-header-panel",0,0,100,height,preset.soft));
+    blocks.push(shape("warm-header-accent",0,0,100,1.15,preset.accent));
+    blocks.push(shape("warm-header-base-rule",5,height-.7,90,.35,preset.border));
+    blocks.push(logo("business-logo",5,landscape?2.4:2.8,11.5,landscape?10.2:11.8,{
+      backgroundColor:"#ffffff",borderColor:preset.border,borderWidth:.5,borderRadius:2
     }));
-    blocks.push(field("company-phone","company_phone",19.2,11.6,27,2.2,{
+    blocks.push(field("company-name","company_name",19,landscape?2.2:2.6,61,landscape?4.1:4.8,{
+      fontSize:compact?20.5:landscape?20:21,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
+    }));
+    blocks.push(field("company-address","company_address",19.2,landscape?6.4:7.6,60,landscape?2.1:2.8,{
       fontSize:10.8,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-email","company_email",47,11.6,31,2.2,{
+    blocks.push(field("company-phone","company_phone",19.2,landscape?9.1:10.7,27,2,{
+      fontSize:10.4,color:"#596b7f",showLabel:false
+    }));
+    blocks.push(field("company-email","company_email",47,landscape?9.1:10.7,32,2,{
+      fontSize:10.1,color:"#596b7f",showLabel:false
+    }));
+    blocks.push(field("company-gstin","company_gstin",19.2,landscape?11.7:13.3,60,2.1,{
+      fontSize:10.2,bold:true,color:preset.accent,showLabel:true
+    }));
+  }else if(isCenter){
+    blocks.push(shape("top-accent",0,0,100,landscape?1.0:1.2,preset.accent));
+    blocks.push(logo("business-logo",5,landscape?2.5:3.0,11.5,landscape?9.4:11.5));
+    blocks.push(field("company-name","company_name",18.5,landscape?2.2:2.8,63,landscape?4.3:5.2,{
+      fontSize:landscape?20:21.5,bold:true,align:"center",color:preset.deep,showLabel:false,fontFamily:brandFont
+    }));
+    blocks.push(field("company-address","company_address",18.5,landscape?6.5:8.2,63,landscape?2.2:3.0,{
+      fontSize:10.8,align:"center",color:"#536579",showLabel:false
+    }));
+    blocks.push(field("company-phone","company_phone",20,landscape?9.2:11.5,28,2,{
+      fontSize:10.3,align:"center",color:"#536579",showLabel:false
+    }));
+    blocks.push(field("company-email","company_email",49,landscape?9.2:11.5,31,2,{
+      fontSize:10.1,align:"center",color:"#536579",showLabel:false
+    }));
+    blocks.push(field("company-gstin","company_gstin",20,landscape?11.6:14.2,60,2.1,{
+      fontSize:10.2,bold:true,align:"center",color:preset.accent,showLabel:true
+    }));
+    blocks.push(line("header-rule",5,headerRuleY,90,preset.border));
+  }else if(isSplit){
+    blocks.push(shape("top-accent",0,0,100,1.25,preset.accent));
+    blocks.push(logo("business-logo",5,2.6,10.8,10.2));
+    blocks.push(field("company-name","company_name",18.5,2.3,49.5,4.1,{
+      fontSize:20,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
+    }));
+    blocks.push(field("company-address","company_address",18.7,6.6,49,2.2,{
+      fontSize:10.7,color:"#596b7f",showLabel:false
+    }));
+    blocks.push(field("company-phone","company_phone",18.7,9.1,25.5,2,{
       fontSize:10.3,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-gstin","company_gstin",19.2,14.3,59,2.2,{
-      fontSize:10.5,bold:true,color:preset.accent,showLabel:true
+    blocks.push(field("company-email","company_email",45.2,9.1,22.5,2,{
+      fontSize:10,color:"#596b7f",showLabel:false
     }));
-    blocks.push(line("header-rule",5,18.2,90,preset.border));
+    blocks.push(field("company-gstin","company_gstin",18.7,11.6,49,2.2,{
+      fontSize:10.2,bold:true,color:preset.accent,showLabel:true
+    }));
+    blocks.push(shape("invoice-identity-card",72,2.1,23,14.4,preset.soft,{
+      borderColor:preset.border,borderWidth:.5,borderRadius:2
+    }));
+    blocks.push(field("invoice-heading","invoice_title",74,3.0,19,3.2,{
+      fontSize:18.5,bold:true,align:"right",color:preset.accent,showLabel:false,lineHeight:1.05,fontFamily:brandFont
+    }));
+    blocks.push(text("split-invoice-number-label","INVOICE NO.",74,6.7,19,1.2,{
+      fontSize:7.6,bold:true,align:"right",color:"#718197",letterSpacing:.35
+    }));
+    blocks.push(field("invoice-number","invoice_no",74,7.9,19,2,{
+      fontSize:10.8,bold:true,align:"right",color:preset.deep,showLabel:false
+    }));
+    blocks.push(text("split-invoice-date-label","DATE",74,10.0,19,1.2,{
+      fontSize:7.6,bold:true,align:"right",color:"#718197",letterSpacing:.35
+    }));
+    blocks.push(field("invoice-date","invoice_date",74,11.2,19,2,{
+      fontSize:9.6,bold:true,align:"right",color:preset.deep,showLabel:false
+    }));
+    blocks.push(line("header-rule",5,headerRuleY,90,preset.border));
+  }else{
+    blocks.push(shape("top-accent",0,0,100,landscape?1.0:1.1,preset.accent));
+    blocks.push(logo("business-logo",5,landscape?2.5:3.0,11.5,landscape?9.5:11.5));
+    blocks.push(field("company-name","company_name",19,landscape?2.2:2.8,59,landscape?4.3:5.4,{
+      fontSize:landscape?20:20.5,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
+    }));
+    blocks.push(field("company-address","company_address",19.2,landscape?6.5:8.3,59,landscape?2.2:3.0,{
+      fontSize:10.8,color:"#596b7f",showLabel:false
+    }));
+    blocks.push(field("company-phone","company_phone",19.2,landscape?9.2:11.6,27,2,{
+      fontSize:10.5,color:"#596b7f",showLabel:false
+    }));
+    blocks.push(field("company-email","company_email",47,landscape?9.2:11.6,31,2,{
+      fontSize:10.1,color:"#596b7f",showLabel:false
+    }));
+    blocks.push(field("company-gstin","company_gstin",19.2,landscape?11.6:14.3,59,2.1,{
+      fontSize:10.2,bold:true,color:preset.accent,showLabel:true
+    }));
+    blocks.push(line("header-rule",5,headerRuleY,90,preset.border));
   }
 
-  blocks.push(field("invoice-heading","invoice_title",5.5,19.2,58,4.8,{
-    fontSize:compact?18:21,bold:true,color:preset.accent,showLabel:false,lineHeight:1.05
-  }));
-  blocks.push(text("invoice-copy-type","ORIGINAL FOR RECIPIENT",65,20.8,30,2.4,{
+  if(!isSplit){
+    blocks.push(field("invoice-heading","invoice_title",5.5,titleTop,58,landscape?4.1:4.8,{
+      fontSize:compact?18:landscape?19:21,bold:true,color:preset.accent,showLabel:false,lineHeight:1.05,fontFamily:brandFont
+    }));
+  }
+  blocks.push(text("invoice-copy-type","ORIGINAL FOR RECIPIENT",65,landscape?17.5:20.8,30,2.4,{
     fontSize:8.5,bold:true,align:"right",color:"#718197",textTransform:"uppercase",letterSpacing:.35
   }));
 
-  blocks.push(shape("customer-panel",5,25,55.5,17.2,preset.soft,{
+  blocks.push(shape("customer-panel",5,panelTop,55.5,panelHeight,preset.soft,{
     borderColor:preset.border,borderWidth:.5,borderRadius:preset.header==="minimal"?1:2
   }));
-  blocks.push(shape("invoice-panel",62,25,33,17.2,"#fbfcfd",{
+  blocks.push(shape("invoice-panel",62,panelTop,33,panelHeight,"#fbfcfd",{
     borderColor:preset.border,borderWidth:.5,borderRadius:preset.header==="minimal"?1:2
   }));
-  blocks.push(text("bill-to-label","BILL TO",7,26.1,50,2,{
+  blocks.push(text("bill-to-label","BILL TO",7,landscape?23.3:26.1,50,2,{
     fontSize:9.6,bold:true,color:preset.accent,letterSpacing:.35
   }));
-  blocks.push(field("customer-name","customer_name",7,28.6,50.5,3,{
+  blocks.push(field("customer-name","customer_name",7,landscape?25.5:28.6,50.5,landscape?2.5:3,{
     fontSize:13.5,bold:true,color:preset.deep,showLabel:false
   }));
-  blocks.push(field("customer-address","customer_address",7,31.8,50.5,3.2,{
-    fontSize:10.8,color:"#536477",showLabel:false,lineHeight:1.2
+  blocks.push(field("customer-address","customer_address",7,landscape?28.2:31.8,50.5,landscape?2.8:3.2,{
+    fontSize:10.6,color:"#536477",showLabel:false,lineHeight:1.2
   }));
-  blocks.push(field("customer-phone","customer_phone",7,35.3,25,2.1,{
-    fontSize:10.5,color:"#536477"
+  blocks.push(field("customer-phone","customer_phone",7,landscape?31.3:35.3,25,landscape?1.8:2.1,{
+    fontSize:landscape?10.1:10.5,color:"#536477"
   }));
-  blocks.push(field("customer-gstin","customer_gstin",32.8,35.3,25.5,2.1,{
-    fontSize:10.2,color:"#536477"
+  blocks.push(field("customer-gstin","customer_gstin",32.8,landscape?31.3:35.3,25.5,landscape?1.8:2.1,{
+    fontSize:landscape?9.9:10.2,color:"#536477"
   }));
-  blocks.push(field("customer-state","customer_state",7,38,50,2,{
-    fontSize:10.2,color:"#536477"
+  blocks.push(field("customer-state","customer_state",7,landscape?33.6:38,50,landscape?1.8:2,{
+    fontSize:landscape?9.9:10.2,color:"#536477"
   }));
 
-  blocks.push(text("invoice-details-label","INVOICE DETAILS",64.3,26.1,29,2,{
+  blocks.push(text("invoice-details-label","INVOICE DETAILS",64.3,landscape?23.3:26.1,29,2,{
     fontSize:9.5,bold:true,color:preset.accent,letterSpacing:.3
   }));
-  const metaRows=[
+  const metaRows=isSplit?[
+    ["due-date","due_date"],
+    ["payment-terms","payment_terms"],
+    ["challan-no","challan_no"],
+    ["eway-bill","eway_bill"]
+  ]:[
     ["invoice-no","invoice_no"],
     ["invoice-date","invoice_date"],
     ["due-date","due_date"],
@@ -174,8 +284,9 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     ["eway-bill","eway_bill"]
   ];
   metaRows.forEach(([fieldId,fieldKey],index)=>{
-    blocks.push(field(fieldId,fieldKey,64.3,28.5+index*2.15,29,1.95,{
-      fontSize:10.5,color:preset.deep,bold:index===0
+    const rowY=landscape?25.5+index*(isSplit?2.55:1.95):28.5+index*2.15;
+    blocks.push(field(fieldId,fieldKey,64.3,rowY,29,landscape?1.8:1.95,{
+      fontSize:landscape?10.0:10.5,color:preset.deep,bold:index===0
     }));
   });
 
@@ -188,27 +299,29 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(text("items-caption",caption,5.3,tableTop-2.8,89.5,2.2,{
     fontSize:9.6,bold:true,color:preset.accent,letterSpacing:.35
   }));
-  blocks.push(items("item-table",5,tableTop,90,tableHeight,preset,itemFont,compact?2.8:3.7));
+  blocks.push(items("item-table",5,tableTop,90,tableHeight,preset,itemFont,compact?2.8:landscape?3.2:3.7));
 
-  const wordsTop=footerTop+.5;
-  const bankTop=footerTop+5.0;
-  const termsTitleTop=footerTop+8.8;
-  const termsTop=footerTop+10.6;
-  const termsHeight=Math.max(2.6,footerHeight-11.5);
-  // Keep the signatory rule outside the totals panel on every page size.
-  const totalsPanelHeight=Math.max(10,footerHeight-4.0);
+  // The left footer carries readable remittance, amount-in-words and terms;
+  // the right footer gives totals a dedicated panel and keeps the signatory
+  // below it rather than squeezing it into the calculation area.
+  const wordsTop=footerTop+.6;
+  const bankTop=footerTop+4.8;
+  const termsTitleTop=footerTop+8.0;
+  const termsTop=footerTop+9.7;
+  const termsHeight=Math.max(2.5,footerHeight-10.8);
+  const totalsPanelHeight=Math.max(10,footerHeight-3.6);
   const totalsTop=footerTop+.2;
-  const totalsBlockTop=footerTop+.8;
-  const signatureTop=footerTop+footerHeight-2.45;
+  const totalsBlockTop=footerTop+.6;
+  const signatureTop=footerTop+footerHeight-2.35;
 
-  blocks.push(field("amount-in-words","amount_words",5.5,wordsTop,54,4.1,{
-    fontSize:smallFont,bold:true,color:preset.deep
+  blocks.push(field("amount-in-words","amount_words",5.5,wordsTop,54,3.7,{
+    fontSize:smallFont,bold:true,color:preset.deep,fontFamily:brandFont,lineHeight:1.15
   }));
-  blocks.push(field("bank-details","bank_details",5.5,bankTop,54,3.4,{
+  blocks.push(field("bank-details","bank_details",5.5,bankTop,54,2.8,{
     fontSize:smallFont,color:"#536477",lineHeight:1.16
   }));
-  blocks.push(text("terms-heading","TERMS & CONDITIONS",5.5,termsTitleTop,54,1.7,{
-    fontSize:9.3,bold:true,color:preset.accent,letterSpacing:.3
+  blocks.push(text("terms-heading","TERMS & CONDITIONS",5.5,termsTitleTop,54,1.5,{
+    fontSize:9.1,bold:true,color:preset.accent,letterSpacing:.3
   }));
   blocks.push(field("terms","terms",5.5,termsTop,54,termsHeight,{
     fontSize:compact?9.5:10,color:"#5b6b7e",lineHeight:1.16,showLabel:false
@@ -216,10 +329,10 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(shape("totals-panel",62,totalsTop,33,totalsPanelHeight,preset.soft,{
     borderColor:preset.border,borderWidth:.5,borderRadius:preset.header==="minimal"?1:2
   }));
-  blocks.push(totals("invoice-totals",64,totalsBlockTop,29,totalsPanelHeight-1.2,preset,compact?10.8:11.5));
-  blocks.push(line("signature-rule",70,signatureTop-.6,22,preset.border));
-  blocks.push(field("signature","signature",64,signatureTop,31,2.1,{
-    fontSize:10,bold:true,align:"right",color:preset.deep,showLabel:false
+  blocks.push(totals("invoice-totals",64,totalsBlockTop,29,totalsPanelHeight-.7,preset,compact?10.8:landscape?11:11.2));
+  blocks.push(line("signature-rule",70,signatureTop-.7,22,preset.border));
+  blocks.push(field("signature","signature",64,signatureTop,31,1.9,{
+    fontSize:9.8,bold:true,align:"right",color:preset.deep,showLabel:false,fontFamily:brandFont
   }));
 
   return {

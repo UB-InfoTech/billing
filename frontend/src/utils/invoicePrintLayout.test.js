@@ -1405,3 +1405,45 @@ test("overlap findings identify both affected elements without treating overlap 
  assert.equal(overlap.overlappingBlockId,"second");
  assert.equal(overlap.fixable,false);
 });
+
+
+test("industry templates use distinct visual compositions rather than recoloured copies",()=>{
+ const make=key=>createInvoiceDesignTemplate("composition-"+key,key);
+ const textile=make("textile-wholesale");
+ const split=make("modern-business");
+ const premium=make("jewellery-premium");
+ const warm=make("food-catering");
+ const minimal=make("professional-services");
+ const center=make("fashion-retail");
+ const find=(design,id)=>design.blocks.find(block=>block.id===id);
+ assert.ok(find(textile,"brand-band"),"textile uses a full-width brand band");
+ assert.ok(find(split,"invoice-identity-card"),"split layouts get a separate invoice identity card");
+ assert.ok(find(split,"invoice-heading")?.x>70,"split layouts place the invoice title in the top-right card");
+ assert.ok(find(premium,"premium-accent-stripe"),"premium jewellery uses a distinct accent stripe");
+ assert.ok(find(warm,"warm-header-panel"),"food uses a soft warm header instead of a dark banner");
+ assert.equal(find(minimal,"company-name").fontFamily,"Georgia","professional services use a restrained serif brand style");
+ assert.ok(find(center,"header-rule"),"fashion uses the centred identity treatment");
+ const landscape=make("electronics-distribution");
+ const table=find(landscape,"item-table");
+ assert.ok(table.y<42,"landscape line items start earlier");
+ assert.ok(table.h>=35,"landscape line items get a larger share of the page");
+ assert.equal(Math.round(table.columns.reduce((sum,column)=>sum+column.width,0)*10)/10,100);
+});
+
+test("ready-made designs keep all foreground content within the page after layout balancing",()=>{
+ for(const preset of INVOICE_DESIGN_PRESETS){
+  const design=createInvoiceDesignTemplate("bounds-"+preset.key,preset.key);
+  const foreground=design.blocks.filter(block=>block.visible!==false&&!["shape","divider"].includes(block.type));
+  foreground.forEach(block=>{
+   assert.ok(block.x>=0&&block.y>=0,preset.key+" keeps "+block.id+" above and inside the page origin");
+   assert.ok(block.x+block.w<=100.001,preset.key+" keeps "+block.id+" inside the right page edge");
+   assert.ok(block.y+block.h<=100.001,preset.key+" keeps "+block.id+" inside the bottom page edge");
+  });
+  const table=findTemplateBlock(design,"item-table");
+  assert.ok(table.h>=27,preset.key+" reserves space for invoice rows");
+ }
+});
+
+function findTemplateBlock(template,id){
+ return template.blocks.find(block=>block.id===id);
+}

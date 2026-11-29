@@ -1603,7 +1603,7 @@
 .invoice-builder-shortcut-guide-panel span{display:flex;align-items:center;flex-wrap:wrap;gap:4px;line-height:1.45}
 .invoice-builder-shortcut-guide-panel kbd{
   display:inline-block;padding:2px 5px;border:1px solid #d7e0e9;border-bottom-width:2px;
-  border-radius:5px;background:#f7f9fb;color:#40566e;font:600 10px/1.2 inherit;
+  border-radius:5px;background:#f7f9fb;color:#40566e;font-family:inherit;font-size:10px;font-weight:600;line-height:1.2;
 }
 .invoice-builder-mobile-nudge{display:none}
 @media(max-width:760px){

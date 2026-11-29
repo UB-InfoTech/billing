@@ -1205,12 +1205,14 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           if(itemNumber!==nextExpected){
             addWarning(warnings,{
               id:"item-sequence-"+pageNumber+"-"+table.id+"-"+itemNumber,
-              severity:"warning",
-              title:"Item numbering skips or changes order",
-              detail:"The next expected item is "+nextExpected+", but item "+itemNumber+" appears on page "+pageNumber+". Review the multipage table.",
+              severity:"error",
+              title:"Invoice item numbers are missing or out of order",
+              detail:"The next expected item is "+nextExpected+", but item "+itemNumber+" appears on page "+pageNumber+". Printed item rows must stay in the same sequence as the saved invoice; correct the page breaks before printing.",
               pageNumber,
               blockId:table.id,
-              itemNumber
+              itemNumber,
+              expectedItemNumber:nextExpected,
+              sequenceIssue:itemNumber>nextExpected?"missing-before":"out-of-order"
             });
           }
           seen.add(itemNumber);

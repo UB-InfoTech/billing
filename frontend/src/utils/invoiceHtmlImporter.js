@@ -128,9 +128,25 @@ function mapImportedInvoiceTableColumns(headers,widths=[]){
   });
   if(!columns.some(column=>column.key==="description")||columns.length<2)return [];
   const total=columns.reduce((sum,column)=>sum+column.width,0)||columns.length;
+  const sourceWidths=columns.map(column=>column.width/total*100);
+  const normalizedWidths=sourceWidths.map(width=>Math.max(3,Math.min(70,width)));
+  for(let pass=0;pass<columns.length&&Math.abs(100-normalizedWidths.reduce((sum,width)=>sum+width,0))>0.05;pass+=1){
+    const difference=100-normalizedWidths.reduce((sum,width)=>sum+width,0);
+    const eligible=normalizedWidths.map((width,index)=>({width,index,weight:sourceWidths[index]}))
+      .filter(item=>difference>0?item.width<70:item.width>3);
+    const weightTotal=eligible.reduce((sum,item)=>sum+item.weight,0);
+    if(!eligible.length||weightTotal<=0)break;
+    const before=normalizedWidths.reduce((sum,width)=>sum+width,0);
+    eligible.forEach(item=>{
+      normalizedWidths[item.index]=Math.max(3,Math.min(70,
+        normalizedWidths[item.index]+difference*item.weight/weightTotal
+      ));
+    });
+    if(Math.abs(normalizedWidths.reduce((sum,width)=>sum+width,0)-before)<0.001)break;
+  }
   return columns.map((column,index)=>({
     ...column,
-    width:Math.max(3,Math.min(70,Math.round(column.width/total*1000)/10)),
+    width:Math.round(normalizedWidths[index]*10)/10,
     order:index
   }));
 }

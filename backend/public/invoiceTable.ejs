@@ -155,7 +155,7 @@
       const backgroundUrl=activeDesignTemplate.background.url.startsWith("http")?activeDesignTemplate.background.url:(publicUploadBaseUrl||"")+activeDesignTemplate.background.url;
     %>
       <% if(activeDesignTemplate.background.type==="pdf"){ %>
-        <iframe class="design-background-frame" src="<%= backgroundUrl %>#toolbar=0&navpanes=0&scrollbar=0" title="Imported invoice background"></iframe>
+        <iframe class="design-background-frame" src="<%= backgroundUrl %>#page=<%= Math.max(1,Number(activeDesignTemplate.background.pageNumber)||1) %>&toolbar=0&navpanes=0&scrollbar=0" title="Imported invoice background"></iframe>
       <% }else{ %>
         <img class="design-background" src="<%= backgroundUrl %>" alt="Imported invoice background">
       <% } %>

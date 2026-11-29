@@ -166,6 +166,31 @@ function mapImportedInvoiceTableColumns(headers,widths=[]){
   }));
 }
 
+function getInvoiceHtmlImportTableSummary({
+  itemTableCount=0,
+  itemTableColumnCount=0,
+  additionalItemTableCount=0
+}={}){
+  if(Number(itemTableCount)>0){
+    const columns=Math.max(0,Math.floor(Number(itemTableColumnCount)||0));
+    const additional=Math.max(0,Math.floor(Number(additionalItemTableCount)||0));
+    return {
+      title:"Live invoice item table recognised",
+      detail:"A live table with "+columns+" recognised columns has been added. Your saved invoice items will fill it when printed; sample rows from the imported HTML are not copied into invoice records.",
+      warning:additional
+        ?"Only one matching item table was connected to invoice items; "+additional+" additional source table(s) were left as static content."
+        :"",
+      columnCount:columns
+    };
+  }
+  return {
+    title:"No live invoice item table recognised",
+    detail:"Add an invoice item table before printing so your saved invoice items appear in the design.",
+    warning:"",
+    columnCount:0
+  };
+}
+
 const FIELD_LABELS={
   invoice_no:"Invoice number",challan_no:"Challan number",eway_bill:"E-Way Bill",
   invoice_date:"Invoice date",due_date:"Due date",customer_address:"Customer address",
@@ -439,7 +464,8 @@ async function convertInvoiceHtml(file){
       })
       .filter(item=>item.rows>=2&&item.columns.length>=2&&item.hasItemHead)
       .sort((a,b)=>(b.rows*b.columns.length)-(a.rows*a.columns.length));
-    const itemTable=tables[0]?.table||null;
+    const primaryItemTable=tables[0]||null;
+    const itemTable=primaryItemTable?.table||null;
     if(itemTable){
       const box=normalizeRect(itemTable.getBoundingClientRect(),pageRect,pageGeometry.width,pageGeometry.height);
       const tableInfo=tables.find(item=>item.table===itemTable);
@@ -546,6 +572,9 @@ async function convertInvoiceHtml(file){
       orientation:pageGeometry.orientation,
       name:file.name.replace(/\.(html?|HTML?)$/i,"").slice(0,60)||"Imported HTML design",
       matchedFieldCount,staticTextCount,imageCount,
+      itemTableCount:itemTable?1:0,
+      itemTableColumnCount:primaryItemTable?.columns.length||0,
+      additionalItemTableCount:Math.max(0,tables.length-(itemTable?1:0)),
       warning:warnings.join(" ")
     };
   }finally{
@@ -553,4 +582,4 @@ async function convertInvoiceHtml(file){
   }
 }
 
-export {convertInvoiceHtml,sanitizeInvoiceHtmlSource,detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns,getHtmlImportPageOverflow,hasHtmlImportPageBreaks};
+export {convertInvoiceHtml,sanitizeInvoiceHtmlSource,detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns,getHtmlImportPageOverflow,hasHtmlImportPageBreaks,getInvoiceHtmlImportTableSummary};

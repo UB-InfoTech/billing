@@ -1425,14 +1425,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     if(localDesign.templates.length>=12){setError("You can keep up to 12 invoice designs. Delete an unused design first.");if(htmlImportRef.current)htmlImportRef.current.value="";return;}
     setHtmlImporting(true);
     try{
-      const {convertInvoiceHtml}=await import("../utils/invoiceHtmlImporter.js");
+      const {convertInvoiceHtml,getInvoiceHtmlImportTableSummary}=await import("../utils/invoiceHtmlImporter.js");
       const imported=await convertInvoiceHtml(file);
       const template=createBlankInvoiceDesignTemplate(createId("html"),imported.name);
       template.templateKey="html-import";template.pageSize=imported.pageSize||"A4";template.orientation=imported.orientation||"portrait";template.blocks=imported.blocks.slice(0,300);template.elementLimit=Math.min(300,Math.max(80,Math.ceil(template.blocks.length/20)*20));
       updateDesign({...localDesign,activeTemplateId:template.id,templates:[...localDesign.templates,template]});
       selectSingleBlock(template.blocks[0]?.id||"");setShowTemplateLibrary(false);
+      const tableSummary=getInvoiceHtmlImportTableSummary(imported);
       const summary=imported.matchedFieldCount+" live fields, "+imported.staticTextCount+" text elements"+(imported.imageCount?", "+imported.imageCount+" embedded images":"");
-      setMessage("HTML design converted into editable elements: "+summary+"."+(imported.warning?" "+imported.warning:""));
+      const details=[tableSummary.title,tableSummary.detail,tableSummary.warning,imported.warning].filter(Boolean).join(" ");
+      setMessage("HTML design converted into editable elements: "+summary+". "+details);
     }catch(importError){setError(importError.message||"This HTML design could not be converted. Try PDF or image import instead.");}
     finally{setHtmlImporting(false);if(htmlImportRef.current)htmlImportRef.current.value="";}
   };

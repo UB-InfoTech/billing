@@ -2553,7 +2553,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                     <span>1</span><div><strong>Find the item table</strong><small>Look for table lines and suggest where invoice details should go. Nothing is moved until you choose the suggested layout.</small></div>
                   </div>
                   <div className="invoice-builder-import-flow-step">
-                    <span>2</span><div><strong>Match the printed labels</strong><small>Recognise words on the first page and match them to live invoice fields. Review each match before placing it.</small></div>
+                    <span>2</span><div><strong>Match the printed labels</strong><small>Recognise words on the selected page and match them to live invoice fields. Review each match before placing it.</small></div>
                   </div>
                   <div className="invoice-builder-import-flow-step">
                     <span>3</span><div><strong>Fine-tune on the page</strong><small>Place missing fields manually, then move and resize them to line up with the locked original.</small></div>

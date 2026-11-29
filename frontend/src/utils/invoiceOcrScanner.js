@@ -1,5 +1,6 @@
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import {normalizeInvoicePdfPageNumber} from "./invoicePdfPageNumber.js";
 import {extractOcrLines} from "./invoiceOcrMapping.js";
 
 const TESSERACT_WORKER_URL="https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/worker.min.js";
@@ -40,32 +41,33 @@ async function prepareImage(file){
     const height=Math.max(1,Math.round(bitmap.height*scale));
     const {canvas,context}=createCanvas(width,height);
     context.drawImage(bitmap,0,0,width,height);
-    return {canvas,width,height,source:"image",pageCount:1};
+    return {canvas,width,height,source:"image",pageNumber:1,pageCount:1};
   }finally{
     bitmap.close?.();
   }
 }
 
-async function preparePdf(file){
+async function preparePdf(file,pageNumber=1){
   pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorkerUrl;
   const bytes=new Uint8Array(await file.arrayBuffer());
   const task=pdfjsLib.getDocument({data:bytes,useSystemFonts:true,isEvalSupported:false});
   const document=await task.promise;
   try{
     if(!document.numPages)throw new Error("This PDF has no readable pages.");
-    const page=await document.getPage(1);
+    const safePageNumber=normalizeInvoicePdfPageNumber(pageNumber,document.numPages);
+    const page=await document.getPage(safePageNumber);
     const baseViewport=page.getViewport({scale:1});
     const scale=Math.min(2,1800/baseViewport.width,2400/baseViewport.height);
     const viewport=page.getViewport({scale});
     const {canvas,context}=createCanvas(viewport.width,viewport.height);
     await page.render({canvasContext:context,viewport}).promise;
-    return {canvas,width:canvas.width,height:canvas.height,source:"pdf",pageCount:document.numPages};
+    return {canvas,width:canvas.width,height:canvas.height,source:"pdf",pageNumber:safePageNumber,pageCount:document.numPages};
   }finally{
     await document.destroy();
   }
 }
 
-async function scanImportedInvoiceText(file,onProgress){
+async function scanImportedInvoiceText(file,onProgress,pageNumber=1){
   if(!file||typeof file.arrayBuffer!=="function")throw new Error("Choose an invoice image or PDF first.");
   if(Number(file.size)>MAX_FILE_BYTES)throw new Error("Invoice design files must be 12 MB or smaller.");
   const name=String(file.name||"").toLowerCase();
@@ -74,8 +76,8 @@ async function scanImportedInvoiceText(file,onProgress){
   if(!isPdf&&!type.startsWith("image/")){
     throw new Error("Text recognition supports PDF, JPG, PNG and WebP files.");
   }
-  sendProgress(onProgress,"Preparing first page",0.02);
-  const prepared=isPdf?await preparePdf(file):await prepareImage(file);
+  sendProgress(onProgress,"Preparing page "+Math.max(1,Math.floor(Number(pageNumber)||1)),0.02);
+  const prepared=isPdf?await preparePdf(file,pageNumber):await prepareImage(file);
   let worker=null;
   try{
     const {createWorker}=await import("tesseract.js");
@@ -91,7 +93,7 @@ async function scanImportedInvoiceText(file,onProgress){
     const result=await worker.recognize(prepared.canvas,{rotateAuto:true},{blocks:true});
     sendProgress(onProgress,"Organising detected text",1);
     const lines=extractOcrLines(result?.data,prepared.width,prepared.height);
-    return {source:prepared.source,page:1,pageCount:prepared.pageCount,width:prepared.width,height:prepared.height,lines};
+    return {source:prepared.source,page:prepared.pageNumber||1,pageCount:prepared.pageCount,width:prepared.width,height:prepared.height,lines};
   }finally{
     if(worker)await worker.terminate().catch(()=>{});
     prepared.canvas.width=0;

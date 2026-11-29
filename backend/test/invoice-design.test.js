@@ -184,7 +184,7 @@ test("invoice design sanitization allows safe editable blocks and owner-owned PD
     activeTemplateId:"imported",
     templates:[{
       id:"imported",name:"Imported invoice",templateKey:"imported",
-      background:{url,type:"pdf",locked:true},
+      background:{url,type:"pdf",locked:true,pageNumber:3,pageCount:5},
       blocks:[
         {id:"invoice-number",type:"field",fieldKey:"invoice_no",x:12,y:14,w:30,h:5,fontSize:13,bold:true,color:"#123456",showLabel:false},
         {id:"note",type:"text",text:"Thank you",x:8,y:90,w:40,h:5},
@@ -197,6 +197,8 @@ test("invoice design sanitization allows safe editable blocks and owner-owned PD
   assert.equal(design.activeTemplateId,"imported");
   assert.equal(design.templates[0].background.url,url);
   assert.equal(design.templates[0].background.type,"pdf");
+  assert.equal(design.templates[0].background.pageNumber,3);
+  assert.equal(design.templates[0].background.pageCount,5);
   assert.deepEqual(design.templates[0].blocks.map(block=>block.type),["field","text"]);
   assert.equal(design.templates[0].blocks[0].color,"#123456");
   assert.equal(design.templates[0].blocks[0].showLabel,false);
@@ -416,6 +418,10 @@ test("custom and legacy invoice print template compiles as valid EJS",()=>{
 test("actual print template renders the in-session design and saved invoice rows",async()=>{
   const template={
     id:"in-session-preview",name:"Preview design",pageSize:"A4",orientation:"portrait",
+    background:{
+      url:"/uploads/invoice-designs/64b000000000000000000001-0123456789abcdef01234567.pdf",
+      type:"pdf",pageNumber:4,pageCount:5,pageCountKnown:true,locked:true,visible:true
+    },
     blocks:[
       {id:"accent-band",type:"shape",label:"",x:0,y:0,w:100,h:3,backgroundColor:"#172554",borderWidth:0,visible:true},
       {id:"imported-mark",type:"image",label:"Imported mark",imageUrl:"data:image/png;base64,AAAA",x:88,y:4,w:8,h:8,visible:true},
@@ -447,6 +453,7 @@ test("actual print template renders the in-session design and saved invoice rows
     paymentStatus:"Unpaid",dueAmount:1180,creditAppliedAmount:0,payments:[]
   });
   assert.match(html,/INV-PREVIEW-001/);
+  assert.ok(html.includes("0123456789abcdef01234567.pdf#page=4"));
   assert.doesNotMatch(html,/Invoice number:/);
   assert.match(html,/Cotton fabric/);
   assert.match(html,/height:9\.00mm/);
@@ -986,4 +993,39 @@ test("built-in and blank invoice templates use printer-safe default margins",asy
   assert.deepEqual(createInvoiceDesignTemplate("margin-"+preset.key,preset.key).printMargins,expected,preset.key+" starts printer-safe");
  });
  assert.deepEqual(createBlankInvoiceDesignTemplate("blank-safe").printMargins,expected);
+});
+
+
+test("PDF background page numbers are clamped and image references always use page one",()=>{
+ const owner="64b000000000000000000001";
+ const pdfUrl="/uploads/invoice-designs/"+owner+"-0123456789abcdef01234567.pdf";
+ const imageUrl="/uploads/invoice-designs/"+owner+"-1123456789abcdef01234567.png";
+ const saved=sanitizeInvoiceDesign({
+  templates:[
+   {id:"too-low",background:{url:pdfUrl,pageNumber:0},blocks:[]},
+   {id:"too-high",background:{url:pdfUrl,pageNumber:12000},blocks:[]},
+   {id:"image",background:{url:imageUrl,pageNumber:8},blocks:[]}
+  ]
+ },owner);
+ assert.equal(saved.templates[0].background.pageNumber,1);
+ assert.equal(saved.templates[1].background.pageNumber,9999);
+ assert.equal(saved.templates[2].background.pageNumber,1);
+});
+
+
+test("PDF reference page settings are bounded by the saved page count",()=>{
+ const owner="64b000000000000000000001";
+ const pdfUrl="/uploads/invoice-designs/"+owner+"-0123456789abcdef01234567.pdf";
+ const imageUrl="/uploads/invoice-designs/"+owner+"-1123456789abcdef01234567.png";
+ const saved=sanitizeInvoiceDesign({
+  templates:[
+   {id:"too-low",background:{url:pdfUrl,pageNumber:0,pageCount:6},blocks:[]},
+   {id:"too-high",background:{url:pdfUrl,pageNumber:9,pageCount:6},blocks:[]},
+   {id:"missing-count",background:{url:pdfUrl,pageNumber:8},blocks:[]},
+   {id:"image",background:{url:imageUrl,pageNumber:8,pageCount:9},blocks:[]}
+  ]
+ },owner);
+ assert.deepEqual(saved.templates.map(template=>[
+  template.background.pageNumber,template.background.pageCount,template.background.pageCountKnown
+ ]),[[1,6,true],[6,6,true],[8,1,false],[1,1,false]]);
 });

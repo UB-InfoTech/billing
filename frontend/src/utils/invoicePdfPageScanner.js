@@ -1,5 +1,6 @@
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import {normalizeInvoicePdfPageNumber} from "./invoicePdfPageNumber.js";
 
 async function renderInvoicePdfPage(file,pageNumber=1){
   if(!file||typeof file.arrayBuffer!=="function"){
@@ -16,7 +17,7 @@ async function renderInvoicePdfPage(file,pageNumber=1){
   let canvas=null;
   try{
     if(!pdfDocument.numPages)throw new Error("This PDF has no readable pages.");
-    const safePageNumber=Math.max(1,Math.min(pdfDocument.numPages,Math.floor(Number(pageNumber)||1)));
+    const safePageNumber=normalizeInvoicePdfPageNumber(pageNumber,pdfDocument.numPages);
     const page=await pdfDocument.getPage(safePageNumber);
     const baseViewport=page.getViewport({scale:1});
     const scale=Math.min(1,900/baseViewport.width,1250/baseViewport.height);

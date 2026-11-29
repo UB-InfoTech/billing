@@ -145,6 +145,18 @@ function sanitizeTemplate(template,index,ownerId){
   const prefix=ownerId?"^/uploads/invoice-designs/"+ownerId+"-[a-f0-9]{24}\\.(?:pdf|png|jpe?g|webp)$":"^/uploads/invoice-designs/[a-f0-9]{24}-[a-f0-9]{24}\\.(?:pdf|png|jpe?g|webp)$";
   const safeBackground= new RegExp(prefix,"i").test(url)?url:"";
   const extension=safeBackground.split(".").pop().toLowerCase();
+  const rawBackgroundPageCount=Number(rawBackground.pageCount);
+  const backgroundPageCountKnown=Boolean(
+    safeBackground&&extension==="pdf"
+    &&Number.isFinite(rawBackgroundPageCount)
+    &&rawBackgroundPageCount>=1
+  );
+  const backgroundPageCount=backgroundPageCountKnown
+    ?Math.floor(clamp(rawBackgroundPageCount,1,9999,1))
+    :1;
+  const backgroundPageNumber=safeBackground&&extension==="pdf"
+    ?Math.floor(clamp(rawBackground.pageNumber,1,backgroundPageCountKnown?backgroundPageCount:9999,1))
+    :1;
   return {
     id,
     name:cleanString(template.name,60,"My invoice design")||"My invoice design",
@@ -157,7 +169,10 @@ function sanitizeTemplate(template,index,ownerId){
       url:safeBackground,
       type:safeBackground?(extension==="pdf"?"pdf":"image"):"none",
       locked:rawBackground.locked!==false,
-      visible:rawBackground.visible!==false
+      visible:rawBackground.visible!==false,
+      pageNumber:backgroundPageNumber,
+      pageCount:backgroundPageCount,
+      pageCountKnown:backgroundPageCountKnown
     },
     blocks:(Array.isArray(template.blocks)?template.blocks:DEFAULT_BLOCKS).slice(0,elementLimit).map((block,blockIndex)=>sanitizeBlock(block,blockIndex,Boolean(safeBackground))).filter(Boolean)
   };

@@ -27,7 +27,9 @@ export function analyzeInvoiceLayout(blocks=[],defaultColumns=[]){
    issues.push({severity:"error",title:"Element outside page",detail:label+" extends beyond the printable page.",fixable:true,blockId:block.id});
   }
   const isDecorative=["shape","divider"].includes(block.type);
-  if(!isDecorative&&Number.isFinite(w)&&Number.isFinite(h)&&(w<3||h<2)){
+  const isCompactText=["text","field"].includes(block.type);
+  const minimumHeight=isCompactText?1.2:2;
+  if(!isDecorative&&Number.isFinite(w)&&Number.isFinite(h)&&(w<3||h<minimumHeight)){
    issues.push({severity:"warning",title:"Element may be too small",detail:label+" may be hard to read when printed.",fixable:true,blockId:block.id});
   }
   if(block.type==="items_table"){
@@ -74,8 +76,9 @@ export function applySafeInvoiceLayoutFixes(blocks=[],defaultColumns=[]){
   if(!block||block.visible===false)return block;
   const b={...block};
   const isDecorative=["shape","divider"].includes(b.type);
+  const isCompactText=["text","field"].includes(b.type);
   const minWidth=isDecorative?0.1:3;
-  const minHeight=isDecorative?0.1:2;
+  const minHeight=isDecorative?0.1:isCompactText?1.2:2;
   const width=clamp(numberOr(b.w,minWidth),minWidth,100);
   const height=clamp(numberOr(b.h,minHeight),minHeight,100);
   const x=clamp(numberOr(b.x,0),0,100-width),y=clamp(numberOr(b.y,0),0,100-height);

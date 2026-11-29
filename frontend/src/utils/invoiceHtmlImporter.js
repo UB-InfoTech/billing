@@ -26,7 +26,7 @@ function getHtmlImportPageOverflow({clientWidth=0,clientHeight=0,scrollWidth=0,s
 }
 
 function hasHtmlImportPageBreaks(source=""){
-  return /(?:page-break-(?:before|after|inside)|break-(?:before|after|inside))\\s*:\\s*(?:always|page|left|right|avoid-page)\\b/i.test(String(source||""));
+  return /(?:page-break-(?:before|after)|break-(?:before|after))\s*:\s*(?:always|page|left|right)\b/i.test(String(source||""));
 }
 
 const PAGE_PRESETS={

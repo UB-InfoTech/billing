@@ -11,6 +11,7 @@ import {analyzeInvoicePagination} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
+import {getInvoiceHtmlImportTableSummary} from "../utils/invoiceHtmlImporter.js";
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceMarqueeSelection} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
 import {getInvoiceCanvasScaleSettings} from "../utils/invoiceCanvasScale.js";
@@ -1385,8 +1386,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       template.templateKey="html-import";template.pageSize=imported.pageSize||"A4";template.orientation=imported.orientation||"portrait";template.blocks=imported.blocks.slice(0,300);template.elementLimit=Math.min(300,Math.max(80,Math.ceil(template.blocks.length/20)*20));
       updateDesign({...localDesign,activeTemplateId:template.id,templates:[...localDesign.templates,template]});
       selectSingleBlock(template.blocks[0]?.id||"");setShowTemplateLibrary(false);
+      const tableSummary=getInvoiceHtmlImportTableSummary(imported);
       const summary=imported.matchedFieldCount+" live fields, "+imported.staticTextCount+" text elements"+(imported.imageCount?", "+imported.imageCount+" embedded images":"");
-      setMessage("HTML design converted into editable elements: "+summary+"."+(imported.warning?" "+imported.warning:""));
+      const details=[tableSummary.title,tableSummary.detail,tableSummary.warning,imported.warning].filter(Boolean).join(" ");
+      setMessage("HTML design converted into editable elements: "+summary+". "+details);
     }catch(importError){setError(importError.message||"This HTML design could not be converted. Try PDF or image import instead.");}
     finally{setHtmlImporting(false);if(htmlImportRef.current)htmlImportRef.current.value="";}
   };

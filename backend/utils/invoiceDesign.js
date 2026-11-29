@@ -100,6 +100,7 @@ function sanitizeBlock(block,index,hasBackground=false){
     imageUrl:block.type==="image"?safeImage(block.imageUrl):"",
     imageFit:block.type==="image"&&["contain","cover","fill"].includes(block.imageFit)?block.imageFit:"contain",
     ...(block.type==="items_table"&&Array.isArray(block.columns)?{columns:sanitizeTableColumns(block.columns)}:{}),
+    ...(block.type==="items_table"?{autoFitText:block.autoFitText===undefined?true:block.autoFitText===true}:{}),
     ...(block.type==="blank_table"?{
       tableColumns:sanitizeBlankTableColumns(block.tableColumns),
       tableRows:sanitizeBlankTableRows(block.tableRows,sanitizeBlankTableColumns(block.tableColumns).length),

@@ -2427,8 +2427,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                     </div>
                     <div className="invoice-builder-ocr-batch">
                       <div>
-                        <strong>{ocrBatchPlan.placements.length} ready to add</strong>
-                        <small>Tick the detected printed values you want to place together. Estimated spaces and existing fields are left for individual review.</small>
+                        <strong>{ocrBatchPlan.additions.length} new fields · {ocrBatchPlan.restorations.length} hidden to restore</strong>
+                        <small>Tick the detected printed values you want to place together. Visible fields stay as they are; hidden fields can be restored. Estimated spaces still need individual review.</small>
                       </div>
                       <button type="button" className="btn btn-sm btn-primary" onClick={placeSelectedOcrFields} disabled={!ocrBatchPlan.placements.length}>
                         <i className="bi bi-check2-square me-1"/>Place checked fields

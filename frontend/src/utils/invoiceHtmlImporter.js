@@ -176,7 +176,7 @@ function getInvoiceHtmlImportTableSummary({
     const additional=Math.max(0,Math.floor(Number(additionalItemTableCount)||0));
     return {
       title:"Live invoice item table recognised",
-      detail:"Your saved invoice items will fill this table when printed. Sample rows from the imported HTML are not copied into invoice records.",
+      detail:"A live table with "+columns+" recognised columns has been added. Your saved invoice items will fill it when printed; sample rows from the imported HTML are not copied into invoice records.",
       warning:additional
         ?"Only one matching item table was connected to invoice items; "+additional+" additional source table(s) were left as static content."
         :"",
@@ -562,7 +562,6 @@ async function convertInvoiceHtml(file){
       warnings.push("Some source content extends "+overflowParts.join(" and ")+". The editable conversion is limited to one page; check the original design before using it.");
     }
     if(explicitPageBreaks)warnings.push("The HTML contains page-break rules. This import creates one editable page only; later pages are not converted. Import a PDF/image to keep the original multi-page design as a locked reference.");
-    if(tables.length>1)warnings.push("Only the first matching item table was connected to invoice items; additional matching tables remain static.");
     if(omittedImages)warnings.push(omittedImages+" external or oversized image(s) were skipped. Use embedded images or import a PDF/image reference to preserve them.");
     if(pageGeometry.warning)warnings.push(pageGeometry.warning);
     if(safeDocument.externalStylesheetCount)warnings.push("External CSS files were skipped for safety. Embed the design styles inside a style section before importing.");

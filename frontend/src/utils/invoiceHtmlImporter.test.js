@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle} from "./invoiceHtmlImporter.js";
+import {detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns} from "./invoiceHtmlImporter.js";
 
 test("HTML print declarations preserve A4 and A5 orientation",()=>{
  assert.deepEqual(detectInvoiceHtmlPageGeometry("@page { size: A4 portrait; }"),{
@@ -53,4 +53,32 @@ test("measurement styles keep landscape width and height independent",()=>{
  assert.match(a4,/height:794px!important/);
  assert.match(a5,/width:794px!important/);
  assert.match(a5,/height:559px!important/);
+});
+
+
+test("HTML service invoice tables preserve two-column descriptions and amounts",()=>{
+ const columns=mapImportedInvoiceTableColumns(["Service / Engagement","Amount"],[72,28]);
+ assert.deepEqual(columns.map(column=>column.key),["description","amount"]);
+ assert.deepEqual(columns.map(column=>column.label),["Service / Engagement","Amount"]);
+ assert.deepEqual(columns.map(column=>column.width),[70,30]);
+});
+
+test("HTML wholesale and textile table headings map to supported invoice columns",()=>{
+ const headers=["Sr. No.","Design No.","Particulars","HSN/SAC","Qty","Unit","Rate","Taxable Value","Amount"];
+ const columns=mapImportedInvoiceTableColumns(headers,[5,10,26,9,7,6,10,13,14]);
+ assert.deepEqual(columns.map(column=>column.key),[
+  "sr","designNumber","description","hsnCode","quantity","qtyUnit","unitPrice","taxable","amount"
+ ]);
+ assert.equal(Math.round(columns.reduce((sum,column)=>sum+column.width,0)),100);
+ assert.equal(columns[2].label,"Particulars");
+});
+
+test("HTML table header matching handles common abbreviations and avoids duplicate fields",()=>{
+ assert.equal(mapHtmlInvoiceTableColumnHeader("HSN / SAC"),"hsnCode");
+ assert.equal(mapHtmlInvoiceTableColumnHeader("Mtr."),"MTR");
+ assert.equal(mapHtmlInvoiceTableColumnHeader("Short Pcs"),"shortPcs");
+ assert.equal(mapHtmlInvoiceTableColumnHeader("Discount %"),"discount");
+ const columns=mapImportedInvoiceTableColumns(["Description","Item","Qty","Amount"]);
+ assert.deepEqual(columns.map(column=>column.key),["description","quantity","amount"]);
+ assert.equal(mapImportedInvoiceTableColumns(["Colour","Size","Remarks"]).length,0);
 });

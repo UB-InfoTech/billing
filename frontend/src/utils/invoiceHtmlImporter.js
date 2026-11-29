@@ -85,6 +85,72 @@ function detectInvoiceHtmlPageGeometry(styles=""){
   };
 }
 
+const HTML_ITEM_COLUMN_HINTS=[
+  [/^(?:#|sr\.?\s*(?:no\.?|number)|serial\s*(?:no\.?|number))$/i,"sr"],
+  [/\b(?:hsn|sac)(?:\s*\/\s*sac|\s*\/\s*hsn)?\b/i,"hsnCode"],
+  [/\b(?:design|style|sku|item\s*(?:code|no\.?))\b/i,"designNumber"],
+  [/\bshort\s*(?:pcs|pieces)|shortage\b/i,"shortPcs"],
+  [/\b(?:mtr|metre|meter|length)\b/i,"MTR"],
+  [/\bcut\b/i,"cut"],
+  [/\b(?:taxable\s*(?:value|amount)|taxable)\b/i,"taxable"],
+  [/\b(?:discount|disc\.?|less)\b/i,"discount"],
+  [/\b(?:qty|quantity|pieces|pcs|servings|packages|package|hours|hrs|bags|nos?\.?|units)\b/i,"quantity"],
+  [/\b(?:unit|uom)\b/i,"qtyUnit"],
+  [/\b(?:rate|unit\s*price|price\s*per\s*unit|work\s*rate|freight\s*rate)\b/i,"unitPrice"],
+  [/\b(?:amount|line\s*total|net\s*amount|grand\s*total|total|value|fee|charge|freight)\b/i,"amount"],
+  [/\b(?:description|particulars?|item|product|service|goods|material|details?|narration|menu|work|consignment)\b/i,"description"]
+];
+
+function mapHtmlInvoiceTableColumnHeader(header){
+  const value=String(header||"").replace(/\s+/g," ").trim();
+  if(!value)return "";
+  for(const [pattern,key] of HTML_ITEM_COLUMN_HINTS){
+    if(pattern.test(value))return key;
+  }
+  return "";
+}
+
+function mapImportedInvoiceTableColumns(headers,widths=[]){
+  const columns=[];
+  const seen=new Set();
+  (Array.isArray(headers)?headers:[]).forEach((header,index)=>{
+    const key=mapHtmlInvoiceTableColumnHeader(header);
+    if(!key||seen.has(key))return;
+    seen.add(key);
+    const sourceWidth=Number(widths[index]);
+    columns.push({
+      key,
+      label:String(header||"").replace(/\s+/g," ").trim().slice(0,40),
+      width:Number.isFinite(sourceWidth)&&sourceWidth>0?sourceWidth:100/Math.max(1,headers.length),
+      order:columns.length,
+      visible:true
+    });
+  });
+  if(!columns.some(column=>column.key==="description")||columns.length<2)return [];
+  const total=columns.reduce((sum,column)=>sum+column.width,0)||columns.length;
+  const sourceWidths=columns.map(column=>column.width/total*100);
+  const normalizedWidths=sourceWidths.map(width=>Math.max(3,Math.min(70,width)));
+  for(let pass=0;pass<columns.length&&Math.abs(100-normalizedWidths.reduce((sum,width)=>sum+width,0))>0.05;pass+=1){
+    const difference=100-normalizedWidths.reduce((sum,width)=>sum+width,0);
+    const eligible=normalizedWidths.map((width,index)=>({width,index,weight:sourceWidths[index]}))
+      .filter(item=>difference>0?item.width<70:item.width>3);
+    const weightTotal=eligible.reduce((sum,item)=>sum+item.weight,0);
+    if(!eligible.length||weightTotal<=0)break;
+    const before=normalizedWidths.reduce((sum,width)=>sum+width,0);
+    eligible.forEach(item=>{
+      normalizedWidths[item.index]=Math.max(3,Math.min(70,
+        normalizedWidths[item.index]+difference*item.weight/weightTotal
+      ));
+    });
+    if(Math.abs(normalizedWidths.reduce((sum,width)=>sum+width,0)-before)<0.001)break;
+  }
+  return columns.map((column,index)=>({
+    ...column,
+    width:Math.round(normalizedWidths[index]*10)/10,
+    order:index
+  }));
+}
+
 const FIELD_LABELS={
   invoice_no:"Invoice number",challan_no:"Challan number",eway_bill:"E-Way Bill",
   invoice_date:"Invoice date",due_date:"Due date",customer_address:"Customer address",
@@ -333,17 +399,35 @@ async function convertInvoiceHtml(file){
     const tables=[...page.querySelectorAll("table")]
       .map(table=>{
         const rows=table.rows?.length||0;
-        const columns=Math.max(0,...[...table.rows].map(row=>row.cells?.length||0));
-        const headingText=[...(table.rows?.[0]?.cells||[])].map(cell=>String(cell.textContent||"")).join(" ").toLowerCase();
-        const hasItemHead=/item|product|description|particular|qty|quantity|rate|price|amount|hsn|mtr|design/i.test(headingText);
-        return {table,rows,columns,hasItemHead};
+        const headerRow=table.tHead?.rows?.[0]||table.rows?.[0]||null;
+        const headerCells=[...(headerRow?.cells||[])];
+        const tableRect=table.getBoundingClientRect();
+        const headers=headerCells.map(cell=>String(cell.textContent||"").replace(/\s+/g," ").trim());
+        const widths=headerCells.map(cell=>tableRect.width>1?cell.getBoundingClientRect().width/tableRect.width*100:100/Math.max(1,headerCells.length));
+        const columns=mapImportedInvoiceTableColumns(headers,widths);
+        const hasItemHead=columns.length>=2&&columns.some(column=>column.key==="description");
+        return {table,rows,columns,hasItemHead,headerRow};
       })
-      .filter(item=>item.rows>=2&&item.columns>=3&&item.hasItemHead)
-      .sort((a,b)=>(b.rows*b.columns)-(a.rows*a.columns));
+      .filter(item=>item.rows>=2&&item.columns.length>=2&&item.hasItemHead)
+      .sort((a,b)=>(b.rows*b.columns.length)-(a.rows*a.columns.length));
     const itemTable=tables[0]?.table||null;
     if(itemTable){
       const box=normalizeRect(itemTable.getBoundingClientRect(),pageRect,pageGeometry.width,pageGeometry.height);
-      if(box)add(makeBlock("html-items-table","items_table","items","Invoice items",box,toComputedStyle(itemTable,view)));
+      const tableInfo=tables.find(item=>item.table===itemTable);
+      const firstHeaderCell=tableInfo?.headerRow?.cells?.[0]||null;
+      const firstBodyCell=itemTable.tBodies?.[0]?.rows?.[0]?.cells?.[0]||itemTable.rows?.[1]?.cells?.[0]||null;
+      const headerStyle=firstHeaderCell?toComputedStyle(firstHeaderCell,view):{};
+      const bodyStyle=firstBodyCell?toComputedStyle(firstBodyCell,view):{};
+      if(box)add(makeBlock("html-items-table","items_table","items","Invoice items",box,toComputedStyle(itemTable,view),{
+        columns:tableInfo?.columns||[],
+        tableHeaderBackground:colorToHex(headerStyle.backgroundColor,"#edf2f7"),
+        tableHeaderColor:colorToHex(headerStyle.color,"#172335"),
+        tableBorderColor:colorToHex(headerStyle.borderColor,"#b8c4d1"),
+        tableBorderWidth:Math.max(0,Math.min(3,Number.parseFloat(headerStyle.borderWidth)||1)),
+        tableCellPadding:Math.max(1,Math.min(10,Number.parseFloat(headerStyle.padding)||4)),
+        tableRowBackground:colorToHex(bodyStyle.backgroundColor,"#ffffff"),
+        alternateRows:true
+      }));
       itemTable.setAttribute("data-imported-items","true");
       itemTable.querySelectorAll("*").forEach(element=>consumedElements.add(element));
     }
@@ -432,4 +516,4 @@ async function convertInvoiceHtml(file){
   }
 }
 
-export {convertInvoiceHtml,sanitizeInvoiceHtmlSource,detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle};
+export {convertInvoiceHtml,sanitizeInvoiceHtmlSource,detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns};

@@ -453,7 +453,7 @@ test("actual print template renders the in-session design and saved invoice rows
     paymentStatus:"Unpaid",dueAmount:1180,creditAppliedAmount:0,payments:[]
   });
   assert.match(html,/INV-PREVIEW-001/);
-  assert.match(html,/0123456789abcdef01234567\\.pdf#page=4/);
+  assert.ok(html.includes("0123456789abcdef01234567.pdf#page=4"));
   assert.doesNotMatch(html,/Invoice number:/);
   assert.match(html,/Cotton fabric/);
   assert.match(html,/height:9\.00mm/);

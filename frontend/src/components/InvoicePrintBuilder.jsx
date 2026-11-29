@@ -10,7 +10,7 @@ import {analyzeInvoicePagination} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceMarqueeSelection} from "../utils/invoiceBlockGeometry.js";
-import {getInvoiceBlockPositionPresetPatch} from "../utils/invoiceBlockPresets.js";
+import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
 import {getInvoiceCanvasScaleSettings} from "../utils/invoiceCanvasScale.js";
 import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold} from "../utils/invoiceCanvasInteraction.js";
 import {getInvoiceBuilderShortcutAction} from "../utils/invoiceBuilderKeyboard.js";
@@ -878,16 +878,13 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       setMessage("This text already fits inside its box. Font size has not been changed.");
       return;
     }
-    const extraPercent=(overflow+8)/canvasHeight*100;
-    const requestedHeight=selectedBlock.h+extraPercent;
-    const maximumHeight=Math.max(selectedBlock.h,100-selectedBlock.y);
-    const nextHeight=clamp(requestedHeight,selectedBlock.h,maximumHeight);
-    if(nextHeight<=selectedBlock.h+0.01){
+    const fitPatch=getInvoiceTextFitHeightPatch(selectedBlock,{overflowPx:overflow,canvasHeight});
+    if(!fitPatch||!fitPatch.changed){
       setMessage("There is no more room below this element. Move it higher or widen the box to show all text.");
       return;
     }
-    updateBlock(selectedBlock.id,{h:nextHeight});
-    const stillClipped=requestedHeight>maximumHeight+0.01;
+    updateBlock(selectedBlock.id,{h:fitPatch.h});
+    const stillClipped=fitPatch.capped;
     setMessage((stillClipped
       ?"Expanded the text box as far as the page allows. Move it higher or widen it to show the remaining text. "
       :"Expanded the text box to reveal all content. "
@@ -2490,7 +2487,6 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   ].map(([preset,label,icon])=><button type="button" key={preset} title={"Place "+label.toLowerCase()} aria-label={"Place "+label.toLowerCase()} disabled={isInvoiceLayerLocked(selectedBlock)} onClick={()=>placeSelectedBlock(preset)}><i className={"bi "+icon} aria-hidden="true"/><span>{label}</span></button>)}
                 </div>
                 <details className="invoice-builder-position-advanced"><summary>More positioning controls</summary><p className="invoice-builder-position-help">Set exact values or line the element up with a page edge.</p>
-                <p className="invoice-builder-position-help">Place this element neatly on the page without changing its size.</p>
                 <div className="invoice-builder-position-group">
                   <strong>Across the page</strong>
                   <div role="group" aria-label="Position across the page">

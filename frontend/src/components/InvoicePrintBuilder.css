@@ -2229,3 +2229,31 @@
   .invoice-builder-reference-page-control .btn{min-height:42px;font-size:11px}
   .invoice-builder-reference-page-control>small{font-size:10px}
 }
+
+
+/* Keep the two smart-layout actions distinct and easy to use. */
+.invoice-builder-smart-scan-actions{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:7px;
+  margin-top:8px;
+}
+.invoice-builder-smart-scan-actions .btn{
+  min-height:40px;
+  font-size:11px;
+  font-weight:750;
+  text-align:center;
+}
+.invoice-builder-smart-scan-actions .btn-outline-primary{
+  border-color:#b8cfe4;
+  background:#fff;
+  color:#315f89;
+}
+.invoice-builder-smart-scan-actions .btn-outline-primary:hover{
+  border-color:#8fb3d6;
+  background:#edf5fd;
+}
+@media(max-width:760px){
+  .invoice-builder-smart-scan-actions{gap:8px}
+  .invoice-builder-smart-scan-actions .btn{min-height:44px;font-size:11px}
+}

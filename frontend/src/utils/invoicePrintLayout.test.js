@@ -1394,6 +1394,55 @@ test("ready-made invoice templates use more legible print sizes for tables, tota
 });
 
 
+test("decorative invoice accents and divider lines are not treated as unreadable text",()=>{
+ const decorations=[
+  {id:"stripe",type:"shape",x:0,y:0,w:1.4,h:1,backgroundColor:"#315ba0",visible:true},
+  {id:"rule",type:"divider",x:5,y:15,w:90,h:.55,color:"#cbd5e1",visible:true}
+ ];
+ const warnings=analyzeInvoiceLayout(decorations);
+ assert.equal(warnings.some(issue=>issue.title==="Element may be too small"),false);
+});
+
+test("safe layout fixes preserve intentional decorative shape and divider dimensions",()=>{
+ const decorations=[
+  {id:"stripe",type:"shape",x:0,y:0,w:1.4,h:1,backgroundColor:"#315ba0",visible:true},
+  {id:"rule",type:"divider",x:5,y:15,w:90,h:.55,color:"#cbd5e1",visible:true}
+ ];
+ const result=applySafeInvoiceLayoutFixes(decorations);
+ assert.equal(result.changed,false);
+ assert.equal(result.blocks[0].w,1.4);
+ assert.equal(result.blocks[0].h,1);
+ assert.equal(result.blocks[1].h,.55);
+});
+
+test("small text and field elements remain subject to print readability checks",()=>{
+ const warnings=analyzeInvoiceLayout([
+  {id:"tiny-text",type:"text",x:5,y:5,w:20,h:1.5,fontSize:8,visible:true},
+  {id:"tiny-field",type:"field",fieldKey:"invoice_no",x:30,y:5,w:2.5,h:3,fontSize:8,visible:true}
+ ]);
+ assert.equal(warnings.filter(issue=>issue.title==="Element may be too small").length,2);
+});
+
+test("all built-in decorative accents keep their exact dimensions after safe layout review",()=>{
+ INVOICE_DESIGN_PRESETS.forEach(preset=>{
+  const design=createInvoiceDesignTemplate("decoration-qa-"+preset.key,preset.key);
+  const decorations=design.blocks.filter(block=>["shape","divider"].includes(block.type));
+  const warnings=analyzeInvoiceLayout(design.blocks,preset.columns);
+  const smallDecorationIds=new Set(warnings
+    .filter(issue=>issue.title==="Element may be too small")
+    .map(issue=>issue.blockId));
+  decorations.forEach(block=>{
+   assert.equal(smallDecorationIds.has(block.id),false,preset.key+" does not warn that "+block.id+" is unreadable text");
+  });
+  const fixed=applySafeInvoiceLayoutFixes(design.blocks,preset.columns);
+  decorations.forEach(block=>{
+   const after=fixed.blocks.find(item=>item.id===block.id);
+   assert.equal(after.w,block.w,preset.key+" preserves "+block.id+" width");
+   assert.equal(after.h,block.h,preset.key+" preserves "+block.id+" height");
+  });
+ });
+});
+
 test("overlap findings identify both affected elements without treating overlap as auto-fixable",()=>{
  const warnings=analyzeInvoiceLayout([
   {id:"first",type:"text",label:"Invoice title",x:5,y:5,w:40,h:12,visible:true},

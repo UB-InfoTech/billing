@@ -1,0 +1,28 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {getInvoiceBuilderShortcutAction} from "./invoiceBuilderKeyboard.js";
+
+test("undo and redo keyboard shortcuts support Windows and Mac modifiers",()=>{
+  assert.equal(getInvoiceBuilderShortcutAction({key:"z",ctrlKey:true}),"undo");
+  assert.equal(getInvoiceBuilderShortcutAction({key:"z",metaKey:true}),"undo");
+  assert.equal(getInvoiceBuilderShortcutAction({key:"z",metaKey:true,shiftKey:true}),"redo");
+  assert.equal(getInvoiceBuilderShortcutAction({key:"y",ctrlKey:true}),"redo");
+});
+
+test("copy and delete shortcuts are mapped without stealing text field editing",()=>{
+  assert.equal(getInvoiceBuilderShortcutAction({key:"d",ctrlKey:true}),"duplicate");
+  assert.equal(getInvoiceBuilderShortcutAction({key:"Delete"}),"delete");
+  assert.equal(getInvoiceBuilderShortcutAction({key:"Backspace"}),"delete");
+});
+
+test("arrow keys nudge gently and Shift provides a larger movement",()=>{
+  assert.deepEqual(getInvoiceBuilderShortcutAction({key:"ArrowRight"}),{type:"nudge",dx:1,dy:0,step:0.25});
+  assert.deepEqual(getInvoiceBuilderShortcutAction({key:"ArrowUp",shiftKey:true}),{type:"nudge",dx:0,dy:-1,step:1});
+  assert.deepEqual(getInvoiceBuilderShortcutAction({key:"ArrowLeft"},{snapToGrid:true}),{type:"nudge",dx:-1,dy:0,step:2});
+});
+
+test("unsupported, Alt-modified and unrelated shortcuts are ignored",()=>{
+  assert.equal(getInvoiceBuilderShortcutAction({key:"ArrowLeft",altKey:true}),null);
+  assert.equal(getInvoiceBuilderShortcutAction({key:"x"}),null);
+  assert.equal(getInvoiceBuilderShortcutAction({key:"d"}),null);
+});

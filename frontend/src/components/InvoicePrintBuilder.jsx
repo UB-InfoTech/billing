@@ -1427,8 +1427,6 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       event.preventDefault();
       return;
     }
-    event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
     const savedGroupBlocks=block.groupId
       ?activeTemplate.blocks.filter(item=>item.groupId===block.groupId)
       :[];
@@ -1437,6 +1435,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const isGroupMove=isSavedGroupMove||isSelectedGroupMove;
     const moveBlocks=isSavedGroupMove?savedGroupBlocks:isSelectedGroupMove?selectedBlocks:[];
     if(moveBlocks.some(item=>item.locked===true))return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     if(isSavedGroupMove){
       setSelectedBlockId(block.id);
       setSelectedBlockIds(savedGroupBlocks.map(item=>item.id));
@@ -2012,9 +2012,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                                 <i className="bi bi-align-start" aria-hidden="true"/> <span>Align</span> <i className="bi bi-chevron-down" aria-hidden="true"/>
                               </summary>
                               <div className="invoice-builder-context-align-menu" role="group" aria-label="Choose alignment">
-                                <button type="button" onClick={event=>{alignSelectedBlock("left");event.currentTarget.closest("details")?.removeAttribute("open");}}>Left</button>
-                                <button type="button" onClick={event=>{alignSelectedBlock("center");event.currentTarget.closest("details")?.removeAttribute("open");}}>Center</button>
-                                <button type="button" onClick={event=>{alignSelectedBlock("right");event.currentTarget.closest("details")?.removeAttribute("open");}}>Right</button>
+                                <button type="button" disabled={selectedBlock.locked===true} onClick={event=>{alignSelectedBlock("left");event.currentTarget.closest("details")?.removeAttribute("open");}}>Left</button>
+                                <button type="button" disabled={selectedBlock.locked===true} onClick={event=>{alignSelectedBlock("center");event.currentTarget.closest("details")?.removeAttribute("open");}}>Center</button>
+                                <button type="button" disabled={selectedBlock.locked===true} onClick={event=>{alignSelectedBlock("right");event.currentTarget.closest("details")?.removeAttribute("open");}}>Right</button>
                               </div>
                             </details>
                             <button type="button" className="is-danger" onClick={removeBlock} title="Delete this element" aria-label="Delete this element">
@@ -2066,11 +2066,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           <div className="invoice-builder-context-position-menu">
                             <label>
                               <span>Left edge (%)</span>
-                              <input key={"left-"+selectedArrangementBounds.left.toFixed(1)+"-"+selectedArrangementBlocks.map(block=>block.id).join(":")} type="number" min="0" max={Math.max(0,100-(selectedArrangementBounds.right-selectedArrangementBounds.left))} step="0.1" defaultValue={selectedArrangementBounds.left.toFixed(1)} onBlur={event=>moveSelectedBlocksTo("x",event.target.value)} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/>
+                              <input key={"left-"+selectedArrangementBounds.left.toFixed(1)+"-"+selectedArrangementBlocks.map(block=>block.id).join(":")} type="number" disabled={selectedArrangementBlocks.some(block=>block.locked===true)} min="0" max={Math.max(0,100-(selectedArrangementBounds.right-selectedArrangementBounds.left))} step="0.1" defaultValue={selectedArrangementBounds.left.toFixed(1)} onBlur={event=>moveSelectedBlocksTo("x",event.target.value)} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/>
                             </label>
                             <label>
                               <span>Top edge (%)</span>
-                              <input key={"top-"+selectedArrangementBounds.top.toFixed(1)+"-"+selectedArrangementBlocks.map(block=>block.id).join(":")} type="number" min="0" max={Math.max(0,100-(selectedArrangementBounds.bottom-selectedArrangementBounds.top))} step="0.1" defaultValue={selectedArrangementBounds.top.toFixed(1)} onBlur={event=>moveSelectedBlocksTo("y",event.target.value)} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/>
+                              <input key={"top-"+selectedArrangementBounds.top.toFixed(1)+"-"+selectedArrangementBlocks.map(block=>block.id).join(":")} type="number" disabled={selectedArrangementBlocks.some(block=>block.locked===true)} min="0" max={Math.max(0,100-(selectedArrangementBounds.bottom-selectedArrangementBounds.top))} step="0.1" defaultValue={selectedArrangementBounds.top.toFixed(1)} onBlur={event=>moveSelectedBlocksTo("y",event.target.value)} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/>
                             </label>
                             <small>All selected elements move together. Press Enter or tap away to apply.</small>
                           </div>
@@ -2081,16 +2081,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           </summary>
                           <div className="invoice-builder-context-align-menu invoice-builder-context-arrange-menu" role="group" aria-label="Arrangement actions">
                             <strong>Line up</strong>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("left");event.currentTarget.closest("details")?.removeAttribute("open");}}>Left edges</button>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("center");event.currentTarget.closest("details")?.removeAttribute("open");}}>Centres</button>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("right");event.currentTarget.closest("details")?.removeAttribute("open");}}>Right edges</button>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("top");event.currentTarget.closest("details")?.removeAttribute("open");}}>Top edges</button>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("middle");event.currentTarget.closest("details")?.removeAttribute("open");}}>Middle</button>
-                            <button type="button" onClick={event=>{alignSelectedBlocks("bottom");event.currentTarget.closest("details")?.removeAttribute("open");}}>Bottom edges</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>block.locked===true)} onClick={event=>{alignSelectedBlocks("left");event.currentTarget.closest("details")?.removeAttribute("open");}}>Left edges</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>block.locked===true)} onClick={event=>{alignSelectedBlocks("center");event.currentTarget.closest("details")?.removeAttribute("open");}}>Centres</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>block.locked===true)} onClick={event=>{alignSelectedBlocks("right");event.currentTarget.closest("details")?.removeAttribute("open");}}>Right edges</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>block.locked===true)} onClick={event=>{alignSelectedBlocks("top");event.currentTarget.closest("details")?.removeAttribute("open");}}>Top edges</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>block.locked===true)} onClick={event=>{alignSelectedBlocks("middle");event.currentTarget.closest("details")?.removeAttribute("open");}}>Middle</button>
+                            <button type="button" disabled={selectedArrangementBlocks.some(block=>block.locked===true)} onClick={event=>{alignSelectedBlocks("bottom");event.currentTarget.closest("details")?.removeAttribute("open");}}>Bottom edges</button>
                             <span className="invoice-builder-context-menu-divider"/>
                             <strong>Space evenly</strong>
-                            <button type="button" disabled={selectedArrangementCount<3} onClick={event=>{distributeSelectedBlocks("horizontal");event.currentTarget.closest("details")?.removeAttribute("open");}}>Across the page</button>
-                            <button type="button" disabled={selectedArrangementCount<3} onClick={event=>{distributeSelectedBlocks("vertical");event.currentTarget.closest("details")?.removeAttribute("open");}}>Down the page</button>
+                            <button type="button" disabled={selectedArrangementCount<3||selectedArrangementBlocks.some(block=>block.locked===true)} onClick={event=>{distributeSelectedBlocks("horizontal");event.currentTarget.closest("details")?.removeAttribute("open");}}>Across the page</button>
+                            <button type="button" disabled={selectedArrangementCount<3||selectedArrangementBlocks.some(block=>block.locked===true)} onClick={event=>{distributeSelectedBlocks("vertical");event.currentTarget.closest("details")?.removeAttribute("open");}}>Down the page</button>
                           </div>
                         </details>
                         {selectedPersistentGroupId
@@ -2426,18 +2426,19 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 <div className="invoice-builder-position-group">
                   <strong>Across the page</strong>
                   <div role="group" aria-label="Position across the page">
-                    {["left","center","right"].map(value=><button type="button" className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value==="center"?"Center":value[0].toUpperCase()+value.slice(1)}</button>)}
+                    {["left","center","right"].map(value=><button type="button" disabled={selectedBlock.locked===true} className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value==="center"?"Center":value[0].toUpperCase()+value.slice(1)}</button>)}
                   </div>
                 </div>
                 <div className="invoice-builder-position-group">
                   <strong>Down the page</strong>
                   <div role="group" aria-label="Position down the page">
-                    {["top","middle","bottom"].map(value=><button type="button" className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}
+                    {["top","middle","bottom"].map(value=><button type="button" disabled={selectedBlock.locked===true} className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}
                   </div>
                 </div>
                 <h4>Position and size</h4>
+                {selectedBlock.locked===true&&<p className="invoice-builder-lock-note"><i className="bi bi-lock-fill me-1"/>This element is locked. Unlock it in the Elements list to change its position or size.</p>}
                 <div className="invoice-builder-number-grid">
-                  {[[ "Left", "x"],["Top","y"],["Width","w"],["Height","h"]].map(([label,key])=><div key={key}><label className="form-label">{label} (%)</label><input type="number" min={0} max={100} className="form-control form-control-sm" value={selectedBlock[key]} onChange={event=>updateBlock(selectedBlock.id,{[key]:clamp(event.target.value,0,100)})}/></div>)}
+                  {[[ "Left", "x"],["Top","y"],["Width","w"],["Height","h"]].map(([label,key])=><div key={key}><label className="form-label">{label} (%)</label><input type="number" disabled={selectedBlock.locked===true} min={0} max={100} className="form-control form-control-sm" value={selectedBlock[key]} onChange={event=>updateBlock(selectedBlock.id,{[key]:clamp(event.target.value,0,100)})}/></div>)}
                 </div>
                 <h4>Appearance</h4>
                 {selectedBlock.type!=="shape"&&selectedBlock.type!=="image"&&<div className="invoice-builder-number-grid">
@@ -2500,11 +2501,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           <i className="bi bi-folder-fill"/>
                           <span><strong>{row.name}</strong><small>{row.blocks.length} element(s) · {row.blocks.filter(block=>block.locked===true).length} locked</small></span>
                         </button>
-                        <button type="button" className="invoice-builder-layer-mobile-order" role="group" aria-label="Change group layer order">
-                          <span className="visually-hidden">Move group</span>
+                        <span className="invoice-builder-layer-mobile-order" role="group" aria-label="Change group layer order">
                           <button type="button" aria-label="Bring group forward" title="Bring forward" onClick={()=>moveLayerIds(row.blocks.map(block=>block.id),1)}><i className="bi bi-chevron-up"/></button>
                           <button type="button" aria-label="Send group backward" title="Send backward" onClick={()=>moveLayerIds(row.blocks.map(block=>block.id),-1)}><i className="bi bi-chevron-down"/></button>
-                        </button>
+                        </span>
                         <button type="button" className="invoice-builder-layer-collapse" onClick={()=>toggleCollapsedLayerGroup(row.id)} aria-label={collapsedLayerGroups.includes(row.id)?"Expand group":"Collapse group"} aria-expanded={!collapsedLayerGroups.includes(row.id)}>
                           <i className={"bi "+(collapsedLayerGroups.includes(row.id)?"bi-chevron-right":"bi-chevron-down")}/>
                         </button>

@@ -418,6 +418,10 @@ test("custom and legacy invoice print template compiles as valid EJS",()=>{
 test("actual print template renders the in-session design and saved invoice rows",async()=>{
   const template={
     id:"in-session-preview",name:"Preview design",pageSize:"A4",orientation:"portrait",
+    background:{
+      url:"/uploads/invoice-designs/64b000000000000000000001-0123456789abcdef01234567.pdf",
+      type:"pdf",pageNumber:4,pageCount:5,pageCountKnown:true,locked:true,visible:true
+    },
     blocks:[
       {id:"accent-band",type:"shape",label:"",x:0,y:0,w:100,h:3,backgroundColor:"#172554",borderWidth:0,visible:true},
       {id:"imported-mark",type:"image",label:"Imported mark",imageUrl:"data:image/png;base64,AAAA",x:88,y:4,w:8,h:8,visible:true},
@@ -449,6 +453,7 @@ test("actual print template renders the in-session design and saved invoice rows
     paymentStatus:"Unpaid",dueAmount:1180,creditAppliedAmount:0,payments:[]
   });
   assert.match(html,/INV-PREVIEW-001/);
+  assert.match(html,/0123456789abcdef01234567\\.pdf#page=4/);
   assert.doesNotMatch(html,/Invoice number:/);
   assert.match(html,/Cotton fabric/);
   assert.match(html,/height:9\.00mm/);

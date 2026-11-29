@@ -1021,6 +1021,6 @@ test("PDF reference page settings are bounded by the saved page count",()=>{
   ]
  },owner);
  assert.deepEqual(saved.templates.map(template=>[
-  template.background.pageNumber,template.background.pageCount
- ]),[[1,6],[6,6],[1,1],[1,1]]);
+  template.background.pageNumber,template.background.pageCount,template.background.pageCountKnown
+ ]),[[1,6,true],[6,6,true],[8,1,false],[1,1,false]]);
 });

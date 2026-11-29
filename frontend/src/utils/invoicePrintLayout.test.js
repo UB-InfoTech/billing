@@ -1415,12 +1415,33 @@ test("safe layout fixes preserve intentional decorative shape and divider dimens
  assert.equal(result.blocks[1].h,.55);
 });
 
-test("small text and field elements remain subject to print readability checks",()=>{
+test("text and field readability checks respect compact label boxes",()=>{
  const warnings=analyzeInvoiceLayout([
-  {id:"tiny-text",type:"text",x:5,y:5,w:20,h:1.5,fontSize:8,visible:true},
-  {id:"tiny-field",type:"field",fieldKey:"invoice_no",x:30,y:5,w:2.5,h:3,fontSize:8,visible:true}
+  {id:"tiny-text",type:"text",x:5,y:5,w:20,h:1,fontSize:8,visible:true},
+  {id:"tiny-field",type:"field",fieldKey:"invoice_no",x:30,y:5,w:2.5,h:3,fontSize:8,visible:true},
+  {id:"compact-label",type:"text",x:5,y:12,w:20,h:1.5,fontSize:8,visible:true}
  ]);
- assert.equal(warnings.filter(issue=>issue.title==="Element may be too small").length,2);
+ const small=warnings.filter(issue=>issue.title==="Element may be too small");
+ assert.deepEqual(small.map(issue=>issue.blockId),["tiny-text","tiny-field"]);
+});
+
+test("safe layout fixes do not enlarge text boxes that are already suitable for compact labels",()=>{
+ const blocks=[
+  {id:"compact-meta",type:"text",x:5,y:5,w:30,h:1.5,fontSize:8,visible:true},
+  {id:"too-short",type:"field",fieldKey:"invoice_no",x:40,y:5,w:30,h:1,fontSize:8,visible:true}
+ ];
+ const result=applySafeInvoiceLayoutFixes(blocks);
+ assert.equal(result.blocks[0].h,1.5);
+ assert.equal(result.blocks[1].h,1.2);
+});
+
+test("all built-in templates avoid false small-element warnings for their default text and fields",()=>{
+ INVOICE_DESIGN_PRESETS.forEach(preset=>{
+  const design=createInvoiceDesignTemplate("compact-label-qa-"+preset.key,preset.key);
+  const small=analyzeInvoiceLayout(design.blocks,preset.columns)
+    .filter(issue=>issue.title==="Element may be too small");
+  assert.deepEqual(small,[],preset.key+" keeps all default content boxes readable without a spurious size warning");
+ });
 });
 
 test("all built-in decorative accents keep their exact dimensions after safe layout review",()=>{

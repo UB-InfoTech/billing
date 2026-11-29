@@ -10,6 +10,7 @@ import {analyzeInvoicePagination} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceMarqueeSelection} from "../utils/invoiceBlockGeometry.js";
+import {getInvoiceBlockPositionPresetPatch} from "../utils/invoiceBlockPresets.js";
 import {getInvoiceCanvasScaleSettings} from "../utils/invoiceCanvasScale.js";
 import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold} from "../utils/invoiceCanvasInteraction.js";
 import {getInvoiceBuilderShortcutAction} from "../utils/invoiceBuilderKeyboard.js";
@@ -841,6 +842,50 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     if(selectedBlock?.locked===true){setMessage("Unlock this element before changing its position.");return;}
     const patch=getInvoiceBlockAlignmentPatch(selectedBlock,alignment);
     if(patch)updateBlock(selectedBlock.id,patch);
+  };
+  const placeSelectedBlock=preset=>{
+    if(!selectedBlock||!areInvoiceLayersMovable([selectedBlock])){
+      setMessage("Unlock this element before changing its position.");
+      return;
+    }
+    const patch=getInvoiceBlockPositionPresetPatch(selectedBlock,preset);
+    if(!patch){
+      setMessage("Choose a valid page position.");
+      return;
+    }
+    const changed=Math.abs(Number(selectedBlock.x)-patch.x)>0.001||Math.abs(Number(selectedBlock.y)-patch.y)>0.001;
+    if(!changed){
+      setMessage("This element is already in that page position.");
+      return;
+    }
+    updateBlock(selectedBlock.id,patch);
+    setMessage("Placed "+(selectedBlock.label||"element")+" at "+preset.replace(/-/g," ")+". Its size and text size are unchanged.");
+  };
+  const fitSelectedTextBox=()=>{
+    if(!selectedBlock||!["text","field"].includes(selectedBlock.type))return;
+    if(!areInvoiceLayersMovable([selectedBlock])){
+      setMessage("Unlock this element before changing its height.");
+      return;
+    }
+    const canvas=canvasRef.current;
+    const canvasHeight=canvas?.getBoundingClientRect()?.height||0;
+    if(!canvasHeight)return;
+    const element=Array.from(canvas.querySelectorAll("[data-invoice-block-id]"))
+      .find(node=>node.dataset.invoiceBlockId===selectedBlock.id);
+    if(!element)return;
+    const overflow=Math.max(0,element.scrollHeight-element.clientHeight);
+    if(overflow<=1){
+      setMessage("This text already fits inside its box. Font size has not been changed.");
+      return;
+    }
+    const extraPercent=(overflow+8)/canvasHeight*100;
+    const nextHeight=clamp(selectedBlock.h+extraPercent,selectedBlock.h,100-selectedBlock.y);
+    if(nextHeight<=selectedBlock.h+0.01){
+      setMessage("There is no more room below this element. Move it higher or widen the box to show all text.");
+      return;
+    }
+    updateBlock(selectedBlock.id,{h:nextHeight});
+    setMessage("Expanded the text box to reveal more content. Font size remains "+(Number(selectedBlock.fontSize)||12)+" px.");
   };
   const alignSelectedBlocks=alignment=>{
     if(!areInvoiceLayersMovable(selectedArrangementBlocks)){setMessage("Unlock every selected element before arranging their positions.");return;}
@@ -1970,7 +2015,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                     {marqueeSelection?.didMove&&<div className="invoice-builder-marquee-selection" style={{left:marqueeSelection.x+"%",top:marqueeSelection.y+"%",width:marqueeSelection.w+"%",height:marqueeSelection.h+"%"}} aria-hidden="true"/>}
                     {activeTemplate.blocks.filter(block=>block.visible!==false).map(block=>(
                       <React.Fragment key={block.id}>
-                        <button type="button" className={"invoice-builder-block "+(selectedBlockIds.includes(block.id)?"is-selected":"")+(dragging?.mode==="group-move"&&selectedBlockIds.includes(block.id)||dragging?.id===block.id?" is-dragging":"")} style={{left:block.x+"%",top:block.y+"%",width:block.w+"%",height:block.h+"%",fontSize:block.fontSize+"px",fontWeight:block.bold?700:400,fontStyle:block.italic?"italic":"normal",fontFamily:block.fontFamily||"Arial",textAlign:block.align,color:block.color,backgroundColor:block.backgroundColor||"transparent",border:block.borderWidth?block.borderWidth+"px solid "+(block.borderColor||"#d8e0e9"):undefined,borderRadius:block.borderRadius+"px",padding:block.padding+"px",opacity:block.opacity??1,lineHeight:block.lineHeight??1.25,letterSpacing:(block.letterSpacing??0)+"px",textDecoration:block.textDecoration||"none",textTransform:block.textTransform||"none"}} onClick={event=>{
+                        <button type="button" className={"invoice-builder-block "+(selectedBlockIds.includes(block.id)?"is-selected":"")+(dragging?.mode==="group-move"&&selectedBlockIds.includes(block.id)||dragging?.id===block.id?" is-dragging":"")} data-invoice-block-id={block.id} style={{overflowWrap:["field","text"].includes(block.type)?"anywhere":undefined,whiteSpace:["field","text"].includes(block.type)?"normal":undefined,left:block.x+"%",top:block.y+"%",width:block.w+"%",height:block.h+"%",fontSize:block.fontSize+"px",fontWeight:block.bold?700:400,fontStyle:block.italic?"italic":"normal",fontFamily:block.fontFamily||"Arial",textAlign:block.align,color:block.color,backgroundColor:block.backgroundColor||"transparent",border:block.borderWidth?block.borderWidth+"px solid "+(block.borderColor||"#d8e0e9"):undefined,borderRadius:block.borderRadius+"px",padding:block.padding+"px",opacity:block.opacity??1,lineHeight:block.lineHeight??1.25,letterSpacing:(block.letterSpacing??0)+"px",textDecoration:block.textDecoration||"none",textTransform:block.textTransform||"none"}} onClick={event=>{
                           if(placingField)return;
                           if(window.matchMedia?.("(max-width: 760px)").matches)setMobilePanel("settings");
                           if(event.shiftKey||event.ctrlKey||event.metaKey){
@@ -2299,6 +2344,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
               <section className="invoice-builder-property-card">
                 <div className="d-flex justify-content-between align-items-center gap-2 mb-2"><h3 className="mb-0">Quick edits</h3><button type="button" className="btn btn-sm btn-outline-danger" onClick={removeBlock} title="Remove item"><i className="bi bi-trash"/></button></div><p className="invoice-builder-quick-help">Make the common changes here. Open the extra controls only for detailed layout or styling changes.</p>
                 <label className="form-label">{selectedBlock.type==="field"?"Label on invoice":"Element name"}</label><input className="form-control form-control-sm mb-3" value={selectedBlock.label} onChange={event=>updateBlock(selectedBlock.id,{label:event.target.value})}/>
+                {["field","text"].includes(selectedBlock.type)&&<button type="button" className="invoice-builder-fit-text-button" onClick={fitSelectedTextBox} disabled={isInvoiceLayerLocked(selectedBlock)} title="Expand the element height to show clipped text. Font size will stay the same."><i className="bi bi-arrows-vertical" aria-hidden="true"/> Fit box to text <small>Keep font size</small></button>}
                 {selectedBlock.type==="field"&&(
                   <><label className="form-label">Invoice detail</label><select className="form-select form-select-sm mb-3" value={selectedBlock.fieldKey} onChange={event=>updateBlock(selectedBlock.id,{fieldKey:event.target.value,label:FIELD_LABELS[event.target.value]||selectedBlock.label})}>{Object.entries(FIELD_LABELS).filter(([key])=>key!=="logo").map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></>
                 )}
@@ -2421,7 +2467,23 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 )}
                 
                 <div className="invoice-builder-selected-actions"><button type="button" className="btn btn-sm btn-light border" onClick={duplicateSelectedBlock}><i className="bi bi-copy me-1"/>Duplicate element</button><button type="button" className="btn btn-sm btn-light border" onClick={()=>moveSelectedLayer(1)} title="Bring forward"><i className="bi bi-front"/></button><button type="button" className="btn btn-sm btn-light border" onClick={()=>moveSelectedLayer(-1)} title="Send backward"><i className="bi bi-back"/></button></div>
-                <h4>Quick positioning</h4>
+
+                <h4>Place on page</h4>
+                <p className="invoice-builder-position-help">Choose a page area. The element keeps its current size.</p>
+                <div className="invoice-builder-position-pad" role="group" aria-label="Place selected element on page">
+                  {[
+                    ["top-left","Top left","bi-arrow-up-left"],
+                    ["top-center","Top centre","bi-arrow-up"],
+                    ["top-right","Top right","bi-arrow-up-right"],
+                    ["middle-left","Middle left","bi-arrow-left"],
+                    ["center","Centre","bi-bullseye"],
+                    ["middle-right","Middle right","bi-arrow-right"],
+                    ["bottom-left","Bottom left","bi-arrow-down-left"],
+                    ["bottom-center","Bottom centre","bi-arrow-down"],
+                    ["bottom-right","Bottom right","bi-arrow-down-right"]
+                  ].map(([preset,label,icon])=><button type="button" key={preset} title={"Place "+label.toLowerCase()} aria-label={"Place "+label.toLowerCase()} disabled={isInvoiceLayerLocked(selectedBlock)} onClick={()=>placeSelectedBlock(preset)}><i className={"bi "+icon} aria-hidden="true"/><span>{label}</span></button>)}
+                </div>
+                <details className="invoice-builder-position-advanced"><summary>Exact position and alignment</summary>
                 <p className="invoice-builder-position-help">Place this element neatly on the page without changing its size.</p>
                 <div className="invoice-builder-position-group">
                   <strong>Across the page</strong>
@@ -2435,6 +2497,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                     {["top","middle","bottom"].map(value=><button type="button" disabled={isInvoiceLayerLocked(selectedBlock)} className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}
                   </div>
                 </div>
+                </details>
                 <h4>Position and size</h4>
                 {isInvoiceLayerLocked(selectedBlock)&&<p className="invoice-builder-lock-note"><i className="bi bi-lock-fill me-1"/>This element is locked. Unlock it in the Elements list to change its position or size.</p>}
                 <div className="invoice-builder-number-grid">

@@ -113,7 +113,8 @@ test("HTML import success summary explains how live item rows are populated",()=
  });
  assert.equal(live.title,"Live invoice item table recognised");
  assert.equal(live.columnCount,7);
- assert.match(live.detail,/saved invoice items will fill this table/i);
+ assert.match(live.detail,/7 recognised columns/i);
+ assert.match(live.detail,/saved invoice items will fill it/i);
  assert.match(live.detail,/sample rows.*not copied/i);
  assert.equal(live.warning,"");
 });

@@ -79,75 +79,15 @@ function analyzeInvoicePixels({width,height,data}={}){
   };
 }
 
-function collectPdfRules(content,pageBox){
-  const horizontal=[];
-  const vertical=[];
-  const [left,bottom,right,top]=pageBox;
-  const width=right-left,height=top-bottom;
-  if(width<=0||height<=0)return {horizontal,vertical};
-  const toX=value=>(Number(value)-left)/width*100;
-  const toY=value=>(top-Number(value))/height*100;
-  const number="[-+]?(?:\\d+\\.?\\d*|\\.\\d+)";
-  const linePattern=new RegExp("("+number+")\\s+("+number+")\\s+m\\s+("+number+")\\s+("+number+")\\s+l","g");
-  let match;
-  while((match=linePattern.exec(content))){
-    const x1=Number(match[1]),y1=Number(match[2]),x2=Number(match[3]),y2=Number(match[4]);
-    if(Math.abs(y1-y2)<0.8&&Math.abs(x2-x1)>width*0.18)horizontal.push(toY((y1+y2)/2));
-    if(Math.abs(x1-x2)<0.8&&Math.abs(y2-y1)>height*0.12)vertical.push(toX((x1+x2)/2));
-  }
-  const rectPattern=new RegExp("("+number+")\\s+("+number+")\\s+("+number+")\\s+("+number+")\\s+re","g");
-  while((match=rectPattern.exec(content))){
-    const x=Number(match[1]),y=Number(match[2]),w=Number(match[3]),h=Number(match[4]);
-    if(w>width*0.18)horizontal.push(toY(y),toY(y+h));
-    if(h>height*0.12)vertical.push(toX(x),toX(x+w));
-  }
-  return {horizontal,vertical};
-}
-
 async function scanPdfFile(file){
-  const bytes=new Uint8Array(await file.arrayBuffer());
-  const documentText=new TextDecoder("latin1").decode(bytes);
-  const boxMatch=documentText.match(/\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/);
-  if(!boxMatch)throw new Error("The PDF page size could not be read. You can still use guided field placement.");
-  const pageBox=boxMatch.slice(1).map(Number);
-  const horizontal=[],vertical=[];
-  let streamPosition=0;
-  while((streamPosition=documentText.indexOf("stream",streamPosition))!==-1){
-    let start=streamPosition+6;
-    if(documentText[start]==="\r"&&documentText[start+1]==="\n")start+=2;
-    else if(documentText[start]==="\n"||documentText[start]==="\r")start+=1;
-    const end=documentText.indexOf("endstream",start);
-    if(end<0)break;
-    const header=documentText.slice(Math.max(0,streamPosition-500),streamPosition);
-    let streamText="";
-    if(/FlateDecode/.test(header)){
-      try{
-        if(typeof DecompressionStream!=="undefined"){
-          const compressed=bytes.slice(start,end);
-          const decoded=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
-          streamText=new TextDecoder("latin1").decode(decoded);
-        }
-      }catch(error){
-        // Unsupported compressed streams are skipped; the locked PDF remains usable.
-      }
-    }else{
-      streamText=documentText.slice(start,end);
-    }
-    if(streamText){
-      const rules=collectPdfRules(streamText,pageBox);
-      horizontal.push(...rules.horizontal);
-      vertical.push(...rules.vertical);
-    }
-    streamPosition=end+9;
-  }
-  const pageWidth=Math.abs(pageBox[2]-pageBox[0]);
-  const pageHeight=Math.abs(pageBox[3]-pageBox[1]);
+  const {renderInvoicePdfPage}=await import("./invoicePdfPageScanner.js");
+  const rendered=await renderInvoicePdfPage(file,1);
   return {
+    ...analyzeInvoicePixels(rendered),
     source:"pdf",
-    page:{width:pageWidth,height:pageHeight},
-    horizontalRuleCount:groupPositions(horizontal,0.35).length,
-    verticalRuleCount:groupPositions(vertical,0.35).length,
-    table:findTableRegion(horizontal,vertical)
+    page:{width:rendered.width,height:rendered.height},
+    pageNumber:rendered.pageNumber,
+    pageCount:rendered.pageCount
   };
 }
 

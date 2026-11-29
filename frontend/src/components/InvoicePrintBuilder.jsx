@@ -1385,9 +1385,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       try{
         const scan=await scanImportedInvoiceLayout(file);
         setLayoutScan(scan);
+        const pageScope=scan.pageCount>1
+          ?" Page 1 of "+scan.pageCount+" was scanned; other pages are not used for this one-page layout."
+          :"";
         setMessage(scan.table
-          ?"Scan complete. A likely invoice item-table area was found. Apply the suggested layout and review the editable fields."
-          :"Scan complete. No clear item-table grid was found, so the assistant will use a standard layout as a starting point.");
+          ?"Scan complete. A likely invoice item-table area was found. Apply the suggested layout and review the editable fields."+pageScope
+          :"Scan complete. No clear item-table grid was found, so the assistant will use a standard layout as a starting point."+pageScope);
       }catch(scanError){
         setLayoutScanError(scanError.message||"This file could not be scanned automatically. Guided field placement is still available.");
       }finally{
@@ -2366,8 +2369,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   {layoutScan&&<div className="invoice-builder-scan-result mb-2">
                     <i className="bi bi-check-circle me-1"/>
                     {layoutScan.table
-                      ?"Likely item table found · "+layoutScan.table.rows+" horizontal rules"
-                      :"Page scanned · item table needs manual positioning"}
+                      ?(layoutScan.pageCount>1?"Page 1 of "+layoutScan.pageCount+" · ":"")+"Likely item table found · "+layoutScan.table.rows+" horizontal rules"
+                      :(layoutScan.pageCount>1?"Page 1 of "+layoutScan.pageCount+" scanned · ":"Page scanned · ")+"item table needs manual positioning"}
                   </div>}
                   {layoutScanError&&<div className="small text-warning mb-2">{layoutScanError}</div>}
                   <button type="button" className="btn btn-sm btn-primary w-100" onClick={applySmartLayout} disabled={!layoutScan||layoutScanLoading}>
@@ -2390,7 +2393,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   {ocrScan&&<div className="invoice-builder-ocr-results mt-3">
                     <div className="invoice-builder-ocr-results-heading">
                       <strong>{suggestedOcrCount} suggested fields · {ocrScan.lines.length} text lines</strong>
-                      <small>First page · English</small>
+                      <small>{ocrScan.pageCount>1?"Page 1 of "+ocrScan.pageCount+" · English":"First page · English"}</small>
                     </div>
                     <div className="invoice-builder-ocr-batch">
                       <div>

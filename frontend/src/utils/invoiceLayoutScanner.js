@@ -79,9 +79,9 @@ function analyzeInvoicePixels({width,height,data}={}){
   };
 }
 
-async function scanPdfFile(file){
+async function scanPdfFile(file,pageNumber=1){
   const {renderInvoicePdfPage}=await import("./invoicePdfPageScanner.js");
-  const rendered=await renderInvoicePdfPage(file,1);
+  const rendered=await renderInvoicePdfPage(file,pageNumber);
   return {
     ...analyzeInvoicePixels(rendered),
     source:"pdf",
@@ -91,10 +91,10 @@ async function scanPdfFile(file){
   };
 }
 
-async function scanImportedInvoiceLayout(file){
+async function scanImportedInvoiceLayout(file,pageNumber=1){
   const fileType=String(file?.type||"").toLowerCase();
   const name=String(file?.name||"").toLowerCase();
-  if(fileType==="application/pdf"||name.endsWith(".pdf"))return scanPdfFile(file);
+  if(fileType==="application/pdf"||name.endsWith(".pdf"))return scanPdfFile(file,pageNumber);
   if(!fileType.startsWith("image/"))throw new Error("Choose a PDF or image to scan.");
   if(typeof createImageBitmap!=="function")throw new Error("Image scanning is not available in this browser. You can still use guided field placement.");
   const bitmap=await createImageBitmap(file);

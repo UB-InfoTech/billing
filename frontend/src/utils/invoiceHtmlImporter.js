@@ -96,11 +96,17 @@ const FIELD_LABELS={
   terms:"Terms and conditions",signature:"Authorised signatory"
 };
 const BASE_STYLE=`
-  html,body{margin:0!important;padding:0!important;width:794px!important;min-width:794px!important;background:#fff!important}
+  html,body{margin:0!important;padding:0!important;width:__PAGE_WIDTH__!important;min-width:__PAGE_WIDTH__!important;background:#fff!important}
   body{font-family:Arial,Helvetica,sans-serif!important}
-  #invoice-import-page{position:relative!important;width:794px!important;height:1123px!important;min-height:1123px!important;max-height:1123px!important;overflow:hidden!important;background:#fff!important;box-sizing:border-box!important}
+  #invoice-import-page{position:relative!important;width:__PAGE_WIDTH__!important;height:__PAGE_HEIGHT__!important;min-height:__PAGE_HEIGHT__!important;max-height:__PAGE_HEIGHT__!important;overflow:hidden!important;background:#fff!important;box-sizing:border-box!important}
   #invoice-import-page *{box-sizing:border-box}
 `;
+
+function buildInvoiceHtmlBaseStyle(pageWidth=PAGE_WIDTH,pageHeight=PAGE_HEIGHT){
+  return BASE_STYLE
+    .replaceAll("__PAGE_WIDTH__",Number(pageWidth)+"px")
+    .replaceAll("__PAGE_HEIGHT__",Number(pageHeight)+"px");
+}
 const CSP="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'\">";
 
 function sanitizeCss(css){
@@ -281,7 +287,7 @@ async function createMeasurementFrame(safeDocument,pageGeometry){
     position:"fixed",left:"-12000px",top:"0",width:pageWidth+"px",height:pageHeight+"px",
     border:"0",opacity:"0",pointerEvents:"none"
   });
-  const baseStyle=BASE_STYLE.replaceAll(PAGE_WIDTH+"px",pageWidth+"px").replaceAll(PAGE_HEIGHT+"px",pageHeight+"px");
+  const baseStyle=buildInvoiceHtmlBaseStyle(pageWidth,pageHeight);
   const html="<!doctype html><html><head><meta charset=\"utf-8\">"+CSP
     +"<style>"+baseStyle+"</style><style>"+safeDocument.styles+"</style></head><body>"
     +safeDocument.body+"</body></html>";
@@ -426,4 +432,4 @@ async function convertInvoiceHtml(file){
   }
 }
 
-export {convertInvoiceHtml,sanitizeInvoiceHtmlSource,detectInvoiceHtmlPageGeometry};
+export {convertInvoiceHtml,sanitizeInvoiceHtmlSource,detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle};

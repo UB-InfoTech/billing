@@ -2260,7 +2260,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   {highlightedOcrLine?.valueBox&&<div className={"invoice-builder-ocr-highlight is-target "+(highlightedOcrLine.valueBox.kind==="estimated"?"is-estimated":"")} style={{left:highlightedOcrLine.valueBox.x+"%",top:highlightedOcrLine.valueBox.y+"%",width:highlightedOcrLine.valueBox.w+"%",height:highlightedOcrLine.valueBox.h+"%"}}><span>{highlightedOcrLine.valueBox.kind==="estimated"?"Suggested space":"Live field position"}</span></div>}
                   {activeTemplate.background?.url&&activeTemplate.background.visible!==false&&(
                     activeTemplate.background.type==="pdf"
-                      ? <iframe className="invoice-builder-background" title="Imported PDF invoice reference" src={backgroundUrl+"#toolbar=0&navpanes=0&scrollbar=0"} tabIndex="-1"/>
+                      ? <iframe className="invoice-builder-background" title="Imported PDF invoice reference" src={backgroundUrl+"#page="+(Number(activeTemplate.background.pageNumber)||1)+"&toolbar=0&navpanes=0&scrollbar=0"} tabIndex="-1"/>
                       : <img className="invoice-builder-background" src={backgroundUrl} alt="Imported invoice reference background" draggable="false"/>
                   )}
                   <div className="invoice-builder-safe-area" ref={canvasRef} style={pageContentInset}>
@@ -2465,6 +2465,30 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   <i className={"bi "+(activeTemplate.background.type==="pdf"?"bi-file-earmark-pdf":"bi-image")}/>
                   <div><strong>{importedFile?.name||"Imported reference file"}</strong><small>{activeTemplate.background.type.toUpperCase()} reference · {importedFile?Math.max(1,Math.round(importedFile.size/1024))+" KB · ":""}Original kept safe</small></div>
                 </div>
+                {activeTemplate.background.type==="pdf"&&<div className="invoice-builder-reference-page-control">
+                  <label htmlFor="invoice-reference-page">PDF page to work on</label>
+                  <div>
+                    <input
+                      id="invoice-reference-page"
+                      type="number"
+                      min="1"
+                      max={referencePageCount}
+                      step="1"
+                      value={referencePageInput}
+                      onChange={event=>setReferencePageInput(event.target.value)}
+                      disabled={!importedFile||uploading||layoutScanLoading||ocrLoading}
+                    />
+                    <span>of {referencePageCount}</span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={applyReferencePageSelection}
+                      disabled={!importedFile||uploading||layoutScanLoading||ocrLoading||!Number.isInteger(Number(referencePageInput))||Number(referencePageInput)<1||Number(referencePageInput)>referencePageCount||Number(referencePageInput)===(Number(activeTemplate.background.pageNumber)||1)}
+                    >Use page</button>
+                  </div>
+                  <small>The locked preview, table scan and text recognition all use this selected page.</small>
+                  {!importedFile&&<small className="invoice-builder-reference-page-note">Re-import the PDF in this session to scan a different page.</small>}
+                </div>}
                 <div className="invoice-builder-import-flow">
                   <div className="invoice-builder-import-flow-step">
                     <span>1</span><div><strong>Find the item table</strong><small>Look for table lines and suggest where invoice details should go. Nothing is moved until you choose the suggested layout.</small></div>
@@ -2481,13 +2505,13 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 </div>
                 <div className="invoice-builder-smart-scan mt-3">
                   <strong><span className="invoice-builder-import-step-tag">STEP 1</span><i className="bi bi-magic me-1"/>Find the layout</strong>
-                  <p>Looks for table lines and suggests positions for common invoice fields. This checks the page structure only; it does not read printed words.</p>
+                  <p>Looks for table lines on the selected reference page and suggests positions for common invoice fields. This checks page structure only; it does not read printed words.</p>
                   {layoutScanLoading&&<div className="small text-primary mb-2"><span className="spinner-border spinner-border-sm me-1"/>Scanning imported design…</div>}
                   {layoutScan&&<div className="invoice-builder-scan-result mb-2">
                     <i className="bi bi-check-circle me-1"/>
                     {layoutScan.table
-                      ?(layoutScan.pageCount>1?"Page 1 of "+layoutScan.pageCount+" · ":"")+"Likely item table found · "+layoutScan.table.rows+" horizontal rules"
-                      :(layoutScan.pageCount>1?"Page 1 of "+layoutScan.pageCount+" scanned · ":"Page scanned · ")+"item table needs manual positioning"}
+                      ?(layoutScan.pageCount>1?"Page "+(layoutScan.pageNumber||1)+" of "+layoutScan.pageCount+" · ":"")+"Likely item table found · "+layoutScan.table.rows+" horizontal rules"
+                      :(layoutScan.pageCount>1?"Page "+(layoutScan.pageNumber||1)+" of "+layoutScan.pageCount+" scanned · ":"Page scanned · ")+"item table needs manual positioning"}
                   </div>}
                   {layoutScanError&&<div className="small text-warning mb-2">{layoutScanError}</div>}
                   <button type="button" className="btn btn-sm btn-primary w-100" onClick={applySmartLayout} disabled={!layoutScan||layoutScanLoading}>
@@ -2497,7 +2521,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 </div>
                 <div className="invoice-builder-ocr-card mt-3">
                   <strong><span className="invoice-builder-import-step-tag">STEP 2</span><i className="bi bi-text-paragraph me-1"/>Match printed text</strong>
-                  <p>Reads English text on page 1 and suggests matching invoice fields. Check each suggestion before placing it; recognised text is not used as a saved invoice value.</p>
+                  <p>Reads English text on the selected PDF page and suggests matching invoice fields. Check each suggestion before placing it; recognised text is not used as a saved invoice value.</p>
                   <button type="button" className="btn btn-sm btn-outline-primary w-100" onClick={runOcrScan} disabled={!importedFile||ocrLoading}>
                     {ocrLoading?<><span className="spinner-border spinner-border-sm me-1"/>Reading text…</>:<><i className="bi bi-search me-1"/>Find text and suggest fields</>}
                   </button>
@@ -2510,7 +2534,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   {ocrScan&&<div className="invoice-builder-ocr-results mt-3">
                     <div className="invoice-builder-ocr-results-heading">
                       <strong>{suggestedOcrCount} suggested fields · {ocrScan.lines.length} text lines</strong>
-                      <small>{ocrScan.pageCount>1?"Page 1 of "+ocrScan.pageCount+" · English":"First page · English"}</small>
+                      <small>{activeTemplate.background.type==="pdf"?"Page "+(ocrScan.page||1)+" of "+ocrScan.pageCount+" · English":"Image · English"}</small>
                     </div>
                     <div className="invoice-builder-ocr-batch">
                       <div>

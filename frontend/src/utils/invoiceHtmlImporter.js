@@ -14,6 +14,21 @@ const VALUE_WIDTHS={
   grand_total:22,amount_paid:20,balance_due:20,bank_details:40,terms:44,signature:30
 };
 
+function getHtmlImportPageOverflow({clientWidth=0,clientHeight=0,scrollWidth=0,scrollHeight=0}={}){
+  const widthOverflow=Math.max(0,Number(scrollWidth)-Number(clientWidth));
+  const heightOverflow=Math.max(0,Number(scrollHeight)-Number(clientHeight));
+  return {
+    widthOverflowPx:Math.round(widthOverflow*10)/10,
+    heightOverflowPx:Math.round(heightOverflow*10)/10,
+    hasHorizontalOverflow:widthOverflow>4,
+    hasVerticalOverflow:heightOverflow>8
+  };
+}
+
+function hasHtmlImportPageBreaks(source=""){
+  return /(?:page-break-(?:before|after)|break-(?:before|after))\s*:\s*(?:always|page|left|right)\b/i.test(String(source||""));
+}
+
 const PAGE_PRESETS={
   A4:{width:794,height:1123},
   A5:{width:559,height:794},
@@ -372,7 +387,13 @@ async function createMeasurementFrame(safeDocument,pageGeometry){
   doc.body.appendChild(page);
   doc.body.style.cssText="margin:0;padding:0;width:"+pageWidth+"px;height:"+pageHeight+"px;overflow:hidden;background:#fff";
   const pageRect=page.getBoundingClientRect();
-  return {frame,doc,view:doc.defaultView,page,pageRect};
+  const pageOverflow=getHtmlImportPageOverflow({
+    clientWidth:page.clientWidth,
+    clientHeight:page.clientHeight,
+    scrollWidth:page.scrollWidth,
+    scrollHeight:page.scrollHeight
+  });
+  return {frame,doc,view:doc.defaultView,page,pageRect,pageOverflow};
 }
 
 async function convertInvoiceHtml(file){
@@ -387,14 +408,22 @@ async function convertInvoiceHtml(file){
   if(!source.trim())throw new Error("This HTML file is empty.");
   const safeDocument=sanitizeInvoiceHtmlSource(source);
   const pageGeometry=detectInvoiceHtmlPageGeometry(safeDocument.styles);
+  const explicitPageBreaks=hasHtmlImportPageBreaks(source);
   let measured;
   try{
     measured=await createMeasurementFrame(safeDocument,pageGeometry);
     const {doc,view,page,pageRect}=measured;
     const blocks=[];
     const consumedElements=new Set();
+    let omittedBlockCount=0;
     const add=(candidate)=>{
-      if(candidate&&blocks.length<MAX_BLOCKS)blocks.push(candidate);
+      if(!candidate)return false;
+      if(blocks.length>=MAX_BLOCKS){
+        omittedBlockCount+=1;
+        return false;
+      }
+      blocks.push(candidate);
+      return true;
     };
     const tables=[...page.querySelectorAll("table")]
       .map(table=>{
@@ -438,18 +467,17 @@ async function convertInvoiceHtml(file){
       const src=String(image.getAttribute("src")||"");
       if(rect&&/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(src)&&src.length<=MAX_DATA_IMAGE_LENGTH&&totalImageCharacters+src.length<=MAX_TOTAL_IMAGE_LENGTH){
         const candidate=makeBlock("html-image-"+index,"image","",image.alt||"Imported image",rect,toComputedStyle(image,view),{imageUrl:src});
-        add(candidate);imageCount+=1;totalImageCharacters+=src.length;
+        if(add(candidate)){imageCount+=1;totalImageCharacters+=src.length;}
       }else omittedImages+=1;
       consumedElements.add(image);
     });
     for(const element of [...page.querySelectorAll("h1,h2,h3,h4,h5,h6,p,div,span,strong,b,em,i,small,label,td,th,li")]){
-      if(blocks.length>=MAX_BLOCKS)break;
       if(consumedElements.has(element)||element.closest("[data-imported-items]"))continue;
       const textNodes=getDirectTextNodes(element);
       if(!textNodes.length)continue;
       const style=toComputedStyle(element,view);
       textNodes.forEach(textNode=>{
-        if(blocks.length>=MAX_BLOCKS||consumedElements.has(element))return;
+        if(consumedElements.has(element))return;
         const raw=String(textNode.nodeValue||"").replace(/\s+/g," ").trim();
         if(raw.length<2)return;
         const match=suggestInvoiceField(raw);
@@ -466,8 +494,9 @@ async function convertInvoiceHtml(file){
           if(targetRect){
             const box=normalizeRect(targetRect,pageRect,pageGeometry.width,pageGeometry.height);
             if(box){
-              add(makeBlock("html-field-"+blocks.length,"field",match.fieldKey,FIELD_LABELS[match.fieldKey]||match.label,box,style));
-              matchedFieldCount+=1;
+              if(add(makeBlock("html-field-"+blocks.length,"field",match.fieldKey,FIELD_LABELS[match.fieldKey]||match.label,box,style))){
+                matchedFieldCount+=1;
+              }
               const nextElement=textNode.nextSibling?.nodeType===1?textNode.nextSibling:null;
               if(nextElement)consumedElements.add(nextElement);
               return;
@@ -484,8 +513,9 @@ async function convertInvoiceHtml(file){
               w:width,
               h:Math.max(2.5,Math.min(6,labelRect.height/pageGeometry.height*100+0.5))
             };
-            add(makeBlock("html-field-"+blocks.length,"field",match.fieldKey,FIELD_LABELS[match.fieldKey]||match.label,box,style));
-            matchedFieldCount+=1;
+            if(add(makeBlock("html-field-"+blocks.length,"field",match.fieldKey,FIELD_LABELS[match.fieldKey]||match.label,box,style))){
+              matchedFieldCount+=1;
+            }
           }
           return;
         }
@@ -493,13 +523,20 @@ async function convertInvoiceHtml(file){
         const box=normalizeRect(fullRect,pageRect,pageGeometry.width,pageGeometry.height);
         if(!box)return;
         const candidate=makeBlock("html-text-"+blocks.length,"text","",raw,box,style,{text:raw,label:""});
-        add(candidate);staticTextCount+=1;
+        if(add(candidate))staticTextCount+=1;
       });
     }
     if(!blocks.length)throw new Error("No visible invoice content could be converted. Try saving this design as PDF or image instead.");
     const warnings=[];
-    if(blocks.length>=MAX_BLOCKS)warnings.push("The first 80 editable elements were imported; the rest were left out.");
-    if(omittedImages)warnings.push(omittedImages+" external or oversized image(s) were skipped. Use an embedded image or import a PDF/image reference to preserve them.");
+    if(omittedBlockCount)warnings.push("The HTML converter supports up to "+MAX_BLOCKS+" editable elements per import. "+omittedBlockCount+" additional elements were left out.");
+    if(measured.pageOverflow.hasVerticalOverflow||measured.pageOverflow.hasHorizontalOverflow){
+      const overflowParts=[];
+      if(measured.pageOverflow.hasVerticalOverflow)overflowParts.push("below the page");
+      if(measured.pageOverflow.hasHorizontalOverflow)overflowParts.push("beyond the right edge");
+      warnings.push("Some source content extends "+overflowParts.join(" and ")+". The editable conversion is limited to one page; check the original design before using it.");
+    }
+    if(explicitPageBreaks)warnings.push("The HTML contains page-break rules. This import creates one editable page only; later pages are not converted. Import a PDF/image to keep the original multi-page design as a locked reference.");
+    if(omittedImages)warnings.push(omittedImages+" external or oversized image(s) were skipped. Use embedded images or import a PDF/image reference to preserve them.");
     if(pageGeometry.warning)warnings.push(pageGeometry.warning);
     if(safeDocument.externalStylesheetCount)warnings.push("External CSS files were skipped for safety. Embed the design styles inside a style section before importing.");
     if(safeDocument.removedScripts)warnings.push("Scripts were removed; only the static HTML design was converted.");
@@ -516,4 +553,4 @@ async function convertInvoiceHtml(file){
   }
 }
 
-export {convertInvoiceHtml,sanitizeInvoiceHtmlSource,detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns};
+export {convertInvoiceHtml,sanitizeInvoiceHtmlSource,detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns,getHtmlImportPageOverflow,hasHtmlImportPageBreaks};

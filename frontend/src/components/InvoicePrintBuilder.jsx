@@ -1974,13 +1974,25 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
               </div>
               <div className="invoice-builder-toolbar-actions">
                 <button type="button" className="btn btn-sm btn-light border" onClick={openTemplateLibrary}><i className="bi bi-grid me-1"/>Templates</button>
+                <details className="invoice-builder-more-menu invoice-builder-import-menu">
+                  <summary><i className="bi bi-cloud-arrow-up me-1"/>{uploading||htmlImporting?"Importing…":"Import design"}</summary>
+                  <div className="invoice-builder-more-menu-panel">
+                    <div className="invoice-builder-import-menu-intro">Choose the file you already have</div>
+                    <label className="invoice-builder-more-menu-item" htmlFor="invoice-design-import">
+                      <i className="bi bi-file-earmark-pdf"/>
+                      <span><strong>{uploading?"Importing…":"PDF or image"}</strong><small>Keep the original as a locked background · up to 12 MB</small></span>
+                    </label>
+                    <input ref={importRef} id="invoice-design-import" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" hidden onChange={event=>{event.currentTarget.closest("details")?.removeAttribute("open");handleUpload(event.target.files?.[0]);}}/>
+                    <label className="invoice-builder-more-menu-item" htmlFor="invoice-html-import">
+                      <i className="bi bi-code-slash"/>
+                      <span><strong>{htmlImporting?"Reading HTML…":"HTML design"}</strong><small>Convert recognised text, fields and embedded images into editable elements · up to 1 MB</small></span>
+                    </label>
+                    <input ref={htmlImportRef} id="invoice-html-import" type="file" accept=".html,.htm,text/html" hidden onChange={event=>{event.currentTarget.closest("details")?.removeAttribute("open");handleHtmlUpload(event.target.files?.[0]);}}/>
+                  </div>
+                </details>
                 <details className="invoice-builder-more-menu">
                   <summary><i className="bi bi-three-dots me-1"/>More tools</summary>
                   <div className="invoice-builder-more-menu-panel">
-                    <label className="invoice-builder-more-menu-item" htmlFor="invoice-html-import"><i className="bi bi-code-slash"/><span>{htmlImporting?"Reading HTML…":"Import HTML design"}</span></label>
-                    <input ref={htmlImportRef} id="invoice-html-import" type="file" accept=".html,.htm,text/html" hidden onChange={event=>handleHtmlUpload(event.target.files?.[0])}/>
-                    <label className="invoice-builder-more-menu-item" htmlFor="invoice-design-import"><i className="bi bi-file-earmark-pdf"/><span>{uploading?"Importing…":"Import PDF or image"}</span></label>
-                    <input ref={importRef} id="invoice-design-import" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" hidden onChange={event=>handleUpload(event.target.files?.[0])}/>
                     <button type="button" className="invoice-builder-more-menu-item" onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");createBlankDesign();}}><i className="bi bi-file-earmark-plus"/><span>Start a blank design</span></button>
                     <button type="button" className="invoice-builder-more-menu-item" onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");updateDesign({...localDesign,enabled:!localDesign.enabled});}}><i className="bi bi-check2-circle"/><span>{localDesign.enabled?"Stop using this design":"Use this design"}</span></button>
                   </div>
@@ -2279,15 +2291,35 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
             <div className="invoice-builder-panel-heading"><strong>{selectedBlock?"Edit selected element":"Design settings"}</strong><small>{selectedBlock?"Change its text, size, position and appearance":"Manage your page, layers and saved designs"}</small></div>
             {activeTemplate.background?.url&&(
               <section className="invoice-builder-property-card">
-                <h3>Your imported design</h3>
-                <p>The original file is kept as a locked reference. Editable invoice details sit above it and will not move the original.</p>
-                <div className="invoice-builder-import-file"><i className={"bi "+(activeTemplate.background.type==="pdf"?"bi-file-earmark-pdf":"bi-image")}/><div><strong>{importedFile?.name||"Imported reference file"}</strong><small>{activeTemplate.background.type.toUpperCase()} reference · {importedFile?Math.max(1,Math.round(importedFile.size/1024))+" KB · ":""}Original kept safe</small></div><span className="badge text-bg-light border">Locked</span></div>
+                <div className="invoice-builder-import-guide-heading">
+                  <div>
+                    <span className="invoice-builder-import-guide-step">IMPORTED REFERENCE</span>
+                    <h3>Your original design is safe</h3>
+                    <p>The {activeTemplate.background.type==="pdf"?"PDF":"image"} stays locked in the background. Live invoice details are added above it and use your actual invoice data when printed.</p>
+                  </div>
+                  <span className="invoice-builder-import-guide-lock"><i className="bi bi-lock-fill me-1"/>Locked</span>
+                </div>
+                <div className="invoice-builder-import-file">
+                  <i className={"bi "+(activeTemplate.background.type==="pdf"?"bi-file-earmark-pdf":"bi-image")}/>
+                  <div><strong>{importedFile?.name||"Imported reference file"}</strong><small>{activeTemplate.background.type.toUpperCase()} reference · {importedFile?Math.max(1,Math.round(importedFile.size/1024))+" KB · ":""}Original kept safe</small></div>
+                </div>
+                <div className="invoice-builder-import-flow">
+                  <div className="invoice-builder-import-flow-step">
+                    <span>1</span><div><strong>Find the item table</strong><small>Look for table lines and suggest where invoice details should go. Nothing is moved until you choose the suggested layout.</small></div>
+                  </div>
+                  <div className="invoice-builder-import-flow-step">
+                    <span>2</span><div><strong>Match the printed labels</strong><small>Recognise words on the first page and match them to live invoice fields. Review each match before placing it.</small></div>
+                  </div>
+                  <div className="invoice-builder-import-flow-step">
+                    <span>3</span><div><strong>Fine-tune on the page</strong><small>Place missing fields manually, then move and resize them to line up with the locked original.</small></div>
+                  </div>
+                </div>
                 <div className="d-flex flex-wrap gap-2">
                   <button type="button" className="btn btn-sm btn-outline-danger" onClick={()=>{setPlacingField(false);setLayoutScan(null);setLayoutScanError("");setImportedFile(null);setOcrScan(null);setOcrError("");setHighlightedOcrLineId("");updateActive({templateKey:"clean",background:{url:"",type:"none",locked:true,visible:true},blocks:activeTemplate.blocks.map(block=>block.type==="field"?{...block,showLabel:true}:block)});}}>Remove</button>
                 </div>
                 <div className="invoice-builder-smart-scan mt-3">
-                  <strong><i className="bi bi-magic me-1"/>Smart layout scan</strong>
-                  <p>Checks image rules or PDF drawing lines to find a likely item-table area, then arranges common invoice fields around it. It does not read or recognize printed words.</p>
+                  <strong><span className="invoice-builder-import-step-tag">STEP 1</span><i className="bi bi-magic me-1"/>Find the layout</strong>
+                  <p>Looks for table lines and suggests positions for common invoice fields. This checks the page structure only; it does not read printed words.</p>
                   {layoutScanLoading&&<div className="small text-primary mb-2"><span className="spinner-border spinner-border-sm me-1"/>Scanning imported design…</div>}
                   {layoutScan&&<div className="invoice-builder-scan-result mb-2">
                     <i className="bi bi-check-circle me-1"/>
@@ -2297,14 +2329,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   </div>}
                   {layoutScanError&&<div className="small text-warning mb-2">{layoutScanError}</div>}
                   <button type="button" className="btn btn-sm btn-primary w-100" onClick={applySmartLayout} disabled={!layoutScan||layoutScanLoading}>
-                    <i className="bi bi-stars me-1"/>Apply suggested layout
+                    <i className="bi bi-stars me-1"/>Add suggested fields
                   </button>
+                  <small className="invoice-builder-import-step-footnote">Fields already on your page keep their positions. Missing fields are added around the suggested item table.</small>
                 </div>
                 <div className="invoice-builder-ocr-card mt-3">
-                  <strong><i className="bi bi-text-paragraph me-1"/>Recognise printed text</strong>
-                  <p>Reads the first page and suggests which invoice fields each line may represent. You review every match and choose where its live value belongs.</p>
+                  <strong><span className="invoice-builder-import-step-tag">STEP 2</span><i className="bi bi-text-paragraph me-1"/>Match printed text</strong>
+                  <p>Reads English text on page 1 and suggests matching invoice fields. Check each suggestion before placing it; recognised text is not used as a saved invoice value.</p>
                   <button type="button" className="btn btn-sm btn-outline-primary w-100" onClick={runOcrScan} disabled={!importedFile||ocrLoading}>
-                    {ocrLoading?<><span className="spinner-border spinner-border-sm me-1"/>Reading text…</>:<><i className="bi bi-search me-1"/>Read text and suggest fields</>}
+                    {ocrLoading?<><span className="spinner-border spinner-border-sm me-1"/>Reading text…</>:<><i className="bi bi-search me-1"/>Find text and suggest fields</>}
                   </button>
                   {!importedFile&&<div className="small text-secondary mt-2">Re-import this reference file to run OCR.</div>}
                   {ocrLoading&&<div className="invoice-builder-ocr-progress mt-2">
@@ -2315,7 +2348,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   {ocrScan&&<div className="invoice-builder-ocr-results mt-3">
                     <div className="invoice-builder-ocr-results-heading">
                       <strong>{suggestedOcrCount} suggested fields · {ocrScan.lines.length} text lines</strong>
-                      <small>Page 1 · English</small>
+                      <small>First page · English</small>
                     </div>
                     <div className="invoice-builder-ocr-view-switch" role="group" aria-label="Which detected text to show">
                       <button type="button" className={ocrView==="suggested"?"is-active":""} onClick={()=>setOcrView("suggested")}>Suggested fields</button>
@@ -2352,7 +2385,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       ))}
                     {(ocrView==="suggested"?ocrScan.lines.filter(line=>line.selectedField):ocrScan.lines).length>30&&<div className="small text-secondary mt-2">Showing the first 30. Use field search or guided placement for other details.</div>}
                   </div>}
-                  <div className="small text-secondary mt-2">Recognition runs in your browser. The English OCR engine and language file are downloaded on first use and cached; your document is not sent to an external OCR service.</div>
+                  <div className="invoice-builder-import-step-footnote">Text recognition runs in your browser. Its English language file is downloaded on first use; your document is not sent to an external OCR service.</div>
                 </div>
                 <div className="invoice-builder-mapping-guide mt-3">
                   <strong>Guided field placement</strong>

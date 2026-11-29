@@ -2067,3 +2067,49 @@
   }
   .invoice-builder-template-detail-preview{height:116px}
 }
+
+
+/* Import is a primary design action, separate from the utility menu. */
+.invoice-builder-import-menu>summary{
+  border-color:#c7d8e9;background:#f5f9fe;color:#285b8c;font-weight:800;
+}
+.invoice-builder-import-menu[open]>summary,
+.invoice-builder-import-menu>summary:hover{
+  border-color:#8fb3d6;background:#edf5fd;color:#204f7c;
+}
+.invoice-builder-import-menu-intro{padding:5px 10px 7px;color:#77889b;font-size:10px;font-weight:750}
+.invoice-builder-import-menu .invoice-builder-more-menu-item{align-items:flex-start;min-height:54px}
+.invoice-builder-import-menu .invoice-builder-more-menu-item>i{margin-top:3px;font-size:15px}
+.invoice-builder-import-menu .invoice-builder-more-menu-item>span{display:grid;gap:3px;white-space:normal}
+.invoice-builder-import-menu .invoice-builder-more-menu-item strong{color:#344d66;font-size:12px;font-weight:800}
+.invoice-builder-import-menu .invoice-builder-more-menu-item small{color:#72859a;font-size:10px;font-weight:500;line-height:1.4}
+.invoice-builder-import-guide-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+.invoice-builder-import-guide-heading>div{display:grid;gap:5px;min-width:0}
+.invoice-builder-import-guide-heading h3{margin:0;color:#294560;font-size:14px;font-weight:850;line-height:1.3}
+.invoice-builder-import-guide-heading p{margin:0;color:#64788e;font-size:11px;line-height:1.5}
+.invoice-builder-import-guide-step{color:#6c8298;font-size:9px;font-weight:850;letter-spacing:.08em}
+.invoice-builder-import-guide-lock{flex:0 0 auto;padding:5px 8px;border:1px solid #d9e6f2;border-radius:20px;background:#f5f9fd;color:#466985;font-size:10px;font-weight:800}
+.invoice-builder-import-flow{display:grid;gap:8px;margin:11px 0}
+.invoice-builder-import-flow-step{display:grid;grid-template-columns:25px minmax(0,1fr);align-items:start;gap:8px;padding:9px 10px;border:1px solid #e3eaf1;border-radius:8px;background:#fafbfd}
+.invoice-builder-import-flow-step>span{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:#eaf2fa;color:#315f88;font-size:11px;font-weight:850}
+.invoice-builder-import-flow-step>div{display:grid;gap:3px;min-width:0}
+.invoice-builder-import-flow-step strong{color:#405970;font-size:11px;font-weight:800}
+.invoice-builder-import-flow-step small{color:#74869a;font-size:10px;line-height:1.45}
+.invoice-builder-import-step-tag{display:inline-flex;align-items:center;margin-right:6px;padding:3px 6px;border:1px solid #dbe5ef;border-radius:5px;background:#f2f6fa;color:#607a93;font-size:8px;font-weight:850;letter-spacing:.05em;vertical-align:middle}
+.invoice-builder-import-step-footnote{display:block;margin-top:7px;color:#74869a;font-size:10px;line-height:1.45}
+.invoice-builder-import-file{display:flex;align-items:center;gap:9px;min-width:0}
+.invoice-builder-import-file>div{min-width:0}
+.invoice-builder-import-file>div strong{display:block;overflow-wrap:anywhere}
+@media(max-width:760px){
+  .invoice-builder-toolbar-actions{gap:5px}
+  .invoice-builder-import-menu>summary{min-height:42px;padding:7px 9px;font-size:11px}
+  .invoice-builder-import-menu .invoice-builder-more-menu-panel{right:0;left:auto;width:min(290px,calc(100vw - 26px))}
+  .invoice-builder-import-menu .invoice-builder-more-menu-item{min-height:62px;padding:9px 10px}
+  .invoice-builder-import-menu .invoice-builder-more-menu-item strong{font-size:12px}
+  .invoice-builder-import-menu .invoice-builder-more-menu-item small{font-size:10px}
+  .invoice-builder-import-guide-heading h3{font-size:13px}
+  .invoice-builder-import-guide-heading p{font-size:11px}
+  .invoice-builder-import-flow-step{padding:9px}
+  .invoice-builder-import-flow-step strong{font-size:11px}
+  .invoice-builder-import-flow-step small{font-size:10px}
+}

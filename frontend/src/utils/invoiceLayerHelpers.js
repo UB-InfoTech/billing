@@ -26,4 +26,12 @@ function filterInvoiceLayerRows(rows,query=""){
   },[]);
 }
 
-export {filterInvoiceLayerRows};
+function isInvoiceLayerLocked(block){
+  return Boolean(block&&block.locked===true);
+}
+
+function areInvoiceLayersMovable(blocks){
+  return Array.isArray(blocks)&&blocks.length>0&&!blocks.some(isInvoiceLayerLocked);
+}
+
+export {filterInvoiceLayerRows,isInvoiceLayerLocked,areInvoiceLayersMovable};

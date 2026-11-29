@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns,getHtmlImportPageOverflow,hasHtmlImportPageBreaks} from "./invoiceHtmlImporter.js";
+import {detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns,getHtmlImportPageOverflow,hasHtmlImportPageBreaks,getInvoiceHtmlImportTableSummary} from "./invoiceHtmlImporter.js";
 
 test("HTML print declarations preserve A4 and A5 orientation",()=>{
  assert.deepEqual(detectInvoiceHtmlPageGeometry("@page { size: A4 portrait; }"),{
@@ -104,4 +104,26 @@ test("HTML import identifies explicit print page breaks but ignores normal page 
  assert.equal(hasHtmlImportPageBreaks(".section { break-after: page; }"),true);
  assert.equal(hasHtmlImportPageBreaks(".keep-together { page-break-inside: avoid; }"),false);
  assert.equal(hasHtmlImportPageBreaks("@page { size: A4 portrait; }"),false);
+});
+
+
+test("HTML import success summary explains how live item rows are populated",()=>{
+ const live=getInvoiceHtmlImportTableSummary({
+  itemTableCount:1,itemTableColumnCount:7,additionalItemTableCount:0
+ });
+ assert.equal(live.title,"Live invoice item table recognised");
+ assert.equal(live.columnCount,7);
+ assert.match(live.detail,/saved invoice items will fill this table/i);
+ assert.match(live.detail,/sample rows.*not copied/i);
+ assert.equal(live.warning,"");
+});
+
+test("HTML import summary warns when item tables are absent or multiple",()=>{
+ const missing=getInvoiceHtmlImportTableSummary({});
+ assert.equal(missing.title,"No live invoice item table recognised");
+ assert.match(missing.detail,/add an invoice item table/i);
+ const multiple=getInvoiceHtmlImportTableSummary({
+  itemTableCount:1,itemTableColumnCount:4,additionalItemTableCount:2
+ });
+ assert.match(multiple.warning,/2 additional source table\(s\).*static content/i);
 });

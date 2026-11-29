@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {filterInvoiceLayerRows} from "./invoiceLayerHelpers.js";
+import {filterInvoiceLayerRows,isInvoiceLayerLocked,areInvoiceLayersMovable} from "./invoiceLayerHelpers.js";
 
 const rows=[
   {type:"block",block:{id:"invoice-number",label:"Invoice number",type:"field",fieldKey:"invoice_no"}},
@@ -43,17 +43,9 @@ test("invalid input is handled safely",()=>{
 });
 
 test("locked layer positions and sizes are protected",()=>{
-  const {isInvoiceLayerLocked,areInvoiceLayersMovable}=requireHelpers();
   assert.equal(isInvoiceLayerLocked({id:"free"}),false);
   assert.equal(isInvoiceLayerLocked({id:"protected",locked:true}),true);
   assert.equal(areInvoiceLayersMovable([{id:"a"},{id:"b"}]),true);
   assert.equal(areInvoiceLayersMovable([{id:"a"},{id:"b",locked:true}]),false);
   assert.equal(areInvoiceLayersMovable([]),false);
 });
-
-function requireHelpers(){
-  return {
-    isInvoiceLayerLocked:helperExports.isInvoiceLayerLocked,
-    areInvoiceLayersMovable:helperExports.areInvoiceLayersMovable
-  };
-}

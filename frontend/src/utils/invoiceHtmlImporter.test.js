@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns} from "./invoiceHtmlImporter.js";
+import {detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns,getHtmlImportPageOverflow,hasHtmlImportPageBreaks} from "./invoiceHtmlImporter.js";
 
 test("HTML print declarations preserve A4 and A5 orientation",()=>{
  assert.deepEqual(detectInvoiceHtmlPageGeometry("@page { size: A4 portrait; }"),{
@@ -81,4 +81,27 @@ test("HTML table header matching handles common abbreviations and avoids duplica
  const columns=mapImportedInvoiceTableColumns(["Description","Item","Qty","Amount"]);
  assert.deepEqual(columns.map(column=>column.key),["description","quantity","amount"]);
  assert.equal(mapImportedInvoiceTableColumns(["Colour","Size","Remarks"]).length,0);
+});
+
+
+test("HTML import detects content extending beyond the one-page editing area",()=>{
+ const safe=getHtmlImportPageOverflow({
+  clientWidth:794,clientHeight:1123,scrollWidth:794,scrollHeight:1123
+ });
+ assert.equal(safe.hasHorizontalOverflow,false);
+ assert.equal(safe.hasVerticalOverflow,false);
+ const clipped=getHtmlImportPageOverflow({
+  clientWidth:794,clientHeight:1123,scrollWidth:820,scrollHeight:1420
+ });
+ assert.equal(clipped.hasHorizontalOverflow,true);
+ assert.equal(clipped.hasVerticalOverflow,true);
+ assert.equal(clipped.widthOverflowPx,26);
+ assert.equal(clipped.heightOverflowPx,297);
+});
+
+test("HTML import identifies explicit print page breaks but ignores normal page CSS",()=>{
+ assert.equal(hasHtmlImportPageBreaks("@media print {.next-page { page-break-before: always; }}"),true);
+ assert.equal(hasHtmlImportPageBreaks(".section { break-after: page; }"),true);
+ assert.equal(hasHtmlImportPageBreaks(".keep-together { page-break-inside: avoid; }"),false);
+ assert.equal(hasHtmlImportPageBreaks("@page { size: A4 portrait; }"),false);
 });

@@ -293,3 +293,19 @@ test("print margin checks flag unsupported paper sizes and orientations instead 
  assert.ok(warnings.some(issue=>issue.id==="unsupported-paper-size"));
  assert.ok(warnings.some(issue=>issue.id==="unsupported-page-orientation"));
 });
+
+
+test("actual print audit flags item text below a readable 9 pt print size",async()=>{
+ const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const baseCell={hasContent:true,columnKey:"description",columnLabel:"Description",fontSizePx:10,textAlign:"left",verticalAlign:"middle",paddingTopPx:2,paddingRightPx:2,paddingBottomPx:2,paddingLeftPx:2};
+ const result=analyzeRenderedInvoiceMetrics({pages:[{pageNumber:1,width:794,height:1123,blocks:[
+  {id:"items",type:"items_table",bounds:{left:10,top:100,right:780,bottom:900},contentHeight:800,clientHeight:800,contentWidth:770,clientWidth:770,headerVisible:true,rows:[
+   {itemNumber:1,label:"Printed item",cells:[baseCell],geometryAvailable:true,top:110,bottom:150,left:10,right:780,height:40}
+  ],images:[]}
+ ]}]});
+ const warning=result.warnings.find(issue=>issue.id==="table-small-text-1-items-1");
+ assert.ok(warning);
+ assert.equal(warning.severity,"warning");
+ assert.equal(warning.fontSizePt,7.5);
+ assert.equal(warning.recommendedFontSizePt,9);
+});

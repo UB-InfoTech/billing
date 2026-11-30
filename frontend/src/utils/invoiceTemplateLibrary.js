@@ -206,7 +206,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
       fontSize:10.8,bold:true,align:"right",color:preset.deep,showLabel:false
     }));
     blocks.push(text("split-invoice-date-label","DATE",74,10.0,19,1.2,{
-      fontSize:7.6,bold:true,align:"right",color:"#718197",letterSpacing:.35
+      fontSize:9.2,bold:true,align:"right",color:"#61748a",letterSpacing:.35
     }));
     blocks.push(field("invoice-date","invoice_date",74,11.2,19,2,{
       fontSize:9.6,bold:true,align:"right",color:preset.deep,showLabel:false

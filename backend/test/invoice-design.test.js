@@ -1050,3 +1050,22 @@ test("built-in invoice template terms stay clear of the authorised signature are
   assert.ok(signatureRule.y+signatureRule.h<=signature.y,preset.key+" places the signature rule above the signatory");
  }
 });
+
+
+test("built-in template section labels use readable print sizes",async()=>{
+ const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+ const readableLabelIds=new Set([
+  "split-invoice-number-label","split-invoice-date-label",
+  "invoice-copy-type","bill-to-label","invoice-details-label",
+  "items-caption","terms-heading"
+ ]);
+ for(const preset of INVOICE_DESIGN_PRESETS){
+  const template=createInvoiceDesignTemplate("readable-labels-"+preset.key,preset.key);
+  const labels=template.blocks.filter(block=>readableLabelIds.has(block.id));
+  assert.ok(labels.length>=5,preset.key+" includes its key section captions");
+  labels.forEach(label=>{
+   assert.ok(label.fontSize>=9.2,preset.key+" "+label.id+" stays at a readable print size");
+   assert.ok(label.h>=1.2,preset.key+" "+label.id+" has enough vertical room");
+  });
+ }
+});

@@ -1542,6 +1542,27 @@ test("overlap spacing rejects stale anchors and positions that became occupied",
 });
 
 
+test("combined review includes safe overlap spacing and leaves invoice values unchanged",()=>{
+ const blocks=[
+  {id:"items",type:"items_table",x:0,y:20,w:100,h:40,visible:true,amount:2400,tax:18},
+  {id:"address",type:"field",label:"Customer address",x:8,y:30,w:38,h:8,visible:true,value:"Surat",amount:900}
+ ];
+ const suggestions=buildInvoiceLayoutOptimizationSuggestions(blocks);
+ const preview=buildInvoiceLayoutOptimizationPlanPreview(blocks,suggestions);
+ assert.equal(preview.appliedCount,1);
+ assert.equal(preview.skippedCount,0);
+ const change=preview.changes.find(item=>item.action==="move-clear-of-overlap");
+ assert.ok(change);
+ assert.match(change.summary,/clear Item table/);
+ assert.ok(preview.blocks[1].y+preview.blocks[1].h<=20);
+ assert.equal(preview.blocks[0].amount,2400);
+ assert.equal(preview.blocks[0].tax,18);
+ assert.equal(preview.blocks[1].value,"Surat");
+ assert.equal(preview.blocks[1].amount,900);
+ assert.equal(blocks[1].y,30,"preview generation does not mutate the saved design");
+});
+
+
 test("industry templates use distinct visual compositions rather than recoloured copies",()=>{
  const make=key=>createInvoiceDesignTemplate("composition-"+key,key);
  const textile=make("textile-wholesale");

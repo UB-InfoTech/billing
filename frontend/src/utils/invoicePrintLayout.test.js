@@ -1544,7 +1544,7 @@ test("overlap spacing rejects stale anchors and positions that became occupied",
 
 test("combined review includes safe overlap spacing and leaves invoice values unchanged",()=>{
  const blocks=[
-  {id:"items",type:"items_table",x:0,y:20,w:100,h:40,visible:true,amount:2400,tax:18},
+  {id:"items",type:"items_table",label:"Item table",x:0,y:20,w:100,h:40,visible:true,amount:2400,tax:18},
   {id:"address",type:"field",label:"Customer address",x:8,y:30,w:38,h:8,visible:true,value:"Surat",amount:900}
  ];
  const suggestions=buildInvoiceLayoutOptimizationSuggestions(blocks);

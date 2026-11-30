@@ -1503,6 +1503,25 @@ test("layout assistant proposes the nearest safe move for a field overlapping th
  assert.equal(blocks[1].y,30,"the original design is not mutated");
 });
 
+test("totals are only moved below the item table and stay untouched when no room remains",()=>{
+ const blocks=[
+  {id:"items",type:"items_table",label:"Item table",x:0,y:20,w:100,h:50,visible:true},
+  {id:"totals",type:"totals",label:"Invoice totals",x:65,y:45,w:30,h:10,visible:true}
+ ];
+ const suggestion=buildInvoiceLayoutOptimizationSuggestions(blocks).find(issue=>issue.action==="move-clear-of-overlap");
+ assert.ok(suggestion);
+ assert.ok(suggestion.next.y>=70.8);
+ const applied=applyInvoiceLayoutOptimizationSuggestion(blocks,suggestion);
+ assert.equal(applied.changed,true);
+ assert.ok(applied.blocks[1].y>=70.8);
+
+ const noRoom=[
+  {id:"items",type:"items_table",label:"Item table",x:0,y:20,w:100,h:65,visible:true},
+  {id:"totals",type:"totals",label:"Invoice totals",x:65,y:80,w:30,h:15,visible:true}
+ ];
+ assert.equal(buildInvoiceLayoutOptimizationSuggestions(noRoom).some(issue=>issue.action==="move-clear-of-overlap"),false);
+});
+
 test("overlap spacing respects locked elements and does not move saved groups",()=>{
  const blocks=[
   {id:"locked",type:"field",x:10,y:10,w:30,h:10,visible:true,locked:true},

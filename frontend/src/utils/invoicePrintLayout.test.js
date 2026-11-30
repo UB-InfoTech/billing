@@ -1486,6 +1486,62 @@ test("overlap findings identify both affected elements without treating overlap 
 });
 
 
+test("layout assistant proposes the nearest safe move for a field overlapping the invoice item table",()=>{
+ const blocks=[
+  {id:"items",type:"items_table",label:"Item table",x:0,y:20,w:100,h:40,visible:true},
+  {id:"address",type:"field",label:"Customer address",x:8,y:30,w:38,h:8,visible:true,fontSize:12}
+ ];
+ const suggestions=buildInvoiceLayoutOptimizationSuggestions(blocks);
+ const suggestion=suggestions.find(issue=>issue.action==="move-clear-of-overlap"&&issue.blockId==="address");
+ assert.ok(suggestion);
+ assert.equal(suggestion.overlappingBlockId,"items");
+ assert.ok(suggestion.next.y+blocks[1].h<=20);
+ const applied=applyInvoiceLayoutOptimizationSuggestion(blocks,suggestion);
+ assert.equal(applied.changed,true);
+ assert.equal(applied.blocks[1].fontSize,12);
+ assert.ok(applied.blocks[1].y+applied.blocks[1].h<=20);
+ assert.equal(blocks[1].y,30,"the original design is not mutated");
+});
+
+test("overlap spacing respects locked elements and does not move saved groups",()=>{
+ const blocks=[
+  {id:"locked",type:"field",x:10,y:10,w:30,h:10,visible:true,locked:true},
+  {id:"move",type:"text",x:20,y:12,w:30,h:10,visible:true}
+ ];
+ const suggestions=buildInvoiceLayoutOptimizationSuggestions(blocks);
+ const move=suggestions.find(issue=>issue.action==="move-clear-of-overlap");
+ assert.ok(move);
+ assert.equal(move.blockId,"move");
+
+ const grouped=[
+  {id:"group-a",type:"field",x:10,y:10,w:30,h:10,visible:true,groupId:"g1"},
+  {id:"group-b",type:"text",x:20,y:12,w:30,h:10,visible:true,groupId:"g1"}
+ ];
+ assert.equal(buildInvoiceLayoutOptimizationSuggestions(grouped).some(issue=>issue.action==="move-clear-of-overlap"),false);
+
+ const bothLocked=blocks.map(block=>({...block,locked:true}));
+ assert.equal(buildInvoiceLayoutOptimizationSuggestions(bothLocked).some(issue=>issue.action==="move-clear-of-overlap"),false);
+});
+
+test("overlap spacing rejects stale anchors and positions that became occupied",()=>{
+ const blocks=[
+  {id:"table",type:"items_table",x:0,y:20,w:100,h:40,visible:true},
+  {id:"field",type:"field",x:8,y:30,w:38,h:8,visible:true}
+ ];
+ const suggestion=buildInvoiceLayoutOptimizationSuggestions(blocks).find(issue=>issue.action==="move-clear-of-overlap");
+ assert.ok(suggestion);
+ const staleAnchor=[{...blocks[0],y:21},blocks[1]];
+ const staleResult=applyInvoiceLayoutOptimizationSuggestion(staleAnchor,suggestion);
+ assert.equal(staleResult.changed,false);
+ assert.match(staleResult.reason,/changed or became protected/);
+
+ const occupied=[blocks[0],blocks[1],{id:"occupier",type:"field",x:suggestion.next.x,y:suggestion.next.y,w:38,h:8,visible:true}];
+ const occupiedResult=applyInvoiceLayoutOptimizationSuggestion(occupied,suggestion);
+ assert.equal(occupiedResult.changed,false);
+ assert.match(occupiedResult.reason,/no longer needed or is no longer clear/);
+});
+
+
 test("industry templates use distinct visual compositions rather than recoloured copies",()=>{
  const make=key=>createInvoiceDesignTemplate("composition-"+key,key);
  const textile=make("textile-wholesale");

@@ -205,6 +205,14 @@ test("invoice design sanitization allows safe editable blocks and owner-owned PD
   assert.equal(design.templates[0].blocks[1].showLabel,false);
 });
 
+test("new default invoice designs keep item typography fixed while legacy tables retain auto-fit",()=>{
+ const fresh=createDefaultInvoiceDesign().templates[0].blocks.find(block=>block.type==="items_table");
+ assert.equal(fresh.autoFitText,false);
+ const {sanitizeBlock}=require("../utils/invoiceDesign");
+ const legacy=sanitizeBlock({id:"legacy-table",type:"items_table"});
+ assert.equal(legacy.autoFitText,true);
+});
+
 test("invoice item table supports per-design columns and safely clamps its visual settings",()=>{
   const {sanitizeBlock}=require("../utils/invoiceDesign");
   const block=sanitizeBlock({

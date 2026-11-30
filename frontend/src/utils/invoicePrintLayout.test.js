@@ -1514,6 +1514,9 @@ test("totals are only moved below the item table and stay untouched when no room
  const applied=applyInvoiceLayoutOptimizationSuggestion(blocks,suggestion);
  assert.equal(applied.changed,true);
  assert.ok(applied.blocks[1].y>=70.8);
+ const unsafe=applyInvoiceLayoutOptimizationSuggestion(blocks,{...suggestion,next:{x:65,y:10}});
+ assert.equal(unsafe.changed,false);
+ assert.match(unsafe.reason,/must remain below/);
 
  const noRoom=[
   {id:"items",type:"items_table",label:"Item table",x:0,y:20,w:100,h:65,visible:true},

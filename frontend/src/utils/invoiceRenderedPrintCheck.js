@@ -612,17 +612,21 @@ function auditInvoiceTableFormatting(table,pageNumber,warnings){
         pageNumber,blockId:table.id,blockType:table.type,itemNumber
       });
     }
-    const smallCell=populated.filter(cell=>Number(cell.fontSizePx)<6.5)
+    const smallCell=populated.filter(cell=>Number(cell.fontSizePx)<11.5)
       .sort((a,b)=>Number(a.fontSizePx)-Number(b.fontSizePx))[0];
     if(smallCell){
+      const fontSizePx=Number(smallCell.fontSizePx);
+      const fontSizePt=fontSizePx*0.75;
       addWarning(warnings,{
         id:"table-small-text-"+pageNumber+"-"+table.id+"-"+itemNumber,
         severity:"warning",
         title:"Item text may be too small to read clearly",
-        detail:"Item "+itemNumber+" uses "+Number(smallCell.fontSizePx).toFixed(1)+" px text in the "+(smallCell.columnLabel||"item detail")+" column. Increase the item-table text size or give that row more room before printing.",
+        detail:"Item "+itemNumber+" uses approximately "+fontSizePt.toFixed(1)+" pt text in the "+(smallCell.columnLabel||"item detail")+" column. For clearer printed invoices, use at least 9 pt text or give the row more room.",
         pageNumber,blockId:table.id,blockType:table.type,itemNumber,
         columnKey:smallCell.columnKey||null,
-        fontSizePx:Number(Number(smallCell.fontSizePx).toFixed(2))
+        fontSizePx:Number(fontSizePx.toFixed(2)),
+        fontSizePt:Number(fontSizePt.toFixed(2)),
+        recommendedFontSizePt:9
       });
     }
     cells.forEach((cell,columnIndex)=>{

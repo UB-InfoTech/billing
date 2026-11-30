@@ -111,6 +111,72 @@ function sameNumber(a,b) {
  return Number.isFinite(Number(a))&&Number.isFinite(Number(b))&&Math.abs(Number(a)-Number(b))<0.001;
 }
 
+const isLayoutDecoration=block=>["shape","divider"].includes(block?.type);
+
+function getLayoutOverlap(a,b){
+ if(!a||!b||isLayoutDecoration(a)||isLayoutDecoration(b))return null;
+ const ax=Number(a.x),ay=Number(a.y),aw=Number(a.w),ah=Number(a.h);
+ const bx=Number(b.x),by=Number(b.y),bw=Number(b.w),bh=Number(b.h);
+ if(![ax,ay,aw,ah,bx,by,bw,bh].every(Number.isFinite)||aw<=0||ah<=0||bw<=0||bh<=0)return null;
+ const width=Math.min(ax+aw,bx+bw)-Math.max(ax,bx);
+ const height=Math.min(ay+ah,by+bh)-Math.max(ay,by);
+ if(width<=1||height<=1||width*height<=Math.min(aw*ah,bw*bh)*0.18)return null;
+ return {width,height,area:width*height};
+}
+
+function overlapMovePriority(block){
+ const priorities={items_table:100,totals:90,blank_table:75,field:40,text:35,image:25,logo:25};
+ return priorities[block?.type]??45;
+}
+
+function chooseOverlapMoveTarget(first,second){
+ const eligible=block=>block&&block.visible!==false&&block.locked!==true&&!block.groupId&&
+  !isLayoutDecoration(block)&&block.type!=="items_table"&&
+  [block.x,block.y,block.w,block.h].every(value=>Number.isFinite(Number(value)))&&
+  Number(block.w)>0&&Number(block.h)>0&&Number(block.w)<=100&&Number(block.h)<=100;
+ const canMoveFirst=eligible(first),canMoveSecond=eligible(second);
+ if(!canMoveFirst&&!canMoveSecond)return null;
+ if(!canMoveFirst)return second;
+ if(!canMoveSecond)return first;
+ return overlapMovePriority(first)<overlapMovePriority(second)?first:second;
+}
+
+/**
+ * Find the closest free page position for one element. Candidate positions are
+ * based on neighbouring element edges; the element's dimensions never change.
+ */
+function findClearLayoutPosition(block,blocks,gap=0.8){
+ const x=Number(block?.x),y=Number(block?.y),width=Number(block?.w),height=Number(block?.h);
+ if(![x,y,width,height].every(Number.isFinite)||width<=0||height<=0||width>100||height>100)return null;
+ const others=(Array.isArray(blocks)?blocks:[]).filter(other=>
+  other&&other.id!==block.id&&other.visible!==false&&!isLayoutDecoration(other)&&
+  [other.x,other.y,other.w,other.h].every(value=>Number.isFinite(Number(value)))&&
+  Number(other.w)>0&&Number(other.h)>0
+ );
+ const xValues=new Set([clamp(x,0,100-width),0,100-width]);
+ const yValues=new Set([clamp(y,0,100-height),0,100-height]);
+ others.forEach(other=>{
+  xValues.add(clamp(Number(other.x)-width-gap,0,100-width));
+  xValues.add(clamp(Number(other.x)+Number(other.w)+gap,0,100-width));
+  yValues.add(clamp(Number(other.y)-height-gap,0,100-height));
+  yValues.add(clamp(Number(other.y)+Number(other.h)+gap,0,100-height));
+ });
+ const closest=(values,origin)=>Array.from(values)
+  .filter(Number.isFinite)
+  .sort((a,b)=>Math.abs(a-origin)-Math.abs(b-origin))
+  .slice(0,18);
+ const xs=closest(xValues,x),ys=closest(yValues,y),candidates=[];
+ ys.forEach(nextY=>xs.forEach(nextX=>{
+  if(Math.abs(nextX-x)<0.001&&Math.abs(nextY-y)<0.001)return;
+  candidates.push({x:Number(nextX.toFixed(2)),y:Number(nextY.toFixed(2)),distance:Math.abs(nextX-x)+Math.abs(nextY-y)});
+ }));
+ candidates.sort((a,b)=>a.distance-b.distance);
+ for(const candidate of candidates.slice(0,180)){
+  if(!hasLayoutCollision({...block,x:candidate.x,y:candidate.y},blocks,block.id))return {x:candidate.x,y:candidate.y};
+ }
+ return null;
+}
+
 function normalizeColumnsForSuggestion(columns) {
  const visibleIndexes=columns.map((column,index)=>column&&column.visible!==false?index:-1).filter(index=>index>=0);
  const total=visibleIndexes.reduce((sum,index)=>sum+Number(columns[index].width),0);
@@ -179,6 +245,36 @@ export function buildInvoiceLayoutOptimizationSuggestions(blocks=[],defaultColum
    }
   }
  });
+
+ // Offer one safe repositioning per affected element. Structural tables and
+ // locked/saved groups stay anchored; move a block only when a clear page
+ // position exists without resizing it.
+ for(let i=0;i<planned.length;i++){
+  const first=planned[i];
+  if(!first||first.visible===false||!first.id)continue;
+  for(let j=i+1;j<planned.length;j++){
+   const second=planned[j];
+   if(!second||second.visible===false||!second.id||!getLayoutOverlap(first,second))continue;
+   const mover=chooseOverlapMoveTarget(first,second);
+   if(!mover||suggestions.some(item=>item.action==="move-clear-of-overlap"&&item.blockId===mover.id))continue;
+   const anchor=mover.id===first.id?second:first;
+   const position=findClearLayoutPosition(mover,planned);
+   if(!position)continue;
+   suggestions.push({
+    id:"overlap-clear-"+mover.id,
+    action:"move-clear-of-overlap",
+    blockId:mover.id,
+    overlappingBlockId:anchor.id,
+    title:"Give "+labelFor(mover)+" clear space",
+    detail:"Move this element to the nearest clear position, keeping its size and the main invoice layout unchanged.",
+    expected:{x:mover.x,y:mover.y,w:mover.w,h:mover.h},
+    expectedAnchor:{x:anchor.x,y:anchor.y,w:anchor.w,h:anchor.h},
+    next:position
+   });
+   const plannedIndex=planned.findIndex(item=>item?.id===mover.id);
+   if(plannedIndex>=0)planned[plannedIndex]={...planned[plannedIndex],x:position.x,y:position.y};
+  }
+ }
 
  (Array.isArray(textWarnings)?textWarnings:[]).forEach(issue=>{
   if(issue?.fixAction!=="fit-text"||!issue.blockId)return;
@@ -470,7 +566,24 @@ export function applyInvoiceLayoutOptimizationSuggestion(blocks=[],suggestion,de
  const current=source[index];
  let patch=null;
 
- if(suggestion.action==="move-inside-page"){
+ if(suggestion.action==="move-clear-of-overlap"){
+  const expected=suggestion.expected||{},expectedAnchor=suggestion.expectedAnchor||{},nextPosition=suggestion.next||{};
+  const anchor=source.find(block=>block?.id===suggestion.overlappingBlockId);
+  if(current.visible===false||current.locked===true||current.groupId||
+    !["x","y","w","h"].every(key=>sameNumber(current[key],expected[key]))||
+    !anchor||anchor.visible===false||
+    !["x","y","w","h"].every(key=>sameNumber(anchor[key],expectedAnchor[key]))||
+    ![nextPosition.x,nextPosition.y].every(value=>Number.isFinite(Number(value)))||
+    Number(nextPosition.x)<0||Number(nextPosition.y)<0||
+    Number(nextPosition.x)+Number(current.w)>100||Number(nextPosition.y)+Number(current.h)>100){
+   return {blocks:source,changed:false,reason:"The overlapping elements changed or became protected after this suggestion was created."};
+  }
+  const candidate={...current,x:Number(nextPosition.x),y:Number(nextPosition.y)};
+  if(!getLayoutOverlap(current,anchor)||hasLayoutCollision(candidate,source,current.id)){
+   return {blocks:source,changed:false,reason:"The suggested position is no longer needed or is no longer clear."};
+  }
+  patch={x:Number(nextPosition.x),y:Number(nextPosition.y)};
+ }else if(suggestion.action==="move-inside-page"){
   const expected=suggestion.expected||{},next=suggestion.next||{};
   if(!["x","y","w","h"].every(key=>sameNumber(current[key],expected[key]))||
     !sameNumber(current.visible===false?0:1,1)||
@@ -619,6 +732,9 @@ export function buildInvoiceLayoutOptimizationPlanPreview(blocks=[],suggestions=
   if(before&&after&&suggestion.action==="move-inside-page"){
    summary="Move from "+Number(before.x).toFixed(1)+"%, "+Number(before.y).toFixed(1)+"% to "+
     Number(after.x).toFixed(1)+"%, "+Number(after.y).toFixed(1)+"% on the page.";
+  }else if(before&&after&&suggestion.action==="move-clear-of-overlap"){
+   const anchor=source.find(block=>block?.id===suggestion.overlappingBlockId);
+   summary="Move from "+Number(before.x).toFixed(1)+"%, "+Number(before.y).toFixed(1)+"% to "+Number(after.x).toFixed(1)+"%, "+Number(after.y).toFixed(1)+"% to clear "+labelFor(anchor)+".";
   }else if(before&&after&&suggestion.action==="fit-text"){
    summary="Text size: "+Number(before.fontSize||10).toFixed(1)+" px → "+Number(after.fontSize||10).toFixed(1)+" px.";
   }else if(before&&after&&suggestion.action==="fit-item-table-text"){

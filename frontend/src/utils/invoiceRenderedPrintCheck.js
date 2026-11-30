@@ -210,8 +210,16 @@ export function measureRenderedInvoiceDocument(documentRef){
           images
         };
       });
+      const rawPageNumber=sheet.getAttribute?.("data-page-number");
+      const hasDeclaredPageNumber=rawPageNumber!==null&&rawPageNumber!==undefined&&String(rawPageNumber).trim()!=="";
+      const parsedPageNumber=hasDeclaredPageNumber?Number(rawPageNumber):null;
+      const declaredPageNumber=Number.isInteger(parsedPageNumber)&&parsedPageNumber>0?parsedPageNumber:null;
+      const hasLastPageMarker=typeof sheet.classList?.contains==="function";
       return {
-        pageNumber:readOptionalNumberAttribute(sheet,"data-page-number")||pageIndex+1,
+        pageNumber:declaredPageNumber||pageIndex+1,
+        declaredPageNumber,
+        hasDeclaredPageNumber,
+        isLastPage:hasLastPageMarker?sheet.classList.contains("is-last-page"):null,
         expectedPageCount:readOptionalNumberAttribute(sheet,"data-page-total-pages"),
         expectedInvoiceItemCount:readOptionalNumberAttribute(sheet,"data-invoice-total-items"),
         itemCount:readOptionalNumberAttribute(sheet,"data-page-item-count"),
@@ -724,6 +732,48 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       expectedPageCount,
       renderedPageCount:pages.length
     });
+  }
+
+  const hasDeclaredPageNumbers=pages.some(page=>page?.hasDeclaredPageNumber===true);
+  if(hasDeclaredPageNumbers){
+    const invalidPageIndexes=pages.map((page,index)=>({page,index})).filter(({page,index})=>
+      page?.hasDeclaredPageNumber!==true||
+      !Number.isInteger(page?.declaredPageNumber)||
+      page.declaredPageNumber!==index+1
+    );
+    if(invalidPageIndexes.length){
+      addWarning(warnings,{
+        id:"invoice-page-number-sequence",
+        severity:"error",
+        title:"Printed page numbers are missing or out of order",
+        detail:invalidPageIndexes.map(({page,index})=>
+          "Rendered sheet "+(index+1)+" is declared as "+(
+            Number.isInteger(page?.declaredPageNumber)?("page "+page.declaredPageNumber):"an invalid page number"
+          )
+        ).join("; ")+". Correct the page sequence and reopen the actual print preview before printing.",
+        affectedPages:invalidPageIndexes.map(({index})=>index+1)
+      });
+    }
+  }
+
+  const hasLastPageMarkers=pages.some(page=>typeof page?.isLastPage==="boolean");
+  if(hasLastPageMarkers){
+    const markerMismatches=pages.map((page,index)=>({page,index})).filter(({page,index})=>
+      typeof page?.isLastPage!=="boolean"||page.isLastPage!==(index===pages.length-1)
+    );
+    if(markerMismatches.length){
+      const finalPageMarked=pages.length>0&&pages[pages.length-1]?.isLastPage===true;
+      addWarning(warnings,{
+        id:"invoice-final-page-marker-mismatch",
+        severity:"error",
+        title:"The final page break is not configured correctly",
+        detail:(!finalPageMarked
+          ?"The final invoice page is not marked as the last page. The print stylesheet may add an unwanted blank page after the invoice. "
+          :"A page before the final invoice page is marked as the last page. The print stylesheet may not separate the remaining pages correctly. ")+
+          "Check the final-page marker and reopen the actual print preview before printing.",
+        affectedPages:markerMismatches.map(({index})=>index+1)
+      });
+    }
   }
 
   if(declaredItemCounts.length&&new Set(declaredItemCounts).size>1){

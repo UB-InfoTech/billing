@@ -124,6 +124,35 @@ test("group distribution refuses too few or overlapping blocks", () => {
   ], "horizontal"), []);
 });
 
+test("group distribution rejects incomplete, duplicate, invalid and out-of-page selections", () => {
+  assert.deepEqual(getInvoiceGroupDistributionPatches([
+    arrangedBlocks[0], null, arrangedBlocks[2]
+  ], "horizontal"), []);
+  assert.deepEqual(getInvoiceGroupDistributionPatches([
+    arrangedBlocks[0], { ...arrangedBlocks[1], id: "a" }, arrangedBlocks[2]
+  ], "horizontal"), []);
+  assert.deepEqual(getInvoiceGroupDistributionPatches([
+    arrangedBlocks[0], { ...arrangedBlocks[1], w: 0 }, arrangedBlocks[2]
+  ], "horizontal"), []);
+  assert.deepEqual(getInvoiceGroupDistributionPatches([
+    arrangedBlocks[0], { ...arrangedBlocks[1], x: 92, w: 12 }, arrangedBlocks[2]
+  ], "horizontal"), []);
+  assert.deepEqual(getInvoiceGroupDistributionPatches([
+    arrangedBlocks[0], { ...arrangedBlocks[1], y: 95, h: 8 }, arrangedBlocks[2]
+  ], "vertical"), []);
+  assert.deepEqual(getInvoiceGroupDistributionPatches(arrangedBlocks, "diagonal"), []);
+});
+
+test("group distribution validates the full block geometry on either axis", () => {
+  const invalidHeight = [
+    { id: "a", x: 10, y: 0, w: 10, h: 0 },
+    { id: "b", x: 35, y: 12, w: 10, h: 8 },
+    { id: "c", x: 70, y: 24, w: 10, h: 8 }
+  ];
+  assert.deepEqual(getInvoiceGroupDistributionPatches(invalidHeight, "horizontal"), []);
+  assert.deepEqual(getInvoiceGroupDistributionPatches(invalidHeight, "vertical"), []);
+});
+
 test("group movement preserves relative spacing and clamps the group to page bounds", () => {
   assert.deepEqual(
     getInvoiceGroupMovePatches(arrangedBlocks, 5, -4),

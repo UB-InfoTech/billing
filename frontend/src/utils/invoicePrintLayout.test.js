@@ -1600,3 +1600,61 @@ test("actual print audit tolerates the small row-to-table geometry measurement m
  });
  assert.equal(audit.warnings.some(item=>item.id==="item-row-table-overflow-1-items-1"),false);
 });
+
+test("actual browser measurement captures declared page numbers and the final-page marker",()=>{
+ const rect={left:0,top:0,right:794,bottom:1123,width:794,height:1123};
+ const sheet=(pageNumber,isLastPage)=>({
+  getBoundingClientRect:()=>rect,
+  getAttribute:name=>name==="data-page-number"?String(pageNumber):null,
+  classList:{contains:name=>name==="is-last-page"&&isLastPage},
+  querySelectorAll:()=>[],
+  clientWidth:794,
+  clientHeight:1123
+ });
+ const documentRef={
+  querySelectorAll:selector=>selector===".design-sheet"?[sheet(1,false),sheet(2,true)]:[]
+ };
+ const measured=measureRenderedInvoiceDocument(documentRef);
+ assert.deepEqual(measured.pages.map(page=>({
+  pageNumber:page.pageNumber,
+  declaredPageNumber:page.declaredPageNumber,
+  hasDeclaredPageNumber:page.hasDeclaredPageNumber,
+  isLastPage:page.isLastPage
+ })),[
+  {pageNumber:1,declaredPageNumber:1,hasDeclaredPageNumber:true,isLastPage:false},
+  {pageNumber:2,declaredPageNumber:2,hasDeclaredPageNumber:true,isLastPage:true}
+ ]);
+});
+
+test("actual print audit blocks page-number gaps even when the total page count matches",()=>{
+ const page=(pageNumber,isLastPage)=>({
+  pageNumber,declaredPageNumber:pageNumber,hasDeclaredPageNumber:true,isLastPage,
+  expectedPageCount:2,width:794,height:1123,blocks:[]
+ });
+ const result=analyzeRenderedInvoiceMetrics({pages:[page(1,false),page(3,true)]});
+ const issue=result.warnings.find(item=>item.id==="invoice-page-number-sequence");
+ assert.ok(issue);
+ assert.equal(issue.severity,"error");
+ assert.deepEqual(issue.affectedPages,[2]);
+ assert.equal(result.warnings.some(item=>item.id==="invoice-page-count-mismatch"),false);
+ assert.equal(result.hasErrors,true);
+});
+
+test("actual print audit blocks a missing or misplaced final-page marker",()=>{
+ const page=(pageNumber,isLastPage)=>({
+  pageNumber,declaredPageNumber:pageNumber,hasDeclaredPageNumber:true,isLastPage,
+  expectedPageCount:2,width:794,height:1123,blocks:[]
+ });
+ const valid=analyzeRenderedInvoiceMetrics({pages:[page(1,false),page(2,true)]});
+ assert.deepEqual(valid.warnings,[]);
+
+ const missing=analyzeRenderedInvoiceMetrics({pages:[page(1,false),page(2,false)]});
+ const issue=missing.warnings.find(item=>item.id==="invoice-final-page-marker-mismatch");
+ assert.ok(issue);
+ assert.equal(issue.severity,"error");
+ assert.match(issue.detail,/unwanted blank page/);
+ assert.equal(missing.hasErrors,true);
+
+ const misplaced=analyzeRenderedInvoiceMetrics({pages:[page(1,true),page(2,false)]});
+ assert.ok(misplaced.warnings.some(item=>item.id==="invoice-final-page-marker-mismatch"));
+});

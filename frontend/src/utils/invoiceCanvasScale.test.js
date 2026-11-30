@@ -2,11 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {getInvoiceCanvasScaleSettings} from "./invoiceCanvasScale.js";
 
-test("desktop keeps the natural editing scale instead of shrinking the invoice",()=>{
-  assert.deepEqual(
-    getInvoiceCanvasScaleSettings(420,794,{isMobile:false,orientation:"portrait"}),
-    {fitScale:420/794,readableScale:1}
-  );
+test("narrow desktop workspaces scale the page down instead of forcing a full-width horizontal scroll",()=>{
+  const scale=getInvoiceCanvasScaleSettings(420,794,{isMobile:false,orientation:"portrait"});
+  assert.equal(scale.fitScale,420/794);
+  assert.equal(scale.readableScale,0.82);
+  assert.ok(scale.readableScale<1);
+  assert.ok(scale.readableScale>scale.fitScale);
+});
+
+test("desktop pages use the available width when it remains comfortably readable",()=>{
+  const scale=getInvoiceCanvasScaleSettings(700,794,{isMobile:false,orientation:"portrait"});
+  assert.equal(scale.fitScale,700/794);
+  assert.equal(scale.readableScale,700/794);
+});
+
+test("desktop landscape uses its own readable minimum",()=>{
+  const scale=getInvoiceCanvasScaleSettings(500,1123,{isMobile:false,orientation:"landscape"});
+  assert.equal(scale.fitScale,500/1123);
+  assert.equal(scale.readableScale,0.68);
 });
 
 test("mobile portrait keeps readable text and offers fit width as a separate option",()=>{
@@ -28,9 +41,9 @@ test("wide mobile viewports use the larger natural scale",()=>{
   assert.deepEqual(scale,{fitScale:1,readableScale:1});
 });
 
-test("invalid sizes fall back to safe dimensions",()=>{
+test("invalid sizes fall back to safe dimensions and a readable desktop scale",()=>{
   assert.deepEqual(
     getInvoiceCanvasScaleSettings(0,0,{isMobile:false}),
-    {fitScale:320/794,readableScale:1}
+    {fitScale:320/794,readableScale:0.82}
   );
 });

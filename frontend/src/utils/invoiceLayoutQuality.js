@@ -145,7 +145,7 @@ function chooseOverlapMoveTarget(first,second){
  * Find the closest free page position for one element. Candidate positions are
  * based on neighbouring element edges; the element's dimensions never change.
  */
-function findClearLayoutPosition(block,blocks,gap=0.8){
+function findClearLayoutPosition(block,blocks,gap=0.8,{minimumY=0}={}){
  const x=Number(block?.x),y=Number(block?.y),width=Number(block?.w),height=Number(block?.h);
  if(![x,y,width,height].every(Number.isFinite)||width<=0||height<=0||width>100||height>100)return null;
  const others=(Array.isArray(blocks)?blocks:[]).filter(other=>
@@ -153,13 +153,17 @@ function findClearLayoutPosition(block,blocks,gap=0.8){
   [other.x,other.y,other.w,other.h].every(value=>Number.isFinite(Number(value)))&&
   Number(other.w)>0&&Number(other.h)>0
  );
+ const maxY=100-height;
+ const minY=Number(minimumY);
+ if(!Number.isFinite(minY)||minY<0||minY>maxY)return null;
+ const boundY=value=>clamp(value,minY,maxY);
  const xValues=new Set([clamp(x,0,100-width),0,100-width]);
- const yValues=new Set([clamp(y,0,100-height),0,100-height]);
+ const yValues=new Set([boundY(y),minY,maxY]);
  others.forEach(other=>{
   xValues.add(clamp(Number(other.x)-width-gap,0,100-width));
   xValues.add(clamp(Number(other.x)+Number(other.w)+gap,0,100-width));
-  yValues.add(clamp(Number(other.y)-height-gap,0,100-height));
-  yValues.add(clamp(Number(other.y)+Number(other.h)+gap,0,100-height));
+  yValues.add(boundY(Number(other.y)-height-gap));
+  yValues.add(boundY(Number(other.y)+Number(other.h)+gap));
  });
  const closest=(values,origin)=>Array.from(values)
   .filter(Number.isFinite)
@@ -258,7 +262,9 @@ export function buildInvoiceLayoutOptimizationSuggestions(blocks=[],defaultColum
    const mover=chooseOverlapMoveTarget(first,second);
    if(!mover||suggestions.some(item=>item.action==="move-clear-of-overlap"&&item.blockId===mover.id))continue;
    const anchor=mover.id===first.id?second:first;
-   const position=findClearLayoutPosition(mover,planned);
+   const totalsMustFollowItems=mover.type==="totals"&&anchor.type==="items_table";
+   const minimumY=totalsMustFollowItems?Number(anchor.y)+Number(anchor.h)+0.8:0;
+   const position=findClearLayoutPosition(mover,planned,0.8,{minimumY});
    if(!position)continue;
    suggestions.push({
     id:"overlap-clear-"+mover.id,

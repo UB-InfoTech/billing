@@ -1505,7 +1505,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         :"Choose a whole page number greater than zero.");
       return;
     }
-    if(referencePageCountKnown&&requestedPage===(Number(activeTemplate.background.pageNumber)||1)){
+    if(referencePageCountKnown&&requestedPage===(Number(activeTemplate.background.pageNumber)||1)&&layoutScan){
       setLayoutScanError("");
       return;
     }
@@ -2553,7 +2553,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       type="button"
                       className="btn btn-sm btn-primary"
                       onClick={applyReferencePageSelection}
-                      disabled={uploading||layoutScanLoading||ocrLoading||!Number.isInteger(Number(referencePageInput))||Number(referencePageInput)<1||Number(referencePageInput)>9999||(referencePageCountKnown&&Number(referencePageInput)>referencePageCount)||(referencePageCountKnown&&Number(referencePageInput)===(Number(activeTemplate.background.pageNumber)||1))}
+                      disabled={uploading||layoutScanLoading||ocrLoading||!Number.isInteger(Number(referencePageInput))||Number(referencePageInput)<1||Number(referencePageInput)>9999||(referencePageCountKnown&&Number(referencePageInput)>referencePageCount)||(referencePageCountKnown&&Boolean(layoutScan)&&Number(referencePageInput)===(Number(activeTemplate.background.pageNumber)||1))}
                     >Use page</button>
                   </div>
                   <small>The locked preview, table scan and text recognition all use this selected page.</small>

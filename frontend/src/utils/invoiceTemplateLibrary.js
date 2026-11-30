@@ -200,13 +200,13 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
       fontSize:18.5,bold:true,align:"right",color:preset.accent,showLabel:false,lineHeight:1.05,fontFamily:brandFont
     }));
     blocks.push(text("split-invoice-number-label","INVOICE NO.",74,6.7,19,1.2,{
-      fontSize:7.6,bold:true,align:"right",color:"#718197",letterSpacing:.35
+      fontSize:9.2,bold:true,align:"right",color:"#61748a",letterSpacing:.35
     }));
     blocks.push(field("invoice-number","invoice_no",74,7.9,19,2,{
       fontSize:10.8,bold:true,align:"right",color:preset.deep,showLabel:false
     }));
     blocks.push(text("split-invoice-date-label","DATE",74,10.0,19,1.2,{
-      fontSize:7.6,bold:true,align:"right",color:"#718197",letterSpacing:.35
+      fontSize:9.2,bold:true,align:"right",color:"#61748a",letterSpacing:.35
     }));
     blocks.push(field("invoice-date","invoice_date",74,11.2,19,2,{
       fontSize:9.6,bold:true,align:"right",color:preset.deep,showLabel:false
@@ -239,7 +239,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     }));
   }
   blocks.push(text("invoice-copy-type","ORIGINAL FOR RECIPIENT",65,landscape?17.5:20.8,30,2.4,{
-    fontSize:8.5,bold:true,align:"right",color:"#718197",textTransform:"uppercase",letterSpacing:.35
+    fontSize:9.2,bold:true,align:"right",color:"#61748a",textTransform:"uppercase",letterSpacing:.35
   }));
 
   blocks.push(shape("customer-panel",5,panelTop,55.5,panelHeight,preset.soft,{
@@ -321,7 +321,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     fontSize:smallFont,color:"#536477",lineHeight:1.16
   }));
   blocks.push(text("terms-heading","TERMS & CONDITIONS",5.5,termsTitleTop,54,1.5,{
-    fontSize:9.1,bold:true,color:preset.accent,letterSpacing:.3
+    fontSize:9.6,bold:true,color:preset.accent,letterSpacing:.3
   }));
   blocks.push(field("terms","terms",5.5,termsTop,54,termsHeight,{
     fontSize:compact?9.5:10,color:"#5b6b7e",lineHeight:1.16,showLabel:false

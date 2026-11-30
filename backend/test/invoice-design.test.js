@@ -205,6 +205,14 @@ test("invoice design sanitization allows safe editable blocks and owner-owned PD
   assert.equal(design.templates[0].blocks[1].showLabel,false);
 });
 
+test("new default invoice designs keep item typography fixed while legacy tables retain auto-fit",()=>{
+ const fresh=createDefaultInvoiceDesign().templates[0].blocks.find(block=>block.type==="items_table");
+ assert.equal(fresh.autoFitText,false);
+ const {sanitizeBlock}=require("../utils/invoiceDesign");
+ const legacy=sanitizeBlock({id:"legacy-table",type:"items_table"});
+ assert.equal(legacy.autoFitText,true);
+});
+
 test("invoice item table supports per-design columns and safely clamps its visual settings",()=>{
   const {sanitizeBlock}=require("../utils/invoiceDesign");
   const block=sanitizeBlock({
@@ -229,6 +237,11 @@ test("invoice item table supports per-design columns and safely clamps its visua
   assert.equal(block.tableBorderWidth,3);
   assert.equal(block.tableCellPadding,10);
   assert.equal(block.alternateRows,false);
+  assert.equal(block.autoFitText,true,"legacy tables keep their previous auto-fit behaviour");
+  const fixed=sanitizeBlock({id:"fixed-table",type:"items_table",autoFitText:false});
+  assert.equal(fixed.autoFitText,false,"the user's fixed-typography choice is persisted");
+  const compact=sanitizeBlock({id:"compact-table",type:"items_table",autoFitText:true});
+  assert.equal(compact.autoFitText,true,"compact auto-fit can be explicitly enabled");
   const unsafe=sanitizeBlock({id:"bad-table",type:"items_table",columns:[{key:"description"}],tableHeaderBackground:"url(javascript:alert(1))"});
   assert.equal(unsafe.tableHeaderBackground,"transparent");
 });
@@ -369,7 +382,7 @@ test("long custom invoices continue on additional pages and repeat invoice heade
 
 test("final-page row auto-fit avoids an unnecessary closing-only invoice page",()=>{
  const template={pageSize:"A4",orientation:"portrait",blocks:[
-  {id:"items",type:"items_table",x:5,y:20,w:90,h:20,fontSize:8,tableCellPadding:4,visible:true,
+  {id:"items",type:"items_table",x:5,y:20,w:90,h:20,fontSize:8,tableCellPadding:4,autoFitText:true,visible:true,
    columns:[{key:"description",label:"Description",width:20,visible:true},{key:"amount",label:"Amount",width:80,visible:true}]},
   {id:"totals",type:"totals",x:65,y:35,w:30,h:8,visible:true}
  ]};
@@ -649,7 +662,7 @@ test("variable-height row measurement follows the visible table columns and font
 test("very long item descriptions auto-fit their row typography before exceeding a printable table page",()=>{
  const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
  const template={pageSize:"A4",orientation:"portrait",blocks:[
-  {id:"items",type:"items_table",x:5,y:20,w:90,h:40,fontSize:12,tableCellPadding:4,visible:true,
+  {id:"items",type:"items_table",x:5,y:20,w:90,h:40,fontSize:12,tableCellPadding:4,autoFitText:true,visible:true,
    columns:[{key:"description",label:"Description",width:28,visible:true},{key:"amount",label:"Amount",width:72,visible:true}]},
   {id:"totals",type:"totals",x:65,y:82,w:30,h:15,visible:true}
  ]};
@@ -681,7 +694,7 @@ test("very long item descriptions auto-fit their row typography before exceeding
 
 test("item rows that cannot fit even at minimum print typography remain explicitly flagged",()=>{
  const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
- const table={type:"items_table",fontSize:12,tableCellPadding:4,columns:[{key:"description",width:100,visible:true}]};
+ const table={type:"items_table",autoFitText:true,fontSize:12,tableCellPadding:4,columns:[{key:"description",width:100,visible:true}]};
  const metrics={tableWidthMm:180,tableHeightMm:24};
  const estimate=estimateInvoiceItemRow({orderName:"unbrokenfabricdescription".repeat(120)},table.columns,metrics,table,{},1);
  assert.equal(estimate.fontSize,6);
@@ -1068,4 +1081,52 @@ test("built-in template section labels use readable print sizes",async()=>{
    assert.ok(label.h>=1.2,preset.key+" "+label.id+" has enough vertical room");
   });
  }
+});
+
+
+test("new built-in invoice tables keep their selected type size by default",async()=>{
+ const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+ for(const preset of INVOICE_DESIGN_PRESETS){
+  const design=createInvoiceDesignTemplate("fixed-font-"+preset.key,preset.key);
+  const table=design.blocks.find(block=>block.type==="items_table");
+  assert.equal(table.autoFitText,false,preset.key+" keeps its chosen item font by default");
+ }
+});
+
+test("fixed item-table typography does not shrink long descriptions",()=>{
+ const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
+ const table={
+  type:"items_table",autoFitText:false,fontSize:12,tableCellPadding:4,
+  columns:[{key:"description",width:100,visible:true}]
+ };
+ const metrics={tableWidthMm:180,tableHeightMm:24};
+ const estimate=estimateInvoiceItemRow({
+  orderName:"unbrokenfabricdescription".repeat(120)
+ },table.columns,metrics,table,{},1);
+ assert.equal(estimate.fontSize,12);
+ assert.equal(estimate.cellPaddingPx,4);
+ assert.equal(estimate.autoFitted,false);
+ assert.equal(estimate.exceedsTableArea,true);
+});
+
+test("fixed item-table typography uses a separate closing page instead of shrinking rows",()=>{
+ const template={pageSize:"A4",orientation:"portrait",blocks:[
+  {id:"items",type:"items_table",x:5,y:20,w:90,h:20,fontSize:8,tableCellPadding:4,autoFitText:false,visible:true,
+   columns:[{key:"description",label:"Description",width:20,visible:true},{key:"amount",label:"Amount",width:80,visible:true}]},
+  {id:"totals",type:"totals",x:65,y:35,w:30,h:8,visible:true}
+ ]};
+ const item={
+  orderName:"premium embroidered fabric finishing instructions with custom measurements ".repeat(5),
+  quantity:1,qtyUnit:"PCS",unitPrice:100,shortPcs:0
+ };
+ const pages=buildInvoiceDesignPages(template,[item]);
+ assert.equal(pages.length,2,"closing details move to their own final page when the chosen text size needs the space");
+ assert.equal(pages[0].rows.length,1);
+ assert.equal(pages[0].rows[0].fontSize,8);
+ assert.equal(pages[0].rows[0].cellPaddingPx,4);
+ assert.equal(pages[0].rows[0].autoFitted,false);
+ assert.equal(pages[0].blocks.some(block=>block.type==="totals"),false);
+ assert.equal(pages[1].rows.length,0);
+ assert.equal(pages[1].closingOnly,true);
+ assert.ok(pages[1].blocks.some(block=>block.type==="totals"));
 });

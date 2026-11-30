@@ -475,6 +475,7 @@ async function convertInvoiceHtml(file){
       const bodyStyle=firstBodyCell?toComputedStyle(firstBodyCell,view):{};
       if(box)add(makeBlock("html-items-table","items_table","items","Invoice items",box,toComputedStyle(itemTable,view),{
         columns:tableInfo?.columns||[],
+        autoFitText:false,
         tableHeaderBackground:colorToHex(headerStyle.backgroundColor,"#edf2f7"),
         tableHeaderColor:colorToHex(headerStyle.color,"#172335"),
         tableBorderColor:colorToHex(headerStyle.borderColor,"#b8c4d1"),

@@ -1103,7 +1103,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const y=clamp(position?.y??40,0,100-height);
     const newBlock=makeBlock(id,type,fieldKey,label,x,y,width,height,{showLabel:type==="field"?!activeTemplate.background?.url:false,...extra});
     if(type==="text")newBlock.text="Your text";
-    if(type==="items_table")newBlock.fontSize=10.8;
+    if(type==="items_table"){
+      newBlock.fontSize=10.8;
+      newBlock.autoFitText=false;
+    }
     if(type==="blank_table"){
       newBlock.fontSize=10.5;
       newBlock.tableColumns=[{id:"column-1",label:"",width:100}];
@@ -1205,7 +1208,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       }else{
         const id=createId("auto");
         const created=makeBlock(id,suggestion.type,suggestion.fieldKey,suggestion.label,
-          suggestion.x,suggestion.y,suggestion.w,suggestion.h,patch);
+          suggestion.x,suggestion.y,suggestion.w,suggestion.h,{
+            ...patch,
+            ...(suggestion.type==="items_table"?{autoFitText:false}:{})
+          });
         blocks.push(created);
         addedCount+=1;
         changed=true;
@@ -2868,6 +2874,22 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 )}
                 {selectedBlock.type==="items_table"&&(
                   <div className="invoice-builder-table-editor">
+                    <div className="invoice-builder-table-fit-setting">
+                      <div className="invoice-builder-table-fit-setting-copy">
+                        <strong>Auto-fit long item text</strong>
+                        <small>When enabled, long descriptions may print in a smaller font to keep more rows on a page. Turn it off to keep your chosen font size and use an extra page when needed.</small>
+                      </div>
+                      <div className="form-check form-switch mb-0">
+                        <input
+                          id="invoice-table-auto-fit-text"
+                          type="checkbox"
+                          className="form-check-input"
+                          checked={selectedBlock.autoFitText!==false}
+                          onChange={event=>updateBlock(selectedBlock.id,{autoFitText:event.target.checked})}
+                        />
+                        <label className="form-check-label small" htmlFor="invoice-table-auto-fit-text">{selectedBlock.autoFitText===false?"Off":"On"}</label>
+                      </div>
+                    </div>
                     <h4>Columns in this table</h4>
                     <p>Rename, resize, hide or drag columns into the order you want. These changes apply only to this design.</p>
                     <div className="invoice-builder-table-columns">

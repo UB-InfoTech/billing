@@ -26,7 +26,7 @@ const DEFAULT_BLOCKS=[
   {id:"customer-address",type:"field",fieldKey:"customer_address",label:"Customer address",x:6,y:32,w:43,h:8,fontSize:8,bold:false,align:"left",color:"#46566b"},
   {id:"invoice-date",type:"field",fieldKey:"invoice_date",label:"Invoice date",x:58,y:27,w:36,h:4,fontSize:9,bold:false,align:"right",color:"#46566b"},
   {id:"due-date",type:"field",fieldKey:"due_date",label:"Due date",x:58,y:32,w:36,h:4,fontSize:9,bold:false,align:"right",color:"#46566b"},
-  {id:"items",type:"items_table",fieldKey:"items",label:"Invoice items",x:6,y:43,w:88,h:33,fontSize:8,bold:false,align:"left",color:"#172335"},
+  {id:"items",type:"items_table",fieldKey:"items",label:"Invoice items",x:6,y:43,w:88,h:33,fontSize:8,bold:false,align:"left",color:"#172335",autoFitText:false},
   {id:"totals",type:"totals",fieldKey:"totals",label:"Invoice totals",x:61,y:78,w:33,h:15,fontSize:9,bold:false,align:"right",color:"#172335"},
   {id:"terms",type:"field",fieldKey:"terms",label:"Terms and conditions",x:6,y:80,w:48,h:11,fontSize:8,bold:false,align:"left",color:"#46566b"},
   {id:"signature",type:"field",fieldKey:"signature",label:"Authorised signatory",x:64,y:94,w:30,h:4,fontSize:8,bold:true,align:"right",color:"#172335"}
@@ -100,6 +100,7 @@ function sanitizeBlock(block,index,hasBackground=false){
     imageUrl:block.type==="image"?safeImage(block.imageUrl):"",
     imageFit:block.type==="image"&&["contain","cover","fill"].includes(block.imageFit)?block.imageFit:"contain",
     ...(block.type==="items_table"&&Array.isArray(block.columns)?{columns:sanitizeTableColumns(block.columns)}:{}),
+    ...(block.type==="items_table"?{autoFitText:block.autoFitText===undefined?true:block.autoFitText===true}:{}),
     ...(block.type==="blank_table"?{
       tableColumns:sanitizeBlankTableColumns(block.tableColumns),
       tableRows:sanitizeBlankTableRows(block.tableRows,sanitizeBlankTableColumns(block.tableColumns).length),

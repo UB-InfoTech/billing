@@ -288,6 +288,22 @@ function auditInvoiceItemRowGeometry(table,pageNumber,warnings){
   rows.forEach((row,index)=>{
     if(row.geometryAvailable===false)return;
     auditInvoiceItemRowHeightEstimate(row,table,pageNumber,warnings);
+    if(Number.isFinite(row.bottom)&&Number.isFinite(Number(bounds.bottom))
+      &&row.bottom>Number(bounds.bottom)+RECT_TOLERANCE_PX){
+      addWarning(warnings,{
+        id:"item-row-table-overflow-"+pageNumber+"-"+table.id+"-"+row.itemNumber,
+        severity:"error",
+        title:"An item row extends beyond the table area",
+        detail:"Item "+row.itemNumber+(row.label?" (“"+row.label+"”)":"")+" extends below the item table on page "+pageNumber+". Increase the table height or enable auto-fit for long item text before printing.",
+        pageNumber,
+        blockId:table.id,
+        blockType:table.type,
+        itemNumber:row.itemNumber,
+        rowBottomPx:Number(row.bottom.toFixed(2)),
+        tableBottomPx:Number(Number(bounds.bottom).toFixed(2)),
+        overflowPx:Number((row.bottom-Number(bounds.bottom)).toFixed(2))
+      });
+    }
     if(Number.isFinite(row.left)&&Number.isFinite(row.right)&&
       Number.isFinite(Number(bounds.left))&&Number.isFinite(Number(bounds.right))&&
       (row.left<Number(bounds.left)-RECT_TOLERANCE_PX||row.right>Number(bounds.right)+RECT_TOLERANCE_PX)){

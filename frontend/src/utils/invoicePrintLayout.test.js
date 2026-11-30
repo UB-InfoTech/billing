@@ -1553,3 +1553,50 @@ test("all ready-made and blank invoice designs start with printer-safe margins",
   assert.equal(getInvoiceMarginWarnings(design.pageSize,design.orientation,design.printMargins).some(issue=>issue.id==="printer-safe-margin"),false,preset.key+" does not show a default printer-safe-margin warning");
  });
 });
+
+
+test("actual print audit blocks a row that extends below its item-table area",()=>{
+ const audit=analyzeRenderedInvoiceMetrics({
+  pages:[{
+   pageNumber:1,
+   width:793.7,
+   height:1122.5,
+   blocks:[{
+    id:"items",type:"items_table",
+    bounds:{left:30,top:180,right:760,bottom:780},
+    rows:[{
+     itemNumber:4,label:"Premium embroidered fabric",
+     geometryAvailable:true,
+     left:30,top:742,right:760,bottom:824,height:82,
+     cells:[]
+    }]
+   }]
+  }]
+ });
+ const issue=audit.warnings.find(item=>item.id==="item-row-table-overflow-1-items-4");
+ assert.ok(issue);
+ assert.equal(issue.severity,"error");
+ assert.equal(issue.title,"An item row extends beyond the table area");
+ assert.equal(issue.itemNumber,4);
+ assert.equal(issue.blockId,"items");
+ assert.equal(issue.overflowPx,44);
+ assert.match(issue.detail,/Increase the table height or enable auto-fit/);
+ assert.equal(audit.hasErrors,true);
+});
+
+test("actual print audit tolerates the small row-to-table geometry measurement margin",()=>{
+ const audit=analyzeRenderedInvoiceMetrics({
+  pages:[{
+   pageNumber:1,width:793.7,height:1122.5,
+   blocks:[{
+    id:"items",type:"items_table",
+    bounds:{left:30,top:180,right:760,bottom:780},
+    rows:[{
+     itemNumber:1,geometryAvailable:true,
+     left:30,top:740,right:760,bottom:781.5,height:41.5,cells:[]
+    }]
+   }]
+  }]
+ });
+ assert.equal(audit.warnings.some(item=>item.id==="item-row-table-overflow-1-items-1"),false);
+});

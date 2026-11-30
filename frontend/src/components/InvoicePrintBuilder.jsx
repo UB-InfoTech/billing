@@ -1178,8 +1178,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         ...(suggestion.type==="field"?{showLabel:false}:{}),
         ...(suggestion.fontSize?{fontSize:suggestion.fontSize}:{}),
         ...(suggestion.bold!==undefined?{bold:suggestion.bold}:{}),
-        ...(suggestion.align?{align:suggestion.align}:{}),
-        ...(suggestion.type==="items_table"?{autoFitText:false}:{})
+        ...(suggestion.align?{align:suggestion.align}:{})
       };
       if(existingIndex>=0){
         const existing=blocks[existingIndex];
@@ -1209,7 +1208,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       }else{
         const id=createId("auto");
         const created=makeBlock(id,suggestion.type,suggestion.fieldKey,suggestion.label,
-          suggestion.x,suggestion.y,suggestion.w,suggestion.h,patch);
+          suggestion.x,suggestion.y,suggestion.w,suggestion.h,{
+            ...patch,
+            ...(suggestion.type==="items_table"?{autoFitText:false}:{})
+          });
         blocks.push(created);
         addedCount+=1;
         changed=true;
@@ -2882,10 +2884,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           id="invoice-table-auto-fit-text"
                           type="checkbox"
                           className="form-check-input"
-                          checked={selectedBlock.autoFitText===true}
+                          checked={selectedBlock.autoFitText!==false}
                           onChange={event=>updateBlock(selectedBlock.id,{autoFitText:event.target.checked})}
                         />
-                        <label className="form-check-label small" htmlFor="invoice-table-auto-fit-text">{selectedBlock.autoFitText===true?"On":"Off"}</label>
+                        <label className="form-check-label small" htmlFor="invoice-table-auto-fit-text">{selectedBlock.autoFitText===false?"Off":"On"}</label>
                       </div>
                     </div>
                     <h4>Columns in this table</h4>

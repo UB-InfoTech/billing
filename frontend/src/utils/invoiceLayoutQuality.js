@@ -584,6 +584,10 @@ export function applyInvoiceLayoutOptimizationSuggestion(blocks=[],suggestion,de
     Number(nextPosition.x)+Number(current.w)>100||Number(nextPosition.y)+Number(current.h)>100){
    return {blocks:source,changed:false,reason:"The overlapping elements changed or became protected after this suggestion was created."};
   }
+  if(current.type==="totals"&&anchor.type==="items_table"&&
+    Number(nextPosition.y)<Number(anchor.y)+Number(anchor.h)+0.8-0.001){
+   return {blocks:source,changed:false,reason:"Invoice totals must remain below the item table."};
+  }
   const candidate={...current,x:Number(nextPosition.x),y:Number(nextPosition.y)};
   if(!getLayoutOverlap(current,anchor)||hasLayoutCollision(candidate,source,current.id)){
    return {blocks:source,changed:false,reason:"The suggested position is no longer needed or is no longer clear."};

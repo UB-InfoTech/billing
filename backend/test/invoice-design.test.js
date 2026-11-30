@@ -1029,3 +1029,24 @@ test("PDF reference page settings are bounded by the saved page count",()=>{
   template.background.pageNumber,template.background.pageCount,template.background.pageCountKnown
  ]),[[1,6,true],[6,6,true],[8,1,false],[1,1,false]]);
 });
+
+
+test("built-in invoice template terms stay clear of the authorised signature area",async()=>{
+ const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+ for(const preset of INVOICE_DESIGN_PRESETS){
+  const template=createInvoiceDesignTemplate("footer-spacing-"+preset.key,preset.key);
+  const byId=new Map(template.blocks.map(block=>[block.id,block]));
+  const terms=byId.get("terms");
+  const termsHeading=byId.get("terms-heading");
+  const bank=byId.get("bank-details");
+  const amountWords=byId.get("amount-in-words");
+  const signature=byId.get("signature");
+  const signatureRule=byId.get("signature-rule");
+  assert.ok(terms&&termsHeading&&bank&&amountWords&&signature&&signatureRule,preset.key+" includes all closing sections");
+  assert.ok(terms.y+terms.h<=signature.y-1.79,preset.key+" keeps terms above the signature");
+  assert.ok(termsHeading.y+termsHeading.h<=terms.y,preset.key+" keeps the terms heading above the terms text");
+  assert.ok(bank.y+bank.h<=termsHeading.y,preset.key+" keeps bank details above the terms heading");
+  assert.ok(amountWords.y+amountWords.h<=bank.y,preset.key+" separates amount in words and bank details");
+  assert.ok(signatureRule.y+signatureRule.h<=signature.y,preset.key+" places the signature rule above the signatory");
+ }
+});

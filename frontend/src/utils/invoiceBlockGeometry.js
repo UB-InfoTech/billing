@@ -114,13 +114,44 @@ function getInvoiceGroupDistributionPatches(blocks, axis = "horizontal") {
   if (axis !== "horizontal" && axis !== "vertical") return [];
 
   const horizontal = axis === "horizontal";
-  const items = blocks.filter(block => block && block.id).map((block, index) => ({
-    id: block.id,
-    start: toFiniteNumber(horizontal ? block.x : block.y, 0),
-    size: Math.max(0, toFiniteNumber(horizontal ? block.w : block.h, 0)),
-    index
-  })).sort((a, b) => a.start - b.start || a.index - b.index);
-  if (items.length < 3) return [];
+  const ids = new Set();
+  const items = [];
+
+  // Operate on the complete selection. Never silently omit malformed blocks
+  // or move only part of a selected group.
+  for (const block of blocks) {
+    if (!block || block.id === undefined || block.id === null || block.id === "" || ids.has(block.id)) {
+      return [];
+    }
+    ids.add(block.id);
+
+    const x = Number(block.x);
+    const y = Number(block.y);
+    const width = Number(block.w);
+    const height = Number(block.h);
+    if (![x, y, width, height].every(Number.isFinite) ||
+      width <= 0 || height <= 0 ||
+      x < 0 || y < 0 || x + width > 100.001 || y + height > 100.001) {
+      return [];
+    }
+
+    items.push({
+      id: block.id,
+      start: horizontal ? x : y,
+      size: horizontal ? width : height,
+      index: items.length
+    });
+  }
+
+  items.sort((a, b) => a.start - b.start || a.index - b.index);
+
+  // Distribution is a spacing tool, not an overlap-repair action. Existing
+  // overlaps need a separate, explicitly reviewed layout correction.
+  for (let index = 1; index < items.length; index += 1) {
+    if (items[index - 1].start + items[index - 1].size > items[index].start + 0.001) {
+      return [];
+    }
+  }
 
   const start = items[0].start;
   const end = items[items.length - 1].start + items[items.length - 1].size;
@@ -131,7 +162,7 @@ function getInvoiceGroupDistributionPatches(blocks, axis = "horizontal") {
   let cursor = start;
   return items.map(item => {
     const patch = horizontal ? { id: item.id, x: cursor } : { id: item.id, y: cursor };
-    cursor += item.size + gap;
+    cursor += item.size + Math.max(0, gap);
     return patch;
   });
 }

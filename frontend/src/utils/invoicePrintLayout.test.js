@@ -1772,6 +1772,69 @@ test("actual print audit tolerates the small row-to-table geometry measurement m
  assert.equal(audit.warnings.some(item=>item.id==="item-row-table-overflow-1-items-1"),false);
 });
 
+test("actual browser measurement detects nested text clipped by ellipsis and reports it in the print audit",()=>{
+ const pageRect={left:0,top:0,right:794,bottom:1123,width:794,height:1123};
+ const clippedTitle={
+  tagName:"SPAN",
+  textContent:"A very long continuation page heading that is visually shortened",
+  scrollWidth:246,
+  clientWidth:118,
+  scrollHeight:16,
+  clientHeight:16,
+  getAttribute:name=>name==="class"?"design-item-caption-title":null,
+  getBoundingClientRect:()=>({left:40,top:30,right:158,bottom:46,width:118,height:16})
+ };
+ const block={
+  textContent:"A very long continuation page heading that is visually shortened",
+  scrollWidth:700,clientWidth:700,scrollHeight:28,clientHeight:28,
+  getAttribute:name=>({
+   "data-block-id":"items-caption",
+   "data-block-type":"text",
+   "data-block-label":"Item heading"
+  }[name]??null),
+  getBoundingClientRect:()=>({left:30,top:20,right:730,bottom:48,width:700,height:28}),
+  querySelector:()=>null,
+  querySelectorAll:selector=>selector==="*"?[clippedTitle]:[],
+ };
+ const sheet={
+  clientWidth:794,clientHeight:1123,
+  getBoundingClientRect:()=>pageRect,
+  getAttribute:name=>name==="data-page-number"?"1":null,
+  classList:{contains:()=>false},
+  querySelector:()=>null,
+  querySelectorAll:selector=>selector===".design-block"?[block]:[]
+ };
+ const documentRef={
+  querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+  defaultView:{
+   getComputedStyle:element=>element===clippedTitle
+    ?{overflowX:"hidden",overflowY:"visible",textOverflow:"ellipsis"}
+    :{fontSize:"9px",overflowX:"visible",overflowY:"visible"}
+  }
+ };
+ const measured=measureRenderedInvoiceDocument(documentRef);
+ assert.deepEqual(measured.pages[0].blocks[0].clippedTextElements,[{
+  elementIndex:0,
+  tagName:"span",
+  className:"design-item-caption-title",
+  axes:["width"],
+  textLength:64,
+  scrollWidth:246,
+  clientWidth:118,
+  scrollHeight:16,
+  clientHeight:16
+ }]);
+
+ const audit=analyzeRenderedInvoiceMetrics(measured);
+ const warning=audit.warnings.find(issue=>issue.id==="truncated-text-1-items-caption-0");
+ assert.ok(warning);
+ assert.equal(warning.severity,"warning");
+ assert.equal(warning.blockId,"items-caption");
+ assert.deepEqual(warning.axes,["width"]);
+ assert.match(warning.detail,/design-item-caption-title/);
+ assert.equal(audit.hasErrors,false,"truncated text is a review warning, not a financial or page-integrity failure");
+});
+
 test("actual browser measurement captures declared page numbers and the final-page marker",()=>{
  const rect={left:0,top:0,right:794,bottom:1123,width:794,height:1123};
  const sheet=(pageNumber,isLastPage)=>({

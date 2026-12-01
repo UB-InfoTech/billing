@@ -169,6 +169,7 @@ export function measureRenderedInvoiceDocument(documentRef){
             itemNumber:Number(row.getAttribute("data-item-number"))||index+1,
             label:row.getAttribute("data-item-label")||"",
             autoFitted:row.getAttribute("data-auto-fitted")==="true",
+            fontSizePx:Number.parseFloat(rowStyle?.fontSize)||0,
             estimatedHeightMm:readOptionalNumberAttribute(row,"data-estimated-height-mm"),
             estimatedLines:readOptionalNumberAttribute(row,"data-estimated-lines"),
             geometryAvailable:Boolean(rect&&rect.width>0&&rect.height>0),
@@ -1139,6 +1140,29 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         });
       }
       (Array.isArray(block.rows)?block.rows:[]).forEach(row=>{
+        const selectedFontSizePx=Number(block.fontSizePx)||0;
+        const cellFontSizes=(Array.isArray(row.cells)?row.cells:[])
+          .map(cell=>Number(cell?.fontSizePx))
+          .filter(size=>Number.isFinite(size)&&size>0);
+        const renderedFontSizePx=Number(row.fontSizePx)>0
+          ?Number(row.fontSizePx)
+          :cellFontSizes.length?Math.min(...cellFontSizes):0;
+        if(row.autoFitted===true&&selectedFontSizePx>0&&renderedFontSizePx>0&&
+          renderedFontSizePx<selectedFontSizePx-0.25){
+          addWarning(warnings,{
+            id:"item-font-auto-fit-"+pageNumber+"-"+block.id+"-"+row.itemNumber,
+            severity:"warning",
+            title:"An invoice item is printed with reduced text",
+            detail:"Item "+row.itemNumber+(row.label?" (“"+row.label+"”)":"")+" is rendered at "+renderedFontSizePx.toFixed(1)+" px instead of the selected "+selectedFontSizePx.toFixed(1)+" px. Auto-fit reduced this row's text size. Turn off “Auto-fit long item text” to keep the selected size and allow additional pages where needed.",
+            pageNumber,
+            blockId:block.id,
+            blockType:block.type,
+            itemNumber:Number(row.itemNumber)||null,
+            selectedFontSizePx:Number(selectedFontSizePx.toFixed(2)),
+            renderedFontSizePx:Number(renderedFontSizePx.toFixed(2)),
+            reductionPx:Number((selectedFontSizePx-renderedFontSizePx).toFixed(2))
+          });
+        }
         const rowHeight=Number(row.height)||Math.max(0,Number(row.bottom)-Number(row.top));
         const usablePageHeight=pageHeight-(safeMarginPx?(safeMarginPx.top+safeMarginPx.bottom):0);
         if(pageHeight&&rowHeight>usablePageHeight+RECT_TOLERANCE_PX){

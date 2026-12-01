@@ -1791,7 +1791,7 @@ test("actual preview counts visual text lines from Range fragments instead of ro
   querySelector:selector=>selector===".design-cell-text"?bodyText:null
  };
  const row={
-  getAttribute:name=>({"data-item-number":"1","data-item-label":"Long embroidered fabric"}[name]??null),
+  getAttribute:name=>({"data-item-number":"1","data-item-label":"Long embroidered fabric","data-estimated-height-mm":"9","data-estimated-lines":"1"}[name]??null),
   getBoundingClientRect:()=>rect(10,115,760,50),
   querySelectorAll:selector=>selector==="th,td"?[cell]:[]
  };

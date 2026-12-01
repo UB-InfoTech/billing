@@ -1757,3 +1757,78 @@ test("actual print audit blocks a missing or misplaced final-page marker",()=>{
  const misplaced=analyzeRenderedInvoiceMetrics({pages:[page(1,true),page(2,false)]});
  assert.ok(misplaced.warnings.some(item=>item.id==="invoice-final-page-marker-mismatch"));
 });
+
+
+function createPageDistributionAuditFixture(pageNumber,itemNumbers,{expectedItemCount=itemNumbers.length,firstItemNumber=itemNumbers[0]??0,lastItemNumber=itemNumbers[itemNumbers.length-1]??0}={}){
+  const rows=itemNumbers.map((itemNumber,index)=>({
+    itemNumber,
+    label:"Item "+itemNumber,
+    geometryAvailable:true,
+    left:0,
+    right:700,
+    top:index*24,
+    bottom:(index+1)*24,
+    height:24,
+    breakInside:"avoid",
+    pageBreakInside:"avoid",
+    cells:[]
+  }));
+  return {
+    pageNumber,
+    declaredPageNumber:pageNumber,
+    hasDeclaredPageNumber:true,
+    isLastPage:pageNumber===2,
+    expectedPageCount:2,
+    expectedInvoiceItemCount:4,
+    itemCount:expectedItemCount,
+    firstItemNumber,
+    lastItemNumber,
+    width:794,
+    height:1123,
+    blocks:[{
+      id:"items-"+pageNumber,
+      type:"items_table",
+      bounds:{left:0,top:0,right:794,bottom:1100},
+      rows
+    }]
+  };
+}
+
+test("actual print audit catches per-page row allocation drift even when the invoice-wide item count matches",()=>{
+  const pages=[
+    createPageDistributionAuditFixture(1,[1,2],{expectedItemCount:1,firstItemNumber:1,lastItemNumber:2}),
+    createPageDistributionAuditFixture(2,[3,4],{expectedItemCount:3,firstItemNumber:3,lastItemNumber:4})
+  ];
+  const result=analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
+  assert.equal(result.renderedInvoiceItemCount,4);
+  assert.equal(result.expectedInvoiceItemCount,4);
+  assert.ok(result.warnings.some(issue=>issue.id==="page-item-count-mismatch-1"));
+  assert.ok(result.warnings.some(issue=>issue.id==="page-item-count-mismatch-2"));
+  assert.equal(result.hasErrors,true);
+});
+
+test("actual print audit catches incorrect first and last item ranges on an individual page",()=>{
+  const pages=[
+    createPageDistributionAuditFixture(1,[1,2],{expectedItemCount:2,firstItemNumber:1,lastItemNumber:1}),
+    createPageDistributionAuditFixture(2,[3,4],{expectedItemCount:2,firstItemNumber:3,lastItemNumber:4})
+  ];
+  const result=analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
+  const issue=result.warnings.find(item=>item.id==="page-item-range-mismatch-1");
+  assert.ok(issue);
+  assert.equal(issue.expectedFirstItemNumber,1);
+  assert.equal(issue.expectedLastItemNumber,1);
+  assert.equal(issue.measuredFirstItemNumber,1);
+  assert.equal(issue.measuredLastItemNumber,2);
+  assert.equal(result.hasErrors,true);
+});
+
+test("actual print audit accepts a valid page-by-page item distribution",()=>{
+  const pages=[
+    createPageDistributionAuditFixture(1,[1,2]),
+    createPageDistributionAuditFixture(2,[3,4])
+  ];
+  const result=analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
+  assert.equal(result.warnings.some(issue=>issue.id.startsWith("page-item-count-mismatch-")),false);
+  assert.equal(result.warnings.some(issue=>issue.id.startsWith("page-item-range-mismatch-")),false);
+  assert.equal(result.hasErrors,false);
+});

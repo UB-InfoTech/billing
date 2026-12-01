@@ -62,6 +62,9 @@ test("custom invoice design renders mapped fields, item table and imported PDF r
   };
   const html=await ejs.renderFile(templatePath,{...locals,invoiceConfig});
   assert.match(html,/design-sheet/);
+  assert.match(html,/data-page-item-count="1"/);
+  assert.match(html,/data-page-first-item="1"/);
+  assert.match(html,/data-page-last-item="1"/);
   assert.match(html,/Imported invoice background/);
   assert.match(html,/Sample Business/);
   assert.match(html,/Thank you for your business/);

@@ -68,6 +68,45 @@ function getCellOverflowAxes(cells){
   return Array.from(axes);
 }
 
+function measureClippedTextElements(documentRef,block){
+  return Array.from(block?.querySelectorAll?.("*")||[]).flatMap((element,elementIndex)=>{
+    if(!String(element?.textContent||"").trim())return [];
+    const style=getElementStyle(documentRef,element);
+    if(!style)return [];
+    const rect=element.getBoundingClientRect?.();
+    if(rect&&(!(Number(rect.width)>0)||!(Number(rect.height)>0)))return [];
+
+    const overflowX=String(style.overflowX||style.overflow||"").toLowerCase();
+    const overflowY=String(style.overflowY||style.overflow||"").toLowerCase();
+    const textOverflow=String(style.textOverflow||"").toLowerCase();
+    const lineClamp=Number.parseInt(
+      style.webkitLineClamp||style.WebkitLineClamp||style.lineClamp||"0",10
+    )||0;
+    const scrollWidth=Number(element.scrollWidth)||0;
+    const clientWidth=Number(element.clientWidth)||0;
+    const scrollHeight=Number(element.scrollHeight)||0;
+    const clientHeight=Number(element.clientHeight)||0;
+    const hidesWidth=textOverflow==="ellipsis"||["hidden","clip"].includes(overflowX);
+    const hidesHeight=lineClamp>0||["hidden","clip"].includes(overflowY);
+    const axes=[];
+    if(hidesWidth&&scrollWidth>clientWidth+RECT_TOLERANCE_PX)axes.push("width");
+    if(hidesHeight&&scrollHeight>clientHeight+RECT_TOLERANCE_PX)axes.push("height");
+    if(!axes.length)return [];
+
+    return [{
+      elementIndex,
+      tagName:String(element.tagName||"").toLowerCase(),
+      className:String(element.getAttribute?.("class")||"").trim(),
+      axes,
+      textLength:String(element.textContent||"").trim().length,
+      scrollWidth,
+      clientWidth,
+      scrollHeight,
+      clientHeight
+    }];
+  });
+}
+
 export function measureRenderedInvoiceDocument(documentRef){
   if(!documentRef?.querySelectorAll)return {pages:[]};
   const sheets=Array.from(documentRef.querySelectorAll(".design-sheet"));
@@ -186,6 +225,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           };
         }):[];
         const images=Array.from(block.querySelectorAll("img")).map(measureImageAsset);
+        const clippedTextElements=measureClippedTextElements(documentRef,block);
         return {
           id:block.getAttribute("data-block-id")||("page-"+(pageIndex+1)+"-block-"+(blockIndex+1)),
           type,
@@ -208,6 +248,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           headerCells,
           blankTableMetrics,
           rows,
+          clippedTextElements,
           images
         };
       });
@@ -1073,6 +1114,23 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           blockType:block.type
         });
       }
+      (Array.isArray(block.clippedTextElements)?block.clippedTextElements:[]).forEach((clippedElement,index)=>{
+        const classLabel=String(clippedElement?.className||"").trim();
+        const elementLabel=classLabel?("."+classLabel.replace(/\s+/g,".")):"a nested text element";
+        const axes=Array.isArray(clippedElement?.axes)?clippedElement.axes:[];
+        if(!axes.length)return;
+        addWarning(warnings,{
+          id:"truncated-text-"+pageNumber+"-"+block.id+"-"+(Number(clippedElement.elementIndex)||index),
+          severity:"warning",
+          title:"Text is truncated inside its element",
+          detail:blockName+" contains text clipped inside "+elementLabel+" on page "+pageNumber+" ("+axes.join(" and ")+"). Increase the available text area or adjust its width and line spacing so the full content is visible.",
+          pageNumber,
+          blockId:block.id,
+          blockType:block.type,
+          axes,
+          textLength:Number(clippedElement.textLength)||null
+        });
+      });
       if(block.type==="blank_table"){
         const metrics=block.blankTableMetrics||{};
         const wrapper=metrics.wrapper||{};

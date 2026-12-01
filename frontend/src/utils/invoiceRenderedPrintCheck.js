@@ -91,7 +91,7 @@ function measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx)
   }catch{
     // Fall back to the element's rendered height where Range APIs are unavailable.
   }finally{
-    try{range?.detach?.();}catch{}
+    try{range?.detach?.();}catch(error){void error;}
   }
   const height=Number(textRect?.height)||0;
   const lineHeight=Math.max(0,Number(lineHeightPx)||0);

@@ -1800,7 +1800,7 @@ test("actual browser measurement detects nested text clipped by ellipsis and rep
   clientWidth:794,clientHeight:1123,
   getBoundingClientRect:()=>pageRect,
   getAttribute:name=>name==="data-page-number"?"1":null,
-  classList:{contains:()=>false},
+  classList:{contains:name=>name==="is-last-page"},
   querySelector:()=>null,
   querySelectorAll:selector=>selector===".design-block"?[block]:[]
  };

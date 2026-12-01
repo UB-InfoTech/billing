@@ -456,37 +456,33 @@ export function buildInvoiceRenderedLayoutOptimizationSuggestions(blocks=[],rend
    const preview=buildInvoiceColumnOptimizationPreview(table,issue,defaultColumns);
    if(preview){columnSuggestion=preview.suggestion;break;}
   }
+  const reducedTypographyIssue=tableWarnings.find(issue=>
+   issue?.title==="An invoice item is printed with reduced text"
+  );
+  const preserveTypographySuggestion=reducedTypographyIssue&&table.autoFitText!==false?{
+   id:"table-readable-font-"+table.id,
+   action:"disable-item-table-auto-fit",
+   blockId:table.id,
+   title:"Keep the selected item text size",
+   detail:"Turn off item-text auto-fit for this design. Long descriptions will keep the chosen font size and can move onto additional pages instead of being reduced.",
+   expectedAutoFitText:true,
+   expectedFontSize:table.fontSize??8
+  }:null;
   if(closingMoveSuggestion){
    suggestions.push(closingMoveSuggestion);
+  }
+  if(preserveTypographySuggestion){
+   suggestions.push(preserveTypographySuggestion);
   }else if(columnSuggestion){
    suggestions.push(columnSuggestion);
-  }else if(wrappingIssues.length||tableWarnings.some(issue=>[
-   "Invoice items exceed their allocated page space",
-   "An item cell is clipped",
-   "Rendered item heights differ from the page estimate",
-   "An item row is taller than planned",
-   "An item row overlaps invoice closing details"
-  ].includes(issue?.title))){
-   const currentSize=Number(table.fontSize||8);
-   const nextSize=Math.max(6,Math.round((currentSize-1)*10)/10);
-   if(Number.isFinite(currentSize)&&currentSize>6&&nextSize<currentSize){
-    suggestions.push({
-     id:"table-font-"+table.id,
-     action:"fit-item-table-text",
-     blockId:table.id,
-     title:"Reduce item-table text slightly",
-     detail:"Reduce the item-table font from "+currentSize.toFixed(1)+" px to "+nextSize.toFixed(1)+" px. This is suggested because a safe column-width change was not available.",
-     expectedFontSize:table.fontSize??8,
-     nextFontSize:nextSize
-    });
-   }
   }
 
   const needsMorePageCapacity=tableWarnings.some(issue=>[
    "An invoice item row is taller than planned",
    "Invoice items exceed their allocated page space",
    "Rendered item heights differ from the page estimate",
-   "The final page may have room for another item"
+   "The final page may have room for another item",
+   "An invoice item is printed with reduced text"
   ].includes(issue?.title));
   const hasTotalsPlacementIssue=warnings.some(issue=>
    ["Invoice totals appear before the final item page","The totals section overlaps invoice items"]
@@ -636,6 +632,13 @@ export function applyInvoiceLayoutOptimizationSuggestion(blocks=[],suggestion,de
    ...columns[columnIndex],
    width:column.visible===false?columns[columnIndex].width:Number(column.width)
   }))};
+ }else if(suggestion.action==="disable-item-table-auto-fit"){
+  const currentSize=Number(current.fontSize||8);
+  if(current.visible===false||current.type!=="items_table"||current.autoFitText===false||
+    suggestion.expectedAutoFitText!==true||!sameNumber(currentSize,suggestion.expectedFontSize)){
+   return {blocks:source,changed:false,reason:"The item-table typography setting changed after this preview was created."};
+  }
+  patch={autoFitText:false};
  }else if(suggestion.action==="fit-item-table-text"){
   const currentSize=Number(current.fontSize||8);
   if(current.visible===false||current.type!=="items_table"||!sameNumber(currentSize,suggestion.expectedFontSize)||
@@ -747,6 +750,8 @@ export function buildInvoiceLayoutOptimizationPlanPreview(blocks=[],suggestions=
    summary="Move from "+Number(before.x).toFixed(1)+"%, "+Number(before.y).toFixed(1)+"% to "+Number(after.x).toFixed(1)+"%, "+Number(after.y).toFixed(1)+"% to clear "+labelFor(anchor)+".";
   }else if(before&&after&&suggestion.action==="fit-text"){
    summary="Text size: "+Number(before.fontSize||10).toFixed(1)+" px → "+Number(after.fontSize||10).toFixed(1)+" px.";
+  }else if(before&&after&&suggestion.action==="disable-item-table-auto-fit"){
+   summary="Keep the selected item text size ("+Number(before.fontSize||8).toFixed(1)+" px) and allow additional pages instead of shrinking long item descriptions.";
   }else if(before&&after&&suggestion.action==="fit-item-table-text"){
    summary="Item-table text: "+Number(before.fontSize||8).toFixed(1)+" px → "+Number(after.fontSize||8).toFixed(1)+" px.";
   }else if(before&&after&&suggestion.action==="increase-item-table-height"){

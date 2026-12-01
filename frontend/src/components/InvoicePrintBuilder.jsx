@@ -3240,7 +3240,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       <ul>{(showAllPrintWarnings?printPreviewAudit.warnings:printPreviewAudit.warnings.slice(0,8)).map((issue,index)=>{
                         const issueBlock=activeTemplate.blocks.find(block=>block.id===issue.blockId);
                         const shrinkableWarnings=["Text or totals may be clipped","Item table may be too wide","An item cell is clipped","An item row is taller than planned","An item row overlaps invoice closing details","An item row exceeds the table area","An item row extends beyond the page","Blank table content may be clipped","Invoice items exceed their allocated page space"];
-                        const canReduceText=issueBlock&&issueBlock.visible!==false&&["field","text","totals","blank_table","items_table"].includes(issue.blockType)&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
+                        const canReduceText=issueBlock&&issueBlock.visible!==false&&["field","text","totals","blank_table"].includes(issue.blockType)&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
                         const canOptimizeColumn=Boolean(issueBlock&&issueBlock.type==="items_table"&&issue.title==="An invoice item row is taller than planned"&&issue.columnKey&&issue.actualLines>issue.estimatedLines&&buildInvoiceColumnOptimizationPreview(issueBlock,issue,previewColumns));
                         return <li key={issue.id||index} className={issue.severity==="error"?"is-error":"is-warning"}>
                           <div className="invoice-builder-rendered-finding-meta">

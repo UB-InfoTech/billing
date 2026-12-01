@@ -1212,36 +1212,78 @@ test("rendered layout optimizer refuses a closing-element shift that would colli
   assert.equal(offPage.some(suggestion=>suggestion.action==="move-closing-clear-of-items"),false);
 });
 
-test("rendered layout optimizer reduces table font only when no safe column width change exists", () => {
-  const table = {
-    id: "items",
-    type: "items_table",
-    x: 0, y: 10, w: 100, h: 40, fontSize: 8,
-    columns: [
-      { key: "description", label: "Description", width: 97, visible: true },
-      { key: "amount", label: "Amount", width: 3, visible: true }
-    ]
+test("rendered layout optimizer keeps item typography fixed when actual preview detects auto-fit reduction",()=>{
+  const table={
+   id:"items",type:"items_table",x:0,y:10,w:100,h:40,fontSize:8,autoFitText:true,
+   columns:[
+    {key:"description",label:"Description",width:97,visible:true},
+    {key:"amount",label:"Amount",width:3,visible:true}
+   ],
+   unitPrice:1200,taxPercentage:18
   };
-  const warnings = [{
-    id: "row-height",
-    title: "An invoice item row is taller than planned",
-    blockId: "items",
-    columnKey: "description",
-    columnLabel: "Description",
-    estimatedLines: 1,
-    actualLines: 2
+  const blocks=[table,{id:"footer",type:"text",x:0,y:52,w:100,h:10}];
+  const warnings=[{
+   id:"reduced-font",
+   title:"An invoice item is printed with reduced text",
+   blockId:"items",
+   blockType:"items_table",
+   itemNumber:4,
+   selectedFontSizePx:8,
+   renderedFontSizePx:6
   }];
-  const reservedSpaceBlocks = [
-    table,
-    { id: "footer", type: "text", x: 0, y: 52, w: 100, h: 10 }
-  ];
-  const suggestions = buildInvoiceRenderedLayoutOptimizationSuggestions(reservedSpaceBlocks, warnings);
-  assert.equal(suggestions.length, 1);
-  assert.equal(suggestions[0].action, "fit-item-table-text");
-  const applied = applyInvoiceLayoutOptimizationSuggestion(reservedSpaceBlocks, suggestions[0]);
-  assert.equal(applied.changed, true);
-  assert.equal(applied.blocks[0].fontSize, 7);
-  assert.equal(table.fontSize, 8);
+  const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(blocks,warnings);
+  assert.equal(suggestions.length,1);
+  assert.equal(suggestions[0].action,"disable-item-table-auto-fit");
+  assert.equal(suggestions[0].expectedAutoFitText,true);
+  const preview=buildInvoiceLayoutOptimizationPlanPreview(blocks,suggestions);
+  assert.equal(preview.appliedCount,1);
+  assert.equal(preview.blocks[0].autoFitText,false);
+  assert.equal(preview.blocks[0].fontSize,8);
+  assert.match(preview.changes[0].summary,/allow additional pages instead of shrinking/);
+  const applied=applyInvoiceLayoutOptimizationSuggestion(blocks,suggestions[0]);
+  assert.equal(applied.changed,true);
+  assert.equal(applied.blocks[0].autoFitText,false);
+  assert.equal(applied.blocks[0].fontSize,8,"the selected font size is preserved");
+  assert.equal(applied.blocks[0].unitPrice,1200);
+  assert.equal(applied.blocks[0].taxPercentage,18);
+  assert.equal(blocks[0].autoFitText,true,"suggestion preview and application do not mutate the original design");
+  assert.equal(table.fontSize,8);
+});
+
+test("item typography preservation suggestion rejects stale or already fixed table settings",()=>{
+ const table={id:"items",type:"items_table",x:0,y:10,w:100,h:40,fontSize:8,autoFitText:true};
+ const suggestion={
+  id:"table-readable-font-items",
+  action:"disable-item-table-auto-fit",
+  blockId:"items",
+  expectedAutoFitText:true,
+  expectedFontSize:8
+ };
+ const stale=applyInvoiceLayoutOptimizationSuggestion([{...table,fontSize:9}],suggestion);
+ assert.equal(stale.changed,false);
+ assert.match(stale.reason,/changed after this preview/);
+ const alreadyFixed=applyInvoiceLayoutOptimizationSuggestion([{...table,autoFitText:false}],suggestion);
+ assert.equal(alreadyFixed.changed,false);
+ assert.match(alreadyFixed.reason,/changed after this preview/);
+});
+
+test("rendered layout optimizer does not propose shrinking item-table text for ordinary row overflow",()=>{
+ const table={
+  id:"items",type:"items_table",x:0,y:10,w:100,h:40,fontSize:8,autoFitText:false,
+  columns:[
+   {key:"description",label:"Description",width:97,visible:true},
+   {key:"amount",label:"Amount",width:3,visible:true}
+  ]
+ };
+ const blocks=[table,{id:"footer",type:"text",x:0,y:52,w:100,h:10}];
+ const warnings=[{
+  id:"row-height",title:"An invoice item row is taller than planned",
+  blockId:"items",columnKey:"description",columnLabel:"Description",
+  estimatedLines:1,actualLines:2
+ }];
+ const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(blocks,warnings);
+ assert.equal(suggestions.some(item=>item.action==="fit-item-table-text"),false);
+ assert.equal(suggestions.some(item=>item.action==="disable-item-table-auto-fit"),false);
 });
 
 test("rendered layout optimizer moves totals only to a clear, on-page position after the item table", () => {
@@ -1681,6 +1723,36 @@ test("actual print audit blocks a row that extends below its item-table area",()
  assert.equal(issue.overflowPx,44);
  assert.match(issue.detail,/Increase the table height or enable auto-fit/);
  assert.equal(audit.hasErrors,true);
+});
+
+test("actual print audit warns when auto-fit reduces an item row below its selected font size",()=>{
+ const pageFor=(rowFontSize,autoFitted=true)=>({
+  pageNumber:1,width:794,height:1123,blocks:[{
+   id:"items",type:"items_table",fontSizePx:8,
+   bounds:{left:0,top:100,right:794,bottom:900},
+   rows:[{
+    itemNumber:1,label:"Premium fabric",
+    autoFitted,fontSizePx:rowFontSize,
+    geometryAvailable:true,left:0,top:120,right:794,bottom:160,height:40,
+    cells:[]
+   }]
+  }]
+ });
+ const reduced=analyzeRenderedInvoiceMetrics({pages:[pageFor(6,true)]});
+ const warning=reduced.warnings.find(issue=>issue.id==="item-font-auto-fit-1-items-1");
+ assert.ok(warning);
+ assert.equal(warning.severity,"warning");
+ assert.equal(warning.selectedFontSizePx,8);
+ assert.equal(warning.renderedFontSizePx,6);
+ assert.equal(reduced.hasErrors,false,"readability is a warning; page integrity checks remain responsible for print blocking");
+
+ const paddingOnly=analyzeRenderedInvoiceMetrics({pages:[pageFor(8,true)]});
+ assert.equal(paddingOnly.warnings.some(issue=>issue.id==="item-font-auto-fit-1-items-1"),false,
+  "auto-fitting only cell padding must not be reported as a reduced font");
+
+ const fixed=analyzeRenderedInvoiceMetrics({pages:[pageFor(6,false)]});
+ assert.equal(fixed.warnings.some(issue=>issue.id==="item-font-auto-fit-1-items-1"),false,
+  "a row that did not use auto-fit is not described as auto-shrunk");
 });
 
 test("actual print audit tolerates the small row-to-table geometry measurement margin",()=>{

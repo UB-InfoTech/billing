@@ -1772,6 +1772,121 @@ test("actual print audit tolerates the small row-to-table geometry measurement m
  assert.equal(audit.warnings.some(item=>item.id==="item-row-table-overflow-1-items-1"),false);
 });
 
+test("actual preview counts visual text lines from Range fragments instead of rounded element height",()=>{
+ const rect=(left,top,width,height)=>({left,top,right:left+width,bottom:top+height,width,height});
+ const headerText={textContent:"Description",getBoundingClientRect:()=>rect(20,90,200,20)};
+ const headerCell={
+  textContent:"Description",getBoundingClientRect:()=>rect(10,88,220,24),
+  querySelector:selector=>selector===".design-cell-text"?headerText:null
+ };
+ const header={getBoundingClientRect:()=>rect(10,88,760,24),querySelectorAll:selector=>selector==="th"?[headerCell]:[]};
+ const bodyText={
+  textContent:"Long embroidered fabric description with several wrapped lines",
+  getBoundingClientRect:()=>rect(20,120,350,24)
+ };
+ const cell={
+  scrollWidth:760,clientWidth:760,scrollHeight:50,clientHeight:50,
+  getAttribute:name=>({"data-column-key":"description","data-column-label":"Description","data-estimated-lines":"1"}[name]??null),
+  getBoundingClientRect:()=>rect(10,115,760,50),
+  querySelector:selector=>selector===".design-cell-text"?bodyText:null
+ };
+ const row={
+  getAttribute:name=>({"data-item-number":"1","data-item-label":"Long embroidered fabric"}[name]??null),
+  getBoundingClientRect:()=>rect(10,115,760,50),
+  querySelectorAll:selector=>selector==="th,td"?[cell]:[]
+ };
+ const table={
+  querySelector:selector=>selector==="thead"?header:null,
+  querySelectorAll:selector=>selector==="tbody tr"?[row]:[]
+ };
+ const block={
+  textContent:"Items",scrollWidth:760,clientWidth:760,scrollHeight:400,clientHeight:400,
+  getAttribute:name=>({"data-block-id":"items","data-block-type":"items_table","data-block-label":"Items"}[name]??null),
+  getBoundingClientRect:()=>rect(10,80,760,420),
+  querySelector:selector=>selector===".design-items"?table:null,
+  querySelectorAll:()=>[]
+ };
+ const sheet={
+  clientWidth:794,clientHeight:1123,getBoundingClientRect:()=>rect(0,0,794,1123),
+  getAttribute:name=>name==="data-page-item-count"?"1":null,
+  querySelector:()=>null,
+  querySelectorAll:selector=>selector===".design-block"?[block]:[]
+ };
+ const rangeRects=new Map([
+  [headerText,[rect(20,90,70,10),rect(20,100,80,10)]],
+  [bodyText,[rect(20,120,85,10),rect(20,120.4,45,10),rect(20,130,110,10),rect(20,140,95,10)]]
+ ]);
+ const documentRef={
+  querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+  createRange:()=>{
+   let selected=null;
+   return {
+    selectNodeContents:element=>{selected=element;},
+    getClientRects:()=>rangeRects.get(selected)||[],
+    detach:()=>{}
+   };
+  },
+  defaultView:{
+   getComputedStyle:element=>{
+    if(element===block)return {fontSize:"10px",fontFamily:"Arial",fontWeight:"400"};
+    if(element===header)return {display:"table-header-group"};
+    if(element===headerCell)return {fontSize:"8px",lineHeight:"10px",fontFamily:"Arial",fontWeight:"700",textAlign:"center"};
+    if(element===headerText||element===bodyText)return {fontSize:"10px",lineHeight:"10px",fontFamily:"Arial",fontWeight:"400"};
+    if(element===cell)return {textAlign:"left",verticalAlign:"middle",paddingTop:"4px",paddingRight:"4px",paddingBottom:"4px",paddingLeft:"4px"};
+    if(element===row)return {breakInside:"avoid",pageBreakInside:"avoid",fontSize:"10px"};
+    return {overflowX:"visible",overflowY:"visible"};
+   }
+  }
+ };
+ const measured=measureRenderedInvoiceDocument(documentRef);
+ const measuredBlock=measured.pages[0].blocks[0];
+ assert.equal(measuredBlock.headerCells[0].actualLines,2);
+ assert.equal(measuredBlock.headerCells[0].lineCountSource,"range");
+ assert.equal(measuredBlock.rows[0].cells[0].actualLines,3,
+  "four Range fragments on three visual baselines must count as three lines");
+ assert.equal(measuredBlock.rows[0].cells[0].lineCountSource,"range");
+ const audit=analyzeRenderedInvoiceMetrics(measured);
+ const rowWarning=audit.warnings.find(issue=>issue.id==="item-row-height-estimate-1-items-1");
+ assert.ok(rowWarning);
+ assert.equal(rowWarning.actualLines,3);
+ assert.equal(rowWarning.estimatedLines,1);
+ assert.equal(rowWarning.columnKey,"description");
+});
+
+test("actual preview falls back to rendered text height when Range measurements are unavailable",()=>{
+ const textElement={textContent:"Wrapped text",getBoundingClientRect:()=>({left:0,top:0,right:80,bottom:24,width:80,height:24})};
+ const cell={
+  scrollWidth:80,clientWidth:80,scrollHeight:24,clientHeight:24,getAttribute:()=>null,
+  getBoundingClientRect:()=>({left:0,top:0,right:80,bottom:24,width:80,height:24}),
+  querySelector:selector=>selector===".design-cell-text"?textElement:null
+ };
+ const row={
+  getAttribute:name=>name==="data-item-number"?"1":null,
+  getBoundingClientRect:()=>({left:0,top:0,right:80,bottom:24,width:80,height:24}),
+  querySelectorAll:selector=>selector==="th,td"?[cell]:[]
+ };
+ const table={querySelector:()=>null,querySelectorAll:selector=>selector==="tbody tr"?[row]:[]};
+ const block={
+  getAttribute:name=>name==="data-block-type"?"items_table":name==="data-block-id"?"items":null,
+  getBoundingClientRect:()=>({left:0,top:0,right:80,bottom:100,width:80,height:100}),
+  querySelector:selector=>selector===".design-items"?table:null,
+  querySelectorAll:()=>[]
+ };
+ const sheet={
+  getBoundingClientRect:()=>({left:0,top:0,right:794,bottom:1123,width:794,height:1123}),
+  clientWidth:794,clientHeight:1123,getAttribute:()=>null,querySelector:()=>null,
+  querySelectorAll:selector=>selector===".design-block"?[block]:[]
+ };
+ const documentRef={
+  querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+  defaultView:{getComputedStyle:element=>element===textElement
+   ?{fontSize:"10px",lineHeight:"12px"}:element===block?{fontSize:"10px"}:{display:"table-header-group"}}
+ };
+ const measured=measureRenderedInvoiceDocument(documentRef);
+ assert.equal(measured.pages[0].blocks[0].rows[0].cells[0].actualLines,2);
+ assert.equal(measured.pages[0].blocks[0].rows[0].cells[0].lineCountSource,"height");
+});
+
 test("actual browser measurement detects nested text clipped by ellipsis and reports it in the print audit",()=>{
  const pageRect={left:0,top:0,right:794,bottom:1123,width:794,height:1123};
  const clippedTitle={

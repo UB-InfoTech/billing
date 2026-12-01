@@ -68,6 +68,38 @@ function getCellOverflowAxes(cells){
   return Array.from(axes);
 }
 
+function measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx){
+  if(!String(textElement?.textContent||"").trim())return {actualLines:null,lineCountSource:null};
+  let range=null;
+  try{
+    range=documentRef?.createRange?.();
+    if(range?.selectNodeContents&&range?.getClientRects){
+      range.selectNodeContents(textElement);
+      const rects=Array.from(range.getClientRects()||[])
+        .filter(rect=>Number.isFinite(Number(rect?.top))&&Number(rect?.height)>0)
+        .map(rect=>Number(rect.top))
+        .sort((a,b)=>a-b);
+      if(rects.length){
+        const tolerance=Math.max(1.5,Math.min(3,Math.max(0,Number(lineHeightPx)||0)*0.25));
+        const lineTops=[];
+        rects.forEach(top=>{
+          if(!lineTops.some(existing=>Math.abs(existing-top)<=tolerance))lineTops.push(top);
+        });
+        if(lineTops.length)return {actualLines:lineTops.length,lineCountSource:"range"};
+      }
+    }
+  }catch{
+    // Fall back to the element's rendered height where Range APIs are unavailable.
+  }finally{
+    try{range?.detach?.();}catch{}
+  }
+  const height=Number(textRect?.height)||0;
+  const lineHeight=Math.max(0,Number(lineHeightPx)||0);
+  return height>0&&lineHeight>0
+    ?{actualLines:Math.max(1,Math.round(height/lineHeight)),lineCountSource:"height"}
+    :{actualLines:null,lineCountSource:null};
+}
+
 function measureClippedTextElements(documentRef,block){
   return Array.from(block?.querySelectorAll?.("*")||[]).flatMap((element,elementIndex)=>{
     if(!String(element?.textContent||"").trim())return [];
@@ -155,15 +187,27 @@ export function measureRenderedInvoiceDocument(documentRef){
         const headerStyle=header?getElementStyle(documentRef,header):null;
         const headerCells=header?Array.from(header.querySelectorAll?.("th")||[]).map((cell,index)=>{
           const style=getElementStyle(documentRef,cell);
-          const text=String(cell.textContent||"").replace(/\s+/g," ").trim();
+          const textElement=cell.querySelector?.(".design-cell-text")||cell;
+          const textStyle=getElementStyle(documentRef,textElement)||style;
+          const textRect=textElement?.getBoundingClientRect?.();
+          const fontSizePx=Number.parseFloat(textStyle?.fontSize)||0;
+          const parsedLineHeight=Number.parseFloat(textStyle?.lineHeight);
+          const lineHeightPx=Number.isFinite(parsedLineHeight)&&parsedLineHeight>0
+            ?parsedLineHeight:fontSizePx>0?fontSizePx*1.2:0;
+          const lineMetrics=measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx);
+          const text=String(textElement?.textContent||cell.textContent||"").replace(/\s+/g," ").trim();
           return {
             columnIndex:index,
             label:text,
-            fontSizePx:Number.parseFloat(style?.fontSize)||0,
-            fontFamily:String(style?.fontFamily||""),
-            fontWeight:String(style?.fontWeight||""),
+            fontSizePx,
+            fontFamily:String(textStyle?.fontFamily||""),
+            fontWeight:String(textStyle?.fontWeight||""),
             textAlign:String(style?.textAlign||"").toLowerCase(),
-            widthPx:Number(cell.getBoundingClientRect?.().width)||Number(cell.clientWidth)||0
+            widthPx:Number(cell.getBoundingClientRect?.().width)||Number(cell.clientWidth)||0,
+            textHeightPx:Number(textRect?.height)||0,
+            lineHeightPx,
+            actualLines:lineMetrics.actualLines,
+            lineCountSource:lineMetrics.lineCountSource
           };
         }):[];
         const rows=table?Array.from(table.querySelectorAll("tbody tr")).map((row,index)=>{
@@ -181,13 +225,14 @@ export function measureRenderedInvoiceDocument(documentRef){
               ?parsedLineHeight:fontSizePx>0?fontSizePx*1.2:0;
             const textHeightPx=Number(textRect?.height)||0;
             const hasContent=String(textElement?.textContent||"").trim().length>0;
+            const lineMetrics=measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx);
             return {
               columnKey:cell.getAttribute?.("data-column-key")||"",
               columnLabel:cell.getAttribute?.("data-column-label")||"",
               columnIndex:cells.indexOf(cell),
               estimatedLines:readOptionalNumberAttribute(cell,"data-estimated-lines"),
-              actualLines:hasContent&&textHeightPx>0&&lineHeightPx>0
-                ?Math.max(1,Math.round(textHeightPx/lineHeightPx)):null,
+              actualLines:lineMetrics.actualLines,
+              lineCountSource:lineMetrics.lineCountSource,
               textHeightPx,
               lineHeightPx,
               fontSizePx,

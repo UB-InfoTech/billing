@@ -223,6 +223,8 @@ export function measureRenderedInvoiceDocument(documentRef){
         expectedPageCount:readOptionalNumberAttribute(sheet,"data-page-total-pages"),
         expectedInvoiceItemCount:readOptionalNumberAttribute(sheet,"data-invoice-total-items"),
         itemCount:readOptionalNumberAttribute(sheet,"data-page-item-count"),
+        firstItemNumber:readOptionalNumberAttribute(sheet,"data-page-first-item"),
+        lastItemNumber:readOptionalNumberAttribute(sheet,"data-page-last-item"),
         itemCapacityMm:readOptionalNumberAttribute(sheet,"data-page-item-capacity-mm"),
         estimatedItemRowHeightMm:readOptionalNumberAttribute(sheet,"data-page-row-height-estimate-mm"),
         reservedClosingSpaceMm:readOptionalNumberAttribute(sheet,"data-page-closing-reserved-mm"),
@@ -797,6 +799,59 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       renderedInvoiceItemCount
     });
   }
+
+  // Verify each page against its own pagination allocation. An invoice-wide
+  // item count can still match when rows have silently moved between pages.
+  pages.forEach((page,pageIndex)=>{
+    const pageNumber=Number(page?.pageNumber)||pageIndex+1;
+    const pageRows=(Array.isArray(page?.blocks)?page.blocks:[])
+      .filter(block=>block?.type==="items_table")
+      .flatMap(block=>Array.isArray(block.rows)?block.rows:[]);
+    const hasDeclaredItemCount=page?.itemCount!==null&&page?.itemCount!==undefined&&page?.itemCount!=="";
+    const expectedPageItemCount=Number(page?.itemCount);
+    if(hasDeclaredItemCount&&Number.isFinite(expectedPageItemCount)&&expectedPageItemCount!==pageRows.length){
+      addWarning(warnings,{
+        id:"page-item-count-mismatch-"+pageNumber,
+        severity:"error",
+        title:"The item count on this page does not match its layout plan",
+        detail:"The layout assigns "+expectedPageItemCount+" item row(s) to page "+pageNumber+", but the actual preview renders "+pageRows.length+". The invoice-wide total can still match while rows are distributed across the wrong pages. Correct the page breaks before printing.",
+        pageNumber,
+        expectedItemCount:expectedPageItemCount,
+        measuredItemCount:pageRows.length
+      });
+    }
+
+    const hasDeclaredRange=page?.firstItemNumber!==null&&page?.firstItemNumber!==undefined||
+      page?.lastItemNumber!==null&&page?.lastItemNumber!==undefined;
+    if(hasDeclaredRange){
+      const actualFirstItemNumber=pageRows.length?Number(pageRows[0]?.itemNumber)||0:0;
+      const actualLastItemNumber=pageRows.length?Number(pageRows[pageRows.length-1]?.itemNumber)||0:0;
+      const expectedFirstItemNumber=page.firstItemNumber===null||page.firstItemNumber===undefined
+        ?null:Number(page.firstItemNumber);
+      const expectedLastItemNumber=page.lastItemNumber===null||page.lastItemNumber===undefined
+        ?null:Number(page.lastItemNumber);
+      const firstMismatch=expectedFirstItemNumber!==null&&
+        (!Number.isFinite(expectedFirstItemNumber)||expectedFirstItemNumber!==actualFirstItemNumber);
+      const lastMismatch=expectedLastItemNumber!==null&&
+        (!Number.isFinite(expectedLastItemNumber)||expectedLastItemNumber!==actualLastItemNumber);
+      if(firstMismatch||lastMismatch){
+        addWarning(warnings,{
+          id:"page-item-range-mismatch-"+pageNumber,
+          severity:"error",
+          title:"The item range on this page does not match its layout plan",
+          detail:"Page "+pageNumber+" is planned for item"+(expectedFirstItemNumber===expectedLastItemNumber?" ":"s ")+
+            (expectedFirstItemNumber??"unknown")+"–"+(expectedLastItemNumber??"unknown")+
+            ", but the actual preview starts with item "+(actualFirstItemNumber||"none")+
+            " and ends with item "+(actualLastItemNumber||"none")+". Correct the page distribution before printing.",
+          pageNumber,
+          expectedFirstItemNumber,
+          expectedLastItemNumber,
+          measuredFirstItemNumber:actualFirstItemNumber,
+          measuredLastItemNumber:actualLastItemNumber
+        });
+      }
+    }
+  });
 
   const measuredFontFamilies=new Map();
   pages.forEach((page,pageIndex)=>{

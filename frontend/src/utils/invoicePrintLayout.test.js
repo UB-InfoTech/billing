@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeInvoiceLayout, applySafeInvoiceLayoutFixes, buildInvoiceLayoutOptimizationSuggestions, buildInvoiceRenderedLayoutOptimizationSuggestions, buildInvoiceLayoutOptimizationPlanPreview, buildInvoiceColumnOptimizationPreview, applyInvoiceLayoutOptimizationSuggestion, applyInvoiceLayoutOptimizationPlan } from "./invoiceLayoutQuality.js";
 import { INVOICE_DESIGN_PRESETS, createInvoiceDesignTemplate } from "./invoiceTemplateLibrary.js";
-import { analyzeInvoicePagination } from "./invoicePaginationHints.js";
+import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan } from "./invoicePaginationHints.js";
 import { analyzeRenderedInvoiceMetrics, measureRenderedInvoiceDocument } from "./invoiceRenderedPrintCheck.js";
 import {
   estimateInvoiceTextOverflow,
@@ -196,6 +196,117 @@ test("dedicated expanded tall-item pages are not reported as orphan pages or bal
   "a dedicated tall-item page is intentional, not an orphan page");
  assert.equal(warnings.some(issue=>issue.id==="final-page-unused-capacity-2"),false,
   "do not suggest moving another item into the expanded table page");
+});
+
+
+const makeMeasuredItemRow = (itemNumber, heightMm, overrides = {}) => {
+  const height = heightMm * 96 / 25.4;
+  return {
+    itemNumber,
+    height,
+    geometryAvailable: true,
+    renderedFragmentCount: 1,
+    cellOverflowAxes: [],
+    top: 100 + itemNumber * 10,
+    bottom: 100 + itemNumber * 10 + height,
+    ...overrides
+  };
+};
+
+const makeMeasuredItemPage = (pageNumber, itemCapacityMm, rows, overrides = {}) => ({
+  pageNumber,
+  itemCapacityMm,
+  expandedTableForItem: false,
+  closingOnly: false,
+  blocks: rows.length ? [{
+    id: "items-" + pageNumber,
+    type: "items_table",
+    bounds: { left: 0, top: 0, right: 800, bottom: 1200 },
+    rows
+  }] : [],
+  ...overrides
+});
+
+test("measured page balancing moves a complete row only when actual heights improve page balance", () => {
+  const pages = [
+    makeMeasuredItemPage(1, 100, [
+      makeMeasuredItemRow(1, 20),
+      makeMeasuredItemRow(2, 20),
+      makeMeasuredItemRow(3, 20)
+    ]),
+    makeMeasuredItemPage(2, 100, [makeMeasuredItemRow(4, 20)])
+  ];
+  const plan = buildMeasuredPageRebalancePlan(pages);
+  assert.deepEqual(plan.moves, [{
+    itemNumber: 3,
+    fromPageNumber: 1,
+    toPageNumber: 2,
+    rowHeightMm: 20
+  }]);
+  assert.deepEqual(plan.pages.map(page => page.itemNumbers), [[1, 2], [3, 4]]);
+  assert.deepEqual(
+    pages.map(page => page.blocks[0].rows.map(row => row.itemNumber)),
+    [[1, 2, 3], [4]],
+    "planning must not mutate the measured source pages"
+  );
+});
+
+test("measured page balancing respects reduced final capacity and leaves closing-only pages untouched", () => {
+  const pages = [
+    makeMeasuredItemPage(1, 100, [
+      makeMeasuredItemRow(1, 30),
+      makeMeasuredItemRow(2, 30),
+      makeMeasuredItemRow(3, 30)
+    ]),
+    makeMeasuredItemPage(2, 60, [makeMeasuredItemRow(4, 10)]),
+    makeMeasuredItemPage(3, null, [], {
+      closingOnly: true,
+      blocks: [{ id: "totals", type: "totals", rows: [] }]
+    })
+  ];
+  const plan = buildMeasuredPageRebalancePlan(pages);
+  assert.deepEqual(plan.moves.map(move => move.itemNumber), [3]);
+  assert.deepEqual(plan.pages.map(page => page.itemNumbers), [[1, 2], [3, 4], []]);
+  assert.equal(plan.pages[1].itemCapacityMm, 60,
+    "the final item page must use its reduced capacity when closing details need space");
+});
+
+test("measured page balancing refuses expanded, split, clipped, overflowing or out-of-order rows", () => {
+  const normalPages = () => [
+    makeMeasuredItemPage(1, 100, [
+      makeMeasuredItemRow(1, 20),
+      makeMeasuredItemRow(2, 20),
+      makeMeasuredItemRow(3, 20)
+    ]),
+    makeMeasuredItemPage(2, 100, [makeMeasuredItemRow(4, 20)])
+  ];
+  const expanded = normalPages();
+  expanded[1].expandedTableForItem = true;
+  assert.deepEqual(buildMeasuredPageRebalancePlan(expanded).moves, []);
+
+  const fragmented = normalPages();
+  fragmented[0].blocks[0].rows[2].renderedFragmentCount = 2;
+  assert.deepEqual(buildMeasuredPageRebalancePlan(fragmented).moves, []);
+
+  const clipped = normalPages();
+  clipped[0].blocks[0].rows[2].cellOverflowAxes = ["height"];
+  assert.deepEqual(buildMeasuredPageRebalancePlan(clipped).moves, []);
+
+  const overflowing = normalPages();
+  overflowing[0].blocks[0].rows[2].bottom = 1205;
+  assert.deepEqual(buildMeasuredPageRebalancePlan(overflowing).moves, []);
+
+  const outOfOrder = normalPages();
+  outOfOrder[1].blocks[0].rows[0].itemNumber = 5;
+  assert.deepEqual(buildMeasuredPageRebalancePlan(outOfOrder).moves, []);
+});
+
+test("measured page balancing never empties an item page", () => {
+  const pages = [
+    makeMeasuredItemPage(1, 100, [makeMeasuredItemRow(1, 20)]),
+    makeMeasuredItemPage(2, 100, [makeMeasuredItemRow(2, 20)])
+  ];
+  assert.deepEqual(buildMeasuredPageRebalancePlan(pages).moves, []);
 });
 
 test("normal one-item middle pages still receive the orphan-page warning",()=>{

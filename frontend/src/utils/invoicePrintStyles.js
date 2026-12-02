@@ -132,7 +132,7 @@ function matchesExpectedPageSize(value, pageSize, orientation) {
 
 function extractSelectorRules(cssText) {
   const rules = [];
-  const pattern = /(^|})\s*([^{}@][^{}]*)\{([^{}]*)\}/g;
+  const pattern = /([^{}@]+)\{([^{}]*)\}/g;
   let match;
   while ((match = pattern.exec(cssText))) {
     const selector = match[2].trim().toLowerCase();

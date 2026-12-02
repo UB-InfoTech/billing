@@ -1527,6 +1527,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     return {
       pageNumber:Number(page.pageNumber)||index+1,
       itemCount,
+      firstItemNumber:Number.isInteger(Number(page.firstItemNumber))&&Number(page.firstItemNumber)>0?Number(page.firstItemNumber):null,
+      lastItemNumber:Number.isInteger(Number(page.lastItemNumber))&&Number(page.lastItemNumber)>0?Number(page.lastItemNumber):null,
       itemCapacityMm:Number.isFinite(itemCapacityMm)?itemCapacityMm:null,
       renderedItemHeightMm,
       itemSpaceUsedPercent,

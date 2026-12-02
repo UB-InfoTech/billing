@@ -312,6 +312,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           clientWidth:Number(block.clientWidth)||0,
           headerPresent:table?Boolean(header):undefined,
           headerVisible:table?Boolean(header?.getBoundingClientRect?.().height>0):undefined,
+          headerHeightPx:table?Number(header?.getBoundingClientRect?.().height)||0:undefined,
           headerLabels:headerCells.map(cell=>cell.label.toLowerCase()),
           headerCells,
           blankTableMetrics,
@@ -336,6 +337,7 @@ export function measureRenderedInvoiceDocument(documentRef){
         firstItemNumber:readOptionalNumberAttribute(sheet,"data-page-first-item"),
         lastItemNumber:readOptionalNumberAttribute(sheet,"data-page-last-item"),
         itemCapacityMm:readOptionalNumberAttribute(sheet,"data-page-item-capacity-mm"),
+        estimatedHeaderHeightMm:readOptionalNumberAttribute(sheet,"data-page-header-height-estimate-mm"),
         estimatedItemRowHeightMm:readOptionalNumberAttribute(sheet,"data-page-row-height-estimate-mm"),
         reservedClosingSpaceMm:readOptionalNumberAttribute(sheet,"data-page-closing-reserved-mm"),
         closingOnly:sheet.getAttribute?.("data-page-closing-only")==="true",
@@ -352,6 +354,31 @@ export function measureRenderedInvoiceDocument(documentRef){
 
 function addWarning(warnings,warning){
   if(!warnings.some(item=>item.id===warning.id))warnings.push(warning);
+}
+
+
+function auditInvoiceTableHeaderHeight(table,page,pageNumber,warnings){
+  const estimatedHeightMm=Number(page?.estimatedHeaderHeightMm);
+  const renderedHeightMm=Number(table?.headerHeightPx)*25.4/96;
+  if(!Number.isFinite(estimatedHeightMm)||estimatedHeightMm<=0||
+    !Number.isFinite(renderedHeightMm)||renderedHeightMm<=0)return;
+
+  const driftMm=renderedHeightMm-estimatedHeightMm;
+  const toleranceMm=Math.max(1.5,estimatedHeightMm*0.2);
+  if(driftMm<=toleranceMm)return;
+
+  addWarning(warnings,{
+    id:"item-header-height-estimate-"+pageNumber+"-"+table.id,
+    severity:"warning",
+    title:"Column headings are taller than the page estimate",
+    detail:"The item-table headings on page "+pageNumber+" use "+renderedHeightMm.toFixed(1)+" mm, but pagination reserved "+estimatedHeightMm.toFixed(1)+" mm. Long headings or a different rendered font may reduce the space available for item rows. Shorten the headings or widen their columns, then check the actual print preview again.",
+    pageNumber,
+    blockId:table.id,
+    blockType:table.type,
+    renderedHeaderHeightMm:Number(renderedHeightMm.toFixed(2)),
+    estimatedHeaderHeightMm:Number(estimatedHeightMm.toFixed(2)),
+    driftMm:Number(driftMm.toFixed(2))
+  });
 }
 
 function auditInvoiceItemRowHeightEstimate(row,table,pageNumber,warnings){
@@ -1435,6 +1462,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       });
     });
     itemTables.forEach(table=>{
+      auditInvoiceTableHeaderHeight(table,page,pageNumber,warnings);
       auditInvoiceItemRowGeometry(table,pageNumber,warnings);
       auditInvoiceRowsAgainstClosingBlocks(table,pageBlocks,pageNumber,page,warnings);
       auditInvoiceTableFormatting(table,pageNumber,warnings);

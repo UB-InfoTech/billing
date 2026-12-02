@@ -217,7 +217,8 @@ function estimateWrappedLineCount(value,availableUnits,typography={}){
 
 function estimateInvoiceTableHeaderHeightMm(columns,metrics,table){
   if(!Array.isArray(columns)||!columns.length||!metrics)return HEADER_HEIGHT_MM;
-  const fontSize=clamp(table.fontSize,6,48,8);
+  // invoiceTable.ejs fixes .design-items th at 9 px independently of body text size.
+  const fontSize=9;
   const paddingPx=clamp(table.tableCellPadding,1,10,4);
   const paddingMm=paddingPx*25.4/96;
   const borderMm=Math.max(0.5,clamp(table.tableBorderWidth,0,3,1)*25.4/96);
@@ -643,6 +644,7 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
       rowHeightTotalMm:rows.reduce((sum,row)=>sum+row.rowHeightMm,0),
       tableHeightMm:effectiveTableHeightMm,
       itemCapacityMm:effectiveItemCapacityMm,
+      estimatedHeaderHeightMm:itemTable?headerHeightMm:null,
       reservedClosingSpaceMm:last?closingLayout.reservedClosingSpaceMm:0,
       closingBlockIds:last?closingLayout.closingBlockIds:[],
       closingOnly,blocks:pageBlocks

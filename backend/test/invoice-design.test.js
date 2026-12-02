@@ -470,6 +470,7 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.doesNotMatch(html,/Invoice number:/);
   assert.match(html,/Cotton fabric/);
   assert.match(html,/height:9\.00mm/);
+  assert.match(html,/data-page-header-height-estimate-mm="[0-9]+\.[0-9]{2}"/);
   assert.match(html,/1000\.00/);
   assert.match(html,/left:8%;top:10%;width:45%;height:6%/);
   assert.match(html,/background-color:#172554/);

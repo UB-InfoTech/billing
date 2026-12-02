@@ -110,6 +110,25 @@ test("item descriptions that exceed even expanded page space are marked for the 
  assert.equal(pages[0].rows[0].exceedsTableArea,true);
 });
 
+
+test("actual print audit warns when browser-rendered table headings exceed their reserved height",async()=>{
+ const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const result=analyzeRenderedInvoiceMetrics({pages:[{
+  pageNumber:2,width:794,height:1123,itemCapacityMm:120,estimatedHeaderHeightMm:8,
+  blocks:[{
+   id:"items-page-2",type:"items_table",headerPresent:true,headerVisible:true,
+   headerHeightPx:60,
+   bounds:{left:10,top:100,right:780,bottom:900},
+   rows:[],images:[]
+  }]
+ }]},{pageSize:"A4",orientation:"portrait"});
+ const warning=result.warnings.find(issue=>issue.id==="item-header-height-estimate-2-items-page-2");
+ assert.ok(warning);
+ assert.equal(warning.severity,"warning");
+ assert.equal(warning.estimatedHeaderHeightMm,8);
+ assert.ok(warning.renderedHeaderHeightMm>15);
+});
+
 test("actual print audit warns about estimated item rows that cannot fit on one page",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
  const result=analyzeRenderedInvoiceMetrics({pages:[{

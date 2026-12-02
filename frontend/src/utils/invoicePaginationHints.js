@@ -63,7 +63,8 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
   if (!allRows.length || itemNumbers.some(number => !Number.isInteger(number) || number < 1)) {
     return { moves: [], movedItemNumbers: [], pages: [] };
   }
-  if (itemNumbers.some((number, index) => index > 0 && number !== itemNumbers[index - 1] + 1)) {
+  if (itemNumbers.some((number, index) => index > 0 && number !== itemNumbers[index - 1] + 1) ||
+    normalized.some((page, index) => index > 0 && page.pageNumber !== normalized[index - 1].pageNumber + 1)) {
     return { moves: [], movedItemNumbers: [], pages: [] };
   }
 
@@ -96,35 +97,59 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
       const previous = normalized[pageIndex];
       const next = normalized[pageIndex + 1];
       if (!safePages[pageIndex] || !safePages[pageIndex + 1] ||
-        previous.rows.length <= 1 || !next.rows.length) continue;
+        !previous.rows.length || !next.rows.length) continue;
 
       let previousHeight = previous.rows.reduce((sum, row) => sum + measuredRowHeightMm(row), 0);
       let nextHeight = next.rows.reduce((sum, row) => sum + measuredRowHeightMm(row), 0);
-      while (previous.rows.length > 1 && moves.length < maximumMoves) {
-        const candidate = previous.rows[previous.rows.length - 1];
-        const candidateHeight = measuredRowHeightMm(candidate);
-        const nextFirstItem = Number(next.rows[0]?.itemNumber);
-        if (!Number.isFinite(candidateHeight) ||
-          Number(candidate?.itemNumber) + 1 !== nextFirstItem ||
-          nextHeight + candidateHeight > next.capacityMm - safetyGapMm + 0.01) break;
 
-        const beforeGap = Math.abs(
-          previousHeight / previous.capacityMm - nextHeight / next.capacityMm
-        );
+      while (moves.length < maximumMoves) {
+        const previousUtilization = previousHeight / previous.capacityMm;
+        const nextUtilization = nextHeight / next.capacityMm;
+        const moveForward = previousUtilization >= nextUtilization;
+        const source = moveForward ? previous : next;
+        const target = moveForward ? next : previous;
+
+        // Never empty an item page. Move only a boundary row so invoice order
+        // remains contiguous when a row travels in either direction.
+        if (source.rows.length <= 1) break;
+
+        const candidate = moveForward ? source.rows[source.rows.length - 1] : source.rows[0];
+        const candidateHeight = measuredRowHeightMm(candidate);
+        const targetHeight = moveForward ? nextHeight : previousHeight;
+        const targetCapacity = target.capacityMm;
+        const adjacentItem = moveForward
+          ? Number(candidate?.itemNumber) + 1 === Number(target.rows[0]?.itemNumber)
+          : Number(candidate?.itemNumber) - 1 === Number(target.rows[target.rows.length - 1]?.itemNumber);
+
+        if (!Number.isFinite(candidateHeight) || candidateHeight <= 0 || !adjacentItem ||
+          targetHeight + candidateHeight > targetCapacity - safetyGapMm + 0.01) break;
+
+        const beforeGap = Math.abs(previousUtilization - nextUtilization);
+        const afterPreviousHeight = previousHeight + (moveForward ? -candidateHeight : candidateHeight);
+        const afterNextHeight = nextHeight + (moveForward ? candidateHeight : -candidateHeight);
         const afterGap = Math.abs(
-          (previousHeight - candidateHeight) / previous.capacityMm -
-          (nextHeight + candidateHeight) / next.capacityMm
+          afterPreviousHeight / previous.capacityMm -
+          afterNextHeight / next.capacityMm
         );
         if (afterGap >= beforeGap - 0.000001) break;
 
-        previous.rows.pop();
-        next.rows.unshift(candidate);
-        previousHeight -= candidateHeight;
-        nextHeight += candidateHeight;
+        if (moveForward) {
+          previous.rows.pop();
+          next.rows.unshift(candidate);
+          previousHeight = afterPreviousHeight;
+          nextHeight = afterNextHeight;
+        } else {
+          next.rows.shift();
+          previous.rows.push(candidate);
+          previousHeight = afterPreviousHeight;
+          nextHeight = afterNextHeight;
+        }
+
         moves.push({
           itemNumber: Number(candidate.itemNumber),
-          fromPageNumber: previous.pageNumber,
-          toPageNumber: next.pageNumber,
+          fromPageNumber: source.pageNumber,
+          toPageNumber: target.pageNumber,
+          targetPosition: moveForward ? "start" : "end",
           rowHeightMm: Number(candidateHeight.toFixed(2))
         });
         changed = true;

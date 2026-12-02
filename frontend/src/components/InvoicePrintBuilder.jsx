@@ -578,7 +578,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
           throw new Error("A page changed while the balance was being prepared.");
         }
         appliedMoves.push({row,sourceBody,originalNextSibling:row.nextSibling});
-        targetBody.insertBefore(row,targetBody.firstElementChild);
+        if(move.targetPosition==="end")targetBody.appendChild(row);
+        else targetBody.insertBefore(row,targetBody.firstElementChild);
         changedSheets.add(sourceSheet);
         changedSheets.add(targetSheet);
       }

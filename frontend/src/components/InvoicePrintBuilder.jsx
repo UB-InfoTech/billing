@@ -11,7 +11,7 @@ import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
-import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceMarqueeSelection} from "../utils/invoiceBlockGeometry.js";
+import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceMarqueeSelection,isInvoicePointerIdMatch,getInvoiceDragCancelSnapshot} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
 import {getInvoiceCanvasScaleSettings} from "../utils/invoiceCanvasScale.js";
 import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold} from "../utils/invoiceCanvasInteraction.js";
@@ -1930,7 +1930,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     }else if(isSelectedGroupMove)setSelectedBlockId(block.id);
     else selectSingleBlock(block.id);
     const groupBlocks=isGroupMove?moveBlocks.map(item=>({id:item.id,x:item.x,y:item.y,w:item.w,h:item.h})):[];
-    const next={id:block.id,mode:isGroupMove?"group-move":"move",groupBlocks,startX:event.clientX,startY:event.clientY,pointerType:event.pointerType,x:block.x,y:block.y,w:block.w,h:block.h,initialDesign:currentDesignRef.current,didMove:false};
+    const next={id:block.id,mode:isGroupMove?"group-move":"move",groupBlocks,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,pointerType:event.pointerType,x:block.x,y:block.y,w:block.w,h:block.h,initialDesign:currentDesignRef.current,initialHistory:historyRef.current,didMove:false};
     draggingRef.current=next;
     setDragging(next);
   };
@@ -1939,7 +1939,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    const next={id:block.id,mode:"resize",handle,startX:event.clientX,startY:event.clientY,pointerType:event.pointerType,x:block.x,y:block.y,w:block.w,h:block.h,initialDesign:currentDesignRef.current,didMove:false};
+    const next={id:block.id,mode:"resize",handle,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,pointerType:event.pointerType,x:block.x,y:block.y,w:block.w,h:block.h,initialDesign:currentDesignRef.current,initialHistory:historyRef.current,didMove:false};
     draggingRef.current=next;
     selectSingleBlock(block.id);
     setDragging(next);
@@ -1957,10 +1957,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       mode:"group-resize",
       handle,
       groupBlocks,
+      pointerId:event.pointerId,
       startX:event.clientX,
       startY:event.clientY,
       pointerType:event.pointerType,
       initialDesign:currentDesignRef.current,
+      initialHistory:historyRef.current,
       didMove:false
     };
     draggingRef.current=next;
@@ -1969,7 +1971,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
   const finishBlockDrag=event=>{
     const marquee=marqueeRef.current;
-    if(marquee&&(!event||event.pointerId===marquee.pointerId)){
+    const activeDrag=draggingRef.current;
+    const activePointerId=marquee?.pointerId??activeDrag?.pointerId;
+    if(event&&!isInvoicePointerIdMatch(activePointerId,event.pointerId))return;
+    if(marquee){
       const rect=canvasRef.current?.getBoundingClientRect();
       let currentX=marquee.currentX;
       let currentY=marquee.currentY;
@@ -2012,14 +2017,37 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setDragging(null);
     setAlignmentGuides({vertical:[],horizontal:[]});
   };
-  const cancelBlockDrag=()=>{
-    marqueeRef.current=null;
-    setMarqueeSelection(null);
-    finishBlockDrag();
+  const cancelBlockDrag=event=>{
+    const marquee=marqueeRef.current;
+    if(marquee){
+      if(event&&!isInvoicePointerIdMatch(marquee.pointerId,event.pointerId))return;
+      marqueeRef.current=null;
+      setMarqueeSelection(null);
+      setDragging(null);
+      setAlignmentGuides({vertical:[],horizontal:[]});
+      return;
+    }
+
+    const current=draggingRef.current;
+    if(!current||current.mode==="marquee")return;
+    if(event&&!isInvoicePointerIdMatch(current.pointerId,event.pointerId))return;
+
+    const snapshot=getInvoiceDragCancelSnapshot(current);
+    if(snapshot){
+      if(snapshot.history){
+        historyRef.current=snapshot.history;
+        setHistory(snapshot.history);
+      }
+      applyDesign(snapshot.design);
+    }
+    draggingRef.current=null;
+    setDragging(null);
+    setAlignmentGuides({vertical:[],horizontal:[]});
   };
   const moveBlock=event=>{
     if(!canvasRef.current)return;
     const current=draggingRef.current;
+    if(current&&!isInvoicePointerIdMatch(current.pointerId,event.pointerId))return;
     if(!current){
       const marquee=marqueeRef.current;
       if(!marquee||marquee.pointerId!==event.pointerId)return;

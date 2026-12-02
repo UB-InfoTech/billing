@@ -60,6 +60,12 @@
 .invoice-builder-property-card .form-control,.invoice-builder-property-card .form-select{border-color:#dce3eb}
 .invoice-builder-property-card h4{margin:16px 0 9px;padding-top:12px;border-top:1px solid #edf0f4;color:#586b81;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
 .invoice-builder-number-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.invoice-builder-measurement-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.invoice-builder-measurement-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.invoice-builder-measurement-field>span{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#52667d;font-size:11px;font-weight:700}
+.invoice-builder-measurement-field>span small{padding:2px 5px;border-radius:4px;background:#edf3f9;color:#62788f;font-size:9px;font-weight:800}
+.invoice-builder-measurement-field input{min-width:0;font-variant-numeric:tabular-nums}
+.invoice-builder-measurement-help{margin:9px 0 0!important;color:#718197!important;font-size:10px!important;line-height:1.5!important}
 .invoice-builder-property-card .form-control-color{height:31px;min-height:31px;padding:3px}
 .invoice-builder-empty-property{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:125px;margin:12px;padding:18px;border:1px dashed #d7e0e9;border-radius:10px;color:#8493a5;text-align:center;font-size:11px}
 .invoice-builder-empty-property i{font-size:22px}

@@ -1524,9 +1524,14 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     const itemSpaceUsedPercent=renderedItemHeightMm!==null&&Number.isFinite(itemCapacityMm)&&itemCapacityMm>0
       ?Math.round(renderedItemHeightMm/itemCapacityMm*100)
       :null;
+    const firstItemNumber=Number(page.firstItemNumber);
+    const lastItemNumber=Number(page.lastItemNumber);
+    const hasItemRange=Number.isInteger(firstItemNumber)&&firstItemNumber>0&&
+      Number.isInteger(lastItemNumber)&&lastItemNumber>=firstItemNumber;
     return {
       pageNumber:Number(page.pageNumber)||index+1,
       itemCount,
+      ...(hasItemRange?{firstItemNumber,lastItemNumber}:{}),
       itemCapacityMm:Number.isFinite(itemCapacityMm)?itemCapacityMm:null,
       renderedItemHeightMm,
       itemSpaceUsedPercent,

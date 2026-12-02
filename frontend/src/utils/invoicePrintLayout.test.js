@@ -1023,6 +1023,59 @@ test("page navigation passes through measured row height and capacity without in
   ]);
 });
 
+
+test("page navigation exposes readable invoice item ranges without guessing missing values", async () => {
+  const { buildInvoicePageNavigation } = await import("./invoicePreviewNavigation.js");
+  const pages = buildInvoicePageNavigation([
+    { pageNumber: 1, itemCount: 4, firstItemNumber: 1, lastItemNumber: 4 },
+    { pageNumber: 2, itemCount: 1, firstItemNumber: 5, lastItemNumber: 5 },
+    { pageNumber: 3, itemCount: 0, closingOnly: true, firstItemNumber: null, lastItemNumber: null },
+    { pageNumber: 4, itemCount: 2, firstItemNumber: 0, lastItemNumber: 2 }
+  ]);
+  assert.deepEqual(pages.map(page => page.itemRangeLabel), [
+    "Items 1–4",
+    "Item 5",
+    undefined,
+    undefined
+  ]);
+  assert.equal(pages[0].firstItemNumber, 1);
+  assert.equal(pages[0].lastItemNumber, 4);
+  assert.equal(Object.hasOwn(pages[2], "itemRangeLabel"), false);
+
+  const affectedPageSummaries = buildInvoicePageNavigation([
+    { pageNumber: 1, itemCount: 1 },
+    { pageNumber: 2, itemCount: 1 }
+  ], [{ affectedPages: [1, 2], severity: "error" }]);
+  assert.deepEqual(
+    affectedPageSummaries.map(page => [page.errorCount, page.issueCount]),
+    [[1, 1], [1, 1]]
+  );
+});
+
+test("page-specific print review keeps global and multi-page findings visible", async () => {
+  const { filterInvoicePreviewWarnings } = await import("./invoicePreviewNavigation.js");
+  const warnings = [
+    { id: "page-one", pageNumber: 1 },
+    { id: "page-two", pageNumber: 2 },
+    { id: "global", title: "Whole invoice" },
+    { id: "both-pages", affectedPages: [1, 2] },
+    { id: "unrelated-page", affectedPages: [3, 4] }
+  ];
+  assert.deepEqual(
+    filterInvoicePreviewWarnings(warnings, 2).map(issue => issue.id),
+    ["page-two", "global", "both-pages"]
+  );
+  assert.deepEqual(
+    filterInvoicePreviewWarnings(warnings, 1).map(issue => issue.id),
+    ["page-one", "global", "both-pages"]
+  );
+  assert.deepEqual(
+    filterInvoicePreviewWarnings(warnings).map(issue => issue.id),
+    warnings.map(issue => issue.id)
+  );
+  assert.deepEqual(filterInvoicePreviewWarnings(null, 2), []);
+});
+
 test("page navigation tolerates missing page data and malformed warnings", async () => {
   const { buildInvoicePageNavigation } = await import("./invoicePreviewNavigation.js");
   assert.deepEqual(buildInvoicePageNavigation(null, null), []);
@@ -2260,6 +2313,7 @@ test("actual print audit accepts a valid page-by-page item distribution",()=>{
     createPageDistributionAuditFixture(2,[3,4])
   ];
   const result=analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
+  assert.deepEqual(result.pageLayouts.map(page=>[page.firstItemNumber,page.lastItemNumber]),[[1,2],[3,4]]);
   assert.equal(result.warnings.some(issue=>issue.id.startsWith("page-item-count-mismatch-")),false);
   assert.equal(result.warnings.some(issue=>issue.id.startsWith("page-item-range-mismatch-")),false);
   assert.equal(result.hasErrors,false);

@@ -97,6 +97,18 @@ test("default item columns that total over 100 percent are fitted without changi
  });
 });
 
+test("a single item column wider than its table is clamped before rendering",()=>{
+ const template={pageSize:"A4",orientation:"portrait",blocks:[{
+  id:"items",type:"items_table",x:0,y:20,w:100,h:70,visible:true,
+  fontSize:8,tableCellPadding:4,tableBorderWidth:1,
+  columns:[{key:"description",label:"Description",width:150,visible:true,order:0}]
+ }]};
+ const pages=buildInvoiceDesignPages(template,[{orderName:"Item"}]);
+ const renderedColumn=pages[0].blocks.find(block=>block.id==="items").columns[0];
+ assert.equal(renderedColumn.width,100);
+ assert.equal(pages[0].rows[0].columnEstimates[0].availableWidthMm,210);
+});
+
 test("invoice column widths below 100 percent remain unchanged",()=>{
  const columns=[
   {key:"description",label:"Description",width:35,visible:true,order:0},

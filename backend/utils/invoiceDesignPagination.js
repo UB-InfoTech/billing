@@ -61,12 +61,13 @@ function getInvoiceTableMetrics(template={}){
 
 function normalizeOverwideColumnWidths(columns){
   const widths=columns.map(column=>clamp(column.width,3,100,8));
+  const safeColumns=columns.map((column,index)=>({...column,width:widths[index]}));
   const total=widths.reduce((sum,width)=>sum+width,0);
-  if(total<=100.01)return columns;
+  if(total<=100.01)return safeColumns;
 
   let allocated=0;
-  return columns.map((column,index)=>{
-    const width=index===columns.length-1
+  return safeColumns.map((column,index)=>{
+    const width=index===safeColumns.length-1
       ?Number((100-allocated).toFixed(4))
       :Number((widths[index]/total*100).toFixed(4));
     allocated+=width;

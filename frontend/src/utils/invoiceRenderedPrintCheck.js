@@ -1,3 +1,5 @@
+import {collectInvoicePrintStyles,analyzeInvoicePrintStyles} from "./invoicePrintStyles.js";
+
 const RECT_TOLERANCE_PX=2;
 const PAGE_DIMENSIONS_MM={
   A4:{width:210,height:297},
@@ -172,6 +174,7 @@ export function measureRenderedInvoiceDocument(documentRef){
   return {
     fontSetStatus:String(documentRef.fonts?.status||"").toLowerCase()||null,
     fontFaces,
+    printStyles:collectInvoicePrintStyles(documentRef),
     pages:sheets.map((sheet,pageIndex)=>{
       const sheetRect=sheet.getBoundingClientRect();
       const contentArea=sheet.querySelector?.(".design-content-area");
@@ -826,6 +829,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     });
   }
   const pageSpec=expectedPage&&Object.keys(expectedPage).length?expectedPage:measurements.expectedPage||{};
+  analyzeInvoicePrintStyles(measurements.printStyles,pageSpec).forEach(issue=>addWarning(warnings,issue));
   const expected=expectedPageDimensions(pageSpec.pageSize,pageSpec.orientation||"portrait");
   const printMargins=pageSpec.printMargins||{};
   const marginAuditEnabled=["top","right","bottom","left"].some(key=>printMargins[key]!==undefined);

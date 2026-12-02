@@ -1,0 +1,148 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  analyzeInvoicePrintStyles,
+  collectInvoicePrintStyles
+} from "./invoicePrintStyles.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument} from "./invoiceRenderedPrintCheck.js";
+
+const validPrintCss = `
+  @page { size: A4 portrait; margin: 0; }
+  @media print {
+    body { print-color-adjust: exact; }
+    .design-sheet { margin: 0; break-after: page; page-break-after: always; }
+    .design-sheet.is-last-page { break-after: auto; page-break-after: auto; }
+  }
+`;
+
+test("valid A4 portrait print rules pass the stylesheet audit", () => {
+  assert.deepEqual(
+    analyzeInvoicePrintStyles({ available: true, cssText: validPrintCss }, {
+      pageSize: "A4",
+      orientation: "portrait"
+    }),
+    []
+  );
+});
+
+test("A5 landscape and physical page dimensions are validated", () => {
+  const named = validPrintCss.replace("A4 portrait", "A5 landscape");
+  assert.deepEqual(
+    analyzeInvoicePrintStyles({ available: true, cssText: named }, {
+      pageSize: "A5",
+      orientation: "landscape"
+    }),
+    []
+  );
+
+  const physical = validPrintCss.replace("A4 portrait", "297mm 210mm");
+  assert.deepEqual(
+    analyzeInvoicePrintStyles({ available: true, cssText: physical }, {
+      pageSize: "A4",
+      orientation: "landscape"
+    }),
+    []
+  );
+});
+
+test("paper size and non-zero browser margins block an unsafe print stylesheet", () => {
+  const css = validPrintCss
+    .replace("A4 portrait", "A5 portrait")
+    .replace("margin: 0;", "margin: 5mm;");
+  const warnings = analyzeInvoicePrintStyles({ available: true, cssText: css }, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.ok(warnings.some(issue => issue.id === "invoice-print-paper-size-mismatch" && issue.severity === "error"));
+  assert.ok(warnings.some(issue => issue.id === "invoice-print-page-margin-mismatch" && issue.severity === "error"));
+});
+
+test("each invoice sheet needs a page break and the final sheet must cancel it", () => {
+  const css = validPrintCss
+    .replace("break-after: page; page-break-after: always;", "margin: 0;")
+    .replace("break-after: auto; page-break-after: auto;", "margin: 0;");
+  const warnings = analyzeInvoicePrintStyles({ available: true, cssText: css }, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.ok(warnings.some(issue => issue.id === "invoice-print-page-break-missing"));
+  assert.ok(warnings.some(issue => issue.id === "invoice-print-final-page-break-missing"));
+});
+
+test("missing @page settings and print media rules are reported", () => {
+  const warnings = analyzeInvoicePrintStyles({ available: true, cssText: ".design-sheet { margin: 0; }" }, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.ok(warnings.some(issue => issue.id === "invoice-print-page-rule-missing"));
+  assert.ok(warnings.some(issue => issue.id === "invoice-print-media-rules-missing"));
+});
+
+test("inline and readable stylesheet rules are collected while inaccessible sheets are counted", () => {
+  const inlineStyle = { textContent: validPrintCss };
+  const externalSheet = {
+    ownerNode: { tagName: "LINK" },
+    cssRules: [{ cssText: "@media print { .design-sheet { break-after: page; } }" }]
+  };
+  const inaccessibleSheet = {
+    ownerNode: { tagName: "LINK" },
+    get cssRules() { throw new Error("cross-origin stylesheet"); }
+  };
+  const documentRef = {
+    documentElement: {},
+    querySelectorAll: selector => selector === "style" ? [inlineStyle] : [],
+    styleSheets: [externalSheet, inaccessibleSheet]
+  };
+  const profile = collectInvoicePrintStyles(documentRef);
+  assert.equal(profile.available, true);
+  assert.equal(profile.styleCount, 2);
+  assert.equal(profile.unreadableStyleSheetCount, 1);
+  assert.match(profile.cssText, /@page/);
+  assert.match(profile.cssText, /break-after: page/);
+  assert.ok(analyzeInvoicePrintStyles(profile, { pageSize: "A4", orientation: "portrait" })
+    .some(issue => issue.id === "invoice-print-stylesheet-partially-unreadable" && issue.severity === "warning"));
+});
+
+test("documents without an inspectable stylesheet context are left to existing page measurements", () => {
+  assert.equal(collectInvoicePrintStyles({ querySelectorAll: () => [] }), null);
+  assert.deepEqual(analyzeInvoicePrintStyles(null, { pageSize: "A4", orientation: "portrait" }), []);
+});
+
+test("the rendered invoice audit includes the print stylesheet used by the actual preview", () => {
+  const rect = { left: 0, top: 0, right: 794, bottom: 1123, width: 794, height: 1123 };
+  const sheet = {
+    clientWidth: 794,
+    clientHeight: 1123,
+    getBoundingClientRect: () => rect,
+    getAttribute: name => name === "data-page-number" ? "1" : null,
+    classList: { contains: name => name === "is-last-page" },
+    querySelector: () => null,
+    querySelectorAll: () => []
+  };
+  const documentFor = cssText => ({
+    documentElement: {},
+    querySelectorAll: selector => selector === "style"
+      ? [{ textContent: cssText }]
+      : selector === ".design-sheet" ? [sheet] : [],
+    styleSheets: []
+  });
+
+  const validMeasurements = measureRenderedInvoiceDocument(documentFor(validPrintCss));
+  assert.match(validMeasurements.printStyles.cssText, /@page/);
+  const validAudit = analyzeRenderedInvoiceMetrics(validMeasurements, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(validAudit.warnings.some(issue => issue.id.startsWith("invoice-print-")), false);
+
+  const invalidCss = validPrintCss
+    .replace("A4 portrait", "A5 portrait")
+    .replace("break-after: page; page-break-after: always;", "margin: 0;");
+  const invalidAudit = analyzeRenderedInvoiceMetrics(
+    measureRenderedInvoiceDocument(documentFor(invalidCss)),
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.equal(invalidAudit.hasErrors, true);
+  assert.ok(invalidAudit.warnings.some(issue => issue.id === "invoice-print-paper-size-mismatch"));
+  assert.ok(invalidAudit.warnings.some(issue => issue.id === "invoice-print-page-break-missing"));
+});

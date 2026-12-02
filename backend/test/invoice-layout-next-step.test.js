@@ -51,6 +51,43 @@ test("item-row estimation counts joined family emoji as one rendered glyph",()=>
  assert.ok(joined.rowHeightMm<separate.rowHeightMm);
 });
 
+test("item row height follows the configured line-height and table typography",()=>{
+ const metrics={tableWidthMm:55};
+ const columns=[{key:"description",label:"Description",width:60,visible:true}];
+ const text="MMMMMMMMMMMMMMMM";
+ const base={type:"items_table",fontSize:8,tableCellPadding:4,tableBorderWidth:1,lineHeight:1,columns};
+ const arial=estimateInvoiceItemRow({orderName:text},columns,metrics,{...base,fontFamily:"Arial"},{},1);
+ const verdana=estimateInvoiceItemRow({orderName:text},columns,metrics,{...base,fontFamily:"Verdana"},{},1);
+ const tracked=estimateInvoiceItemRow({orderName:text},columns,metrics,{...base,fontFamily:"Arial",letterSpacing:1},{},1);
+ assert.equal(arial.lineCount,1);
+ assert.ok(verdana.lineCount>arial.lineCount,"wider font families need more conservative wrapping");
+ assert.ok(tracked.lineCount>arial.lineCount,"letter spacing must reduce the estimated text capacity");
+
+ const multiline="Line one\nLine two\nLine three\nLine four\nLine five\nLine six";
+ const compact=estimateInvoiceItemRow({orderName:multiline},columns,metrics,{...base,lineHeight:1},{},1);
+ const loose=estimateInvoiceItemRow({orderName:multiline},columns,metrics,{...base,lineHeight:2},{},1);
+ assert.ok(loose.rowHeightMm>compact.rowHeightMm,"configured line-height must be reflected in row height");
+});
+
+test("wrapped item column headers reserve their actual estimated height before pagination",()=>{
+ const baseBlock={id:"items",type:"items_table",x:0,y:20,w:100,h:40,visible:true,fontSize:8,tableCellPadding:4,tableBorderWidth:1,lineHeight:1.25};
+ const shortTemplate={pageSize:"A4",orientation:"portrait",blocks:[{
+  ...baseBlock,columns:[
+   {key:"description",label:"Item",width:50,visible:true,order:0},
+   {key:"amount",label:"Amount",width:50,visible:true,order:1}
+  ]
+ }]};
+ const wrappedTemplate={pageSize:"A4",orientation:"portrait",blocks:[{
+  ...baseBlock,columns:[
+   {key:"description",label:"Long description column heading that needs several wrapped lines",width:10,visible:true,order:0},
+   {key:"amount",label:"Amount",width:90,visible:true,order:1}
+  ]
+ }]};
+ const shortPage=buildInvoiceDesignPages(shortTemplate,[{orderName:"Item"}])[0];
+ const wrappedPage=buildInvoiceDesignPages(wrappedTemplate,[{orderName:"Item"}])[0];
+ assert.ok(wrappedPage.itemCapacityMm<shortPage.itemCapacityMm);
+});
+
 test("over-wide invoice columns are proportionally fitted in both pagination and rendered page blocks",()=>{
  const columns=[
   {key:"description",label:"Description",width:70,visible:true,order:0},

@@ -143,30 +143,71 @@ function graphemeWidthUnits(grapheme){
   return characters.reduce((sum,character)=>sum+characterWidthUnits(character),0);
 }
 
-function estimateWordWidthUnits(word){
-  if(!invoiceGraphemeSegmenter){
-    return Array.from(word).reduce((sum,character)=>sum+characterWidthUnits(character),0);
+const FONT_WIDTH_FACTORS={
+  Arial:1,
+  Helvetica:1,
+  Georgia:1.08,
+  "Times New Roman":1,
+  Verdana:1.1,
+  Tahoma:1.04
+};
+
+function transformInvoiceText(value,textTransform){
+  const text=String(value??"");
+  if(textTransform==="uppercase")return text.toUpperCase();
+  if(textTransform==="lowercase")return text.toLowerCase();
+  if(textTransform==="capitalize"){
+    return text.replace(/(^|[\\s\\p{P}])(\\p{L})/gu,(_,prefix,letter)=>prefix+letter.toUpperCase());
   }
-  return Array.from(invoiceGraphemeSegmenter.segment(word))
-    .reduce((sum,segment)=>sum+graphemeWidthUnits(segment.segment),0);
+  return text;
 }
 
-function estimateWrappedLineCount(value,availableUnits){
+function getTypographyWidthScale(typography={}){
+  const family=String(typography.fontFamily||"Arial");
+  const fontScale=FONT_WIDTH_FACTORS[family]||1.06;
+  const weightScale=typography.bold===true?1.035:1;
+  const italicScale=typography.italic===true?1.01:1;
+  return fontScale*weightScale*italicScale;
+}
+
+function getLetterSpacingUnits(typography={}){
+  const fontSize=clamp(typography.fontSize,6,48,8);
+  const letterSpacing=Number(typography.letterSpacing);
+  return Number.isFinite(letterSpacing)?letterSpacing/fontSize:0;
+}
+
+function getGraphemeSegments(word){
+  return invoiceGraphemeSegmenter
+    ?Array.from(invoiceGraphemeSegmenter.segment(word),segment=>segment.segment)
+    :Array.from(word);
+}
+
+function estimateWordWidthUnits(word,typography={}){
+  const segments=getGraphemeSegments(word);
+  const baseWidth=segments.reduce((sum,segment)=>sum+graphemeWidthUnits(segment),0);
+  const trackingWidth=Math.max(0,segments.length-1)*getLetterSpacingUnits(typography);
+  return Math.max(0.05,baseWidth*getTypographyWidthScale(typography)+trackingWidth);
+}
+
+function estimateWrappedLineCount(value,availableUnits,typography={}){
   const maxUnits=Math.max(1,Number(availableUnits)||1);
+  const renderedText=transformInvoiceText(value,typography.textTransform);
+  const trackingUnits=getLetterSpacingUnits(typography);
+  const wordGapUnits=Math.max(0.05,0.3+trackingUnits);
   let lineCount=0;
-  String(value??"").split(/\r?\n/u).forEach(paragraph=>{
+  renderedText.split(/\r?\n/u).forEach(paragraph=>{
     const words=paragraph.trim().split(/\s+/u).filter(Boolean);
     if(!words.length){lineCount+=1;return;}
     let used=0;
     words.forEach(word=>{
-      const wordUnits=estimateWordWidthUnits(word);
-      if(used>0&&used+0.3+wordUnits>maxUnits){lineCount+=1;used=0;}
+      const wordUnits=estimateWordWidthUnits(word,typography);
+      if(used>0&&used+wordGapUnits+wordUnits>maxUnits){lineCount+=1;used=0;}
       if(wordUnits>maxUnits){
         const wrappedLines=Math.ceil(wordUnits/maxUnits);
         lineCount+=Math.max(0,wrappedLines-1);
         used=wordUnits-(wrappedLines-1)*maxUnits;
       }else{
-        used+=(used>0?0.3:0)+wordUnits;
+        used+=(used>0?wordGapUnits:0)+wordUnits;
       }
     });
     lineCount+=1;
@@ -174,20 +215,43 @@ function estimateWrappedLineCount(value,availableUnits){
   return Math.max(1,lineCount);
 }
 
+function estimateInvoiceTableHeaderHeightMm(columns,metrics,table){
+  if(!Array.isArray(columns)||!columns.length||!metrics)return HEADER_HEIGHT_MM;
+  const fontSize=clamp(table.fontSize,6,48,8);
+  const paddingPx=clamp(table.tableCellPadding,1,10,4);
+  const paddingMm=paddingPx*25.4/96;
+  const borderMm=Math.max(0.5,clamp(table.tableBorderWidth,0,3,1)*25.4/96);
+  const lineHeightMm=fontSize*1.2*25.4/96;
+  const headerTypography={...table,fontSize,bold:true,letterSpacing:0.05};
+  let maximumLines=1;
+  columns.forEach(column=>{
+    const cellWidthMm=metrics.tableWidthMm*clamp(column.width,3,100,8)/100;
+    const usableWidthMm=Math.max(2,cellWidthMm-paddingMm*2-borderMm);
+    const availableUnits=(usableWidthMm*96/25.4)/fontSize;
+    const lines=estimateWrappedLineCount(column.label||column.key||"Item detail",availableUnits,headerTypography);
+    maximumLines=Math.max(maximumLines,lines);
+  });
+  const estimatedHeight=maximumLines*lineHeightMm+paddingMm*2+borderMm;
+  return Math.max(HEADER_HEIGHT_MM,Math.ceil(estimatedHeight*4)/4);
+}
+
 function estimateInvoiceItemRow(item,columns,metrics,table,options={},itemNumber=0,maxRowHeightMmOverride=null){
   const defaultFontSize=clamp(table.fontSize,6,48,8);
   const defaultPaddingPx=clamp(table.tableCellPadding,1,10,4);
   const borderMm=Math.max(0.5,clamp(table.tableBorderWidth,0,3,1)*25.4/96);
   const hasHeightOverride=maxRowHeightMmOverride!==null&&maxRowHeightMmOverride!==undefined&&Number.isFinite(Number(maxRowHeightMmOverride));
+  const headerHeightMm=Number.isFinite(Number(options.headerHeightMm))
+    ?Math.max(0,Number(options.headerHeightMm))
+    :HEADER_HEIGHT_MM;
   const maxRowHeightMm=hasHeightOverride
     ?Math.max(0,Number(maxRowHeightMmOverride))
     :Number.isFinite(Number(metrics.tableHeightMm))
-      ?Math.max(0,Number(metrics.tableHeightMm)-HEADER_HEIGHT_MM-SAFETY_GAP_MM)
+      ?Math.max(0,Number(metrics.tableHeightMm)-headerHeightMm-SAFETY_GAP_MM)
       :Infinity;
 
   const measure=(fontSize,cellPaddingPx)=>{
     const paddingMm=cellPaddingPx*25.4/96;
-    const lineHeightMm=fontSize*1.2*25.4/96;
+    const lineHeightMm=fontSize*clamp(table.lineHeight,1,2.5,1.25)*25.4/96;
     let maxLines=1;
     const columnEstimates=columns.map(column=>{
       const widthPercent=clamp(column.width,3,100,8);
@@ -195,7 +259,7 @@ function estimateInvoiceItemRow(item,columns,metrics,table,options={},itemNumber
       const usableWidthMm=Math.max(2,cellWidthMm-paddingMm*2-borderMm);
       const availableUnits=(usableWidthMm*96/25.4)/fontSize;
       const value=getInvoiceItemCellValue(item,column,options.discountRate,itemNumber);
-      const estimatedLines=estimateWrappedLineCount(value,availableUnits);
+      const estimatedLines=estimateWrappedLineCount(value,availableUnits,{...table,fontSize});
       maxLines=Math.max(maxLines,estimatedLines);
       return {
         key:String(column.key||""),
@@ -261,8 +325,10 @@ function estimateInvoiceItemRow(item,columns,metrics,table,options={},itemNumber
 function getInvoiceRowsPerPage(template={}){
   const metrics=getInvoiceTableMetrics(template);
   if(!metrics)return 60;
+  const columns=getColumns(metrics.table,{itemColumns:template.itemColumns});
+  const headerHeightMm=estimateInvoiceTableHeaderHeightMm(columns,metrics,metrics.table);
   return Math.max(1,Math.min(60,Math.floor(
-    (metrics.tableHeightMm-HEADER_HEIGHT_MM-SAFETY_GAP_MM)/MIN_ROW_HEIGHT_MM
+    (metrics.tableHeightMm-headerHeightMm-SAFETY_GAP_MM)/MIN_ROW_HEIGHT_MM
   )));
 }
 
@@ -475,12 +541,16 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
   const itemTable=tableMetrics?.table||null;
   const sourceItems=Array.isArray(items)?items:[];
   const columns=itemTable?getColumns(itemTable,options):[];
+  const headerHeightMm=itemTable&&tableMetrics
+    ?estimateInvoiceTableHeaderHeightMm(columns,tableMetrics,itemTable)
+    :HEADER_HEIGHT_MM;
   const rowLayoutOptions={
     ...options,
+    headerHeightMm,
     autoFitText:itemTable?.autoFitText===undefined?options.autoFitText:itemTable.autoFitText===true
   };
   const closingLayout=getFinalPageClosingLayout(itemTable,visibleBlocks,tableMetrics);
-  const normalCapacityMm=tableMetrics?Math.max(0,tableMetrics.tableHeightMm-HEADER_HEIGHT_MM-SAFETY_GAP_MM):null;
+  const normalCapacityMm=tableMetrics?Math.max(0,tableMetrics.tableHeightMm-headerHeightMm-SAFETY_GAP_MM):null;
   const finalCapacityMm=tableMetrics?Math.max(0,normalCapacityMm-closingLayout.reservedClosingSpaceMm):null;
   const pageRows=[];
   if(!itemTable||!sourceItems.length){

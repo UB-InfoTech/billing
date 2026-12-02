@@ -149,7 +149,7 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
           itemNumber: Number(candidate.itemNumber),
           fromPageNumber: source.pageNumber,
           toPageNumber: target.pageNumber,
-          targetPosition: moveForward ? "start" : "end",
+          ...(!moveForward ? { targetPosition: "end" } : {}),
           rowHeightMm: Number(candidateHeight.toFixed(2))
         });
         changed = true;

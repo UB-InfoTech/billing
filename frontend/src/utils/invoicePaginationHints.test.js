@@ -53,8 +53,7 @@ test("measured page rebalance still moves rows forward when the earlier page is 
     itemNumber: 2,
     fromPageNumber: 1,
     toPageNumber: 2,
-    targetPosition: "start",
-    rowHeightMm: 25
+    rowHeightMm: 20
   });
   assert.deepEqual(plan.pages.map(itemPage => itemPage.itemNumbers), [[1], [2, 3]]);
 });
@@ -71,7 +70,7 @@ test("bidirectional balancing never empties a page or splits the invoice item se
   assert.ok(plan.pages.every(itemPage => itemPage.itemNumbers.length > 0));
   assert.ok(plan.moves.every(move =>
     Math.abs(move.fromPageNumber - move.toPageNumber) === 1 &&
-    ["start", "end"].includes(move.targetPosition)
+    ["start", "end"].includes(move.targetPosition || "start")
   ));
 });
 

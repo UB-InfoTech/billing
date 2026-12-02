@@ -186,6 +186,8 @@ export function measureRenderedInvoiceDocument(documentRef){
         const blockStyle=getElementStyle(documentRef,block);
         const type=block.getAttribute("data-block-type")||"";
         const table=block.querySelector(".design-items");
+        const renderedTable=table?.querySelector?.("table");
+        const tableBounds=getRect(renderedTable,sheetRect);
         const blankTable=block.querySelector(".design-blank-table");
         const blankTableElement=blankTable?.querySelector?.("table");
         const blankTableMetrics=blankTable?{
@@ -311,6 +313,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           fontSizePx:Number.parseFloat(blockStyle?.fontSize)||0,
           fontWeight:String(blockStyle?.fontWeight||""),
           bounds,
+          tableBounds:type==="items_table"?tableBounds:undefined,
           tablePresent:type==="items_table"?Boolean(table):undefined,
           headerDisplay:header?String(headerStyle?.display||"").toLowerCase():"",
           contentHeight:Number(block.scrollHeight)||0,
@@ -606,7 +609,7 @@ function uniqueStyleValues(cells,key){
     .map(cell=>String(cell?.[key]||"").trim().toLowerCase()).filter(Boolean))).sort();
 }
 
-function getInvoiceTablePrintProfile(block){
+function getInvoiceTablePrintProfile(block,pageWidth){
   const headers=Array.isArray(block?.headerCells)?block.headerCells:[];
   const rows=Array.isArray(block?.rows)?block.rows:[];
   const cells=rows.flatMap(row=>Array.isArray(row?.cells)?row.cells:[]);
@@ -625,8 +628,18 @@ function getInvoiceTablePrintProfile(block){
   const verticalPadding=stableCells.map(cell=>
     (Number(cell?.paddingTopPx||0)+Number(cell?.paddingBottomPx||0))/2
   );
+  const tableBounds=block?.tableBounds||null;
+  const pageWidthPx=Number(pageWidth);
+  const tableFootprint=tableBounds&&Number.isFinite(pageWidthPx)&&pageWidthPx>0&&
+    Number.isFinite(Number(tableBounds.left))&&Number.isFinite(Number(tableBounds.width))&&Number(tableBounds.width)>0
+    ?{
+      leftPercent:Number((Number(tableBounds.left)/pageWidthPx*100).toFixed(2)),
+      widthPercent:Number((Number(tableBounds.width)/pageWidthPx*100).toFixed(2)),
+      rightPercent:Number(((Number(tableBounds.left)+Number(tableBounds.width))/pageWidthPx*100).toFixed(2))
+    }:null;
   return {
     headers,
+    tableFootprint,
     columnWidthRatios,
     headerFontSize:medianPositive(headers.map(cell=>cell?.fontSizePx)),
     headerFamilies:uniqueStyleValues(headers,"fontFamily"),
@@ -645,6 +658,8 @@ function getInvoiceTablePrintProfile(block){
     bodyFontSize:medianPositive(stableCells.map(cell=>cell?.fontSizePx)),
     bodyFamilies:uniqueStyleValues(stableCells,"fontFamily"),
     bodyWeights:uniqueStyleValues(stableCells,"fontWeight"),
+    bodyVerticalAlignments:uniqueStyleValues(stableCells,"verticalAlign"),
+    bodyLineHeight:medianPositive(stableCells.map(cell=>cell?.lineHeightPx)),
     horizontalPadding:medianPositive(horizontalPadding),
     verticalPadding:medianPositive(verticalPadding),
     hasStableBody:stableCells.length>0,
@@ -655,12 +670,41 @@ function getInvoiceTablePrintProfile(block){
 function auditInvoiceContinuationTableConsistency(tables,warnings){
   const first=tables[0];
   if(!first)return;
-  const baseline=getInvoiceTablePrintProfile(first.block);
+  const baseline=getInvoiceTablePrintProfile(first.block,first.pageWidth);
   tables.slice(1).forEach(table=>{
     if(table.pageIndex<=first.pageIndex)return;
-    const current=getInvoiceTablePrintProfile(table.block);
+    const current=getInvoiceTablePrintProfile(table.block,table.pageWidth);
     const pageNumber=table.pageNumber;
     const blockId=table.block.id;
+    if(baseline.tableFootprint&&current.tableFootprint){
+      const footprintDifferences=[];
+      const compareFootprint=(label,firstValue,currentValue)=>{
+        if(Math.abs(firstValue-currentValue)>0.75){
+          footprintDifferences.push({
+            label,
+            firstPagePercent:firstValue,
+            currentPagePercent:currentValue,
+            drift:Number((currentValue-firstValue).toFixed(2))
+          });
+        }
+      };
+      compareFootprint("left position",baseline.tableFootprint.leftPercent,current.tableFootprint.leftPercent);
+      compareFootprint("table width",baseline.tableFootprint.widthPercent,current.tableFootprint.widthPercent);
+      if(footprintDifferences.length){
+        addWarning(warnings,{
+          id:"continuation-table-footprint-mismatch-"+pageNumber+"-"+blockId,
+          severity:"warning",
+          title:"The item table shifts or changes width on a continuation page",
+          detail:footprintDifferences.map(item=>
+            "Its "+item.label+" is "+item.currentPagePercent+"% on page "+pageNumber+
+            " compared with "+item.firstPagePercent+"% on page 1"
+          ).join("; ")+". Align the actual table edges across pages so printed columns do not jump sideways or become narrower.",
+          pageNumber,blockId,blockType:"items_table",
+          differences:footprintDifferences
+        });
+      }
+    }
+
     const baselineLabels=baseline.headers.map(cell=>String(cell?.label||"").trim().toLowerCase());
     const currentLabels=current.headers.map(cell=>String(cell?.label||"").trim().toLowerCase());
     const matchingColumns=baselineLabels.length===currentLabels.length&&
@@ -739,6 +783,8 @@ function auditInvoiceContinuationTableConsistency(tables,warnings){
       compareStyle("item text size",baseline.bodyFontSize,current.bodyFontSize,1.5);
       compareStyle("item font family",baseline.bodyFamilies,current.bodyFamilies);
       compareStyle("item font weight",baseline.bodyWeights,current.bodyWeights);
+      compareStyle("item line height",baseline.bodyLineHeight,current.bodyLineHeight,1);
+      compareStyle("item vertical alignment",baseline.bodyVerticalAlignments,current.bodyVerticalAlignments);
     }
     if(typographyDifferences.length){
       addWarning(warnings,{

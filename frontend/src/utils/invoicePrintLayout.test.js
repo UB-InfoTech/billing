@@ -1156,6 +1156,60 @@ test("actual print audit blocks printing when rendered item rows overlap invoice
   assert.equal(audit.hasErrors,true);
 });
 
+test("actual print audit warns when an item row enters the printer-safe area and blocks rows beyond paper",()=>{
+  const page={
+    pageNumber:1,width:793.7,height:1122.5,
+    blocks:[{id:"items",type:"items_table",rows:[
+      {itemNumber:1,geometryAvailable:true,left:30,top:100,right:760,bottom:1110,height:35},
+      {itemNumber:2,geometryAvailable:true,left:30,top:1110,right:760,bottom:1135,height:25}
+    ]}]
+  };
+  const audit=analyzeRenderedInvoiceMetrics({pages:[page]},{printMargins:{top:0,right:0,bottom:0,left:0}});
+  const safe=audit.warnings.find(issue=>issue.id==="item-row-printer-safe-margin-1-items-1");
+  assert.ok(safe);
+  assert.equal(safe.severity,"warning");
+  assert.deepEqual(safe.edges,["bottom"]);
+  const beyond=audit.warnings.find(issue=>issue.id==="item-row-page-boundary-1-items-2");
+  assert.ok(beyond);
+  assert.equal(beyond.severity,"error");
+  assert.deepEqual(beyond.edges,["bottom"]);
+  assert.equal(audit.hasErrors,true);
+});
+
+test("actual print audit blocks overlapping totals, bank details and signature boxes",()=>{
+  const audit=analyzeRenderedInvoiceMetrics({pages:[{
+    pageNumber:2,width:793.7,height:1122.5,
+    blocks:[
+      {id:"totals",type:"totals",label:"Invoice totals",hasContent:true,bounds:{left:500,top:700,right:760,bottom:810}},
+      {id:"bank",type:"field",fieldKey:"bank_details",label:"Bank details",hasContent:true,bounds:{left:520,top:780,right:760,bottom:900}},
+      {id:"signature",type:"field",fieldKey:"signature",label:"Signature",hasContent:true,bounds:{left:600,top:860,right:760,bottom:940}}
+    ]
+  }]});
+  const totalsBank=audit.warnings.find(issue=>issue.id==="closing-block-overlap-2-totals-bank");
+  const bankSignature=audit.warnings.find(issue=>issue.id==="closing-block-overlap-2-bank-signature");
+  assert.ok(totalsBank);
+  assert.ok(bankSignature);
+  assert.equal(totalsBank.severity,"error");
+  assert.ok(totalsBank.overlapHeightPx>0);
+  assert.equal(audit.hasErrors,true);
+});
+
+test("actual print audit does not flag separated closing details or rows inside safe margins",()=>{
+  const audit=analyzeRenderedInvoiceMetrics({pages:[{
+    pageNumber:1,width:793.7,height:1122.5,
+    blocks:[
+      {id:"items",type:"items_table",rows:[
+        {itemNumber:1,geometryAvailable:true,left:30,top:100,right:760,bottom:1060,height:40}
+      ]},
+      {id:"totals",type:"totals",label:"Invoice totals",hasContent:true,bounds:{left:500,top:700,right:760,bottom:790}},
+      {id:"signature",type:"field",fieldKey:"signature",label:"Signature",hasContent:true,bounds:{left:500,top:820,right:760,bottom:870}}
+    ]
+  }]});
+  assert.equal(audit.warnings.some(issue=>issue.id.startsWith("item-row-printer-safe-margin-")),false);
+  assert.equal(audit.warnings.some(issue=>issue.id.startsWith("closing-block-overlap-")),false);
+  assert.equal(audit.hasErrors,false);
+});
+
 test("actual print audit ignores closing elements that do not overlap item rows or have no content",()=>{
   const audit=analyzeRenderedInvoiceMetrics({
     pages:[{

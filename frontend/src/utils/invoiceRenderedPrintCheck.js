@@ -538,6 +538,98 @@ function auditInvoiceItemRowGeometry(table,pageNumber,warnings){
 
 const CLOSING_FIELD_KEYS=new Set(["amount_words","amount_paid","balance_due","bank_details","terms","signature"]);
 
+function auditInvoiceItemRowsAgainstPrinterSafeArea(table,page,pageNumber,printMargins,warnings){
+  if(!table||!Array.isArray(table.rows))return;
+  const pageWidth=Number(page?.width);
+  const pageHeight=Number(page?.height);
+  if(!Number.isFinite(pageWidth)||pageWidth<=0||!Number.isFinite(pageHeight)||pageHeight<=0)return;
+  const safeMarginPx={
+    top:Math.max(4,Number(printMargins?.top)||0)*96/25.4,
+    right:Math.max(4,Number(printMargins?.right)||0)*96/25.4,
+    bottom:Math.max(4,Number(printMargins?.bottom)||0)*96/25.4,
+    left:Math.max(4,Number(printMargins?.left)||0)*96/25.4
+  };
+  table.rows.forEach((row,index)=>{
+    if(row?.geometryAvailable===false)return;
+    const bounds={
+      left:Number(row?.left),top:Number(row?.top),
+      right:Number(row?.right),bottom:Number(row?.bottom)
+    };
+    if(!Object.values(bounds).every(Number.isFinite))return;
+    const itemNumber=Number(row.itemNumber)||index+1;
+    const outside=[];
+    if(bounds.left<-RECT_TOLERANCE_PX)outside.push("left");
+    if(bounds.top<-RECT_TOLERANCE_PX)outside.push("top");
+    if(bounds.right>pageWidth+RECT_TOLERANCE_PX)outside.push("right");
+    if(bounds.bottom>pageHeight+RECT_TOLERANCE_PX)outside.push("bottom");
+    if(outside.length){
+      addWarning(warnings,{
+        id:"item-row-page-boundary-"+pageNumber+"-"+table.id+"-"+itemNumber,
+        severity:"error",
+        title:"An invoice item extends beyond the paper",
+        detail:"Item "+itemNumber+" extends beyond the "+outside.join(" and ")+" edge of page "+pageNumber+". Move the item table inward or reduce its height before printing.",
+        pageNumber,blockId:table.id,blockType:table.type,itemNumber,edges:outside
+      });
+      return;
+    }
+    const unsafe=[];
+    if(bounds.left<safeMarginPx.left-RECT_TOLERANCE_PX)unsafe.push("left");
+    if(bounds.top<safeMarginPx.top-RECT_TOLERANCE_PX)unsafe.push("top");
+    if(bounds.right>pageWidth-safeMarginPx.right+RECT_TOLERANCE_PX)unsafe.push("right");
+    if(bounds.bottom>pageHeight-safeMarginPx.bottom+RECT_TOLERANCE_PX)unsafe.push("bottom");
+    if(!unsafe.length)return;
+    addWarning(warnings,{
+      id:"item-row-printer-safe-margin-"+pageNumber+"-"+table.id+"-"+itemNumber,
+      severity:"warning",
+      title:"An invoice item is too close to the paper edge",
+      detail:"Item "+itemNumber+" enters the printer-safe area at the "+unsafe.join(" and ")+" edge of page "+pageNumber+". Keep at least 4 mm clear of the paper edge (or respect the larger configured margin) to reduce the risk of clipped printing.",
+      pageNumber,blockId:table.id,blockType:table.type,itemNumber,edges:unsafe,
+      safeMarginsMm:{
+        top:Number((safeMarginPx.top*25.4/96).toFixed(2)),
+        right:Number((safeMarginPx.right*25.4/96).toFixed(2)),
+        bottom:Number((safeMarginPx.bottom*25.4/96).toFixed(2)),
+        left:Number((safeMarginPx.left*25.4/96).toFixed(2))
+      }
+    });
+  });
+}
+
+function auditInvoiceClosingBlockGroup(pageBlocks,pageNumber,warnings){
+  const closingBlocks=(Array.isArray(pageBlocks)?pageBlocks:[]).filter(block=>
+    block&&(
+      block.type==="totals"||
+      (block.type==="field"&&CLOSING_FIELD_KEYS.has(String(block.fieldKey||"")))
+    )&&block.hasContent!==false
+  );
+  for(let firstIndex=0;firstIndex<closingBlocks.length;firstIndex++){
+    const first=closingBlocks[firstIndex];
+    const a=first.bounds||{};
+    const firstBounds={left:Number(a.left),top:Number(a.top),right:Number(a.right),bottom:Number(a.bottom)};
+    if(!Object.values(firstBounds).every(Number.isFinite))continue;
+    for(let secondIndex=firstIndex+1;secondIndex<closingBlocks.length;secondIndex++){
+      const second=closingBlocks[secondIndex];
+      const b=second.bounds||{};
+      const secondBounds={left:Number(b.left),top:Number(b.top),right:Number(b.right),bottom:Number(b.bottom)};
+      if(!Object.values(secondBounds).every(Number.isFinite))continue;
+      const overlapWidth=Math.min(firstBounds.right,secondBounds.right)-Math.max(firstBounds.left,secondBounds.left);
+      const overlapHeight=Math.min(firstBounds.bottom,secondBounds.bottom)-Math.max(firstBounds.top,secondBounds.top);
+      if(overlapWidth<=RECT_TOLERANCE_PX||overlapHeight<=RECT_TOLERANCE_PX)continue;
+      const firstLabel=String(first.label|| (first.type==="totals"?"Invoice totals":first.fieldKey||"Closing detail"));
+      const secondLabel=String(second.label|| (second.type==="totals"?"Invoice totals":second.fieldKey||"Closing detail"));
+      addWarning(warnings,{
+        id:"closing-block-overlap-"+pageNumber+"-"+first.id+"-"+second.id,
+        severity:"error",
+        title:"Invoice closing details overlap",
+        detail:firstLabel+" overlaps "+secondLabel+" on page "+pageNumber+". Move the closing elements apart so totals, payment information, terms and signature remain readable.",
+        pageNumber,blockId:first.id,blockType:first.type,
+        overlappingBlockId:second.id,overlappingBlockType:second.type,
+        overlapWidthPx:Number(overlapWidth.toFixed(2)),
+        overlapHeightPx:Number(overlapHeight.toFixed(2))
+      });
+    }
+  }
+}
+
 function auditInvoiceRowsAgainstClosingBlocks(table,pageBlocks,pageNumber,page,warnings){
   if(!table||!Array.isArray(table.rows)||!Array.isArray(pageBlocks))return;
   const closingBlocks=pageBlocks.filter(block=>
@@ -1292,6 +1384,10 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       bottom:Math.max(4,Number(printMargins.bottom)||0)*96/25.4,
       left:Math.max(4,Number(printMargins.left)||0)*96/25.4
     }:null;
+    itemTables.forEach(table=>
+      auditInvoiceItemRowsAgainstPrinterSafeArea(table,page,pageNumber,printMargins,warnings)
+    );
+    auditInvoiceClosingBlockGroup(pageBlocks,pageNumber,warnings);
     pageBlocks.forEach(block=>{
       const bounds=block.bounds||{};
       const blockName=block.label||block.id||"Invoice element";

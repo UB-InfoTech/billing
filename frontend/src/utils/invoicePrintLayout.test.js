@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeInvoiceLayout, applySafeInvoiceLayoutFixes, buildInvoiceLayoutOptimizationSuggestions, buildInvoiceRenderedLayoutOptimizationSuggestions, buildInvoiceLayoutOptimizationPlanPreview, buildInvoiceColumnOptimizationPreview, applyInvoiceLayoutOptimizationSuggestion, applyInvoiceLayoutOptimizationPlan } from "./invoiceLayoutQuality.js";
+import { isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot } from "./invoiceBlockGeometry.js";
 import { INVOICE_DESIGN_PRESETS, createInvoiceDesignTemplate } from "./invoiceTemplateLibrary.js";
 import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan } from "./invoicePaginationHints.js";
 import { analyzeRenderedInvoiceMetrics, measureRenderedInvoiceDocument } from "./invoiceRenderedPrintCheck.js";
@@ -9,6 +10,51 @@ import {
   getInvoiceMarginWarnings,
   getInvoicePrintGeometry
 } from "./invoicePrintFit.js";
+
+
+test("canvas pointer gestures ignore events owned by another pointer", () => {
+  assert.equal(isInvoicePointerIdMatch(7, 7), true);
+  assert.equal(isInvoicePointerIdMatch(7, 8), false);
+  assert.equal(isInvoicePointerIdMatch(null, 8), true);
+  assert.equal(isInvoicePointerIdMatch(undefined, 8), true);
+});
+
+test("cancelled canvas drags restore the pre-gesture design and history snapshot", () => {
+  const initialDesign = { templates: [{ id: "invoice", blocks: [{ id: "title", x: 10, y: 15 }] }] };
+  const initialHistory = { past: [{ id: "before" }], future: [{ id: "redo" }] };
+  const snapshot = getInvoiceDragCancelSnapshot({
+    mode: "move",
+    pointerId: 7,
+    didMove: true,
+    initialDesign,
+    initialHistory
+  });
+  assert.equal(snapshot.design, initialDesign);
+  assert.equal(snapshot.history, initialHistory);
+});
+
+test("unmoved drags and marquee selections do not create design rollback snapshots", () => {
+  const initialDesign = { templates: [] };
+  assert.equal(getInvoiceDragCancelSnapshot({
+    mode: "move",
+    didMove: false,
+    initialDesign,
+    initialHistory: { past: [] }
+  }), null);
+  assert.equal(getInvoiceDragCancelSnapshot({
+    mode: "resize",
+    didMove: true,
+    initialDesign: null,
+    initialHistory: { past: [] }
+  }), null);
+  assert.equal(getInvoiceDragCancelSnapshot({
+    mode: "marquee",
+    didMove: true,
+    initialDesign,
+    initialHistory: { past: [] }
+  }), null);
+  assert.equal(getInvoiceDragCancelSnapshot(null), null);
+});
 
 test("A4 and A5 geometry respects portrait and landscape orientation", () => {
   assert.deepEqual(

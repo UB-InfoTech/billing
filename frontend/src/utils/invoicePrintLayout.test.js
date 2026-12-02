@@ -453,6 +453,10 @@ test("rendered invoice measurements identify each cell's estimated and actual wr
       "data-estimated-lines": "1"
     }[name] ?? null),
     getBoundingClientRect: () => makeRect(130, 60, 18, 15),
+    getClientRects: () => [
+      makeRect(130, 30, 18, 15),
+      makeRect(130, 30, 48, 15)
+    ],
     querySelectorAll: () => [cell]
   };
   const headerCell = {
@@ -526,6 +530,8 @@ test("rendered invoice measurements identify each cell's estimated and actual wr
   assert.equal(measuredCell.paddingRightPx, 5);
   assert.equal(measuredCell.estimatedLines, 1);
   assert.equal(measuredCell.actualLines, 3);
+  assert.equal(measured.pages[0].blocks[0].rows[0].renderedFragmentCount, 2);
+  assert.equal(measured.pages[0].blocks[0].rows[0].renderedFragments[1].top, 48);
   assert.equal(measured.pages[0].contentAreaHeightPx, 1000);
 });
 
@@ -609,6 +615,33 @@ test("actual print audit flags inconsistent item-column alignment and misplaced 
   assert.ok(amount);
   assert.equal(amount.expectedAlignment,"right");
   assert.equal(audit.hasErrors,false,"formatting guidance must not block an otherwise valid invoice");
+});
+
+test("actual print audit blocks printing when one invoice item row is rendered as multiple fragments",()=>{
+ const audit=analyzeRenderedInvoiceMetrics({
+  pages:[{pageNumber:2,width:793.7,height:1122.5,blocks:[{
+   id:"items-page-2",type:"items_table",
+   bounds:{left:10,top:20,right:700,bottom:600},
+   rows:[{
+    itemNumber:14,label:"Custom embroidered fabric",geometryAvailable:true,
+    left:10,top:30,right:700,bottom:510,height:480,
+    breakInside:"avoid",pageBreakInside:"avoid",
+    renderedFragmentCount:2,
+    renderedFragments:[
+     {left:10,top:30,right:700,bottom:280,width:690,height:250},
+     {left:10,top:300,right:700,bottom:510,width:690,height:210}
+    ],
+    cells:[{columnKey:"description",columnLabel:"Description",hasContent:true,fontSizePx:10}]
+   }]
+  }]}]
+ });
+ const split=audit.warnings.find(issue=>issue.id==="item-row-split-2-items-page-2-14");
+ assert.ok(split);
+ assert.equal(split.severity,"error");
+ assert.equal(split.itemNumber,14);
+ assert.equal(split.renderedFragmentCount,2);
+ assert.match(split.detail,/not staying together/i);
+ assert.equal(audit.hasErrors,true,"a physically split row is a print-blocking issue");
 });
 
 test("actual print audit checks table text readability and heading-to-row typography",()=>{

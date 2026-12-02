@@ -14,10 +14,22 @@ export function buildInvoicePageNavigation(pageLayouts = [], warnings = []) {
       ? null : Number(page.renderedItemHeightMm);
     const itemSpaceUsedPercent = page?.itemSpaceUsedPercent === null || page?.itemSpaceUsedPercent === undefined
       ? null : Number(page.itemSpaceUsedPercent);
+    const firstItemNumber = Number(page?.firstItemNumber);
+    const lastItemNumber = Number(page?.lastItemNumber);
+    const hasItemRange = Number.isInteger(firstItemNumber) && firstItemNumber > 0 &&
+      Number.isInteger(lastItemNumber) && lastItemNumber >= firstItemNumber;
+    const itemRangeLabel = hasItemRange
+      ? firstItemNumber === lastItemNumber
+        ? "Item " + firstItemNumber
+        : "Items " + firstItemNumber + "–" + lastItemNumber
+      : null;
 
     return {
       pageNumber,
       itemCount: Math.max(0, Number(page?.itemCount) || 0),
+      firstItemNumber: hasItemRange ? firstItemNumber : null,
+      lastItemNumber: hasItemRange ? lastItemNumber : null,
+      itemRangeLabel,
       closingOnly: Boolean(page?.closingOnly),
       expandedTableForItem: Boolean(page?.expandedTableForItem),
       reservedClosingSpaceMm: Math.max(0, Number(page?.reservedClosingSpaceMm) || 0),
@@ -28,5 +40,25 @@ export function buildInvoicePageNavigation(pageLayouts = [], warnings = []) {
       warningCount,
       issueCount: pageIssues.length
     };
+  });
+}
+
+/**
+ * Filters findings to a chosen page without hiding invoice-wide findings.
+ * Issues affecting more than one page remain visible on each affected page.
+ */
+export function filterInvoicePreviewWarnings(warnings = [], pageNumber = null) {
+  const issues = Array.isArray(warnings) ? warnings : [];
+  const selectedPage = Number(pageNumber);
+  if (!Number.isInteger(selectedPage) || selectedPage < 1) return issues.slice();
+
+  return issues.filter(issue => {
+    const affectedPages = Array.isArray(issue?.affectedPages)
+      ? issue.affectedPages.map(Number).filter(number => Number.isInteger(number) && number > 0)
+      : [];
+    const issuePage = Number(issue?.pageNumber);
+    if (Number.isInteger(issuePage) && issuePage > 0) return issuePage === selectedPage;
+    if (affectedPages.length) return affectedPages.includes(selectedPage);
+    return true;
   });
 }

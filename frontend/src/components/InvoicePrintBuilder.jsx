@@ -3363,14 +3363,31 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       <div className="invoice-builder-audit-section-heading"><strong>Page-by-page summary</strong><span>{printPreviewAudit.pageLayouts.length} pages</span></div>
                       <div className="invoice-builder-page-inspector-list">
                         {printPageNavigation.map(page=>(
-                          <div className="invoice-builder-page-inspector-item" key={page.pageNumber}>
+                          <div className={"invoice-builder-page-inspector-item"+(selectedPrintIssuePage===page.pageNumber?" is-selected":"")} key={page.pageNumber}>
                             <div className="invoice-builder-page-inspector-item-heading">
-                              <div><b>Page {page.pageNumber}</b><span>{page.closingOnly?"Closing details only":page.expandedTableForItem?"Expanded table · tall item":page.itemCount+" item row"+(page.itemCount===1?"":"s")}</span></div>
+                              <div>
+                                <b>Page {page.pageNumber}</b>
+                                <span>{page.closingOnly?"Closing details only":page.expandedTableForItem?"Dedicated page · tall item":page.itemRangeLabel||page.itemCount+" item row"+(page.itemCount===1?"":"s")}</span>
+                              </div>
                               <span className={"invoice-builder-page-inspector-state "+(page.errorCount?"has-errors":page.warningCount?"has-warnings":"is-clear")}>{page.errorCount?page.errorCount+" critical":page.warningCount?page.warningCount+" warning(s)":"Clear"}</span>
                             </div>
-                            {page.renderedItemHeightMm!==null&&page.itemCapacityMm>0&&<small>Item rows use {page.renderedItemHeightMm.toFixed(1)} of {page.itemCapacityMm.toFixed(1)} mm ({page.itemSpaceUsedPercent}%)</small>}
-                            {page.reservedClosingSpaceMm>0.5&&<small>Reserves {page.reservedClosingSpaceMm.toFixed(1)} mm for closing details</small>}
-                            <button type="button" className="btn btn-outline-primary" onClick={()=>jumpToPrintPage(page.pageNumber)} aria-label={"View invoice page "+page.pageNumber}>View this page <i className="bi bi-arrow-up-right ms-1"/></button>
+                            {page.renderedItemHeightMm!==null&&page.itemCapacityMm>0&&(
+                              <div className="invoice-builder-page-utilization">
+                                <div><span>Page space used</span><b>{page.itemSpaceUsedPercent}%</b></div>
+                                <div className="invoice-builder-page-utilization-track" role="progressbar" aria-label={"Page "+page.pageNumber+" item-table space used"} aria-valuemin="0" aria-valuemax="100" aria-valuenow={clamp(page.itemSpaceUsedPercent,0,100)}>
+                                  <span style={{width:clamp(page.itemSpaceUsedPercent,0,100)+"%"}}/>
+                                </div>
+                                <small>{page.renderedItemHeightMm.toFixed(1)} of {page.itemCapacityMm.toFixed(1)} mm used</small>
+                              </div>
+                            )}
+                            {page.reservedClosingSpaceMm>0.5&&<small className="invoice-builder-page-reservation">Keeps {page.reservedClosingSpaceMm.toFixed(1)} mm clear for closing details</small>}
+                            <button
+                              type="button"
+                              className={"btn "+(selectedPrintIssuePage===page.pageNumber?"btn-primary":"btn-outline-primary")}
+                              onClick={()=>{setSelectedPrintIssuePage(page.pageNumber);jumpToPrintPage(page.pageNumber);}}
+                              aria-pressed={selectedPrintIssuePage===page.pageNumber}
+                              aria-label={"Review invoice page "+page.pageNumber}
+                            >{selectedPrintIssuePage===page.pageNumber?"Reviewing this page":"Review this page"} <i className="bi bi-arrow-up-right ms-1"/></button>
                           </div>
                         ))}
                       </div>
@@ -3379,10 +3396,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   {printPreviewAudit.warnings.length>0?(
                     <section className="invoice-builder-rendered-findings" aria-label="Print issues and corrections">
                       <div className="invoice-builder-audit-section-heading">
-                        <div><strong>Issues to review</strong><small>{printPreviewAudit.warnings.length} finding(s) in the measured preview</small></div>
-                        {printPreviewAudit.warnings.length>8&&<button type="button" className="btn btn-light border" onClick={()=>setShowAllPrintWarnings(value=>!value)}>{showAllPrintWarnings?"Show fewer":"Show all "+printPreviewAudit.warnings.length}</button>}
+                        <div>
+                          <strong>{selectedPrintIssuePage? "Page "+selectedPrintIssuePage+" review":"Issues to review"}</strong>
+                          <small>{visiblePrintWarnings.length} of {printPreviewAudit.warnings.length} finding(s){selectedPrintIssuePage?" · Page-specific and invoice-wide findings":" in the measured preview"}</small>
+                        </div>
+                        {selectedPrintIssuePage&&<button type="button" className="btn btn-light border" onClick={()=>{setSelectedPrintIssuePage(null);setShowAllPrintWarnings(false);}}>Show all pages</button>}
+                        {visiblePrintWarnings.length>8&&<button type="button" className="btn btn-light border" onClick={()=>setShowAllPrintWarnings(value=>!value)}>{showAllPrintWarnings?"Show fewer":"Show all "+visiblePrintWarnings.length}</button>}
                       </div>
-                      <ul>{(showAllPrintWarnings?printPreviewAudit.warnings:printPreviewAudit.warnings.slice(0,8)).map((issue,index)=>{
+                      {visiblePrintWarnings.length>0?(
+                      <ul>{(showAllPrintWarnings?visiblePrintWarnings:visiblePrintWarnings.slice(0,8)).map((issue,index)=>{
                         const issueBlock=activeTemplate.blocks.find(block=>block.id===issue.blockId);
                         const shrinkableWarnings=["Text or totals may be clipped","Item table may be too wide","An item cell is clipped","An item row is taller than planned","An item row overlaps invoice closing details","An item row exceeds the table area","An item row extends beyond the page","Blank table content may be clipped","Invoice items exceed their allocated page space"];
                         const canReduceText=issueBlock&&issueBlock.visible!==false&&["field","text","totals","blank_table"].includes(issue.blockType)&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
@@ -3394,7 +3416,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           </div>
                           <div className="invoice-builder-rendered-finding-copy"><strong>{issue.title}</strong><p>{issue.detail}</p></div>
                           <div className="invoice-builder-rendered-finding-actions">
-                            {Number(issue.pageNumber)>0&&<button type="button" className="btn btn-light border" onClick={()=>jumpToPrintPage(issue.pageNumber)}><i className="bi bi-file-earmark-text me-1"/>View page {issue.pageNumber}</button>}
+                            {Number(issue.pageNumber)>0&&<button type="button" className="btn btn-light border" onClick={()=>{setSelectedPrintIssuePage(Number(issue.pageNumber));jumpToPrintPage(issue.pageNumber);}}><i className="bi bi-file-earmark-text me-1"/>View page {issue.pageNumber}</button>}
                             {issue.blockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.blockId);closeActualPrintPreview();}}><i className="bi bi-pencil me-1"/>Edit element</button>}
                             {issue.overlappingBlockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.overlappingBlockId);closeActualPrintPreview();}}><i className="bi bi-layers me-1"/>Edit overlapping element</button>}
                             {canReduceText&&<button type="button" className="btn btn-outline-primary" onClick={()=>{const result=reduceInvoiceBlockFontSize(activeTemplate.blocks,issue.blockId,1);if(result.changed){updateActive({blocks:result.blocks});selectSingleBlock(issue.blockId);closeActualPrintPreview();setMessage("Text size reduced by up to 1 pt. Reopen Actual print to check the result. Use Undo to restore the previous size.");}}}><i className="bi bi-type me-1"/>Reduce text by up to 1 pt</button>}
@@ -3402,6 +3424,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           </div>
                         </li>;
                       })}</ul>
+                      ):(
+                        <div className="invoice-builder-page-review-empty">
+                          <i className="bi bi-check-circle-fill"/>
+                          <div><strong>No issues to review on page {selectedPrintIssuePage}</strong><p>This page has no page-specific findings. Invoice-wide checks remain included above.</p></div>
+                        </div>
+                      )}
                     </section>
                   ):(
                     <div className="invoice-builder-rendered-audit-success">

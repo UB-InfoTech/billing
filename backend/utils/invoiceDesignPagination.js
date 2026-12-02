@@ -109,6 +109,31 @@ function characterWidthUnits(character){
   return 0.52;
 }
 
+const invoiceGraphemeSegmenter=typeof Intl!=="undefined"&&typeof Intl.Segmenter==="function"
+  ?new Intl.Segmenter(undefined,{granularity:"grapheme"})
+  :null;
+const INDIC_VIRAMA=/[\u094d\u09cd\u0a4d\u0acd\u0b4d\u0bcd\u0c4d\u0ccd\u0d4d\u0dca\u1039\u17d2]/u;
+
+function graphemeWidthUnits(grapheme){
+  const characters=Array.from(grapheme);
+  if(characters.length<=1)return characterWidthUnits(grapheme);
+  if(grapheme.includes("\u200d")&&/\p{Extended_Pictographic}/u.test(grapheme))return 1;
+  if(grapheme.includes("\u20e3"))return 1;
+  const indicLetters=characters.filter(character=>
+    /\p{Letter}/u.test(character)&&FULL_WIDTH_SCRIPT.test(character)
+  ).length;
+  if(INDIC_VIRAMA.test(grapheme)&&indicLetters>=2)return 1.05;
+  return characters.reduce((sum,character)=>sum+characterWidthUnits(character),0);
+}
+
+function estimateWordWidthUnits(word){
+  if(!invoiceGraphemeSegmenter){
+    return Array.from(word).reduce((sum,character)=>sum+characterWidthUnits(character),0);
+  }
+  return Array.from(invoiceGraphemeSegmenter.segment(word))
+    .reduce((sum,segment)=>sum+graphemeWidthUnits(segment.segment),0);
+}
+
 function estimateWrappedLineCount(value,availableUnits){
   const maxUnits=Math.max(1,Number(availableUnits)||1);
   let lineCount=0;
@@ -117,7 +142,7 @@ function estimateWrappedLineCount(value,availableUnits){
     if(!words.length){lineCount+=1;return;}
     let used=0;
     words.forEach(word=>{
-      const wordUnits=Array.from(word).reduce((sum,character)=>sum+characterWidthUnits(character),0);
+      const wordUnits=estimateWordWidthUnits(word);
       if(used>0&&used+0.3+wordUnits>maxUnits){lineCount+=1;used=0;}
       if(wordUnits>maxUnits){
         const wrappedLines=Math.ceil(wordUnits/maxUnits);

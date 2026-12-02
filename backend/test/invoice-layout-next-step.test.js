@@ -28,6 +28,29 @@ test("item-row pagination reserves additional height for Gujarati descriptions",
  assert.ok(gujaratiRow.columnEstimates[0].availableWidthMm>0);
 });
 
+test("item-row estimation treats Gujarati conjuncts as shaped grapheme clusters",()=>{
+ const metrics={tableWidthMm:45};
+ const columns=[{key:"description",label:"Description",width:40,visible:true}];
+ const table={type:"items_table",fontSize:8,tableCellPadding:4,tableBorderWidth:1,columns};
+ const conjunct=estimateInvoiceItemRow({orderName:"ક્ષ".repeat(10)},columns,metrics,table,{},1);
+ const separateLetters=estimateInvoiceItemRow({orderName:"કષ".repeat(10)},columns,metrics,table,{},1);
+ assert.ok(conjunct.lineCount<separateLetters.lineCount,
+  "joined Gujarati consonants should not be counted as two full-width glyphs");
+ assert.ok(conjunct.rowHeightMm<separateLetters.rowHeightMm,
+  "row-height estimates should reflect the compact rendered conjuncts");
+});
+
+test("item-row estimation counts joined family emoji as one rendered glyph",()=>{
+ const metrics={tableWidthMm:45};
+ const columns=[{key:"description",label:"Description",width:40,visible:true}];
+ const table={type:"items_table",fontSize:8,tableCellPadding:4,tableBorderWidth:1,columns};
+ const joined=estimateInvoiceItemRow({orderName:"👨‍👩‍👧‍👦".repeat(10)},columns,metrics,table,{},1);
+ const separate=estimateInvoiceItemRow({orderName:"👨👩👧👦".repeat(10)},columns,metrics,table,{},1);
+ assert.ok(joined.lineCount<separate.lineCount,
+  "a joined emoji sequence should not be measured as four separate pictographs");
+ assert.ok(joined.rowHeightMm<separate.rowHeightMm);
+});
+
 test("rendered print audit catches overlapping, reordered and over-wide item rows",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
  const result=analyzeRenderedInvoiceMetrics({pages:[{pageNumber:1,width:794,height:1123,blocks:[

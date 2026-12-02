@@ -594,7 +594,7 @@ function auditInvoiceItemRowsAgainstPrinterSafeArea(table,page,pageNumber,printM
   });
 }
 
-function auditInvoiceClosingBlockGroup(pageBlocks,pageNumber,warnings){
+function auditInvoiceClosingBlockGroup(pageBlocks,pageNumber,page,warnings){
   const closingBlocks=(Array.isArray(pageBlocks)?pageBlocks:[]).filter(block=>
     block&&(
       block.type==="totals"||
@@ -616,6 +616,11 @@ function auditInvoiceClosingBlockGroup(pageBlocks,pageNumber,warnings){
       if(overlapWidth<=RECT_TOLERANCE_PX||overlapHeight<=RECT_TOLERANCE_PX)continue;
       const firstLabel=String(first.label|| (first.type==="totals"?"Invoice totals":first.fieldKey||"Closing detail"));
       const secondLabel=String(second.label|| (second.type==="totals"?"Invoice totals":second.fieldKey||"Closing detail"));
+      const contentAreaHeightPx=Number(page?.contentAreaHeightPx);
+      const requiredShiftPx=Math.max(0,firstBounds.bottom-secondBounds.top)+6;
+      const suggestedShiftYPercent=Number.isFinite(contentAreaHeightPx)&&contentAreaHeightPx>0
+        ?Number((Math.ceil(requiredShiftPx/contentAreaHeightPx*1000)/10).toFixed(1))
+        :null;
       addWarning(warnings,{
         id:"closing-block-overlap-"+pageNumber+"-"+first.id+"-"+second.id,
         severity:"error",
@@ -624,7 +629,8 @@ function auditInvoiceClosingBlockGroup(pageBlocks,pageNumber,warnings){
         pageNumber,blockId:first.id,blockType:first.type,
         overlappingBlockId:second.id,overlappingBlockType:second.type,
         overlapWidthPx:Number(overlapWidth.toFixed(2)),
-        overlapHeightPx:Number(overlapHeight.toFixed(2))
+        overlapHeightPx:Number(overlapHeight.toFixed(2)),
+        suggestedShiftYPercent
       });
     }
   }
@@ -1387,7 +1393,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     itemTables.forEach(table=>
       auditInvoiceItemRowsAgainstPrinterSafeArea(table,page,pageNumber,printMargins,warnings)
     );
-    auditInvoiceClosingBlockGroup(pageBlocks,pageNumber,warnings);
+    auditInvoiceClosingBlockGroup(pageBlocks,pageNumber,page,warnings);
     pageBlocks.forEach(block=>{
       const bounds=block.bounds||{};
       const blockName=block.label||block.id||"Invoice element";

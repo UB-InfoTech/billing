@@ -552,6 +552,48 @@ export function buildInvoiceRenderedLayoutOptimizationSuggestions(blocks=[],rend
   });
  });
 
+ const closingOverlapWarnings=warnings.filter(issue=>
+  issue?.title==="Invoice closing details overlap"&&
+  issue.blockId&&issue.overlappingBlockId&&
+  Number.isFinite(Number(issue.suggestedShiftYPercent))&&Number(issue.suggestedShiftYPercent)>0
+ );
+ const closingMovesByTarget=new Map();
+ closingOverlapWarnings.forEach(issue=>{
+  const targetId=issue.overlappingBlockId;
+  const group=closingMovesByTarget.get(targetId)||{shiftYPercent:0,anchors:new Map()};
+  group.shiftYPercent=Math.max(group.shiftYPercent,Number(issue.suggestedShiftYPercent));
+  group.anchors.set(issue.blockId,true);
+  closingMovesByTarget.set(targetId,group);
+ });
+ closingMovesByTarget.forEach((group,targetId)=>{
+  const target=source.find(block=>block?.id===targetId);
+  const anchors=Array.from(group.anchors.keys()).map(id=>source.find(block=>block?.id===id));
+  const shiftYPercent=group.shiftYPercent;
+  if(!target||target.visible===false||target.locked===true||target.groupId||
+    !["totals","field"].includes(target.type)||
+    !["x","y","w","h"].every(key=>Number.isFinite(Number(target[key])))||
+    !anchors.length||anchors.some(anchor=>!anchor||anchor.visible===false)||
+    !Number.isFinite(shiftYPercent)||shiftYPercent<=0)return;
+  const nextY=Number((Number(target.y)+shiftYPercent).toFixed(1));
+  if(nextY<=Number(target.y)||nextY+Number(target.h)>100)return;
+  const candidate={...target,y:nextY};
+  if(hasLayoutCollision(candidate,source,target.id))return;
+  suggestions.push({
+   id:"closing-group-clear-"+target.id,
+   action:"move-closing-after-overlap",
+   blockId:target.id,
+   title:"Move "+labelFor(target)+" clear of other closing details",
+   detail:"Move this element below the overlapping invoice section with a measured 6 px clearance. The proposed position stays on the page and does not collide with another visible element.",
+   expected:{x:target.x,y:target.y,w:target.w,h:target.h},
+   expectedAnchors:anchors.map(anchor=>({
+    id:anchor.id,x:anchor.x,y:anchor.y,w:anchor.w,h:anchor.h
+   })),
+   anchorLabels:anchors.map(labelFor),
+   nextY,
+   shiftYPercent
+  });
+ });
+
  return suggestions;
 }
 
@@ -685,7 +727,32 @@ export function applyInvoiceLayoutOptimizationSuggestion(blocks=[],suggestion,de
   const candidate={...current,y:Number(suggestion.nextY)};
   if(hasLayoutCollision(candidate,source,current.id))return {blocks:source,changed:false,reason:"The proposed closing position now overlaps another element."};
   patch={y:Number(suggestion.nextY)};
- }else if(suggestion.action==="fit-text"){
+ }else if(suggestion.action==="move-closing-after-overlap"){
+  const expected=suggestion.expected||{};
+  const expectedAnchors=Array.isArray(suggestion.expectedAnchors)?suggestion.expectedAnchors:[];
+  const anchors=expectedAnchors.map(expectedAnchor=>({
+   expected:expectedAnchor,
+   current:source.find(block=>block?.id===expectedAnchor?.id)
+  }));
+  const anchorsStillMatch=anchors.length>0&&anchors.every(({expected:anchor,current:currentAnchor})=>
+   currentAnchor&&currentAnchor.visible!==false&&
+   ["x","y","w","h"].every(key=>sameNumber(currentAnchor[key],anchor[key]))
+  );
+  if(current.visible===false||current.locked===true||current.groupId||
+    !["totals","field"].includes(current.type)||
+    !["x","y","w","h"].every(key=>sameNumber(current[key],expected[key]))||
+    !anchorsStillMatch||
+    !Number.isFinite(Number(suggestion.nextY))||Number(suggestion.nextY)<=Number(current.y)||
+    Number(suggestion.nextY)+Number(current.h)>100){
+   return {blocks:source,changed:false,reason:"The closing elements changed or became protected after this suggestion was created."};
+  }
+  if(!anchors.some(({current:anchor})=>getLayoutOverlap(current,anchor))){
+   return {blocks:source,changed:false,reason:"The closing elements no longer overlap, so this repositioning is not needed."};
+  }
+  const candidate={...current,y:Number(suggestion.nextY)};
+  if(hasLayoutCollision(candidate,source,current.id))return {blocks:source,changed:false,reason:"The proposed closing position now overlaps another element."};
+  patch={y:Number(suggestion.nextY)};
+}else if(suggestion.action==="fit-text"){
   const currentSize=Number(current.fontSize||10);
   if(current.visible===false||!["field","text"].includes(current.type)||!sameNumber(currentSize,suggestion.expectedFontSize)||
     !Number.isFinite(Number(suggestion.nextFontSize))||Number(suggestion.nextFontSize)<6||Number(suggestion.nextFontSize)>=currentSize){
@@ -761,6 +828,9 @@ export function buildInvoiceLayoutOptimizationPlanPreview(blocks=[],suggestions=
   }else if(before&&after&&suggestion.action==="move-closing-clear-of-items"){
    const affected=Array.isArray(suggestion.measuredItemNumbers)?suggestion.measuredItemNumbers:[];
    summary="Move "+labelFor(before)+" from "+Number(before.y).toFixed(1)+"% to "+Number(after.y).toFixed(1)+"% (+"+Number(suggestion.shiftYPercent).toFixed(1)+"%) to clear the measured overlap"+(affected.length?" with item"+(affected.length===1?" ":"s ")+affected.join(", "):"")+".";
+  }else if(before&&after&&suggestion.action==="move-closing-after-overlap"){
+   const anchors=Array.isArray(suggestion.anchorLabels)?suggestion.anchorLabels:[];
+   summary="Move "+labelFor(before)+" from "+Number(before.y).toFixed(1)+"% to "+Number(after.y).toFixed(1)+"% (+"+Number(suggestion.shiftYPercent).toFixed(1)+"%) below "+(anchors.join(" and ")||"the overlapping closing details")+".";
   }else if(before&&after&&["normalize-item-columns","optimize-item-column"].includes(suggestion.action)){
    const beforeColumns=Array.isArray(before.columns)&&before.columns.length?before.columns:defaultColumns;
    const afterColumns=Array.isArray(after.columns)&&after.columns.length?after.columns:defaultColumns;

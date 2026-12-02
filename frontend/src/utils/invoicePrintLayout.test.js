@@ -1176,6 +1176,19 @@ test("actual print audit warns when an item row enters the printer-safe area and
   assert.equal(audit.hasErrors,true);
 });
 
+test("closing-detail overlap audit provides a measured safe repositioning distance",()=>{
+  const audit=analyzeRenderedInvoiceMetrics({pages:[{
+    pageNumber:1,width:793.7,height:1122.5,contentAreaHeightPx:1000,
+    blocks:[
+      {id:"totals",type:"totals",label:"Invoice totals",hasContent:true,bounds:{left:500,top:700,right:760,bottom:810}},
+      {id:"bank",type:"field",fieldKey:"bank_details",label:"Bank details",hasContent:true,bounds:{left:520,top:790,right:760,bottom:900}}
+    ]
+  }]});
+  const issue=audit.warnings.find(item=>item.id==="closing-block-overlap-1-totals-bank");
+  assert.ok(issue);
+  assert.equal(issue.suggestedShiftYPercent,2.6);
+});
+
 test("actual print audit blocks overlapping totals, bank details and signature boxes",()=>{
   const audit=analyzeRenderedInvoiceMetrics({pages:[{
     pageNumber:2,width:793.7,height:1122.5,
@@ -1718,6 +1731,68 @@ test("rendered layout optimizer previews and applies a safe closing-element shif
   const rejected=applyInvoiceLayoutOptimizationSuggestion(stale,suggestion);
   assert.equal(rejected.changed,false);
   assert.match(rejected.reason,/changed after this measurement/);
+});
+
+test("rendered layout optimizer safely separates overlapping invoice closing details",()=>{
+  const blocks=[
+    {id:"totals",type:"totals",label:"Invoice totals",x:60,y:60,w:35,h:10},
+    {id:"bank",type:"field",fieldKey:"bank_details",label:"Bank details",x:60,y:68,w:35,h:12},
+    {id:"signature",type:"field",fieldKey:"signature",label:"Signature",x:60,y:84,w:35,h:8}
+  ];
+  const warnings=[{
+    id:"closing-block-overlap-1-totals-bank",
+    title:"Invoice closing details overlap",
+    blockId:"totals",
+    overlappingBlockId:"bank",
+    suggestedShiftYPercent:2.6
+  }];
+  const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(blocks,warnings);
+  assert.equal(suggestions.length,1);
+  const suggestion=suggestions[0];
+  assert.equal(suggestion.action,"move-closing-after-overlap");
+  assert.equal(suggestion.blockId,"bank");
+  assert.equal(suggestion.nextY,70.6);
+  assert.deepEqual(suggestion.anchorLabels,["Invoice totals"]);
+
+  const preview=buildInvoiceLayoutOptimizationPlanPreview(blocks,suggestions);
+  assert.equal(preview.appliedCount,1);
+  assert.equal(preview.skippedCount,0);
+  assert.equal(preview.blocks[1].y,70.6);
+  assert.match(preview.changes[0].summary,/Bank details from 68\.0% to 70\.6%/);
+  assert.match(preview.changes[0].summary,/below Invoice totals/);
+  assert.equal(blocks[1].y,68,"reviewing the proposed layout must not alter the saved design");
+
+  const applied=applyInvoiceLayoutOptimizationSuggestion(blocks,suggestion);
+  assert.equal(applied.changed,true);
+  assert.equal(applied.blocks[1].y,70.6);
+  assert.equal(blocks[1].y,68);
+
+  const changedAnchor=blocks.map(block=>block.id==="totals"?{...block,y:59}:block);
+  const stale=applyInvoiceLayoutOptimizationSuggestion(changedAnchor,suggestion);
+  assert.equal(stale.changed,false);
+  assert.match(stale.reason,/changed or became protected/);
+});
+
+test("closing-detail layout optimizer declines moves that hit another element or exceed the page",()=>{
+  const makeBlocks=(signature)=>[
+    {id:"totals",type:"totals",x:60,y:60,w:35,h:10},
+    {id:"bank",type:"field",fieldKey:"bank_details",x:60,y:68,w:35,h:12},
+    signature
+  ];
+  const warning=[{
+    title:"Invoice closing details overlap",blockId:"totals",overlappingBlockId:"bank",
+    suggestedShiftYPercent:2.6
+  }];
+  const collision=buildInvoiceRenderedLayoutOptimizationSuggestions(
+    makeBlocks({id:"signature",type:"field",fieldKey:"signature",x:60,y:72,w:35,h:10}),
+    warning
+  );
+  assert.equal(collision.some(item=>item.action==="move-closing-after-overlap"),false);
+  const offPage=buildInvoiceRenderedLayoutOptimizationSuggestions([
+    {id:"totals",type:"totals",x:60,y:85,w:35,h:10},
+    {id:"bank",type:"field",fieldKey:"bank_details",x:60,y:90,w:35,h:8}
+  ],[{title:"Invoice closing details overlap",blockId:"totals",overlappingBlockId:"bank",suggestedShiftYPercent:5}]);
+  assert.equal(offPage.some(item=>item.action==="move-closing-after-overlap"),false);
 });
 
 test("rendered layout optimizer refuses a closing-element shift that would collide or leave the page",()=>{

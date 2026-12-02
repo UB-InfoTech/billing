@@ -1041,6 +1041,15 @@ test("page navigation exposes readable invoice item ranges without guessing miss
   assert.equal(pages[0].firstItemNumber, 1);
   assert.equal(pages[0].lastItemNumber, 4);
   assert.equal(Object.hasOwn(pages[2], "itemRangeLabel"), false);
+
+  const affectedPageSummaries = buildInvoicePageNavigation([
+    { pageNumber: 1, itemCount: 1 },
+    { pageNumber: 2, itemCount: 1 }
+  ], [{ affectedPages: [1, 2], severity: "error" }]);
+  assert.deepEqual(
+    affectedPageSummaries.map(page => [page.errorCount, page.issueCount]),
+    [[1, 1], [1, 1]]
+  );
 });
 
 test("page-specific print review keeps global and multi-page findings visible", async () => {

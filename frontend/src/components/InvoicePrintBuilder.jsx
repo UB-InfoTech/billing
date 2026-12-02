@@ -8,7 +8,7 @@ import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvo
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics} from "../utils/invoiceRenderedPrintCheck.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
-import {buildInvoicePageNavigation} from "../utils/invoicePreviewNavigation.js";
+import {buildInvoicePageNavigation,filterInvoicePreviewWarnings} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceMarqueeSelection} from "../utils/invoiceBlockGeometry.js";
@@ -283,6 +283,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [printPreviewReady,setPrintPreviewReady]=useState(false);
   const [printPreviewAudit,setPrintPreviewAudit]=useState(null);
   const [showAllPrintWarnings,setShowAllPrintWarnings]=useState(false);
+  const [selectedPrintIssuePage,setSelectedPrintIssuePage]=useState(null);
   const [printPreviewIsSample,setPrintPreviewIsSample]=useState(false);
   const [columnOptimizationPreview,setColumnOptimizationPreview]=useState(null);
   const [printPreviewError,setPrintPreviewError]=useState("");
@@ -345,6 +346,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setPrintPreviewReady(false);
     setPrintPreviewAudit(null);
     setShowAllPrintWarnings(false);
+    setSelectedPrintIssuePage(null);
     setPrintPreviewIsSample(false);
     setPreviewError("");
     const requestId=++previewRequestRef.current;
@@ -372,6 +374,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setPrintPreviewLoading(true);
     setPrintPreviewAudit(null);
     setShowAllPrintWarnings(false);
+    setSelectedPrintIssuePage(null);
     setPrintPreviewIsSample(useSampleInvoice);
     setPrintPreviewReady(false);
     setPrintPreviewError("");
@@ -413,6 +416,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setPrintPreviewReady(false);
     setPrintPreviewAudit(null);
     setShowAllPrintWarnings(false);
+    setSelectedPrintIssuePage(null);
     setPrintPreviewIsSample(false);
     setPageRebalanceMessage("");
   };
@@ -628,6 +632,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     activeTemplate.background?.pageNumber
   ]);
   const printPageNavigation=buildInvoicePageNavigation(printPreviewAudit?.pageLayouts,printPreviewAudit?.warnings);
+  const visiblePrintWarnings=useMemo(
+    ()=>filterInvoicePreviewWarnings(printPreviewAudit?.warnings||[],selectedPrintIssuePage),
+    [printPreviewAudit?.warnings,selectedPrintIssuePage]
+  );
   const measuredPageRebalancePlan=useMemo(
     ()=>buildMeasuredPageRebalancePlan(printPreviewAudit?.measurementPages||[]),
     [printPreviewAudit?.measurementPages]

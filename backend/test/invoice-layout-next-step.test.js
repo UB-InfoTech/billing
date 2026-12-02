@@ -83,7 +83,7 @@ test("item table estimates respect CSS text-transform for uppercase and capitali
 
 test("expanded item pages reserve the wrapped header height instead of a fixed header allowance",()=>{
  const baseBlock={id:"items",type:"items_table",x:6,y:20,w:88,h:5,visible:true,fontSize:8,tableCellPadding:4,tableBorderWidth:1,lineHeight:1.25};
- const item={orderName:"embroideredfabric".repeat(160)};
+ const item={orderName:"embroideredfabric".repeat(12)};
  const shortHeader=buildInvoiceDesignPages({pageSize:"A4",orientation:"portrait",blocks:[{
   ...baseBlock,columns:[{key:"description",label:"Item",width:100,visible:true,order:0}]
  }]},[item])[0];

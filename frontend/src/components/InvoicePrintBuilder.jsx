@@ -7,7 +7,7 @@ import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics} from "../utils/invoiceRenderedPrintCheck.js";
-import {analyzeInvoicePagination} from "../utils/invoicePaginationHints.js";
+import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
@@ -286,6 +286,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [printPreviewIsSample,setPrintPreviewIsSample]=useState(false);
   const [columnOptimizationPreview,setColumnOptimizationPreview]=useState(null);
   const [printPreviewError,setPrintPreviewError]=useState("");
+  const [pageRebalanceBusy,setPageRebalanceBusy]=useState(false);
+  const [pageRebalanceMessage,setPageRebalanceMessage]=useState("");
   const canvasRef=useRef(null);
   const canvasScrollRef=useRef(null);
   const printPreviewFrameRef=useRef(null);
@@ -373,6 +375,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setPrintPreviewIsSample(useSampleInvoice);
     setPrintPreviewReady(false);
     setPrintPreviewError("");
+    setPageRebalanceMessage("");
     try{
       const previewPath=useSampleInvoice
         ?"/api/order/sample-invoice-preview"
@@ -411,6 +414,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setPrintPreviewAudit(null);
     setShowAllPrintWarnings(false);
     setPrintPreviewIsSample(false);
+    setPageRebalanceMessage("");
   };
 
   const handleActualPreviewLoad=async event=>{
@@ -434,11 +438,124 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       const measurements=measureRenderedInvoiceDocument(previewDocument);
       const audit=analyzeRenderedInvoiceMetrics(measurements,{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation,printMargins:activeTemplate.printMargins||{}});
       const warnings=[...audit.warnings,...analyzeInvoicePagination(measurements.pages)];
-      setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error")});
+      setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error"),measurementPages:measurements.pages});
       setPrintPreviewReady(true);
     }catch(_auditError){
       setPrintPreviewError("The invoice loaded, but its layout could not be measured. Close the preview and try again.");
       setPrintPreviewReady(false);
+    }
+  };
+
+
+  const applyMeasuredPageRebalance=async()=>{
+    const plan=measuredPageRebalancePlan;
+    const previewDocument=printPreviewFrameRef.current?.contentDocument;
+    const previewWindow=printPreviewFrameRef.current?.contentWindow;
+    if(pageRebalanceBusy||!printPreviewReady||printPreviewAudit?.hasErrors||
+      !previewDocument||!previewWindow||!plan?.moves?.length)return;
+
+    setPageRebalanceBusy(true);
+    setPageRebalanceMessage("");
+    setPrintPreviewReady(false);
+    const appliedMoves=[];
+    const changedSheets=new Set();
+    const sheets=Array.from(previewDocument.querySelectorAll(".design-sheet"));
+    const sheetByNumber=new Map(sheets.map((sheet,index)=>[
+      Number(sheet.getAttribute("data-page-number"))||index+1,sheet
+    ]));
+    const getItemBody=sheet=>sheet?.querySelector(
+      '.design-block[data-block-type="items_table"] .design-items tbody'
+    );
+    const waitForLayout=async()=>{
+      if(typeof previewWindow.requestAnimationFrame!=="function")return;
+      await new Promise(resolve=>previewWindow.requestAnimationFrame(
+        ()=>previewWindow.requestAnimationFrame(resolve)
+      ));
+    };
+    const updateSheetItemMetadata=sheet=>{
+      const body=getItemBody(sheet);
+      if(!body)return;
+      const rows=Array.from(body.querySelectorAll("tr[data-item-number]"));
+      const itemNumbers=rows.map(row=>Number(row.getAttribute("data-item-number"))).filter(Number.isFinite);
+      const estimatedHeight=rows.reduce((sum,row)=>{
+        const value=Number(row.getAttribute("data-estimated-height-mm"));
+        return sum+(Number.isFinite(value)?Math.max(0,value):0);
+      },0);
+      sheet.setAttribute("data-page-item-count",String(rows.length));
+      sheet.setAttribute("data-page-first-item",String(itemNumbers[0]||0));
+      sheet.setAttribute("data-page-last-item",String(itemNumbers[itemNumbers.length-1]||0));
+      sheet.setAttribute("data-page-row-height-estimate-mm",estimatedHeight.toFixed(2));
+    };
+    const measureCurrentPreview=()=>{
+      const measurements=measureRenderedInvoiceDocument(previewDocument);
+      const audit=analyzeRenderedInvoiceMetrics(measurements,{
+        pageSize:activeTemplate.pageSize,
+        orientation:activeTemplate.orientation,
+        printMargins:activeTemplate.printMargins||{}
+      });
+      const warnings=[...audit.warnings,...analyzeInvoicePagination(measurements.pages)];
+      return {
+        ...audit,
+        warnings,
+        hasErrors:warnings.some(issue=>issue.severity==="error"),
+        measurementPages:measurements.pages
+      };
+    };
+
+    let refreshedSuccessfully=false;
+    try{
+      for(const move of plan.moves){
+        const sourceSheet=sheetByNumber.get(Number(move.fromPageNumber));
+        const targetSheet=sheetByNumber.get(Number(move.toPageNumber));
+        const sourceBody=getItemBody(sourceSheet);
+        const targetBody=getItemBody(targetSheet);
+        const row=Array.from(sourceBody?.querySelectorAll("tr[data-item-number]")||[])
+          .find(candidate=>Number(candidate.getAttribute("data-item-number"))===Number(move.itemNumber));
+        if(!sourceBody||!targetBody||!row||!targetBody.firstElementChild){
+          throw new Error("A page changed while the balance was being prepared.");
+        }
+        appliedMoves.push({row,sourceBody,originalNextSibling:row.nextSibling});
+        targetBody.insertBefore(row,targetBody.firstElementChild);
+        changedSheets.add(sourceSheet);
+        changedSheets.add(targetSheet);
+      }
+
+      changedSheets.forEach(updateSheetItemMetadata);
+      await waitForLayout();
+      const nextAudit=measureCurrentPreview();
+      const itemCountMatches=!Number.isFinite(nextAudit.expectedInvoiceItemCount)||
+        nextAudit.renderedInvoiceItemCount===nextAudit.expectedInvoiceItemCount;
+      if(nextAudit.hasErrors||!itemCountMatches){
+        throw new Error("The rebalanced preview did not pass every item and layout check.");
+      }
+      setPrintPreviewAudit(nextAudit);
+      setPageRebalanceMessage(
+        "Balanced "+appliedMoves.length+" item row"+(appliedMoves.length===1?"":"s")+
+        " using the heights measured in this preview. Invoice data and the saved design were not changed."
+      );
+      refreshedSuccessfully=true;
+    }catch(rebalanceError){
+      for(let index=appliedMoves.length-1;index>=0;index-=1){
+        const move=appliedMoves[index];
+        const anchor=move.originalNextSibling?.parentNode===move.sourceBody
+          ?move.originalNextSibling:null;
+        move.sourceBody.insertBefore(move.row,anchor);
+      }
+      changedSheets.forEach(updateSheetItemMetadata);
+      try{
+        await waitForLayout();
+        setPrintPreviewAudit(measureCurrentPreview());
+        setPageRebalanceMessage(
+          "The preview could not confirm a safe page balance, so the original row positions were restored. "+
+          (rebalanceError?.message||"No changes were kept.")
+        );
+        refreshedSuccessfully=true;
+      }catch(_restoreError){
+        setPrintPreviewError("The page-balance check could not be completed. Close and reopen Actual print before printing.");
+      }
+    }finally{
+      setPageRebalanceBusy(false);
+      setPrintPreviewReady(refreshedSuccessfully);
     }
   };
 
@@ -511,6 +628,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     activeTemplate.background?.pageNumber
   ]);
   const printPageNavigation=buildInvoicePageNavigation(printPreviewAudit?.pageLayouts,printPreviewAudit?.warnings);
+  const measuredPageRebalancePlan=useMemo(
+    ()=>buildMeasuredPageRebalancePlan(printPreviewAudit?.measurementPages||[]),
+    [printPreviewAudit?.measurementPages]
+  );
   const visibleTemplatePresets=INVOICE_DESIGN_PRESETS.filter(preset=>(templateCategory==="All industries"||preset.category===templateCategory)&&(!templateSearch.trim()||(preset.name+" "+preset.category+" "+preset.description).toLowerCase().includes(templateSearch.trim().toLowerCase())));
   const selectedTemplatePreset=visibleTemplatePresets.find(preset=>preset.key===selectedTemplateKey)||visibleTemplatePresets[0]||null;
   const openTemplateLibrary=()=>{
@@ -3189,6 +3310,22 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       <strong>{printPreviewAudit.pageCount}</strong><span>Pages checked</span>
                     </div>
                   </div>
+
+                  {measuredPageRebalancePlan.moves.length>0&&!printPreviewAudit.hasErrors&&(
+                    <section className="invoice-builder-coordinated-optimizer" aria-label="Measured invoice page balancing">
+                      <div className="invoice-builder-coordinated-optimizer-heading">
+                        <div>
+                          <strong>Balance item pages</strong>
+                          <small>{measuredPageRebalancePlan.moves.length} complete item row(s) can move to use page space more evenly</small>
+                        </div>
+                        <button type="button" className="btn btn-primary" onClick={applyMeasuredPageRebalance} disabled={pageRebalanceBusy||!printPreviewReady}>
+                          {pageRebalanceBusy?"Balancing…":"Balance pages"}
+                        </button>
+                      </div>
+                      <p>This uses the row heights measured in the open preview, keeps item order and closing space intact, and changes only this preview. The pages are checked again before printing is enabled.</p>
+                    </section>
+                  )}
+                  {pageRebalanceMessage&&<p className="invoice-builder-coordinated-review-note" role="status">{pageRebalanceMessage}</p>}
                   {renderedLayoutOptimizationSuggestions.length>0&&(
                     <section className="invoice-builder-coordinated-optimizer" aria-label="Suggested layout improvements">
                       <div className="invoice-builder-coordinated-optimizer-heading">

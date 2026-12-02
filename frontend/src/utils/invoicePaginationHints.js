@@ -32,6 +32,118 @@ function measuredRowHeightMm(row) {
     : null;
 }
 
+
+/**
+ * Builds a preview-only row-move plan from browser-measured row heights.
+ * The plan never changes invoice data or a saved design. It only proposes
+ * moving complete, consecutive rows between adjacent, normally-sized pages.
+ */
+export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
+  const source = Array.isArray(pages) ? pages : [];
+  const safetyGapMm = Math.max(1, Number(options.safetyGapMm) || 1.5);
+  const normalized = source.map((page, index) => {
+    const blocks = Array.isArray(page?.blocks) ? page.blocks : [];
+    const table = blocks.find(block => block?.type === "items_table");
+    const rawCapacity = page?.itemCapacityMm;
+    const capacity = rawCapacity === null || rawCapacity === undefined || rawCapacity === ""
+      ? null
+      : Number.isFinite(Number(rawCapacity)) ? Number(rawCapacity) : null;
+    return {
+      pageNumber: Number(page?.pageNumber) || index + 1,
+      capacityMm: capacity,
+      expanded: Boolean(page?.expandedTableForItem),
+      closingOnly: Boolean(page?.closingOnly),
+      table,
+      rows: Array.isArray(table?.rows) ? table.rows.slice() : []
+    };
+  });
+
+  const allRows = normalized.flatMap(page => page.rows);
+  const itemNumbers = allRows.map(row => Number(row?.itemNumber));
+  if (!allRows.length || itemNumbers.some(number => !Number.isInteger(number) || number < 1)) {
+    return { moves: [], movedItemNumbers: [], pages: [] };
+  }
+  if (itemNumbers.some((number, index) => index > 0 && number !== itemNumbers[index - 1] + 1)) {
+    return { moves: [], movedItemNumbers: [], pages: [] };
+  }
+
+  const hasSafeMeasuredRows = page => {
+    if (page.closingOnly || page.expanded || !page.table ||
+      !Number.isFinite(page.capacityMm) || page.capacityMm <= 0 || !page.rows.length) return false;
+    const tableBounds = page.table.bounds || {};
+    return page.rows.every(row => {
+      const height = measuredRowHeightMm(row);
+      if (!Number.isFinite(height) || row?.geometryAvailable === false) return false;
+      const fragments = Number(row?.renderedFragmentCount);
+      if (Number.isFinite(fragments) && fragments > 1) return false;
+      if (Array.isArray(row?.cellOverflowAxes) && row.cellOverflowAxes.length) return false;
+      const bottom = Number(row?.bottom);
+      const tableBottom = Number(tableBounds.bottom);
+      if (Number.isFinite(bottom) && Number.isFinite(tableBottom) && bottom > tableBottom + 2) return false;
+      return true;
+    });
+  };
+
+  const safePages = normalized.map(hasSafeMeasuredRows);
+  const moves = [];
+  const totalRows = allRows.length;
+  const maximumMoves = Math.max(1, totalRows * normalized.length);
+  let changed = true;
+
+  while (changed && moves.length < maximumMoves) {
+    changed = false;
+    for (let pageIndex = 0; pageIndex < normalized.length - 1; pageIndex += 1) {
+      const previous = normalized[pageIndex];
+      const next = normalized[pageIndex + 1];
+      if (!safePages[pageIndex] || !safePages[pageIndex + 1] ||
+        previous.rows.length <= 1 || !next.rows.length) continue;
+
+      let previousHeight = previous.rows.reduce((sum, row) => sum + measuredRowHeightMm(row), 0);
+      let nextHeight = next.rows.reduce((sum, row) => sum + measuredRowHeightMm(row), 0);
+      while (previous.rows.length > 1 && moves.length < maximumMoves) {
+        const candidate = previous.rows[previous.rows.length - 1];
+        const candidateHeight = measuredRowHeightMm(candidate);
+        const nextFirstItem = Number(next.rows[0]?.itemNumber);
+        if (!Number.isFinite(candidateHeight) ||
+          Number(candidate?.itemNumber) + 1 !== nextFirstItem ||
+          nextHeight + candidateHeight > next.capacityMm - safetyGapMm + 0.01) break;
+
+        const beforeGap = Math.abs(
+          previousHeight / previous.capacityMm - nextHeight / next.capacityMm
+        );
+        const afterGap = Math.abs(
+          (previousHeight - candidateHeight) / previous.capacityMm -
+          (nextHeight + candidateHeight) / next.capacityMm
+        );
+        if (afterGap >= beforeGap - 0.000001) break;
+
+        previous.rows.pop();
+        next.rows.unshift(candidate);
+        previousHeight -= candidateHeight;
+        nextHeight += candidateHeight;
+        moves.push({
+          itemNumber: Number(candidate.itemNumber),
+          fromPageNumber: previous.pageNumber,
+          toPageNumber: next.pageNumber,
+          rowHeightMm: Number(candidateHeight.toFixed(2))
+        });
+        changed = true;
+      }
+    }
+  }
+
+  return {
+    moves,
+    movedItemNumbers: moves.map(move => move.itemNumber),
+    pages: normalized.map(page => ({
+      pageNumber: page.pageNumber,
+      itemNumbers: page.rows.map(row => Number(row.itemNumber)),
+      renderedItemHeightMm: Number(page.rows.reduce((sum, row) => sum + measuredRowHeightMm(row), 0).toFixed(2)),
+      itemCapacityMm: page.capacityMm
+    }))
+  };
+}
+
 export function analyzeInvoicePagination(pages = []) {
   const source = Array.isArray(pages) ? pages : [];
   const normalized = source.map((page, index) => {

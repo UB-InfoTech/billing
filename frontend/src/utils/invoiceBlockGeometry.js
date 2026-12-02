@@ -491,7 +491,10 @@ function getInvoiceBlockMeasurement(block, key, contentWidthMm, contentHeightMm)
   const dimension = key === "x" || key === "w" ? Number(contentWidthMm) : Number(contentHeightMm);
   const value = Number(block[key]);
   if (!Number.isFinite(dimension) || dimension <= 0 || !Number.isFinite(value)) return null;
-  return Number((value * dimension / 100).toFixed(1));
+  const bounds = getInvoiceBlockMeasurementBounds(block, key, contentWidthMm, contentHeightMm);
+  if (!bounds) return null;
+  const safeValue = clamp(value, bounds.min * 100 / dimension, bounds.max * 100 / dimension);
+  return Number((safeValue * dimension / 100).toFixed(1));
 }
 
 /**
@@ -516,8 +519,8 @@ function getInvoiceBlockMeasurementBounds(block, key, contentWidthMm, contentHei
   }[key];
 
   return {
-    min: Number((bounds.min * dimension / 100).toFixed(1)),
-    max: Number((bounds.max * dimension / 100).toFixed(1))
+    min: bounds.min * dimension / 100,
+    max: bounds.max * dimension / 100
   };
 }
 

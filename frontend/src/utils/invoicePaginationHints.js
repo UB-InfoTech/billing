@@ -42,6 +42,7 @@ export function analyzeInvoicePagination(pages = []) {
       blocks,
       tables,
       closingOnly: Boolean(page?.closingOnly),
+      expandedTableForItem: Boolean(page?.expandedTableForItem),
       itemCapacityMm: page?.itemCapacityMm === null || page?.itemCapacityMm === undefined || page?.itemCapacityMm === ""
         ? null
         : Number.isFinite(Number(page.itemCapacityMm)) ? Number(page.itemCapacityMm) : null,
@@ -54,7 +55,7 @@ export function analyzeInvoicePagination(pages = []) {
   // A single-row page is only considered an orphan when it is genuinely
   // between two populated item pages; first and last pages are valid cases.
   normalized.forEach((page, index) => {
-    if (page.rows.length !== 1 || index === 0 || index === normalized.length - 1) return;
+    if (page.rows.length !== 1 || page.expandedTableForItem || index === 0 || index === normalized.length - 1) return;
     if (!normalized[index - 1].rows.length || !normalized[index + 1].rows.length) return;
     const row = page.rows[0];
     warnings.push({
@@ -143,7 +144,8 @@ export function analyzeInvoicePagination(pages = []) {
       previousItemPageIndex -= 1;
     }
     const previousPage = normalized[previousItemPageIndex];
-    if (finalPage && previousPage && finalPage.itemCapacityMm !== null && previousPage.rows.length > 1) {
+    if (finalPage && previousPage && !finalPage.expandedTableForItem && !previousPage.expandedTableForItem &&
+      finalPage.itemCapacityMm !== null && previousPage.rows.length > 1) {
       const finalHeights = finalPage.rows.map(measuredRowHeightMm);
       const previousLastRowHeight = measuredRowHeightMm(previousPage.rows[previousPage.rows.length - 1]);
       if (finalHeights.every(height => Number.isFinite(height)) && Number.isFinite(previousLastRowHeight)) {

@@ -135,8 +135,8 @@ function extractSelectorRules(cssText) {
   const pattern = /([^{}@]+)\{([^{}]*)\}/g;
   let match;
   while ((match = pattern.exec(cssText))) {
-    const selector = match[2].trim().toLowerCase();
-    if (selector) rules.push({ selector, declarations: parseDeclarations(match[3]) });
+    const selector = match[1].trim().toLowerCase();
+    if (selector) rules.push({ selector, declarations: parseDeclarations(match[2]) });
   }
   return rules;
 }

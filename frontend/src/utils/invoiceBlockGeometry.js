@@ -414,6 +414,74 @@ function getInvoiceContextToolbarPosition(blockOrBlocks, options = {}) {
 
 
 /**
+ * Snap an element's absolute top-left position to the selected page grid.
+ * Geometry stays inside the page even when the last grid interval does not
+ * divide the remaining space evenly.
+ */
+function getInvoiceGridSnapPosition(x, y, width, height, step = 2) {
+  const spacing = clamp(toFiniteNumber(step, 2), 0.25, 10);
+  const safeWidth = clamp(toFiniteNumber(width, 0), 0, 100);
+  const safeHeight = clamp(toFiniteNumber(height, 0), 0, 100);
+  const snappedX = clamp(Math.round(toFiniteNumber(x, 0) / spacing) * spacing, 0, 100 - safeWidth);
+  const snappedY = clamp(Math.round(toFiniteNumber(y, 0) / spacing) * spacing, 0, 100 - safeHeight);
+
+  return {
+    x: snappedX,
+    y: snappedY,
+    guides: {
+      vertical: [snappedX],
+      horizontal: [snappedY]
+    }
+  };
+}
+
+/**
+ * Snap a group's outer top-left corner to the selected grid while preserving
+ * every member's relative position.
+ */
+function getInvoiceGroupGridSnapMove(blocks, deltaX = 0, deltaY = 0, step = 2) {
+  const fallback = {
+    deltaX: toFiniteNumber(deltaX, 0),
+    deltaY: toFiniteNumber(deltaY, 0),
+    guides: { vertical: [], horizontal: [] }
+  };
+  if (!Array.isArray(blocks) || !blocks.length) return fallback;
+
+  const items = [];
+  const ids = new Set();
+  for (const block of blocks) {
+    if (!block || block.id === undefined || block.id === null || block.id === "" || ids.has(block.id)) return fallback;
+    ids.add(block.id);
+    const x = Number(block.x);
+    const y = Number(block.y);
+    const w = Number(block.w);
+    const h = Number(block.h);
+    if (![x, y, w, h].every(Number.isFinite) || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 100.001 || y + h > 100.001) {
+      return fallback;
+    }
+    items.push({ x, y, w, h });
+  }
+
+  const left = Math.min(...items.map(item => item.x));
+  const top = Math.min(...items.map(item => item.y));
+  const right = Math.max(...items.map(item => item.x + item.w));
+  const bottom = Math.max(...items.map(item => item.y + item.h));
+  const snapped = getInvoiceGridSnapPosition(
+    left + toFiniteNumber(deltaX, 0),
+    top + toFiniteNumber(deltaY, 0),
+    right - left,
+    bottom - top,
+    step
+  );
+
+  return {
+    deltaX: snapped.x - left,
+    deltaY: snapped.y - top,
+    guides: snapped.guides
+  };
+}
+
+/**
  * Pointer events from a second touch or another active pointer must not
  * move or finish the drag that owns the canvas gesture.
  */
@@ -436,4 +504,4 @@ function getInvoiceDragCancelSnapshot(drag) {
   };
 }
 
-export { getInvoiceBlockResizePatch, getInvoiceBlockAlignmentPatch, getInvoiceContextToolbarPosition, getInvoiceGroupAlignmentPatches, getInvoiceGroupDistributionPatches, getInvoiceGroupMovePatches, getInvoiceGroupResizePatches, getInvoiceGroupSnapMove, getInvoiceMarqueeSelection, isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot };
+export { getInvoiceBlockResizePatch, getInvoiceBlockAlignmentPatch, getInvoiceContextToolbarPosition, getInvoiceGroupAlignmentPatches, getInvoiceGroupDistributionPatches, getInvoiceGroupMovePatches, getInvoiceGroupResizePatches, getInvoiceGroupSnapMove, getInvoiceGridSnapPosition, getInvoiceGroupGridSnapMove, getInvoiceMarqueeSelection, isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot };

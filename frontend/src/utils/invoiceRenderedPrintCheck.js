@@ -275,6 +275,7 @@ export function measureRenderedInvoiceDocument(documentRef){
             autoFitted:row.getAttribute("data-auto-fitted")==="true",
             fontSizePx:Number.parseFloat(rowStyle?.fontSize)||0,
             estimatedHeightMm:readOptionalNumberAttribute(row,"data-estimated-height-mm"),
+            estimatedExceedsTableArea:row.getAttribute("data-estimated-exceeds-area")==="true",
             estimatedLines:readOptionalNumberAttribute(row,"data-estimated-lines"),
             geometryAvailable:Boolean(rect&&rect.width>0&&rect.height>0),
             left:rect?.left??null,
@@ -406,6 +407,19 @@ function auditInvoiceItemRowGeometry(table,pageNumber,warnings){
   }));
   const bounds=table.bounds||{};
   rows.forEach((row,index)=>{
+    if(row.estimatedExceedsTableArea===true){
+      addWarning(warnings,{
+        id:"item-row-estimated-overflow-"+pageNumber+"-"+table.id+"-"+row.itemNumber,
+        severity:"warning",
+        title:"An invoice item may be too tall for one page",
+        detail:"Item "+row.itemNumber+(row.label?" (“"+row.label+"”)":"")+" is estimated to exceed the available item-table height, even after the supported text auto-fit and page expansion. Shorten the item description or adjust the table width, position, text size and spacing, then inspect the actual print preview.",
+        pageNumber,
+        blockId:table.id,
+        blockType:table.type,
+        itemNumber:row.itemNumber,
+        estimatedHeightMm:Number.isFinite(Number(row.estimatedHeightMm))?Number(row.estimatedHeightMm):null
+      });
+    }
     if(row.geometryAvailable===false)return;
     auditInvoiceItemRowHeightEstimate(row,table,pageNumber,warnings);
     const renderedFragmentCount=Number(row.renderedFragmentCount);

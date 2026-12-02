@@ -81,6 +81,51 @@ test("item table estimates respect CSS text-transform for uppercase and capitali
  assert.equal(capitalized.lineCount,uppercase.lineCount);
 });
 
+test("expanded item pages reserve the wrapped header height instead of a fixed header allowance",()=>{
+ const baseBlock={id:"items",type:"items_table",x:6,y:20,w:88,h:5,visible:true,fontSize:8,tableCellPadding:4,tableBorderWidth:1,lineHeight:1.25};
+ const item={orderName:"embroideredfabric".repeat(160)};
+ const shortHeader=buildInvoiceDesignPages({pageSize:"A4",orientation:"portrait",blocks:[{
+  ...baseBlock,columns:[{key:"description",label:"Item",width:100,visible:true,order:0}]
+ }]},[item])[0];
+ const wrappedHeader=buildInvoiceDesignPages({pageSize:"A4",orientation:"portrait",blocks:[{
+  ...baseBlock,columns:[
+   {key:"description",label:"Long description column heading that needs several wrapped lines",width:10,visible:true,order:0},
+   {key:"amount",label:"Amount",width:90,visible:true,order:1}
+  ]
+ }]},[item])[0];
+ assert.equal(shortHeader.expandedTableForItem,true);
+ assert.equal(wrappedHeader.expandedTableForItem,true);
+ assert.ok(wrappedHeader.itemCapacityMm<shortHeader.itemCapacityMm);
+ assert.ok(wrappedHeader.rowHeightTotalMm<=wrappedHeader.itemCapacityMm+0.01);
+});
+
+test("item descriptions that exceed even expanded page space are marked for the actual print audit",()=>{
+ const template={pageSize:"A4",orientation:"portrait",blocks:[{
+  id:"items",type:"items_table",x:6,y:92,w:88,h:8,visible:true,fontSize:8,
+  tableCellPadding:4,tableBorderWidth:1,lineHeight:1.25,
+  columns:[{key:"description",label:"Description",width:100,visible:true,order:0}]
+ }]};
+ const pages=buildInvoiceDesignPages(template,[{orderName:"unbroken-item-description".repeat(400)}]);
+ assert.equal(pages.length,1);
+ assert.equal(pages[0].rows[0].exceedsTableArea,true);
+});
+
+test("actual print audit warns about estimated item rows that cannot fit on one page",async()=>{
+ const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const result=analyzeRenderedInvoiceMetrics({pages:[{
+  pageNumber:1,width:794,height:1123,blocks:[{
+   id:"items",type:"items_table",bounds:{left:10,top:100,right:780,bottom:900},
+   rows:[{itemNumber:3,label:"Very long embroidered description",geometryAvailable:false,estimatedExceedsTableArea:true,estimatedHeightMm:250}],
+   images:[]
+  }]
+ }]},{pageSize:"A4",orientation:"portrait"});
+ const warning=result.warnings.find(issue=>issue.id==="item-row-estimated-overflow-1-items-3");
+ assert.ok(warning);
+ assert.equal(warning.severity,"warning");
+ assert.equal(warning.itemNumber,3);
+ assert.equal(warning.estimatedHeightMm,250);
+});
+
 test("wrapped item column headers reserve their actual estimated height before pagination",()=>{
  const baseBlock={id:"items",type:"items_table",x:0,y:20,w:100,h:40,visible:true,fontSize:8,tableCellPadding:4,tableBorderWidth:1,lineHeight:1.25};
  const shortTemplate={pageSize:"A4",orientation:"portrait",blocks:[{

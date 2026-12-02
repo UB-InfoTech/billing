@@ -378,7 +378,7 @@ function getInvoicePageRowsHeight(rows){
   );
 }
 
-function getExpandedItemTableLayout(itemTable,visibleBlocks,metrics){
+function getExpandedItemTableLayout(itemTable,visibleBlocks,metrics,headerHeightMm=HEADER_HEIGHT_MM){
   if(!itemTable||!metrics||!(Number(metrics.printableHeightMm)>0))return null;
   const hasExplicitGeometry=["x","y","w","h"].every(key=>
     itemTable[key]!==undefined&&itemTable[key]!==null&&itemTable[key]!==""&&Number.isFinite(Number(itemTable[key]))
@@ -404,7 +404,8 @@ function getExpandedItemTableLayout(itemTable,visibleBlocks,metrics){
   if(overlappingBlock)return null;
 
   const expandedTableHeightMm=metrics.printableHeightMm*expandedHeight/100;
-  const expandedCapacityMm=Math.max(0,expandedTableHeightMm-HEADER_HEIGHT_MM-SAFETY_GAP_MM);
+  const reservedHeaderHeightMm=Number.isFinite(Number(headerHeightMm))?Math.max(0,Number(headerHeightMm)):HEADER_HEIGHT_MM;
+  const expandedCapacityMm=Math.max(0,expandedTableHeightMm-reservedHeaderHeightMm-SAFETY_GAP_MM);
   return expandedCapacityMm>0
     ?{heightPercent:expandedHeight,tableHeightMm:expandedTableHeightMm,capacityMm:expandedCapacityMm}
     :null;
@@ -556,7 +557,7 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
   if(!itemTable||!sourceItems.length){
     pageRows.push(sourceItems.map((item,index)=>({item,itemNumber:index+1,rowHeightMm:MIN_ROW_HEIGHT_MM,estimatedLines:1})));
   }else{
-    const expandedTableLayout=getExpandedItemTableLayout(itemTable,visibleBlocks,tableMetrics);
+    const expandedTableLayout=getExpandedItemTableLayout(itemTable,visibleBlocks,tableMetrics,headerHeightMm);
     const estimatedRows=sourceItems.map((item,index)=>{
       let estimate=estimateInvoiceItemRow(item,columns,tableMetrics,itemTable,rowLayoutOptions,index+1);
       let expandedTablePage=false;

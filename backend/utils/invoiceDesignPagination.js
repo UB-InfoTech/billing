@@ -272,6 +272,10 @@ function getInvoicePageRowsHeight(rows){
 
 function getExpandedItemTableLayout(itemTable,visibleBlocks,metrics){
   if(!itemTable||!metrics||!(Number(metrics.printableHeightMm)>0))return null;
+  const hasExplicitGeometry=["x","y","w","h"].every(key=>
+    itemTable[key]!==undefined&&itemTable[key]!==null&&itemTable[key]!==""&&Number.isFinite(Number(itemTable[key]))
+  );
+  if(!hasExplicitGeometry||Number(itemTable.w)<=0||Number(itemTable.h)<=0)return null;
   const tableTop=clamp(itemTable.y,0,100,0);
   const currentHeight=clamp(itemTable.h,2,100,2);
   const expandedHeight=Math.max(0,100-tableTop);

@@ -903,6 +903,58 @@ test("continuation heading wrap comparison skips headings whose line count could
   assert.equal(audit.warnings.some(issue=>issue.id==="continuation-header-wrap-mismatch-2-items-page-2"),false);
 });
 
+
+test("continuation pages preserve the rendered table footprint and body row spacing",()=>{
+  const makeTable=(id,options={})=>({
+    id,type:"items_table",
+    headerLabels:["description","amount"],
+    tableBounds:options.tableBounds??{left:40,top:100,right:760,bottom:400,width:720,height:300},
+    headerCells:[
+      {label:"Description",widthPx:120,fontSizePx:9,fontFamily:"Arial",fontWeight:"700",textAlign:"center"},
+      {label:"Amount",widthPx:80,fontSizePx:9,fontFamily:"Arial",fontWeight:"700",textAlign:"center"}
+    ],
+    rows:[{
+      itemNumber:options.itemNumber??1,
+      autoFitted:false,
+      cells:[
+        {columnKey:"description",fontSizePx:9,fontFamily:"Arial",fontWeight:"400",lineHeightPx:options.lineHeight??11,verticalAlign:options.verticalAlign??"middle",paddingTopPx:4,paddingBottomPx:4,paddingLeftPx:4,paddingRightPx:4,hasContent:true},
+        {columnKey:"amount",fontSizePx:9,fontFamily:"Arial",fontWeight:"400",lineHeightPx:options.lineHeight??11,verticalAlign:options.verticalAlign??"middle",paddingTopPx:4,paddingBottomPx:4,paddingLeftPx:4,paddingRightPx:4,hasContent:true}
+      ]
+    }]
+  });
+  const audit=analyzeRenderedInvoiceMetrics({pages:[
+    {pageNumber:1,width:800,height:1123,blocks:[makeTable("items-page-1")]},
+    {pageNumber:2,width:800,height:1123,blocks:[makeTable("items-page-2",{
+      itemNumber:2,
+      tableBounds:{left:60,top:100,right:700,bottom:400,width:640,height:300},
+      lineHeight:15,
+      verticalAlign:"top"
+    })]}
+  ]});
+  const footprint=audit.warnings.find(issue=>issue.id==="continuation-table-footprint-mismatch-2-items-page-2");
+  assert.ok(footprint);
+  assert.deepEqual(footprint.differences.map(item=>item.label),["left position","table width"]);
+  const typography=audit.warnings.find(issue=>issue.id==="continuation-table-typography-mismatch-2-items-page-2");
+  assert.ok(typography);
+  assert.ok(typography.differences.includes("item line height"));
+  assert.ok(typography.differences.includes("item vertical alignment"));
+  assert.equal(audit.hasErrors,false,"continuation layout differences should be review warnings");
+});
+
+test("continuation table footprint comparison skips pages without measurable table bounds",()=>{
+  const makeTable=(id,tableBounds)=>({
+    id,type:"items_table",headerLabels:["description"],
+    tableBounds,
+    headerCells:[{label:"Description",widthPx:120,fontSizePx:9,fontFamily:"Arial",fontWeight:"700",textAlign:"center"}],
+    rows:[]
+  });
+  const audit=analyzeRenderedInvoiceMetrics({pages:[
+    {pageNumber:1,width:800,height:1123,blocks:[makeTable("items-page-1",{left:40,width:720})]},
+    {pageNumber:2,width:800,height:1123,blocks:[makeTable("items-page-2",null)]}
+  ]});
+  assert.equal(audit.warnings.some(issue=>issue.id==="continuation-table-footprint-mismatch-2-items-page-2"),false);
+});
+
 test("continuation table comparison ignores legitimate font fitting on unusually long rows",()=>{
   const makeTable=(id,rows)=>({
     id,type:"items_table",

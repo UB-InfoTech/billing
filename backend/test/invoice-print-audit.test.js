@@ -90,7 +90,8 @@ test("browser invoice measurement extracts page, block, row and table heading ge
  const rect=(left,top,right,bottom)=>({left,top,right,bottom,width:right-left,height:bottom-top});
  const row={getBoundingClientRect:()=>rect(20,220,780,245),getAttribute:key=>({"data-item-number":"3","data-item-label":"Cotton fabric"}[key]||null)};
  const header={getBoundingClientRect:()=>rect(20,200,780,220),querySelectorAll:()=>[{textContent:" # "},{textContent:" Cotton fabric "}]};
- const wrapper={querySelector:selector=>selector==="thead"?header:null,querySelectorAll:selector=>selector==="tbody tr"?[row]:[]};
+ const renderedTable={getBoundingClientRect:()=>rect(20,200,780,500)};
+ const wrapper={querySelector:selector=>selector==="thead"?header:selector==="table"?renderedTable:null,querySelectorAll:selector=>selector==="tbody tr"?[row]:[]};
  const image={complete:true,naturalWidth:0,getAttribute:key=>key==="alt"?"Business logo":null};
  const block={getBoundingClientRect:()=>rect(20,200,780,500),getAttribute:key=>({"data-block-id":"item-table","data-block-type":"items_table"}[key]||null),querySelector:selector=>selector===".design-items"?wrapper:null,querySelectorAll:selector=>selector==="img"?[image]:[],scrollHeight:300,clientHeight:300,scrollWidth:760,clientWidth:760};
  const sheet={getBoundingClientRect:()=>rect(0,0,800,1100),querySelectorAll:selector=>selector===".design-block"?[block]:[],clientWidth:800,clientHeight:1100};
@@ -98,6 +99,7 @@ test("browser invoice measurement extracts page, block, row and table heading ge
  const measured=measureRenderedInvoiceDocument(documentRef);
  assert.equal(measured.pages.length,1);
  assert.equal(measured.pages[0].blocks[0].id,"item-table");
+ assert.deepEqual(measured.pages[0].blocks[0].tableBounds,{left:20,top:200,right:780,bottom:500,width:760,height:300});
  assert.equal(measured.pages[0].blocks[0].rows[0].itemNumber,3);
  assert.equal(measured.pages[0].blocks[0].rows[0].label,"Cotton fabric");
  assert.equal(measured.pages[0].blocks[0].headerPresent,true);

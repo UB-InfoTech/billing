@@ -1535,7 +1535,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const tablesWithHeaders=pages.flatMap((page,pageIndex)=>
     (Array.isArray(page.blocks)?page.blocks:[])
       .filter(block=>block.type==="items_table"&&Array.isArray(block.headerLabels)&&block.headerLabels.length>0)
-      .map(block=>({pageIndex,pageNumber:Number(page.pageNumber)||pageIndex+1,block,labels:block.headerLabels}))
+      .map(block=>({pageIndex,pageNumber:Number(page.pageNumber)||pageIndex+1,pageWidth:Number(page.width)||null,block,labels:block.headerLabels}))
   );
   const firstTableHeader=tablesWithHeaders[0];
   if(firstTableHeader){

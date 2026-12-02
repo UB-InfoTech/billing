@@ -1971,7 +1971,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
   const finishBlockDrag=event=>{
     const marquee=marqueeRef.current;
-    if(marquee&&(!event||event.pointerId===marquee.pointerId)){
+    const activeDrag=draggingRef.current;
+    const activePointerId=marquee?.pointerId??activeDrag?.pointerId;
+    if(event&&!isInvoicePointerIdMatch(activePointerId,event.pointerId))return;
+    if(marquee){
       const rect=canvasRef.current?.getBoundingClientRect();
       let currentX=marquee.currentX;
       let currentY=marquee.currentY;
@@ -2014,14 +2017,37 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setDragging(null);
     setAlignmentGuides({vertical:[],horizontal:[]});
   };
-  const cancelBlockDrag=()=>{
-    marqueeRef.current=null;
-    setMarqueeSelection(null);
-    finishBlockDrag();
+  const cancelBlockDrag=event=>{
+    const marquee=marqueeRef.current;
+    if(marquee){
+      if(event&&!isInvoicePointerIdMatch(marquee.pointerId,event.pointerId))return;
+      marqueeRef.current=null;
+      setMarqueeSelection(null);
+      setDragging(null);
+      setAlignmentGuides({vertical:[],horizontal:[]});
+      return;
+    }
+
+    const current=draggingRef.current;
+    if(!current||current.mode==="marquee")return;
+    if(event&&!isInvoicePointerIdMatch(current.pointerId,event.pointerId))return;
+
+    const snapshot=getInvoiceDragCancelSnapshot(current);
+    if(snapshot){
+      if(snapshot.history){
+        historyRef.current=snapshot.history;
+        setHistory(snapshot.history);
+      }
+      applyDesign(snapshot.design);
+    }
+    draggingRef.current=null;
+    setDragging(null);
+    setAlignmentGuides({vertical:[],horizontal:[]});
   };
   const moveBlock=event=>{
     if(!canvasRef.current)return;
     const current=draggingRef.current;
+    if(current&&!isInvoicePointerIdMatch(current.pointerId,event.pointerId))return;
     if(!current){
       const marquee=marqueeRef.current;
       if(!marquee||marquee.pointerId!==event.pointerId)return;

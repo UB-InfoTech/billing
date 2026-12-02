@@ -483,6 +483,65 @@ function getInvoiceGroupGridSnapMove(blocks, deltaX = 0, deltaY = 0, step = 2) {
 }
 
 /**
+ * Convert one block measurement between the editor's percentage geometry and
+ * the printable area's real millimetre dimensions.
+ */
+function getInvoiceBlockMeasurement(block, key, contentWidthMm, contentHeightMm) {
+  if (!block || !["x", "y", "w", "h"].includes(key)) return null;
+  const dimension = key === "x" || key === "w" ? Number(contentWidthMm) : Number(contentHeightMm);
+  const value = Number(block[key]);
+  if (!Number.isFinite(dimension) || dimension <= 0 || !Number.isFinite(value)) return null;
+  const bounds = getInvoiceBlockMeasurementBounds(block, key, contentWidthMm, contentHeightMm);
+  if (!bounds) return null;
+  const safeValue = clamp(value, bounds.min * 100 / dimension, bounds.max * 100 / dimension);
+  return Number((safeValue * dimension / 100).toFixed(1));
+}
+
+/**
+ * Return the safe physical range for an element edge or dimension.
+ * Width and height retain the same minimum sizes used by the canvas handles.
+ */
+function getInvoiceBlockMeasurementBounds(block, key, contentWidthMm, contentHeightMm) {
+  if (!block || !["x", "y", "w", "h"].includes(key)) return null;
+  const horizontal = key === "x" || key === "w";
+  const dimension = Number(horizontal ? contentWidthMm : contentHeightMm);
+  if (!Number.isFinite(dimension) || dimension <= 0) return null;
+
+  const width = clamp(toFiniteNumber(block.w, 3), 3, 100);
+  const height = clamp(toFiniteNumber(block.h, 2), 2, 100);
+  const x = clamp(toFiniteNumber(block.x, 0), 0, 100 - width);
+  const y = clamp(toFiniteNumber(block.y, 0), 0, 100 - height);
+  const bounds = {
+    x: { min: 0, max: 100 - width },
+    y: { min: 0, max: 100 - height },
+    w: { min: 3, max: 100 - x },
+    h: { min: 2, max: 100 - y }
+  }[key];
+
+  return {
+    min: bounds.min * dimension / 100,
+    max: bounds.max * dimension / 100
+  };
+}
+
+/**
+ * Convert a millimetre value to a percentage patch without allowing a block
+ * to collapse or extend outside the printable page area.
+ */
+function getInvoiceBlockMeasurementPatch(block, key, millimetres, contentWidthMm, contentHeightMm) {
+  const bounds = getInvoiceBlockMeasurementBounds(block, key, contentWidthMm, contentHeightMm);
+  if (!bounds) return null;
+  const dimension = key === "x" || key === "w" ? Number(contentWidthMm) : Number(contentHeightMm);
+  const requested = Number(millimetres);
+  if (!Number.isFinite(requested)) return null;
+
+  const safeMillimetres = clamp(requested, bounds.min, bounds.max);
+  return {
+    [key]: Number((safeMillimetres / dimension * 100).toFixed(4))
+  };
+}
+
+/**
  * Pointer events from a second touch or another active pointer must not
  * move or finish the drag that owns the canvas gesture.
  */
@@ -505,4 +564,4 @@ function getInvoiceDragCancelSnapshot(drag) {
   };
 }
 
-export { getInvoiceBlockResizePatch, getInvoiceBlockAlignmentPatch, getInvoiceContextToolbarPosition, getInvoiceGroupAlignmentPatches, getInvoiceGroupDistributionPatches, getInvoiceGroupMovePatches, getInvoiceGroupResizePatches, getInvoiceGroupSnapMove, getInvoiceGridSnapPosition, getInvoiceGroupGridSnapMove, getInvoiceMarqueeSelection, isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot };
+export { getInvoiceBlockResizePatch, getInvoiceBlockAlignmentPatch, getInvoiceContextToolbarPosition, getInvoiceGroupAlignmentPatches, getInvoiceGroupDistributionPatches, getInvoiceGroupMovePatches, getInvoiceGroupResizePatches, getInvoiceGroupSnapMove, getInvoiceGridSnapPosition, getInvoiceGroupGridSnapMove, getInvoiceMarqueeSelection, getInvoiceBlockMeasurement, getInvoiceBlockMeasurementBounds, getInvoiceBlockMeasurementPatch, isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot };

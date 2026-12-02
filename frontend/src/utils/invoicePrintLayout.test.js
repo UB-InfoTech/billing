@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeInvoiceLayout, applySafeInvoiceLayoutFixes, buildInvoiceLayoutOptimizationSuggestions, buildInvoiceRenderedLayoutOptimizationSuggestions, buildInvoiceLayoutOptimizationPlanPreview, buildInvoiceColumnOptimizationPreview, applyInvoiceLayoutOptimizationSuggestion, applyInvoiceLayoutOptimizationPlan } from "./invoiceLayoutQuality.js";
-import { isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot, getInvoiceGridSnapPosition, getInvoiceGroupGridSnapMove } from "./invoiceBlockGeometry.js";
+import { isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot, getInvoiceGridSnapPosition, getInvoiceGroupGridSnapMove, getInvoiceBlockMeasurement, getInvoiceBlockMeasurementBounds, getInvoiceBlockMeasurementPatch } from "./invoiceBlockGeometry.js";
 import { getInvoiceBuilderShortcutAction } from "./invoiceBuilderKeyboard.js";
 import { INVOICE_DESIGN_PRESETS, createInvoiceDesignTemplate } from "./invoiceTemplateLibrary.js";
 import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan } from "./invoicePaginationHints.js";
@@ -49,6 +49,50 @@ test("group grid snapping aligns the absolute group bounds without changing its 
     vertical: [11],
     horizontal: [11]
   });
+});
+
+test("invoice element measurements display millimetres from the printable area", () => {
+  const block = { x: 10, y: 12.5, w: 40, h: 25 };
+  assert.equal(getInvoiceBlockMeasurement(block, "x", 202, 289), 20.2);
+  assert.equal(getInvoiceBlockMeasurement(block, "y", 202, 289), 36.1);
+  assert.equal(getInvoiceBlockMeasurement(block, "w", 202, 289), 80.8);
+  assert.equal(getInvoiceBlockMeasurement(block, "h", 202, 289), 72.3);
+  assert.equal(getInvoiceBlockMeasurement(block, "unknown", 202, 289), null);
+});
+
+test("physical measurement bounds keep elements inside the printable page", () => {
+  const block = { x: 25, y: 20, w: 40, h: 30 };
+  assert.deepEqual(getInvoiceBlockMeasurementBounds(block, "x", 200, 280), {
+    min: 0,
+    max: 120
+  });
+  assert.deepEqual(getInvoiceBlockMeasurementBounds(block, "w", 200, 280), {
+    min: 6,
+    max: 150
+  });
+  assert.deepEqual(getInvoiceBlockMeasurementBounds(block, "h", 200, 280), {
+    min: 5.6,
+    max: 224
+  });
+});
+
+test("physical measurement edits convert back to percentages and clamp safely", () => {
+  const block = { x: 25, y: 20, w: 40, h: 30 };
+  assert.deepEqual(getInvoiceBlockMeasurementPatch(block, "x", 500, 200, 280), {
+    x: 60
+  });
+  assert.deepEqual(getInvoiceBlockMeasurementPatch(block, "w", 500, 200, 280), {
+    w: 75
+  });
+  assert.deepEqual(getInvoiceBlockMeasurementPatch(block, "w", 0, 200, 280), {
+    w: 3
+  });
+  assert.deepEqual(getInvoiceBlockMeasurementPatch(block, "h", 500, 200, 280), {
+    h: 80
+  });
+  assert.equal(getInvoiceBlockMeasurementPatch(block, "y", "not-a-number", 200, 280), null);
+  assert.equal(getInvoiceBlockMeasurementPatch(block, "unknown", 10, 200, 280), null);
+  assert.equal(getInvoiceBlockMeasurementPatch(block, "x", 10, 0, 280), null);
 });
 
 test("invoice arrow-key movement uses the selected grid interval", () => {

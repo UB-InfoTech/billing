@@ -18,6 +18,22 @@ function getRect(element,pageRect){
   };
 }
 
+function getRenderedElementRects(element,pageRect){
+  const clientRects=element?.getClientRects?.();
+  if(!clientRects||!pageRect)return null;
+  return Array.from(clientRects).filter(rect=>
+    Number(rect?.width)>0&&Number(rect?.height)>0&&
+    Number.isFinite(Number(rect?.left))&&Number.isFinite(Number(rect?.top))
+  ).map(rect=>({
+    left:Number((rect.left-pageRect.left).toFixed(2)),
+    top:Number((rect.top-pageRect.top).toFixed(2)),
+    right:Number((rect.right-pageRect.left).toFixed(2)),
+    bottom:Number((rect.bottom-pageRect.top).toFixed(2)),
+    width:Number(Number(rect.width).toFixed(2)),
+    height:Number(Number(rect.height).toFixed(2))
+  }));
+}
+
 function getElementStyle(documentRef,element){
   try{
     return documentRef?.defaultView?.getComputedStyle?.(element)||null;
@@ -212,6 +228,7 @@ export function measureRenderedInvoiceDocument(documentRef){
         }):[];
         const rows=table?Array.from(table.querySelectorAll("tbody tr")).map((row,index)=>{
           const rect=getRect(row,sheetRect);
+          const renderedFragments=getRenderedElementRects(row,sheetRect);
           const rowStyle=getElementStyle(documentRef,row);
           const cells=Array.from(row.querySelectorAll?.("th,td")||[]);
           const cellMeasurements=cells.map(cell=>{
@@ -262,6 +279,8 @@ export function measureRenderedInvoiceDocument(documentRef){
             right:rect?.right??null,
             bottom:rect?.bottom??null,
             height:rect?.height??null,
+            renderedFragments,
+            renderedFragmentCount:renderedFragments?.length??null,
             breakInside:String(rowStyle?.breakInside||"").toLowerCase(),
             pageBreakInside:String(rowStyle?.pageBreakInside||"").toLowerCase(),
             cellOverflowAxes:getCellOverflowAxes(cells),
@@ -385,6 +404,21 @@ function auditInvoiceItemRowGeometry(table,pageNumber,warnings){
   rows.forEach((row,index)=>{
     if(row.geometryAvailable===false)return;
     auditInvoiceItemRowHeightEstimate(row,table,pageNumber,warnings);
+    const renderedFragmentCount=Number(row.renderedFragmentCount);
+    if(Number.isFinite(renderedFragmentCount)&&renderedFragmentCount>1){
+      addWarning(warnings,{
+        id:"item-row-split-"+pageNumber+"-"+table.id+"-"+row.itemNumber,
+        severity:"error",
+        title:"An invoice item row is split into separate print fragments",
+        detail:"Item "+row.itemNumber+(row.label?" (“"+row.label+"”)":"")+" is rendered in "+renderedFragmentCount+" separate fragments on page "+pageNumber+". The row is not staying together in the print layout. Keep the complete item on one page and give its full text enough space; do not shrink it below a readable size.",
+        pageNumber,
+        blockId:table.id,
+        blockType:table.type,
+        itemNumber:row.itemNumber,
+        renderedFragmentCount,
+        renderedFragments:Array.isArray(row.renderedFragments)?row.renderedFragments:[]
+      });
+    }
     if(Number.isFinite(row.bottom)&&Number.isFinite(Number(bounds.bottom))
       &&row.bottom>Number(bounds.bottom)+RECT_TOLERANCE_PX){
       addWarning(warnings,{

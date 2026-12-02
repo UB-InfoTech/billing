@@ -1,4 +1,4 @@
-function getInvoiceBuilderShortcutAction(event,{snapToGrid=false}={}){
+function getInvoiceBuilderShortcutAction(event,{snapToGrid=false,snapGridStep=2}={}){
   if(!event||event.altKey)return null;
   const key=String(event.key||"").toLowerCase();
   const hasModifier=Boolean(event.ctrlKey||event.metaKey);
@@ -20,7 +20,7 @@ function getInvoiceBuilderShortcutAction(event,{snapToGrid=false}={}){
   return {
     type:"nudge",
     ...direction,
-    step:snapToGrid?2:event.shiftKey?1:0.25
+    step:snapToGrid?Math.max(0.25,Math.min(10,Number(snapGridStep)||2)):event.shiftKey?1:0.25
   };
 }
 

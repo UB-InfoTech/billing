@@ -270,6 +270,38 @@ function getInvoicePageRowsHeight(rows){
   );
 }
 
+function getExpandedItemTableLayout(itemTable,visibleBlocks,metrics){
+  if(!itemTable||!metrics||!(Number(metrics.printableHeightMm)>0))return null;
+  const hasExplicitGeometry=["x","y","w","h"].every(key=>
+    itemTable[key]!==undefined&&itemTable[key]!==null&&itemTable[key]!==""&&Number.isFinite(Number(itemTable[key]))
+  );
+  if(!hasExplicitGeometry||Number(itemTable.w)<=0||Number(itemTable.h)<=0)return null;
+  const tableTop=clamp(itemTable.y,0,100,0);
+  const currentHeight=clamp(itemTable.h,2,100,2);
+  const expandedHeight=Math.max(0,100-tableTop);
+  if(expandedHeight<=currentHeight+0.01)return null;
+
+  const tableLeft=Number(itemTable.x)||0;
+  const tableRight=tableLeft+(Number(itemTable.w)||0);
+  const originalBottom=tableTop+currentHeight;
+  const overlappingBlock=(Array.isArray(visibleBlocks)?visibleBlocks:[]).some(block=>{
+    if(!block||block.id===itemTable.id||block.visible===false||isFinalPageOnlyBlock(block,itemTable))return false;
+    const left=Number(block.x)||0;
+    const right=left+(Number(block.w)||0);
+    if(right<=tableLeft+0.5||left>=tableRight-0.5)return false;
+    const top=Number(block.y)||0;
+    const bottom=top+(Number(block.h)||0);
+    return bottom>originalBottom+0.5&&top<100;
+  });
+  if(overlappingBlock)return null;
+
+  const expandedTableHeightMm=metrics.printableHeightMm*expandedHeight/100;
+  const expandedCapacityMm=Math.max(0,expandedTableHeightMm-HEADER_HEIGHT_MM-SAFETY_GAP_MM);
+  return expandedCapacityMm>0
+    ?{heightPercent:expandedHeight,tableHeightMm:expandedTableHeightMm,capacityMm:expandedCapacityMm}
+    :null;
+}
+
 /**
  * Rebalance all adjacent item pages by printable-area utilization.
  * Rows only move forward from the end of one page to the start of the next,
@@ -280,9 +312,7 @@ function getInvoicePageRowsHeight(rows){
 function balanceInvoicePageRows(pages,normalCapacityMm,finalCapacityMm,hasClosingReservation){
   if(!Array.isArray(pages)||pages.length<2)return pages;
 
-  const hasTrailingClosingOnlyPage=Boolean(
-    hasClosingReservation&&pages[pages.length-1]?.length===0
-  );
+  const hasTrailingClosingOnlyPage=Boolean(pages[pages.length-1]?.length===0);
   const itemPageCount=hasTrailingClosingOnlyPage?pages.length-1:pages.length;
   if(itemPageCount<2)return pages;
 
@@ -316,7 +346,8 @@ function balanceInvoicePageRows(pages,normalCapacityMm,finalCapacityMm,hasClosin
       while(previous.length>1&&moves<maximumMoves){
         const candidate=previous[previous.length-1];
         const candidateHeight=Math.max(0,Number(candidate?.rowHeightMm)||MIN_ROW_HEIGHT_MM);
-        if(candidate?.exceedsTableArea)break;
+        if(candidate?.exceedsTableArea||candidate?.expandedTablePage||
+          next.some(row=>row?.expandedTablePage))break;
         if(nextHeight+candidateHeight>nextCapacity+0.01)break;
 
         const beforeGap=Math.abs(previousHeight/previousCapacity-nextHeight/nextCapacity);
@@ -338,11 +369,17 @@ function balanceInvoicePageRows(pages,normalCapacityMm,finalCapacityMm,hasClosin
   return pages;
 }
 
-function paginateInvoiceRows(rows,normalCapacityMm,finalCapacityMm,hasClosingReservation,fitRowToFinalCapacity){
+function paginateInvoiceRows(rows,normalCapacityMm,finalCapacityMm,hasClosingReservation,fitRowToFinalCapacity,hasFinalPageOnlyBlocks=false){
   if(!rows.length)return [[]];
   const pages=[];
   let cursor=0;
   while(cursor<rows.length){
+    if(rows[cursor]?.expandedTablePage){
+      pages.push([rows[cursor]]);
+      cursor+=1;
+      if(cursor===rows.length&&hasFinalPageOnlyBlocks)pages.push([]);
+      continue;
+    }
     const remaining=rows.slice(cursor);
     const remainingHeight=remaining.reduce((sum,row)=>sum+row.rowHeightMm,0);
     if(remainingHeight<=finalCapacityMm+0.01){
@@ -350,7 +387,9 @@ function paginateInvoiceRows(rows,normalCapacityMm,finalCapacityMm,hasClosingRes
     }
     let take=0,usedHeight=0;
     while(cursor+take<rows.length){
-      const row=rows[cursor+take],nextHeight=usedHeight+row.rowHeightMm;
+      const row=rows[cursor+take];
+      if(row?.expandedTablePage)break;
+      const nextHeight=usedHeight+row.rowHeightMm;
       if(nextHeight>normalCapacityMm+0.01){
         if(take===0){row.exceedsTableArea=true;take=1;}
         break;
@@ -405,13 +444,28 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
   if(!itemTable||!sourceItems.length){
     pageRows.push(sourceItems.map((item,index)=>({item,itemNumber:index+1,rowHeightMm:MIN_ROW_HEIGHT_MM,estimatedLines:1})));
   }else{
+    const expandedTableLayout=getExpandedItemTableLayout(itemTable,visibleBlocks,tableMetrics);
     const estimatedRows=sourceItems.map((item,index)=>{
-      const estimate=estimateInvoiceItemRow(item,columns,tableMetrics,itemTable,rowLayoutOptions,index+1);
+      let estimate=estimateInvoiceItemRow(item,columns,tableMetrics,itemTable,rowLayoutOptions,index+1);
+      let expandedTablePage=false;
+      if(estimate.exceedsTableArea&&expandedTableLayout){
+        const expandedEstimate=estimateInvoiceItemRow(
+          item,columns,tableMetrics,itemTable,rowLayoutOptions,index+1,expandedTableLayout.capacityMm
+        );
+        if(!expandedEstimate.exceedsTableArea){
+          estimate=expandedEstimate;
+          expandedTablePage=true;
+        }
+      }
       return {
         item,itemNumber:index+1,rowHeightMm:estimate.rowHeightMm,estimatedLines:estimate.lineCount,
         columnEstimates:estimate.columnEstimates,fontSize:estimate.fontSize,
         cellPaddingPx:estimate.cellPaddingPx,autoFitted:estimate.autoFitted,
-        exceedsTableArea:estimate.exceedsTableArea
+        exceedsTableArea:estimate.exceedsTableArea,
+        expandedTablePage,
+        expandedTableHeightPercent:expandedTablePage?expandedTableLayout.heightPercent:null,
+        expandedTableHeightMm:expandedTablePage?expandedTableLayout.tableHeightMm:null,
+        expandedTableCapacityMm:expandedTablePage?expandedTableLayout.capacityMm:null
       };
     });
     const fitRowToFinalCapacity=rowLayoutOptions.autoFitText===false?null:(row,maxHeightMm)=>{
@@ -420,9 +474,12 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
       );
       return estimate.exceedsTableArea?null:{...row,...estimate};
     };
+    const hasFinalPageOnlyBlocks=visibleBlocks.some(block=>
+      block.id!==itemTable.id&&isFinalPageOnlyBlock(block,itemTable)
+    );
     pageRows.push(...paginateInvoiceRows(
       estimatedRows,normalCapacityMm,finalCapacityMm,
-      closingLayout.reservedClosingSpaceMm>0,fitRowToFinalCapacity
+      closingLayout.reservedClosingSpaceMm>0,fitRowToFinalCapacity,hasFinalPageOnlyBlocks
     ));
   }
   if(!pageRows.length)pageRows.push([]);
@@ -441,17 +498,32 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
         return first;
       });
     }
+    const expandedTableRow=rows.find(row=>row.expandedTablePage===true);
+    if(expandedTableRow&&itemTable){
+      pageBlocks=pageBlocks.map(block=>block.id===itemTable.id
+        ?{...block,h:expandedTableRow.expandedTableHeightPercent}
+        :block
+      );
+    }
     const closingOnly=Boolean(itemTable&&sourceItems.length&&last&&!rows.length&&closingLayout.closingBlockIds.length);
     const firstItemNumber=rows.length?Number(rows[0].itemNumber)||null:null;
     const lastItemNumber=rows.length?Number(rows[rows.length-1].itemNumber)||null:null;
+    const effectiveTableHeightMm=expandedTableRow
+      ?Number(expandedTableRow.expandedTableHeightMm)
+      :tableMetrics?.tableHeightMm||null;
+    const effectiveItemCapacityMm=expandedTableRow
+      ?Number(expandedTableRow.expandedTableCapacityMm)
+      :last?finalCapacityMm:normalCapacityMm;
     return {
       pageNumber:pageIndex+1,totalPages:pageCount,rows,
       firstItemNumber,lastItemNumber,
       isContinuation:pageIndex>0&&rows.length>0,
       isFinalPage:last,
+      expandedTableForItem:Boolean(expandedTableRow),
+      expandedTableItemNumber:expandedTableRow?Number(expandedTableRow.itemNumber)||null:null,
       rowHeightTotalMm:rows.reduce((sum,row)=>sum+row.rowHeightMm,0),
-      tableHeightMm:tableMetrics?.tableHeightMm||null,
-      itemCapacityMm:last?finalCapacityMm:normalCapacityMm,
+      tableHeightMm:effectiveTableHeightMm,
+      itemCapacityMm:effectiveItemCapacityMm,
       reservedClosingSpaceMm:last?closingLayout.reservedClosingSpaceMm:0,
       closingBlockIds:last?closingLayout.closingBlockIds:[],
       closingOnly,blocks:pageBlocks

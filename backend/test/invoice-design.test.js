@@ -692,6 +692,50 @@ test("very long item descriptions auto-fit their row typography before exceeding
  assert.ok(pages.some(page=>page.rows.some(row=>row.autoFitted===true&&row.fontSize<12)));
 });
 
+test("an unusually tall item gets a dedicated expanded table page without reducing its readable font",()=>{
+ const template={pageSize:"A4",orientation:"portrait",blocks:[
+  {id:"business",type:"field",fieldKey:"company_name",x:5,y:5,w:60,h:5,visible:true},
+  {id:"items",type:"items_table",x:5,y:20,w:90,h:18,fontSize:10,tableCellPadding:4,autoFitText:false,visible:true,
+   columns:[{key:"description",label:"Description",width:100,visible:true}]},
+  {id:"totals",type:"totals",x:62,y:80,w:33,h:12,visible:true},
+  {id:"signature",type:"field",fieldKey:"signature",x:62,y:93,w:33,h:5,visible:true}
+ ]};
+ const item={orderName:"Custom embroidery with detailed finishing ".repeat(50),quantity:1,unitPrice:100};
+ const pages=buildInvoiceDesignPages(template,[item]);
+ assert.equal(pages.length,2,"final-page closing blocks need their own page after the expanded item page");
+ const itemPage=pages[0];
+ const itemRow=itemPage.rows[0];
+ const expandedTable=itemPage.blocks.find(block=>block.id==="items");
+ assert.equal(itemPage.expandedTableForItem,true);
+ assert.equal(itemPage.expandedTableItemNumber,1);
+ assert.equal(itemRow.expandedTablePage,true);
+ assert.equal(itemRow.exceedsTableArea,false);
+ assert.equal(itemRow.fontSize,10,"the expansion must preserve the selected readable font size");
+ assert.ok(itemRow.rowHeightMm>297*0.18-11,"the item exceeded the original table capacity");
+ assert.equal(expandedTable.h,80,"the table is expanded from its original top to the printable page bottom");
+ assert.ok(itemRow.rowHeightMm<=itemPage.itemCapacityMm+0.01);
+ assert.equal(pages[1].closingOnly,true);
+ assert.equal(pages[1].rows.length,0);
+ assert.ok(pages[1].blocks.some(block=>block.id==="totals"));
+ assert.ok(pages[1].blocks.some(block=>block.id==="signature"));
+ assert.deepEqual(pages.flatMap(page=>page.rows.map(row=>row.itemNumber)),[1]);
+});
+
+test("an expanded tall-item page is not used when it would cover another non-closing design element",()=>{
+ const template={pageSize:"A4",orientation:"portrait",blocks:[
+  {id:"items",type:"items_table",x:5,y:20,w:90,h:18,fontSize:10,tableCellPadding:4,autoFitText:false,visible:true,
+   columns:[{key:"description",label:"Description",width:100,visible:true}]},
+  {id:"overlapping-note",type:"text",text:"Important note",x:5,y:32,w:90,h:10,visible:true}
+ ]};
+ const item={orderName:"Custom embroidery with detailed finishing ".repeat(50),quantity:1,unitPrice:100};
+ const pages=buildInvoiceDesignPages(template,[item]);
+ assert.equal(pages.length,1);
+ assert.equal(pages[0].expandedTableForItem,false);
+ assert.equal(pages[0].rows[0].expandedTablePage,false);
+ assert.equal(pages[0].rows[0].exceedsTableArea,true);
+ assert.equal(pages[0].blocks.find(block=>block.id==="items").h,18);
+});
+
 test("item rows that cannot fit even at minimum print typography remain explicitly flagged",()=>{
  const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
  const table={type:"items_table",autoFitText:true,fontSize:12,tableCellPadding:4,columns:[{key:"description",width:100,visible:true}]};

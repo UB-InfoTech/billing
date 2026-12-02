@@ -11,7 +11,7 @@ import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
-import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceMarqueeSelection,isInvoicePointerIdMatch,getInvoiceDragCancelSnapshot} from "../utils/invoiceBlockGeometry.js";
+import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceGridSnapPosition,getInvoiceGroupGridSnapMove,getInvoiceMarqueeSelection,isInvoicePointerIdMatch,getInvoiceDragCancelSnapshot} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
 import {getInvoiceCanvasScaleSettings} from "../utils/invoiceCanvasScale.js";
 import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold} from "../utils/invoiceCanvasInteraction.js";
@@ -235,6 +235,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [alignmentGuides,setAlignmentGuides]=useState({vertical:[],horizontal:[]});
   const [showGrid,setShowGrid]=useState(false);
   const [snapToGrid,setSnapToGrid]=useState(false);
+  const [snapGridStep,setSnapGridStep]=useState(2);
   const [touchMoveMode,setTouchMoveMode]=useState(false);
   const [mobilePanel,setMobilePanel]=useState("design");
   const [canvasScale,setCanvasScale]=useState(1);
@@ -886,7 +887,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       if(!event.target?.closest?.(".invoice-builder-overlay"))return;
       if(event.isComposing||event.altKey)return;
       if(event.target.closest("input,textarea,select,[contenteditable=true]"))return;
-      const action=getInvoiceBuilderShortcutAction(event,{snapToGrid});
+      const action=getInvoiceBuilderShortcutAction(event,{snapToGrid,snapGridStep});
       if(!action)return;
       if(action==="undo"){
         event.preventDefault();
@@ -919,7 +920,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     };
     window.addEventListener("keydown",handleShortcut);
     return ()=>window.removeEventListener("keydown",handleShortcut);
-  },[history,selectedBlockId,selectedBlockIds,selectedPersistentGroupId,selectedBlock,selectedBlocks,activeTemplate,snapToGrid]);
+  },[history,selectedBlockId,selectedBlockIds,selectedPersistentGroupId,selectedBlock,selectedBlocks,activeTemplate,snapToGrid,snapGridStep]);
   const updateActive=(patch,options={})=>{
     updateDesign({...localDesign,templates:localDesign.templates.map(template=>template.id===activeTemplate.id?{...template,...patch}:template)},options);
   };
@@ -930,8 +931,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const selection=selectedArrangementBlocks;
     if(!areInvoiceLayersMovable(selection)){setMessage("Unlock every selected element before moving it.");return;}
     if(selection.length>1&&selectedArrangementBounds){
-      const moveX=clamp(dx*step,-selectedArrangementBounds.left,100-selectedArrangementBounds.right);
-      const moveY=clamp(dy*step,-selectedArrangementBounds.top,100-selectedArrangementBounds.bottom);
+      const bounds=selectedArrangementBounds;
+      const gridPosition=snapToGrid
+        ?getInvoiceGridSnapPosition(bounds.left+dx*step,bounds.top+dy*step,bounds.right-bounds.left,bounds.bottom-bounds.top,snapGridStep)
+        :null;
+      const moveX=gridPosition?gridPosition.x-bounds.left:clamp(dx*step,-bounds.left,100-bounds.right);
+      const moveY=gridPosition?gridPosition.y-bounds.top:clamp(dy*step,-bounds.top,100-bounds.bottom);
       if(Math.abs(moveX)<0.0001&&Math.abs(moveY)<0.0001)return;
       const patches=getInvoiceGroupMovePatches(selection,moveX,moveY);
       const byId=new Map(patches.map(patch=>[patch.id,patch]));
@@ -943,10 +948,13 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     }
     const block=selection[0]||selectedBlock;
     if(!block)return;
-    updateBlock(block.id,{
-      x:clamp(block.x+dx*step,0,100-block.w),
-      y:clamp(block.y+dy*step,0,100-block.h)
-    });
+    const nextPosition=snapToGrid
+      ?getInvoiceGridSnapPosition(block.x+dx*step,block.y+dy*step,block.w,block.h,snapGridStep)
+      :{
+        x:clamp(block.x+dx*step,0,100-block.w),
+        y:clamp(block.y+dy*step,0,100-block.h)
+      };
+    updateBlock(block.id,{x:nextPosition.x,y:nextPosition.y});
   };
   const groupSelectedBlocks=()=>{
     if(selectedBlocks.length<2)return;
@@ -2078,10 +2086,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const dy=(event.clientY-current.startY)/rect.height*100;
     if(current.mode==="group-move"){
       const snapped=snapToGrid
-        ?{deltaX:Math.round(dx/2)*2,deltaY:Math.round(dy/2)*2,guides:{vertical:[],horizontal:[]}}
+        ?getInvoiceGroupGridSnapMove(current.groupBlocks,dx,dy,snapGridStep)
         :getInvoiceGroupSnapMove(current.groupBlocks,activeTemplate.blocks,dx,dy);
       const patches=getInvoiceGroupMovePatches(current.groupBlocks,snapped.deltaX,snapped.deltaY);
       if(!patches.length)return;
+      setAlignmentGuides(snapped.guides);
       const byId=new Map(patches.map(item=>[item.id,item]));
       const changed=patches.some(item=>{
         const live=activeTemplate.blocks.find(block=>block.id===item.id);
@@ -2094,7 +2103,6 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         draggingRef.current=next;
         setDragging(next);
       }
-      setAlignmentGuides(snapped.guides);
       updateActive({blocks:activeTemplate.blocks.map(block=>byId.has(block.id)?{...block,x:byId.get(block.id).x,y:byId.get(block.id).y}:block)},{recordHistory:false});
       return;
     }
@@ -2128,7 +2136,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       const proposedX=clamp(current.x+dx,0,100-current.w);
       const proposedY=clamp(current.y+dy,0,100-current.h);
       const snapped=snapToGrid
-        ?{x:Math.round(proposedX/2)*2,y:Math.round(proposedY/2)*2,guides:{vertical:[],horizontal:[]}}
+        ?getInvoiceGridSnapPosition(proposedX,proposedY,current.w,current.h,snapGridStep)
         :getSnappedPosition(block,proposedX,proposedY,activeTemplate.blocks);
       patch={x:clamp(snapped.x,0,100-current.w),y:clamp(snapped.y,0,100-current.h)};
       setAlignmentGuides(snapped.guides);
@@ -2463,8 +2471,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 <label>Paper</label><select value={activeTemplate.pageSize} onChange={event=>setPageSize(event.target.value)}><option value="A4">A4</option><option value="A5">A5</option><option value="Letter">Letter</option></select>
                 <select aria-label="Page orientation" value={activeTemplate.orientation} onChange={event=>updateActive({orientation:event.target.value})}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
                 <details className="invoice-builder-margin-settings"><summary>Margins</summary><div className="invoice-builder-margin-popover"><strong>Printable area (mm)</strong><div className="invoice-builder-margin-grid">{[["Top","top"],["Right","right"],["Bottom","bottom"],["Left","left"]].map(([label,key])=><label key={key}>{label}<input type="number" min="0" max="25" step="1" className="form-control form-control-sm" value={printMargins[key]??0} onChange={event=>updateActive({printMargins:{...printMargins,[key]:Math.max(0,Math.min(25,Number(event.target.value)||0))}})}/></label>)}</div><button type="button" className="btn btn-sm btn-outline-primary w-100 mt-2" onClick={()=>updateActive({printMargins:{top:4,right:4,bottom:4,left:4}})}>Set 4 mm printer-safe margins</button><small>4 mm is a common safe distance for ordinary printers, not a guarantee for every device. Elements are positioned inside this printable area. Imported reference backgrounds stay full-page.</small></div></details>
-                <button type="button" className={"btn btn-sm "+(showGrid?"btn-primary":"btn-light border")} onClick={()=>setShowGrid(value=>!value)} aria-pressed={showGrid} title="Show a 2% alignment grid"><i className="bi bi-grid-3x3 me-1"/>Grid</button>
-                <button type="button" className={"btn btn-sm "+(snapToGrid?"btn-primary":"btn-light border")} onClick={()=>setSnapToGrid(value=>!value)} aria-pressed={snapToGrid} title="Snap moved elements to the 2% grid"><i className="bi bi-magnet me-1"/>Snap</button>
+                <button type="button" className={"btn btn-sm "+(showGrid?"btn-primary":"btn-light border")} onClick={()=>setShowGrid(value=>!value)} aria-pressed={showGrid} title="Show the selected alignment grid"><i className="bi bi-grid-3x3 me-1"/>Grid</button>
+                <button type="button" className={"btn btn-sm "+(snapToGrid?"btn-primary":"btn-light border")} onClick={()=>setSnapToGrid(value=>!value)} aria-pressed={snapToGrid} title="Snap moved elements to the selected grid spacing"><i className="bi bi-magnet me-1"/>Snap</button>
+                {(showGrid||snapToGrid)&&<select className="form-select form-select-sm invoice-builder-grid-step-select" value={snapGridStep} onChange={event=>setSnapGridStep(Number(event.target.value))} aria-label="Grid spacing" title="Grid spacing">
+                  <option value="0.5">Fine · 0.5%</option>
+                  <option value="1">Standard · 1%</option>
+                  <option value="2">Wide · 2%</option>
+                  <option value="4">Extra wide · 4%</option>
+                </select>}
               </div>
             </div>
 
@@ -2545,7 +2559,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       : <img className="invoice-builder-background" src={backgroundUrl} alt="Imported invoice reference background" draggable="false"/>
                   )}
                   <div className="invoice-builder-safe-area" ref={canvasRef} style={pageContentInset}>
-                    <div className={"invoice-builder-grid-overlay"+(showGrid?" is-visible":"")} aria-hidden="true"/>
+                    <div className={"invoice-builder-grid-overlay"+(showGrid?" is-visible":"")} style={{backgroundSize:snapGridStep+"% "+snapGridStep+"%"}} aria-hidden="true"/>
                   {placingField&&<button type="button" className="invoice-builder-placement-layer" onClick={placeFieldOnCanvas} aria-label={"Place "+(FIELD_LABELS[placementField]||"invoice element")+" at the selected position"}><span>Click on the page to place {FIELD_LABELS[placementField]||"the selected element"}</span></button>}
                   <div className="invoice-builder-alignment-guides" aria-hidden="true">
                     {alignmentGuides.vertical.map((position,index)=><span key={"v-"+index} className="invoice-builder-alignment-guide vertical" style={{left:position+"%"}}/>)}

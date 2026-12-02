@@ -19,6 +19,7 @@ export function buildInvoicePageNavigation(pageLayouts = [], warnings = []) {
       pageNumber,
       itemCount: Math.max(0, Number(page?.itemCount) || 0),
       closingOnly: Boolean(page?.closingOnly),
+      expandedTableForItem: Boolean(page?.expandedTableForItem),
       reservedClosingSpaceMm: Math.max(0, Number(page?.reservedClosingSpaceMm) || 0),
       itemCapacityMm: Number.isFinite(itemCapacityMm) ? itemCapacityMm : null,
       renderedItemHeightMm: Number.isFinite(renderedItemHeightMm) ? renderedItemHeightMm : null,

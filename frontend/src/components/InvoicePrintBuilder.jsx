@@ -3220,7 +3220,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                         {printPageNavigation.map(page=>(
                           <div className="invoice-builder-page-inspector-item" key={page.pageNumber}>
                             <div className="invoice-builder-page-inspector-item-heading">
-                              <div><b>Page {page.pageNumber}</b><span>{page.closingOnly?"Closing details only":page.itemCount+" item row"+(page.itemCount===1?"":"s")}</span></div>
+                              <div><b>Page {page.pageNumber}</b><span>{page.closingOnly?"Closing details only":page.expandedTableForItem?"Expanded table · tall item":page.itemCount+" item row"+(page.itemCount===1?"":"s")}</span></div>
                               <span className={"invoice-builder-page-inspector-state "+(page.errorCount?"has-errors":page.warningCount?"has-warnings":"is-clear")}>{page.errorCount?page.errorCount+" critical":page.warningCount?page.warningCount+" warning(s)":"Clear"}</span>
                             </div>
                             {page.renderedItemHeightMm!==null&&page.itemCapacityMm>0&&<small>Item rows use {page.renderedItemHeightMm.toFixed(1)} of {page.itemCapacityMm.toFixed(1)} mm ({page.itemSpaceUsedPercent}%)</small>}

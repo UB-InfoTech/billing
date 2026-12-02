@@ -335,6 +335,7 @@ export function measureRenderedInvoiceDocument(documentRef){
         estimatedItemRowHeightMm:readOptionalNumberAttribute(sheet,"data-page-row-height-estimate-mm"),
         reservedClosingSpaceMm:readOptionalNumberAttribute(sheet,"data-page-closing-reserved-mm"),
         closingOnly:sheet.getAttribute?.("data-page-closing-only")==="true",
+        expandedTableForItem:sheet.getAttribute?.("data-page-expanded-table")==="true",
         width:Number(sheet.clientWidth)||sheetRect.width,
         height:Number(sheet.clientHeight)||sheetRect.height,
         contentAreaHeightPx:Number(contentAreaRect?.height)||null,
@@ -1530,7 +1531,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       renderedItemHeightMm,
       itemSpaceUsedPercent,
       reservedClosingSpaceMm:Math.max(0,Number(page.reservedClosingSpaceMm)||0),
-      closingOnly:Boolean(page.closingOnly)
+      closingOnly:Boolean(page.closingOnly),
+      expandedTableForItem:Boolean(page.expandedTableForItem)
     };
   });
   return {pageCount:pages.length,expectedPageCount,expectedInvoiceItemCount,renderedInvoiceItemCount,warnings,hasErrors:warnings.some(warning=>warning.severity==="error"),pageLayouts};

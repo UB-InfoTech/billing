@@ -171,6 +171,42 @@ test("missing page capacity is not treated as a measured zero", () => {
   assert.equal(warnings.some(issue => issue.id === "final-page-unused-capacity-2"), false);
 });
 
+test("dedicated expanded tall-item pages are not reported as orphan pages or balancing candidates",()=>{
+ const pages=[
+  {
+   pageNumber:1,itemCapacityMm:60,
+   blocks:[{id:"items-1",type:"items_table",rows:[
+    {itemNumber:1,height:20,top:100,bottom:120},
+    {itemNumber:2,height:20,top:120,bottom:140}
+   ]}]
+  },
+  {
+   pageNumber:2,expandedTableForItem:true,itemCapacityMm:180,
+   blocks:[{id:"items-2",type:"items_table",rows:[
+    {itemNumber:3,height:70,top:100,bottom:170}
+   ]}]
+  },
+  {
+   pageNumber:3,closingOnly:true,
+   blocks:[{id:"totals",type:"totals",bounds:{left:10,top:10,right:90,bottom:40}}]
+  }
+ ];
+ const warnings=analyzeInvoicePagination(pages);
+ assert.equal(warnings.some(issue=>issue.id==="single-item-page-2"),false,
+  "a dedicated tall-item page is intentional, not an orphan page");
+ assert.equal(warnings.some(issue=>issue.id==="final-page-unused-capacity-2"),false,
+  "do not suggest moving another item into the expanded table page");
+});
+
+test("normal one-item middle pages still receive the orphan-page warning",()=>{
+ const warnings=analyzeInvoicePagination([
+  {pageNumber:1,blocks:[{id:"items-1",type:"items_table",rows:[{itemNumber:1}]}]},
+  {pageNumber:2,blocks:[{id:"items-2",type:"items_table",rows:[{itemNumber:2}]}]},
+  {pageNumber:3,blocks:[{id:"items-3",type:"items_table",rows:[{itemNumber:3}]}]}
+ ]);
+ assert.ok(warnings.some(issue=>issue.id==="single-item-page-2"));
+});
+
 test("closing-only pages are clearly identified without altering item rows", () => {
   const warnings = analyzeInvoicePagination([
     { pageNumber: 1, blocks: [{ id: "items", type: "items_table", rows: [{ itemNumber: 1 }] }] },
@@ -493,7 +529,8 @@ test("rendered invoice measurements identify each cell's estimated and actual wr
       "data-page-item-capacity-mm": "50",
       "data-page-row-height-estimate-mm": "9",
       "data-page-closing-reserved-mm": "0",
-      "data-page-closing-only": "false"
+      "data-page-closing-only": "false",
+      "data-page-expanded-table": "true"
     }[name] ?? null),
     querySelectorAll: selector => selector === ".design-block" ? [block] : []
   };
@@ -530,6 +567,7 @@ test("rendered invoice measurements identify each cell's estimated and actual wr
   assert.equal(measuredCell.paddingRightPx, 5);
   assert.equal(measuredCell.estimatedLines, 1);
   assert.equal(measuredCell.actualLines, 3);
+  assert.equal(measured.pages[0].expandedTableForItem, true);
   assert.equal(measured.pages[0].blocks[0].rows[0].renderedFragmentCount, 2);
   assert.equal(measured.pages[0].blocks[0].rows[0].renderedFragments[1].top, 48);
   assert.equal(measured.pages[0].contentAreaHeightPx, 1000);
@@ -852,9 +890,9 @@ test("page navigation groups page-specific warnings without counting global warn
   ]);
 
   assert.deepEqual(pages, [
-    { pageNumber: 1, itemCount: 8, closingOnly: false, reservedClosingSpaceMm: 0, itemCapacityMm: null, renderedItemHeightMm: null, itemSpaceUsedPercent: null, errorCount: 0, warningCount: 1, issueCount: 1 },
-    { pageNumber: 2, itemCount: 2, closingOnly: false, reservedClosingSpaceMm: 24, itemCapacityMm: null, renderedItemHeightMm: null, itemSpaceUsedPercent: null, errorCount: 1, warningCount: 1, issueCount: 2 },
-    { pageNumber: 3, itemCount: 0, closingOnly: true, reservedClosingSpaceMm: 0, itemCapacityMm: null, renderedItemHeightMm: null, itemSpaceUsedPercent: null, errorCount: 0, warningCount: 0, issueCount: 0 }
+    { pageNumber: 1, itemCount: 8, closingOnly: false, expandedTableForItem: false, reservedClosingSpaceMm: 0, itemCapacityMm: null, renderedItemHeightMm: null, itemSpaceUsedPercent: null, errorCount: 0, warningCount: 1, issueCount: 1 },
+    { pageNumber: 2, itemCount: 2, closingOnly: false, expandedTableForItem: false, reservedClosingSpaceMm: 24, itemCapacityMm: null, renderedItemHeightMm: null, itemSpaceUsedPercent: null, errorCount: 1, warningCount: 1, issueCount: 2 },
+    { pageNumber: 3, itemCount: 0, closingOnly: true, expandedTableForItem: false, reservedClosingSpaceMm: 0, itemCapacityMm: null, renderedItemHeightMm: null, itemSpaceUsedPercent: null, errorCount: 0, warningCount: 0, issueCount: 0 }
   ]);
 });
 
@@ -878,8 +916,8 @@ test("page navigation tolerates missing page data and malformed warnings", async
   const { buildInvoicePageNavigation } = await import("./invoicePreviewNavigation.js");
   assert.deepEqual(buildInvoicePageNavigation(null, null), []);
   assert.deepEqual(buildInvoicePageNavigation([{}, { pageNumber: "4", itemCount: -3 }], [null, { pageNumber: 4, severity: "error" }]), [
-    { pageNumber: 1, itemCount: 0, closingOnly: false, reservedClosingSpaceMm: 0, itemCapacityMm: null, renderedItemHeightMm: null, itemSpaceUsedPercent: null, errorCount: 0, warningCount: 0, issueCount: 0 },
-    { pageNumber: 4, itemCount: 0, closingOnly: false, reservedClosingSpaceMm: 0, itemCapacityMm: null, renderedItemHeightMm: null, itemSpaceUsedPercent: null, errorCount: 1, warningCount: 0, issueCount: 1 }
+    { pageNumber: 1, itemCount: 0, closingOnly: false, expandedTableForItem: false, reservedClosingSpaceMm: 0, itemCapacityMm: null, renderedItemHeightMm: null, itemSpaceUsedPercent: null, errorCount: 0, warningCount: 0, issueCount: 0 },
+    { pageNumber: 4, itemCount: 0, closingOnly: false, expandedTableForItem: false, reservedClosingSpaceMm: 0, itemCapacityMm: null, renderedItemHeightMm: null, itemSpaceUsedPercent: null, errorCount: 1, warningCount: 0, issueCount: 1 }
   ]);
 });
 

@@ -1,0 +1,74 @@
+const DEFAULT_ASSET_WAIT_TIMEOUT_MS = 4000;
+const MAX_ASSET_WAIT_TIMEOUT_MS = 10000;
+
+function normalizeTimeout(value) {
+  const requested = Number(value);
+  if (!Number.isFinite(requested)) return DEFAULT_ASSET_WAIT_TIMEOUT_MS;
+  return Math.max(0, Math.min(MAX_ASSET_WAIT_TIMEOUT_MS, requested));
+}
+
+/**
+ * Wait for invoice fonts and image decoding without allowing a stalled resource
+ * to block the actual-print audit forever. Incomplete images without decode()
+ * support are left for the normal measurement audit to report.
+ */
+export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
+  const timeoutMs = normalizeTimeout(options?.timeoutMs);
+  const images = Array.from(documentRef?.images || []);
+  let pendingImageCount = 0;
+  let fontsPending = false;
+
+  const imageTasks = images.map((image) => {
+    try {
+      if (String(image?.loading || "").toLowerCase() === "lazy") image.loading = "eager";
+    } catch {
+      // Some lightweight document implementations expose a read-only loading field.
+    }
+
+    if (typeof image?.decode !== "function") return Promise.resolve();
+    pendingImageCount += 1;
+    return Promise.resolve()
+      .then(() => image.decode())
+      .catch(() => undefined)
+      .finally(() => {
+        pendingImageCount = Math.max(0, pendingImageCount - 1);
+      });
+  });
+
+  let fontReady;
+  try {
+    fontReady = documentRef?.fonts?.ready;
+  } catch {
+    fontReady = null;
+  }
+  fontsPending = Boolean(fontReady && typeof fontReady.then === "function");
+  const fontTask = fontsPending
+    ? Promise.resolve(fontReady)
+        .catch(() => undefined)
+        .finally(() => {
+          fontsPending = false;
+        })
+    : Promise.resolve();
+
+  const tasks = [...imageTasks, fontTask];
+  if (!pendingImageCount && !fontsPending) {
+    return { timedOut: false, timeoutMs, imageCount: images.length, pendingImageCount: 0, fontsPending: false };
+  }
+
+  let timeoutHandle;
+  const completed = await Promise.race([
+    Promise.all(tasks).then(() => true),
+    new Promise((resolve) => {
+      timeoutHandle = setTimeout(() => resolve(false), timeoutMs);
+    })
+  ]);
+  if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+
+  return {
+    timedOut: !completed,
+    timeoutMs,
+    imageCount: images.length,
+    pendingImageCount,
+    fontsPending
+  };
+}

@@ -7,6 +7,7 @@ import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics} from "../utils/invoiceRenderedPrintCheck.js";
+import {waitForInvoicePreviewAssets} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
@@ -479,11 +480,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setPrintPreviewReady(false);
     setPrintPreviewAudit(null);
     try{
-      // Wait for fonts and image decoding so measurements reflect the finished preview.
-      try{await previewDocument.fonts?.ready;}catch(_fontError){/* Font readiness is best-effort; continue with image and layout checks. */}
-      await Promise.all(Array.from(previewDocument.images||[]).map(image=>
-        typeof image.decode==="function"?image.decode().catch(()=>undefined):Promise.resolve()
-      ));
+      // Use a bounded wait: a stalled font or lazy image must not freeze print review.
+      const assetReadiness=await waitForInvoicePreviewAssets(previewDocument);
       const previewWindow=frame.contentWindow;
       if(previewWindow?.requestAnimationFrame){
         await new Promise(resolve=>previewWindow.requestAnimationFrame(()=>previewWindow.requestAnimationFrame(resolve)));
@@ -491,6 +489,18 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       const measurements=measureRenderedInvoiceDocument(previewDocument);
       const audit=analyzeRenderedInvoiceMetrics(measurements,{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation,printMargins:activeTemplate.printMargins||{}});
       const warnings=[...audit.warnings,...analyzeInvoicePagination(measurements.pages)];
+      if(assetReadiness.timedOut){
+        const pendingAssets=[];
+        if(assetReadiness.fontsPending)pendingAssets.push("invoice fonts");
+        if(assetReadiness.pendingImageCount)pendingAssets.push(assetReadiness.pendingImageCount+" image"+(assetReadiness.pendingImageCount===1?"":"s"));
+        warnings.unshift({
+          id:"invoice-preview-assets-still-loading",
+          severity:"warning",
+          title:"Some print assets are still loading",
+          detail:(pendingAssets.length?pendingAssets.join(" and "):"Some preview assets")+
+            " did not finish loading within "+assetReadiness.timeoutMs+" ms. The preview was measured anyway; check the affected assets and reopen Actual print before printing."
+        });
+      }
       setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error"),measurementPages:measurements.pages});
       setPrintPreviewReady(true);
     }catch(_auditError){

@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeInvoiceLayout, applySafeInvoiceLayoutFixes, buildInvoiceLayoutOptimizationSuggestions, buildInvoiceRenderedLayoutOptimizationSuggestions, buildInvoiceLayoutOptimizationPlanPreview, buildInvoiceColumnOptimizationPreview, applyInvoiceLayoutOptimizationSuggestion, applyInvoiceLayoutOptimizationPlan } from "./invoiceLayoutQuality.js";
-import { isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot } from "./invoiceBlockGeometry.js";
+import { isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot, getInvoiceGridSnapPosition, getInvoiceGroupGridSnapMove } from "./invoiceBlockGeometry.js";
+import { getInvoiceBuilderShortcutAction } from "./invoiceBuilderKeyboard.js";
 import { INVOICE_DESIGN_PRESETS, createInvoiceDesignTemplate } from "./invoiceTemplateLibrary.js";
 import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan } from "./invoicePaginationHints.js";
 import { analyzeRenderedInvoiceMetrics, measureRenderedInvoiceDocument } from "./invoiceRenderedPrintCheck.js";
@@ -11,6 +12,55 @@ import {
   getInvoicePrintGeometry
 } from "./invoicePrintFit.js";
 
+
+test("invoice grid snapping supports fine intervals and keeps blocks on the page", () => {
+  assert.deepEqual(getInvoiceGridSnapPosition(10.8, 22.3, 20, 12, 1), {
+    x: 11,
+    y: 22,
+    guides: { vertical: [11], horizontal: [22] }
+  });
+  assert.deepEqual(getInvoiceGridSnapPosition(98, 99, 12, 10, 0.5), {
+    x: 88,
+    y: 90,
+    guides: { vertical: [88], horizontal: [90] }
+  });
+  assert.deepEqual(getInvoiceGridSnapPosition(10.2, 10.2, 10, 10, 0), {
+    x: 10,
+    y: 10,
+    guides: { vertical: [10], horizontal: [10] }
+  });
+});
+
+test("group grid snapping aligns the absolute group bounds without changing its shape", () => {
+  const result = getInvoiceGroupGridSnapMove([
+    { id: "one", x: 10.3, y: 11.2, w: 10, h: 6 },
+    { id: "two", x: 24.7, y: 20.7, w: 8, h: 8 }
+  ], 0.8, -0.4, 2);
+  assert.deepEqual(result, {
+    deltaX: 1.6999999999999993,
+    deltaY: -1.1999999999999993,
+    guides: { vertical: [12], horizontal: [10] }
+  });
+
+  assert.deepEqual(getInvoiceGroupGridSnapMove([
+    { id: "one", x: 10, y: 10, w: 5, h: 5 },
+    { id: "two", x: 20, y: 20, w: 5, h: 5 }
+  ], 1, 1, 0.5).guides, {
+    vertical: [11],
+    horizontal: [11]
+  });
+});
+
+test("invoice arrow-key movement uses the selected grid interval", () => {
+  assert.deepEqual(getInvoiceBuilderShortcutAction({ key: "ArrowRight" }, {
+    snapToGrid: true,
+    snapGridStep: 0.5
+  }), { type: "nudge", dx: 1, dy: 0, step: 0.5 });
+  assert.deepEqual(getInvoiceBuilderShortcutAction({ key: "ArrowLeft", shiftKey: true }, {
+    snapToGrid: false,
+    snapGridStep: 4
+  }), { type: "nudge", dx: -1, dy: 0, step: 1 });
+});
 
 test("canvas pointer gestures ignore events owned by another pointer", () => {
   assert.equal(isInvoicePointerIdMatch(7, 7), true);

@@ -11,7 +11,7 @@ import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
-import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceGridSnapPosition,getInvoiceGroupGridSnapMove,getInvoiceMarqueeSelection,isInvoicePointerIdMatch,getInvoiceDragCancelSnapshot} from "../utils/invoiceBlockGeometry.js";
+import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceGridSnapPosition,getInvoiceGroupGridSnapMove,getInvoiceMarqueeSelection,getInvoiceBlockMeasurement,getInvoiceBlockMeasurementBounds,getInvoiceBlockMeasurementPatch,isInvoicePointerIdMatch,getInvoiceDragCancelSnapshot} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
 import {getInvoiceCanvasScaleSettings} from "../utils/invoiceCanvasScale.js";
 import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold} from "../utils/invoiceCanvasInteraction.js";
@@ -139,6 +139,54 @@ const TEMPLATE_THUMBNAIL_VALUES={
   terms:"Thank you for your business. Please contact us if you have any questions.",
   signature:"Authorised Signatory"
 };
+
+function formatInvoiceMeasurement(value){
+  const number=Number(value);
+  return Number.isFinite(number)?number.toFixed(1):"0.0";
+}
+
+function InvoiceMeasurementInput({label,value,min,max,disabled,onCommit}){
+  const [draft,setDraft]=useState(()=>formatInvoiceMeasurement(value));
+  useEffect(()=>setDraft(formatInvoiceMeasurement(value)),[value]);
+  const commitDraft=()=>{
+    if(String(draft).trim()===""){
+      setDraft(formatInvoiceMeasurement(value));
+      return;
+    }
+    const requested=Number(draft);
+    if(!Number.isFinite(requested)){
+      setDraft(formatInvoiceMeasurement(value));
+      return;
+    }
+    const safeValue=Math.min(max,Math.max(min,requested));
+    onCommit(safeValue);
+    setDraft(formatInvoiceMeasurement(safeValue));
+  };
+  return (
+    <label className="invoice-builder-measurement-field">
+      <span>{label}<small>mm</small></span>
+      <input
+        type="number"
+        inputMode="decimal"
+        min={min}
+        max={max}
+        step="0.1"
+        className="form-control form-control-sm"
+        aria-label={label+" in millimetres"}
+        value={draft}
+        disabled={disabled}
+        onChange={event=>setDraft(event.target.value)}
+        onBlur={commitDraft}
+        onKeyDown={event=>{
+          if(event.key==="Enter"){
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
+      />
+    </label>
+  );
+}
 
 function renderTemplateThumbnail(preset){
   const template=createInvoiceDesignTemplate("gallery-"+preset.key,preset.key);
@@ -3134,9 +3182,29 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 </div>
                 <h4>Position and size</h4>
                 {isInvoiceLayerLocked(selectedBlock)&&<p className="invoice-builder-lock-note"><i className="bi bi-lock-fill me-1"/>This element is locked. Unlock it in the Elements list to change its position or size.</p>}
-                <div className="invoice-builder-number-grid">
-                  {[[ "Left", "x"],["Top","y"],["Width","w"],["Height","h"]].map(([label,key])=><div key={key}><label className="form-label">{label} (%)</label><input type="number" disabled={isInvoiceLayerLocked(selectedBlock)} min={0} max={100} className="form-control form-control-sm" value={selectedBlock[key]} onChange={event=>updateBlock(selectedBlock.id,{[key]:clamp(event.target.value,0,100)})}/></div>)}
+                <div className="invoice-builder-measurement-grid">
+                  {[
+                    ["Left from edge","x"],
+                    ["Top from edge","y"],
+                    ["Width","w"],
+                    ["Height","h"]
+                  ].map(([label,key])=>{
+                    const bounds=getInvoiceBlockMeasurementBounds(selectedBlock,key,printGeometry.contentWidthMm,printGeometry.contentHeightMm);
+                    return <InvoiceMeasurementInput
+                      key={key}
+                      label={label}
+                      value={getInvoiceBlockMeasurement(selectedBlock,key,printGeometry.contentWidthMm,printGeometry.contentHeightMm)}
+                      min={bounds?.min??0}
+                      max={bounds?.max??0}
+                      disabled={isInvoiceLayerLocked(selectedBlock)}
+                      onCommit={millimetres=>{
+                        const patch=getInvoiceBlockMeasurementPatch(selectedBlock,key,millimetres,printGeometry.contentWidthMm,printGeometry.contentHeightMm);
+                        if(patch)updateBlock(selectedBlock.id,patch);
+                      }}
+                    />;
+                  })}
                 </div>
+                <p className="invoice-builder-measurement-help">Measured from the top-left of the printable area ({printGeometry.contentWidthMm.toFixed(1)} × {printGeometry.contentHeightMm.toFixed(1)} mm). You can still drag and resize the element directly on the page.</p>
                 </details>
                 <h4>Appearance</h4>
                 {selectedBlock.type!=="shape"&&selectedBlock.type!=="image"&&<div className="invoice-builder-number-grid">

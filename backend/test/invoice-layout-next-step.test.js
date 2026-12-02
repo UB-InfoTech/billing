@@ -51,6 +51,66 @@ test("item-row estimation counts joined family emoji as one rendered glyph",()=>
  assert.ok(joined.rowHeightMm<separate.rowHeightMm);
 });
 
+test("over-wide invoice columns are proportionally fitted in both pagination and rendered page blocks",()=>{
+ const columns=[
+  {key:"description",label:"Description",width:70,visible:true,order:0},
+  {key:"amount",label:"Amount",width:70,visible:true,order:1}
+ ];
+ const template={pageSize:"A4",orientation:"portrait",blocks:[{
+  id:"items",type:"items_table",x:0,y:20,w:100,h:70,visible:true,
+  fontSize:8,tableCellPadding:4,tableBorderWidth:1,columns
+ }]};
+ const pages=buildInvoiceDesignPages(template,[{orderName:"A long description",unitPrice:10,quantity:1}]);
+ const renderedTable=pages[0].blocks.find(block=>block.id==="items");
+ assert.ok(renderedTable);
+ assert.deepEqual(renderedTable.columns.map(column=>column.width),[50,50]);
+ assert.equal(renderedTable.columns.reduce((sum,column)=>sum+column.width,0),100);
+ assert.ok(Math.abs(pages[0].rows[0].columnEstimates[0].availableWidthMm-105)<0.01);
+ assert.ok(Math.abs(pages[0].rows[0].columnEstimates[1].availableWidthMm-105)<0.01);
+});
+
+test("default item columns that total over 100 percent are fitted without changing their proportions",()=>{
+ const itemColumns=[
+  {key:"sr",label:"Sr",width:5,visible:true,order:0},
+  {key:"description",label:"Description",width:17,visible:true,order:1},
+  {key:"designNumber",label:"Design No.",width:13,visible:true,order:2},
+  {key:"hsnCode",label:"HSN",width:9,visible:true,order:3},
+  {key:"quantity",label:"Qty",width:8,visible:true,order:4},
+  {key:"qtyUnit",label:"Unit",width:5,visible:true,order:5},
+  {key:"cut",label:"Cut",width:7,visible:true,order:6},
+  {key:"MTR",label:"MTR",width:7,visible:true,order:7},
+  {key:"unitPrice",label:"Rate",width:8,visible:true,order:8},
+  {key:"amount",label:"Amount",width:8,visible:true,order:9},
+  {key:"discount",label:"Disc.",width:7,visible:true,order:10},
+  {key:"taxable",label:"Taxable",width:12,visible:true,order:11}
+ ];
+ const template={pageSize:"A4",orientation:"portrait",blocks:[{
+  id:"items",type:"items_table",x:6,y:20,w:88,h:60,visible:true,
+  fontSize:8,tableCellPadding:4,tableBorderWidth:1
+ }]};
+ const pages=buildInvoiceDesignPages(template,[{orderName:"Fabric"}],{itemColumns});
+ const renderedColumns=pages[0].blocks.find(block=>block.id==="items").columns;
+ const renderedTotal=renderedColumns.reduce((sum,column)=>sum+column.width,0);
+ assert.ok(Math.abs(renderedTotal-100)<0.001);
+ renderedColumns.forEach((column,index)=>{
+  assert.ok(Math.abs(column.width/itemColumns[index].width-100/106)<0.0001);
+ });
+});
+
+test("invoice column widths below 100 percent remain unchanged",()=>{
+ const columns=[
+  {key:"description",label:"Description",width:35,visible:true,order:0},
+  {key:"amount",label:"Amount",width:45,visible:true,order:1}
+ ];
+ const template={pageSize:"A4",orientation:"portrait",blocks:[{
+  id:"items",type:"items_table",x:0,y:20,w:100,h:70,visible:true,
+  fontSize:8,tableCellPadding:4,tableBorderWidth:1,columns
+ }]};
+ const pages=buildInvoiceDesignPages(template,[{orderName:"Item"}]);
+ const renderedColumns=pages[0].blocks.find(block=>block.id==="items").columns;
+ assert.deepEqual(renderedColumns.map(column=>column.width),[35,45]);
+});
+
 test("rendered print audit catches overlapping, reordered and over-wide item rows",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
  const result=analyzeRenderedInvoiceMetrics({pages:[{pageNumber:1,width:794,height:1123,blocks:[

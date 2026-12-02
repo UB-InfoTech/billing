@@ -59,6 +59,21 @@ function getInvoiceTableMetrics(template={}){
   };
 }
 
+function normalizeOverwideColumnWidths(columns){
+  const widths=columns.map(column=>clamp(column.width,3,100,8));
+  const total=widths.reduce((sum,width)=>sum+width,0);
+  if(total<=100.01)return columns;
+
+  let allocated=0;
+  return columns.map((column,index)=>{
+    const width=index===columns.length-1
+      ?Number((100-allocated).toFixed(4))
+      :Number((widths[index]/total*100).toFixed(4));
+    allocated+=width;
+    return {...column,width};
+  });
+}
+
 function getColumns(table,options={}){
   const configured=Array.isArray(options.itemColumns)&&options.itemColumns.length
     ?options.itemColumns
@@ -67,7 +82,8 @@ function getColumns(table,options={}){
     ?table.columns.filter(column=>column.visible!==false)
     :[];
   const source=blockColumns.length?blockColumns:configured.filter(column=>column.visible!==false);
-  return source.slice().sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0));
+  const ordered=source.slice().sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0));
+  return normalizeOverwideColumnWidths(ordered);
 }
 
 function getInvoiceItemCellValue(item,column,discountRate=0,itemNumber=0){
@@ -529,6 +545,12 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
         ?{...block,h:expandedTableRow.expandedTableHeightPercent}
         :block
       );
+    }
+    // Use the same visible column widths for row measurement and HTML rendering.
+    // Over-wide user/default columns are scaled proportionally to avoid spilling
+    // beyond the table; narrower layouts remain untouched by design.
+    if(itemTable&&columns.length){
+      pageBlocks=pageBlocks.map(block=>block.id===itemTable.id?{...block,columns}:block);
     }
     const closingOnly=Boolean(itemTable&&sourceItems.length&&last&&!rows.length&&closingLayout.closingBlockIds.length);
     const firstItemNumber=rows.length?Number(rows[0].itemNumber)||null:null;

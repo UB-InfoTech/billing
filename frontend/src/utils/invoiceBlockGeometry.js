@@ -412,4 +412,28 @@ function getInvoiceContextToolbarPosition(blockOrBlocks, options = {}) {
   };
 }
 
-export { getInvoiceBlockResizePatch, getInvoiceBlockAlignmentPatch, getInvoiceContextToolbarPosition, getInvoiceGroupAlignmentPatches, getInvoiceGroupDistributionPatches, getInvoiceGroupMovePatches, getInvoiceGroupResizePatches, getInvoiceGroupSnapMove, getInvoiceMarqueeSelection };
+
+/**
+ * Pointer events from a second touch or another active pointer must not
+ * move or finish the drag that owns the canvas gesture.
+ */
+function isInvoicePointerIdMatch(activePointerId, eventPointerId) {
+  return activePointerId === null || activePointerId === undefined ||
+    eventPointerId === activePointerId;
+}
+
+/**
+ * Return the exact design and history state to restore after an interrupted
+ * pointer gesture. A marquee selection is transient and never changes design.
+ */
+function getInvoiceDragCancelSnapshot(drag) {
+  if (!drag || drag.mode === "marquee" || drag.didMove !== true || !drag.initialDesign) {
+    return null;
+  }
+  return {
+    design: drag.initialDesign,
+    history: drag.initialHistory ?? null
+  };
+}
+
+export { getInvoiceBlockResizePatch, getInvoiceBlockAlignmentPatch, getInvoiceContextToolbarPosition, getInvoiceGroupAlignmentPatches, getInvoiceGroupDistributionPatches, getInvoiceGroupMovePatches, getInvoiceGroupResizePatches, getInvoiceGroupSnapMove, getInvoiceMarqueeSelection, isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot };

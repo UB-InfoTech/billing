@@ -69,6 +69,18 @@ test("item row height follows the configured line-height and table typography",(
  assert.ok(loose.rowHeightMm>compact.rowHeightMm,"configured line-height must be reflected in row height");
 });
 
+test("item table estimates respect CSS text-transform for uppercase and capitalized item names",()=>{
+ const metrics={tableWidthMm:55};
+ const columns=[{key:"description",label:"Description",width:60,visible:true}];
+ const text=Array(40).fill("m").join(" ");
+ const base={type:"items_table",fontSize:8,tableCellPadding:4,tableBorderWidth:1,lineHeight:1,letterSpacing:0};
+ const lowercase=estimateInvoiceItemRow({orderName:text},columns,metrics,{...base,textTransform:"lowercase"},{},1);
+ const uppercase=estimateInvoiceItemRow({orderName:text},columns,metrics,{...base,textTransform:"uppercase"},{},1);
+ const capitalized=estimateInvoiceItemRow({orderName:text},columns,metrics,{...base,textTransform:"capitalize"},{},1);
+ assert.ok(uppercase.lineCount>lowercase.lineCount);
+ assert.equal(capitalized.lineCount,uppercase.lineCount);
+});
+
 test("wrapped item column headers reserve their actual estimated height before pagination",()=>{
  const baseBlock={id:"items",type:"items_table",x:0,y:20,w:100,h:40,visible:true,fontSize:8,tableCellPadding:4,tableBorderWidth:1,lineHeight:1.25};
  const shortTemplate={pageSize:"A4",orientation:"portrait",blocks:[{

@@ -157,7 +157,7 @@ function transformInvoiceText(value,textTransform){
   if(textTransform==="uppercase")return text.toUpperCase();
   if(textTransform==="lowercase")return text.toLowerCase();
   if(textTransform==="capitalize"){
-    return text.replace(/(^|[\\s\\p{P}])(\\p{L})/gu,(_,prefix,letter)=>prefix+letter.toUpperCase());
+    return text.replace(/(^|[\s\p{P}])(\p{L})/gu,(_,prefix,letter)=>prefix+letter.toUpperCase());
   }
   return text;
 }

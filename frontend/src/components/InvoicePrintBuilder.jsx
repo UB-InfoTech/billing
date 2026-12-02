@@ -3033,7 +3033,34 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   </div>
                   <div className="form-check form-switch mb-0"><input id="invoice-block-bold-quick" className="form-check-input" type="checkbox" checked={selectedBlock.bold===true} onChange={event=>updateBlock(selectedBlock.id,{bold:event.target.checked})}/><label className="form-check-label" htmlFor="invoice-block-bold-quick">Bold text</label></div>
                 </div>}
-                <details className="invoice-builder-advanced-controls"><summary><span>More design controls</span><small>Position, size, table columns, colours and detailed text options</small></summary>
+                <div className="invoice-builder-quick-geometry">
+                  <h4>Position and size</h4>
+                  {isInvoiceLayerLocked(selectedBlock)&&<p className="invoice-builder-lock-note"><i className="bi bi-lock-fill me-1"/>This element is locked. Unlock it in the Elements list to change its position or size.</p>}
+                  <div className="invoice-builder-measurement-grid">
+                    {[
+                      ["Left from edge","x"],
+                      ["Top from edge","y"],
+                      ["Width","w"],
+                      ["Height","h"]
+                    ].map(([label,key])=>{
+                      const bounds=getInvoiceBlockMeasurementBounds(selectedBlock,key,printGeometry.contentWidthMm,printGeometry.contentHeightMm);
+                      return <InvoiceMeasurementInput
+                        key={key}
+                        label={label}
+                        value={getInvoiceBlockMeasurement(selectedBlock,key,printGeometry.contentWidthMm,printGeometry.contentHeightMm)}
+                        min={bounds?.min??0}
+                        max={bounds?.max??0}
+                        disabled={isInvoiceLayerLocked(selectedBlock)}
+                        onCommit={millimetres=>{
+                          const patch=getInvoiceBlockMeasurementPatch(selectedBlock,key,millimetres,printGeometry.contentWidthMm,printGeometry.contentHeightMm);
+                          if(patch)updateBlock(selectedBlock.id,patch);
+                        }}
+                      />;
+                    })}
+                  </div>
+                  <p className="invoice-builder-measurement-help">Measurements are in the printable area ({printGeometry.contentWidthMm.toFixed(1)} × {printGeometry.contentHeightMm.toFixed(1)} mm). Drag the element on the page for free placement.</p>
+                </div>
+                <details className="invoice-builder-advanced-controls"><summary><span>More design controls</span><small>Placement presets, table columns, colours and detailed text options</small></summary>
                 {selectedBlock.type==="text"&&<div className="invoice-builder-custom-text-tools">
                   <h4>Detailed text formatting</h4>
                   <div className="invoice-builder-number-grid">
@@ -3180,31 +3207,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                     {["top","middle","bottom"].map(value=><button type="button" disabled={isInvoiceLayerLocked(selectedBlock)} className="btn btn-sm btn-light border" key={value} onClick={()=>alignSelectedBlock(value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}
                   </div>
                 </div>
-                <h4>Position and size</h4>
-                {isInvoiceLayerLocked(selectedBlock)&&<p className="invoice-builder-lock-note"><i className="bi bi-lock-fill me-1"/>This element is locked. Unlock it in the Elements list to change its position or size.</p>}
-                <div className="invoice-builder-measurement-grid">
-                  {[
-                    ["Left from edge","x"],
-                    ["Top from edge","y"],
-                    ["Width","w"],
-                    ["Height","h"]
-                  ].map(([label,key])=>{
-                    const bounds=getInvoiceBlockMeasurementBounds(selectedBlock,key,printGeometry.contentWidthMm,printGeometry.contentHeightMm);
-                    return <InvoiceMeasurementInput
-                      key={key}
-                      label={label}
-                      value={getInvoiceBlockMeasurement(selectedBlock,key,printGeometry.contentWidthMm,printGeometry.contentHeightMm)}
-                      min={bounds?.min??0}
-                      max={bounds?.max??0}
-                      disabled={isInvoiceLayerLocked(selectedBlock)}
-                      onCommit={millimetres=>{
-                        const patch=getInvoiceBlockMeasurementPatch(selectedBlock,key,millimetres,printGeometry.contentWidthMm,printGeometry.contentHeightMm);
-                        if(patch)updateBlock(selectedBlock.id,patch);
-                      }}
-                    />;
-                  })}
-                </div>
-                <p className="invoice-builder-measurement-help">Measured from the top-left of the printable area ({printGeometry.contentWidthMm.toFixed(1)} × {printGeometry.contentHeightMm.toFixed(1)} mm). You can still drag and resize the element directly on the page.</p>
+
                 </details>
                 <h4>Appearance</h4>
                 {selectedBlock.type!=="shape"&&selectedBlock.type!=="image"&&<div className="invoice-builder-number-grid">

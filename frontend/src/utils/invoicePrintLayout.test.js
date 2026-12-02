@@ -1199,7 +1199,7 @@ test("actual print audit does not flag separated closing details or rows inside 
     pageNumber:1,width:793.7,height:1122.5,
     blocks:[
       {id:"items",type:"items_table",rows:[
-        {itemNumber:1,geometryAvailable:true,left:30,top:100,right:760,bottom:1060,height:40}
+        {itemNumber:1,geometryAvailable:true,left:30,top:100,right:760,bottom:600,height:500}
       ]},
       {id:"totals",type:"totals",label:"Invoice totals",hasContent:true,bounds:{left:500,top:700,right:760,bottom:790}},
       {id:"signature",type:"field",fieldKey:"signature",label:"Signature",hasContent:true,bounds:{left:500,top:820,right:760,bottom:870}}

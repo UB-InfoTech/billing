@@ -4,7 +4,12 @@ export function buildInvoicePageNavigation(pageLayouts = [], warnings = []) {
 
   return pages.map((page, index) => {
     const pageNumber = Number(page?.pageNumber) > 0 ? Number(page.pageNumber) : index + 1;
-    const pageIssues = issues.filter(issue => Number(issue?.pageNumber) === pageNumber);
+    const pageIssues = issues.filter(issue => {
+      const issuePage = Number(issue?.pageNumber);
+      if (Number.isInteger(issuePage) && issuePage > 0) return issuePage === pageNumber;
+      return Array.isArray(issue?.affectedPages) &&
+        issue.affectedPages.some(affectedPage => Number(affectedPage) === pageNumber);
+    });
     const errorCount = pageIssues.filter(issue => issue?.severity === "error").length;
     const warningCount = pageIssues.length - errorCount;
 

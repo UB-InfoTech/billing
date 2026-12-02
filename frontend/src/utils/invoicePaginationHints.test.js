@@ -44,8 +44,8 @@ test("measured page rebalance can move a boundary row backward into earlier unus
 
 test("measured page rebalance still moves rows forward when the earlier page is fuller", () => {
   const plan = buildMeasuredPageRebalancePlan([
-    page(1, 100, [row(1, 30), row(2, 25)]),
-    page(2, 100, [row(3, 35)])
+    page(1, 100, [row(1, 50), row(2, 20)]),
+    page(2, 100, [row(3, 40)])
   ]);
 
   assert.equal(plan.moves.length, 1);

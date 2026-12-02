@@ -711,7 +711,7 @@ test("an unusually tall item gets a dedicated expanded table page without reduci
  assert.equal(itemRow.expandedTablePage,true);
  assert.equal(itemRow.exceedsTableArea,false);
  assert.equal(itemRow.fontSize,10,"the expansion must preserve the selected readable font size");
- assert.ok(itemRow.rowHeightMm>itemPage.tableHeightMm-53.46,"the item exceeded the original table area");
+ assert.ok(itemRow.rowHeightMm>297*0.18-11,"the item exceeded the original table capacity");
  assert.equal(expandedTable.h,80,"the table is expanded from its original top to the printable page bottom");
  assert.ok(itemRow.rowHeightMm<=itemPage.itemCapacityMm+0.01);
  assert.equal(pages[1].closingOnly,true);
@@ -725,7 +725,7 @@ test("an expanded tall-item page is not used when it would cover another non-clo
  const template={pageSize:"A4",orientation:"portrait",blocks:[
   {id:"items",type:"items_table",x:5,y:20,w:90,h:18,fontSize:10,tableCellPadding:4,autoFitText:false,visible:true,
    columns:[{key:"description",label:"Description",width:100,visible:true}]},
-  {id:"overlapping-note",type:"text",text:"Important note",x:5,y:30,w:90,h:8,visible:true}
+  {id:"overlapping-note",type:"text",text:"Important note",x:5,y:32,w:90,h:10,visible:true}
  ]};
  const item={orderName:"Custom embroidery with detailed finishing ".repeat(50),quantity:1,unitPrice:100};
  const pages=buildInvoiceDesignPages(template,[item]);

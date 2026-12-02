@@ -419,7 +419,8 @@ function getInvoiceContextToolbarPosition(blockOrBlocks, options = {}) {
  * divide the remaining space evenly.
  */
 function getInvoiceGridSnapPosition(x, y, width, height, step = 2) {
-  const spacing = clamp(toFiniteNumber(step, 2), 0.25, 10);
+  const requestedSpacing = toFiniteNumber(step, 2);
+  const spacing = clamp(requestedSpacing > 0 ? requestedSpacing : 2, 0.25, 10);
   const safeWidth = clamp(toFiniteNumber(width, 0), 0, 100);
   const safeHeight = clamp(toFiniteNumber(height, 0), 0, 100);
   const snappedX = clamp(Math.round(toFiniteNumber(x, 0) / spacing) * spacing, 0, 100 - safeWidth);

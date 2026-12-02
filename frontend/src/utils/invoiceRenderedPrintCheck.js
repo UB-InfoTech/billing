@@ -222,6 +222,13 @@ export function measureRenderedInvoiceDocument(documentRef){
             fontFamily:String(textStyle?.fontFamily||""),
             fontWeight:String(textStyle?.fontWeight||""),
             textAlign:String(style?.textAlign||"").toLowerCase(),
+            verticalAlign:String(style?.verticalAlign||"").toLowerCase(),
+            paddingTopPx:Number.parseFloat(style?.paddingTop)||0,
+            paddingRightPx:Number.parseFloat(style?.paddingRight)||0,
+            paddingBottomPx:Number.parseFloat(style?.paddingBottom)||0,
+            paddingLeftPx:Number.parseFloat(style?.paddingLeft)||0,
+            letterSpacing:String(textStyle?.letterSpacing||""),
+            textTransform:String(textStyle?.textTransform||"").toLowerCase(),
             widthPx:Number(cell.getBoundingClientRect?.().width)||Number(cell.clientWidth)||0,
             textHeightPx:Number(textRect?.height)||0,
             lineHeightPx,
@@ -625,6 +632,16 @@ function getInvoiceTablePrintProfile(block){
     headerFamilies:uniqueStyleValues(headers,"fontFamily"),
     headerWeights:uniqueStyleValues(headers,"fontWeight"),
     headerAlignments:uniqueStyleValues(headers,"textAlign"),
+    headerVerticalAlignments:uniqueStyleValues(headers,"verticalAlign"),
+    headerLetterSpacing:uniqueStyleValues(headers,"letterSpacing"),
+    headerTextTransforms:uniqueStyleValues(headers,"textTransform"),
+    headerLineHeight:medianPositive(headers.map(cell=>cell?.lineHeightPx)),
+    headerHorizontalPadding:medianPositive(headers.map(cell=>
+      (Number(cell?.paddingLeftPx||0)+Number(cell?.paddingRightPx||0))/2
+    )),
+    headerVerticalPadding:medianPositive(headers.map(cell=>
+      (Number(cell?.paddingTopPx||0)+Number(cell?.paddingBottomPx||0))/2
+    )),
     bodyFontSize:medianPositive(stableCells.map(cell=>cell?.fontSizePx)),
     bodyFamilies:uniqueStyleValues(stableCells,"fontFamily"),
     bodyWeights:uniqueStyleValues(stableCells,"fontWeight"),
@@ -648,6 +665,37 @@ function auditInvoiceContinuationTableConsistency(tables,warnings){
     const currentLabels=current.headers.map(cell=>String(cell?.label||"").trim().toLowerCase());
     const matchingColumns=baselineLabels.length===currentLabels.length&&
       baselineLabels.every((label,index)=>label===currentLabels[index]);
+    if(matchingColumns){
+      const lineCount=value=>{
+        if(value===null||value===undefined||value==="")return null;
+        const parsed=Number(value);
+        return Number.isFinite(parsed)&&parsed>0?parsed:null;
+      };
+      const wrapDifferences=baseline.headers.map((header,index)=>({
+        index,
+        firstLines:lineCount(header?.actualLines),
+        currentLines:lineCount(current.headers[index]?.actualLines)
+      })).filter(item=>item.firstLines!==null&&item.currentLines!==null&&item.firstLines!==item.currentLines);
+      if(wrapDifferences.length){
+        const changedLabels=wrapDifferences.map(item=>String(current.headers[item.index]?.label||("Column "+(item.index+1))));
+        addWarning(warnings,{
+          id:"continuation-header-wrap-mismatch-"+pageNumber+"-"+blockId,
+          severity:"warning",
+          title:"Column headings wrap differently across pages",
+          detail:changedLabels.map((label,index)=>{
+            const item=wrapDifferences[index];
+            return label+" uses "+item.firstLines+" line"+(item.firstLines===1?"":"s")+" on page 1 and "+item.currentLines+" on page "+pageNumber;
+          }).join("; ")+". Review heading width, font and padding so repeated invoice pages have the same table-heading height.",
+          pageNumber,blockId,blockType:"items_table",
+          columns:wrapDifferences.map(item=>({
+            columnIndex:item.index,
+            label:String(current.headers[item.index]?.label||""),
+            firstPageLines:item.firstLines,
+            currentPageLines:item.currentLines
+          }))
+        });
+      }
+    }
     if(matchingColumns&&baseline.columnWidthRatios.length===current.columnWidthRatios.length){
       const widthDrift=current.columnWidthRatios.map((ratio,index)=>({
         index,drift:Math.abs(ratio-baseline.columnWidthRatios[index])
@@ -683,6 +731,10 @@ function auditInvoiceContinuationTableConsistency(tables,warnings){
     compareStyle("heading font family",baseline.headerFamilies,current.headerFamilies);
     compareStyle("heading font weight",baseline.headerWeights,current.headerWeights);
     compareStyle("heading alignment",baseline.headerAlignments,current.headerAlignments);
+    compareStyle("heading vertical alignment",baseline.headerVerticalAlignments,current.headerVerticalAlignments);
+    compareStyle("heading letter spacing",baseline.headerLetterSpacing,current.headerLetterSpacing);
+    compareStyle("heading text transform",baseline.headerTextTransforms,current.headerTextTransforms);
+    compareStyle("heading line height",baseline.headerLineHeight,current.headerLineHeight,1);
     if(baseline.hasStableBody&&current.hasStableBody){
       compareStyle("item text size",baseline.bodyFontSize,current.bodyFontSize,1.5);
       compareStyle("item font family",baseline.bodyFamilies,current.bodyFamilies);
@@ -706,6 +758,8 @@ function auditInvoiceContinuationTableConsistency(tables,warnings){
     };
     compareSpacing("horizontal cell padding",baseline.horizontalPadding,current.horizontalPadding);
     compareSpacing("vertical cell padding",baseline.verticalPadding,current.verticalPadding);
+    compareSpacing("horizontal heading padding",baseline.headerHorizontalPadding,current.headerHorizontalPadding);
+    compareSpacing("vertical heading padding",baseline.headerVerticalPadding,current.headerVerticalPadding);
     if(spacingDifferences.length){
       addWarning(warnings,{
         id:"continuation-table-spacing-mismatch-"+pageNumber+"-"+blockId,

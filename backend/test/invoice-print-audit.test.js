@@ -106,6 +106,63 @@ test("browser invoice measurement extracts page, block, row and table heading ge
  assert.equal(measured.pages[0].blocks[0].images[0].broken,true);
 });
 
+
+test("browser invoice measurement captures rendered heading wraps and typography",async()=>{
+ const {measureRenderedInvoiceDocument}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const rect=(left,top,right,bottom)=>({left,top,right,bottom,width:right-left,height:bottom-top});
+ const textElement={
+  textContent:"Description",
+  getBoundingClientRect:()=>rect(24,202,96,224)
+ };
+ const cell={
+  textContent:"Description",
+  getBoundingClientRect:()=>rect(20,198,100,228),
+  querySelector:()=>textElement
+ };
+ const header={
+  getBoundingClientRect:()=>rect(20,198,780,228),
+  querySelectorAll:()=>[cell]
+ };
+ const row={getBoundingClientRect:()=>rect(20,230,780,260),getAttribute:key=>({"data-item-number":"1","data-item-label":"Fabric"}[key]||null)};
+ const table={
+  querySelector:selector=>selector==="thead"?header:null,
+  querySelectorAll:selector=>selector==="tbody tr"?[row]:[]
+ };
+ const block={
+  getBoundingClientRect:()=>rect(20,198,780,500),
+  getAttribute:key=>({"data-block-id":"items","data-block-type":"items_table"}[key]||null),
+  querySelector:selector=>selector===".design-items"?table:null,
+  querySelectorAll:()=>[],scrollHeight:300,clientHeight:300,scrollWidth:760,clientWidth:760
+ };
+ const sheet={
+  getBoundingClientRect:()=>rect(0,0,800,1100),
+  getAttribute:()=>null,
+  querySelector:()=>null,
+  querySelectorAll:selector=>selector===".design-block"?[block]:[],
+  clientWidth:800,clientHeight:1100
+ };
+ const documentRef={
+  fonts:[],
+  querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+  defaultView:{getComputedStyle:element=>element===cell
+    ?{textAlign:"center",verticalAlign:"middle",paddingTop:"4px",paddingRight:"5px",paddingBottom:"4px",paddingLeft:"5px"}
+    :{fontSize:"9px",fontFamily:"Arial",fontWeight:"700",lineHeight:"11px",letterSpacing:"0.4px",textTransform:"uppercase"}},
+  createRange:()=>({
+   selectNodeContents:()=>{},
+   getClientRects:()=>[{top:202,height:10},{top:213,height:10}],
+   detach:()=>{}
+  })
+ };
+ const measured=measureRenderedInvoiceDocument(documentRef);
+ const heading=measured.pages[0].blocks[0].headerCells[0];
+ assert.equal(heading.actualLines,2);
+ assert.equal(heading.verticalAlign,"middle");
+ assert.equal(heading.paddingTopPx,4);
+ assert.equal(heading.paddingRightPx,5);
+ assert.equal(heading.letterSpacing,"0.4px");
+ assert.equal(heading.textTransform,"uppercase");
+});
+
 test("actual print audit detects missing and inconsistent continuation-page table headings",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
  const table=(id,labels,headerPresent=true)=>({id,type:"items_table",headerPresent,headerVisible:headerPresent,headerLabels:labels,rows:[],bounds:{left:10,top:100,right:780,bottom:900},contentHeight:0,clientHeight:0,contentWidth:770,clientWidth:770,images:[]});

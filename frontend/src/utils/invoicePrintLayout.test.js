@@ -858,6 +858,51 @@ test("continuation pages keep item-column proportions, fonts and cell spacing co
   assert.equal(audit.hasErrors,false,"cross-page style differences are review warnings");
 });
 
+
+test("continuation-page audit detects heading wrap, letter-spacing and padding drift",()=>{
+  const makeTable=(id,options={})=>({
+    id,type:"items_table",
+    headerLabels:["description","amount"],
+    headerCells:[
+      {label:"Description",widthPx:120,fontSizePx:9,fontFamily:"Arial",fontWeight:"700",textAlign:"center",
+       actualLines:options.lines?.[0]??1,lineHeightPx:11,letterSpacing:options.letterSpacing??"0.05px",textTransform:"uppercase",verticalAlign:"middle",
+       paddingTopPx:options.padding??2,paddingBottomPx:options.padding??2,paddingLeftPx:options.padding??4,paddingRightPx:options.padding??4},
+      {label:"Amount",widthPx:80,fontSizePx:9,fontFamily:"Arial",fontWeight:"700",textAlign:"center",
+       actualLines:options.lines?.[1]??1,lineHeightPx:11,letterSpacing:options.letterSpacing??"0.05px",textTransform:"uppercase",verticalAlign:"middle",
+       paddingTopPx:options.padding??2,paddingBottomPx:options.padding??2,paddingLeftPx:options.padding??4,paddingRightPx:options.padding??4}
+    ],
+    rows:[]
+  });
+  const audit=analyzeRenderedInvoiceMetrics({pages:[
+    {pageNumber:1,width:793.7,height:1122.5,blocks:[makeTable("items-page-1")]},
+    {pageNumber:2,width:793.7,height:1122.5,blocks:[makeTable("items-page-2",{lines:[3,1],padding:7,letterSpacing:"0.4px"})]}
+  ]});
+  const wrapping=audit.warnings.find(issue=>issue.id==="continuation-header-wrap-mismatch-2-items-page-2");
+  assert.ok(wrapping);
+  assert.deepEqual(wrapping.columns,[{
+    columnIndex:0,label:"Description",firstPageLines:1,currentPageLines:3
+  }]);
+  const spacing=audit.warnings.find(issue=>issue.id==="continuation-table-spacing-mismatch-2-items-page-2");
+  assert.ok(spacing);
+  const typography=audit.warnings.find(issue=>issue.id==="continuation-table-typography-mismatch-2-items-page-2");
+  assert.ok(typography);
+  assert.ok(typography.differences.includes("heading letter spacing"));
+  assert.equal(audit.hasErrors,false,"cross-page heading differences are review warnings");
+});
+
+test("continuation heading wrap comparison skips headings whose line count could not be measured",()=>{
+  const makeTable=(id,actualLines)=>({
+    id,type:"items_table",headerLabels:["description"],
+    headerCells:[{label:"Description",widthPx:120,fontSizePx:9,fontFamily:"Arial",fontWeight:"700",textAlign:"center",actualLines}],
+    rows:[]
+  });
+  const audit=analyzeRenderedInvoiceMetrics({pages:[
+    {pageNumber:1,width:793.7,height:1122.5,blocks:[makeTable("items-page-1",null)]},
+    {pageNumber:2,width:793.7,height:1122.5,blocks:[makeTable("items-page-2",3)]}
+  ]});
+  assert.equal(audit.warnings.some(issue=>issue.id==="continuation-header-wrap-mismatch-2-items-page-2"),false);
+});
+
 test("continuation table comparison ignores legitimate font fitting on unusually long rows",()=>{
   const makeTable=(id,rows)=>({
     id,type:"items_table",

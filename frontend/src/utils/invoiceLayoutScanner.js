@@ -121,7 +121,8 @@ function buildInvoiceSmartLayout(scan){
   // Keep imported tables in the upper page region, reserving a clear row
   // below them for totals and terms even when the scan detects extreme bounds.
   const tableX=clamp(table.x,3,81);
-  const tableY=clamp(table.y,28,54);
+  // Customer details end at 38%; keep a small gap before the first item row.
+  const tableY=clamp(table.y,40,54);
   const tableWidth=clamp(table.w,15,96-tableX);
   const tableHeight=clamp(Math.max(table.h,25),22,76-tableY);
   const bottom=clamp(tableY+tableHeight+2,78,84);

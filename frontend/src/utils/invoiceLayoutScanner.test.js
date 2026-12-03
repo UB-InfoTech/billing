@@ -29,6 +29,19 @@ test("extreme imported table coordinates cannot overlap totals, terms or signatu
  assert.ok(table.w>=15&&table.h>=22);
 });
 
+test("imported item tables start below the generated customer details",()=>{
+ const plan=buildInvoiceSmartLayout({table:{x:5,y:28,w:90,h:45}});
+ const table=plan.blocks.find(block=>block.type==="items_table");
+ const customerAddress=plan.blocks.find(block=>block.fieldKey==="customer_address");
+ const invoiceDate=plan.blocks.find(block=>block.fieldKey==="invoice_date");
+ assert.ok(table.y>=customerAddress.y+customerAddress.h+2);
+ assert.ok(table.y>=invoiceDate.y+invoiceDate.h+2);
+ assert.ok(table.y<=54);
+ assert.ok(table.y+table.h<=76);
+ assert.ok(plan.blocks.filter(block=>block.type==="field"&&["customer_address","invoice_date","due_date"].includes(block.fieldKey))
+  .every(block=>table.y>=block.y+block.h||table.y+table.h<=block.y));
+});
+
 test("scanned table coordinates near the lower page are moved into the safe table region",()=>{
  const plan=buildInvoiceSmartLayout({table:{x:84,y:70,w:14,h:45}});
  const table=plan.blocks.find(block=>block.type==="items_table");

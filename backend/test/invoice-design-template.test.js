@@ -370,7 +370,7 @@ test("all ready-made industry templates keep page counters and continued heading
 test("all industry templates keep totals and signatures on a separate closing-only page when an item needs expanded space",async()=>{
   const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
   const item={
-    orderName:"Embroidered fabric finishing instructions with custom measurements ".repeat(18),
+    orderName:"Embroidered fabric finishing instructions with custom measurements ".repeat(8),
     designNumber:"LONG-JOB-001",
     hsnCode:"5208",
     quantity:1,

@@ -285,6 +285,66 @@ test("multipage print shows page ranges and continued captions without overlappi
   assert.doesNotMatch(html,/class="design-page-number"/,"prebuilt caption should own page numbering instead of a floating badge near the logo");
 });
 
+test("all ready-made industry templates keep page counters and continued headings on long invoices",async()=>{
+  const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  const items=Array.from({length:24},(_,index)=>({
+    orderName:"Industry sample product "+(index+1)+" with printed item detail",
+    designNumber:"SKU-"+String(index+1).padStart(3,"0"),
+    hsnCode:"5208",
+    quantity:2,
+    qtyUnit:"PCS",
+    unitPrice:125,
+    shortPcs:0
+  }));
+
+  for(const preset of INVOICE_DESIGN_PRESETS){
+    const design=createInvoiceDesignTemplate("multipage-"+preset.key,preset.key);
+    const pages=buildInvoiceDesignPages(design,items,{
+      itemColumns:preset.columns,
+      discountRate:0
+    });
+    assert.ok(pages.length>1,preset.key+" should paginate a long item list");
+    assert.equal(pages[0].isContinuation,false,preset.key+" starts at the first item page");
+    assert.ok(pages.some(page=>page.isContinuation),preset.key+" marks continued item pages");
+    assert.equal(pages[pages.length-1].isFinalPage,true,preset.key+" marks its final page");
+    assert.ok(pages.every(page=>page.totalPages===pages.length),preset.key+" gives every page the same total count");
+
+    let expectedItem=1;
+    pages.forEach(page=>{
+      if(!page.rows.length)return;
+      assert.equal(page.firstItemNumber,expectedItem,preset.key+" keeps the item sequence continuous");
+      assert.equal(page.lastItemNumber,expectedItem+page.rows.length-1,preset.key+" reports the correct final item on each page");
+      expectedItem+=page.rows.length;
+    });
+    assert.equal(expectedItem,items.length+1,preset.key+" prints every item exactly once");
+
+    const html=await ejs.renderFile(templatePath,{
+      ...locals,
+      subOrders:items,
+      invoiceConfig:{
+        ...baseConfig,
+        design:{enabled:true,activeTemplateId:design.id,templates:[design]}
+      },
+      invoicePages:pages
+    });
+    const counterLabels=Array.from(html.matchAll(/class="design-item-caption-meta">([^<]*)<\\/span>/g))
+      .map(match=>match[1]);
+    assert.equal(counterLabels.length,pages.length,preset.key+" renders one visible page counter per page");
+    pages.forEach(page=>{
+      assert.ok(
+        counterLabels.some(label=>label.includes("Page "+page.pageNumber+" of "+pages.length)),
+        preset.key+" displays the correct page counter on page "+page.pageNumber
+      );
+    });
+    if(pages.some(page=>page.isContinuation)){
+      assert.match(html,/class="design-item-caption-title">[^<]*· CONTINUED<\\/span>/,
+        preset.key+" displays a continued heading on later item pages");
+    }
+    assert.doesNotMatch(html,/class="design-page-number"/,
+      preset.key+" uses its visible caption for numbering instead of a floating badge");
+  }
+});
+
 test("fallback page-number badge stays inside configured printer-safe margins",async()=>{
   const template={
     id:"badge-safe-margin",

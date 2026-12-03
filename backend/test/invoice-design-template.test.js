@@ -327,7 +327,7 @@ test("all ready-made industry templates keep page counters and continued heading
       },
       invoicePages:pages
     });
-    const counterLabels=Array.from(html.matchAll(/class="design-item-caption-meta">([^<]*)<\\/span>/g))
+    const counterLabels=Array.from(html.matchAll(/class="design-item-caption-meta">([^<]*)<\/span>/g))
       .map(match=>match[1]);
     assert.equal(counterLabels.length,pages.length,preset.key+" renders one visible page counter per page");
     pages.forEach(page=>{
@@ -337,7 +337,7 @@ test("all ready-made industry templates keep page counters and continued heading
       );
     });
     if(pages.some(page=>page.isContinuation)){
-      assert.match(html,/class="design-item-caption-title">[^<]*· CONTINUED<\\/span>/,
+      assert.match(html,/class="design-item-caption-title">[^<]*· CONTINUED<\/span>/,
         preset.key+" displays a continued heading on later item pages");
     }
     assert.doesNotMatch(html,/class="design-page-number"/,

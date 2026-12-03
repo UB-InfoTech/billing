@@ -367,6 +367,63 @@ test("all ready-made industry templates keep page counters and continued heading
   }
 });
 
+test("all industry templates keep totals and signatures on a separate closing-only page when an item needs expanded space",async()=>{
+  const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  const item={
+    orderName:"Embroidered fabric finishing instructions with custom measurements ".repeat(18),
+    designNumber:"LONG-JOB-001",
+    hsnCode:"5208",
+    quantity:1,
+    qtyUnit:"PCS",
+    unitPrice:125,
+    shortPcs:0
+  };
+
+  for(const preset of INVOICE_DESIGN_PRESETS){
+    const template=createInvoiceDesignTemplate("closing-only-"+preset.key,preset.key);
+    const table=template.blocks.find(block=>block.type==="items_table");
+    assert.ok(table,preset.key+" has an item table");
+    table.h=5;
+    table.autoFitText=false;
+
+    const pages=buildInvoiceDesignPages(template,[item],{
+      itemColumns:preset.columns,
+      discountRate:0,
+      autoFitText:false
+    });
+    assert.ok(pages.length>=2,preset.key+" creates a separate closing page");
+    const itemPage=pages.find(page=>page.rows.length>0);
+    const closingPage=pages[pages.length-1];
+    assert.ok(itemPage,preset.key+" keeps its item on a printable page");
+    assert.equal(itemPage.expandedTableForItem,true,preset.key+" expands the tall item table");
+    assert.equal(itemPage.rows.length,1,preset.key+" does not duplicate or lose the item");
+    assert.equal(closingPage.closingOnly,true,preset.key+" clearly identifies the summary page");
+    assert.equal(closingPage.rows.length,0,preset.key+" summary page has no item rows");
+    assert.equal(closingPage.blocks.some(block=>block.type==="items_table"),false,preset.key+" summary page has no empty item table");
+    assert.equal(closingPage.blocks.some(block=>block.type==="totals"),true,preset.key+" totals remain on the summary page");
+    assert.equal(closingPage.blocks.some(block=>block.fieldKey==="signature"),true,preset.key+" signatory remains on the summary page");
+    assert.equal(itemPage.blocks.some(block=>block.type==="items_table"),true,preset.key+" expanded page retains its item table");
+    assert.equal(itemPage.blocks.some(block=>block.type==="totals"),false,preset.key+" totals do not overlap the expanded table");
+
+    const html=await ejs.renderFile(templatePath,{
+      ...locals,
+      subOrders:[item],
+      invoiceConfig:{
+        ...baseConfig,
+        design:{enabled:true,activeTemplateId:template.id,templates:[template]}
+      },
+      invoicePages:pages
+    });
+    assert.match(html,/INVOICE SUMMARY/,preset.key+" labels the closing-only page");
+    assert.match(html,new RegExp("Page "+closingPage.pageNumber+" of "+pages.length),preset.key+" numbers the summary page");
+    assert.doesNotMatch(
+      html.split('<div class="design-sheet').pop()||"",
+      /data-block-type="items_table"/,
+      preset.key+" does not print an empty item table on the summary page"
+    );
+  }
+});
+
 test("fallback page-number badge stays inside configured printer-safe margins",async()=>{
   const template={
     id:"badge-safe-margin",

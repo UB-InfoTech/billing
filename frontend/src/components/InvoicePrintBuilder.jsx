@@ -5,7 +5,7 @@ import {buildInvoiceSmartLayout,scanImportedInvoiceLayout} from "../utils/invoic
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
 import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js";
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
-import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry} from "../utils/invoicePrintFit.js";
+import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry,getInvoicePrintableAreaInset} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics} from "../utils/invoiceRenderedPrintCheck.js";
 import {waitForInvoicePreviewAssets} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
@@ -880,7 +880,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const previewColumns=previewInvoice?.itemColumns?.length?previewInvoice.itemColumns:DEFAULT_ITEM_COLUMNS;
   const printMargins=activeTemplate.printMargins||{top:0,right:0,bottom:0,left:0};
   const printGeometry=getInvoicePrintGeometry(activeTemplate.pageSize,activeTemplate.orientation,printMargins);
-  const pageContentInset={top:(printGeometry.margins.top/printGeometry.heightMm*100)+"%",right:(printGeometry.margins.right/printGeometry.widthMm*100)+"%",bottom:(printGeometry.margins.bottom/printGeometry.heightMm*100)+"%",left:(printGeometry.margins.left/printGeometry.widthMm*100)+"%"};
+  const pageContentInset=getInvoicePrintableAreaInset(activeTemplate.pageSize,activeTemplate.orientation,printMargins);
   const designWarnings=useMemo(()=>[
     ...analyzeInvoiceLayout(activeTemplate.blocks,previewColumns),
     ...estimateInvoiceTextOverflow(activeTemplate.blocks,previewFields,{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation,printMargins}),
@@ -3485,13 +3485,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                                 <div className={"invoice-builder-layout-map-panel"+(view.key==="proposed"?" is-proposed":"")} key={view.key}>
                                   <div className="invoice-builder-layout-map-heading">
                                     <strong>{view.title}</strong>
-                                    <small>{visibleBlocks.length} visible elements</small>
+                                    <small>{visibleBlocks.length} visible elements · {activeTemplate.pageSize||"A4"} {activeTemplate.orientation||"portrait"}</small>
                                   </div>
                                   <div
                                     className={"invoice-builder-layout-map-page"+(activeTemplate.orientation==="landscape"?" is-landscape":"")}
                                     role="img"
                                     aria-label={view.title+" with "+visibleBlocks.length+" visible invoice elements"}
                                   >
+                                    <div className="invoice-builder-layout-map-content" style={pageContentInset}>
                                     {visibleBlocks.map((block,index)=>{
                                       const changed=renderedLayoutPlanPreview.changes.some(change=>change.blockId===block.id);
                                       const label=block.label||FIELD_LABELS[block.fieldKey]||({items_table:"Item table",totals:"Invoice totals",logo:"Business logo",shape:"Shape",divider:"Divider"}[block.type])||"Invoice element";
@@ -3507,6 +3508,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                                         </div>
                                       );
                                     })}
+                                    </div>
                                   </div>
                                 </div>
                               );
@@ -3515,8 +3517,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           <div className="invoice-builder-layout-map-key" aria-label="Layout map key">
                             <span><i className="is-unchanged"/>Unchanged element</span>
                             <span><i className="is-changed"/>Element being adjusted</span>
+                            <span><i className="is-printable"/>Printable area</span>
                           </div>
-                          <small className="invoice-builder-layout-map-caption">The maps show element positions and sizes to scale. Use the rendered invoice above to check final text, colours and page breaks.</small>
+                          <small className="invoice-builder-layout-map-caption">The shaded edge represents your print margins. Elements are positioned inside the printable area; use the rendered invoice above to check final text, colours and page breaks.</small>
                           <ul>{renderedLayoutPlanPreview.changes.map(change=><li key={change.id}><div><b>{change.title}</b><small>{change.summary}</small></div></li>)}</ul>
                           <small className="invoice-builder-coordinated-review-note">These changes are not a promise of fewer pages. Reopen Actual print after applying to measure the result and recalculate page breaks.</small>
                           <div className="invoice-builder-layout-plan-actions">

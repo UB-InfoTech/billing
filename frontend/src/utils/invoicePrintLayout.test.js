@@ -9,7 +9,8 @@ import { analyzeRenderedInvoiceMetrics, measureRenderedInvoiceDocument } from ".
 import {
   estimateInvoiceTextOverflow,
   getInvoiceMarginWarnings,
-  getInvoicePrintGeometry
+  getInvoicePrintGeometry,
+  getInvoicePrintableAreaInset
 } from "./invoicePrintFit.js";
 
 
@@ -58,6 +59,41 @@ test("invoice element measurements display millimetres from the printable area",
   assert.equal(getInvoiceBlockMeasurement(block, "w", 202, 289), 80.8);
   assert.equal(getInvoiceBlockMeasurement(block, "h", 202, 289), 72.3);
   assert.equal(getInvoiceBlockMeasurement(block, "unknown", 202, 289), null);
+});
+
+test("page-map printable area follows A4, A5 and landscape print margins", () => {
+  assert.deepEqual(getInvoicePrintableAreaInset("A4","portrait",{
+    top:4,right:2,bottom:5,left:6
+  }),{
+    top:"1.3468%",
+    right:"0.9524%",
+    bottom:"1.6835%",
+    left:"2.8571%"
+  });
+  assert.deepEqual(getInvoicePrintableAreaInset("A4","landscape",{
+    top:5,right:3,bottom:10,left:2
+  }),{
+    top:"2.3810%",
+    right:"1.0101%",
+    bottom:"4.7619%",
+    left:"0.6734%"
+  });
+  assert.deepEqual(getInvoicePrintableAreaInset("A5","portrait",{
+    top:4,right:4,bottom:4,left:4
+  }),{
+    top:"1.9048%",
+    right:"2.7027%",
+    bottom:"1.9048%",
+    left:"2.7027%"
+  });
+  assert.deepEqual(getInvoicePrintableAreaInset("A4","portrait",{
+    top:80,right:-4,bottom:"invalid",left:0
+  }),{
+    top:"8.4175%",
+    right:"0.0000%",
+    bottom:"0.0000%",
+    left:"0.0000%"
+  });
 });
 
 test("physical measurement bounds keep elements inside the printable page", () => {

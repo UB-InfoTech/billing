@@ -7,6 +7,15 @@ export function getInvoicePrintGeometry(pageSize="A4",orientation="portrait",pri
  const margins={top:safeMm(printMargins.top),right:safeMm(printMargins.right),bottom:safeMm(printMargins.bottom),left:safeMm(printMargins.left)};
  return {widthMm,heightMm,margins,contentWidthMm:Math.max(1,widthMm-margins.left-margins.right),contentHeightMm:Math.max(1,heightMm-margins.top-margins.bottom)};
 }
+export function getInvoicePrintableAreaInset(pageSize="A4",orientation="portrait",printMargins={}){
+ const {widthMm,heightMm,margins}=getInvoicePrintGeometry(pageSize,orientation,printMargins);
+ return {
+  top:(margins.top/heightMm*100).toFixed(4)+"%",
+  right:(margins.right/widthMm*100).toFixed(4)+"%",
+  bottom:(margins.bottom/heightMm*100).toFixed(4)+"%",
+  left:(margins.left/widthMm*100).toFixed(4)+"%"
+ };
+}
 const FULL_WIDTH_SCRIPT=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Devanagari}\p{Script=Gujarati}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const MEDIUM_WIDTH_SCRIPT=/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Cyrillic}\p{Script=Greek}]/u;
 const charUnit=char=>{

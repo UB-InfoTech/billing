@@ -307,7 +307,7 @@ test("fallback page-number badge stays inside configured printer-safe margins",a
     blocks:template.blocks,rows:[]
   }];
   const html=await ejs.renderFile(templatePath,{...locals,invoiceConfig,invoicePages:pages});
-  assert.match(html,/\.design-page-number\\{[^}]*right:8mm;top:10mm;/);
+  assert.match(html,/\.design-page-number\{[^}]*right:8mm;top:10mm;/);
   assert.match(html,/class="design-page-number">Page 1 of 2/);
 
   const zeroMargins={
@@ -320,7 +320,7 @@ test("fallback page-number badge stays inside configured printer-safe margins",a
   const defaultSafeHtml=await ejs.renderFile(templatePath,{
     ...locals,invoiceConfig:zeroMargins,invoicePages:pages
   });
-  assert.match(defaultSafeHtml,/\.design-page-number\\{[^}]*right:4mm;top:4mm;/);
+  assert.match(defaultSafeHtml,/\.design-page-number\{[^}]*right:4mm;top:4mm;/);
 });
 
 test("closing-only invoice page is clearly labelled as the invoice summary and has no empty item table",async()=>{

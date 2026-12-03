@@ -332,6 +332,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [printPreviewLoading,setPrintPreviewLoading]=useState(false);
   const [printPreviewReady,setPrintPreviewReady]=useState(false);
   const [printPreviewAudit,setPrintPreviewAudit]=useState(null);
+  const [coordinatedPrintPreviewOpen,setCoordinatedPrintPreviewOpen]=useState(false);
+  const [coordinatedPrintPreviewHtml,setCoordinatedPrintPreviewHtml]=useState("");
+  const [coordinatedPrintPreviewLoading,setCoordinatedPrintPreviewLoading]=useState(false);
+  const [coordinatedPrintPreviewReady,setCoordinatedPrintPreviewReady]=useState(false);
+  const [coordinatedPrintPreviewAudit,setCoordinatedPrintPreviewAudit]=useState(null);
+  const [coordinatedPrintPreviewError,setCoordinatedPrintPreviewError]=useState("");
   const [showAllPrintWarnings,setShowAllPrintWarnings]=useState(false);
   const [selectedPrintIssuePage,setSelectedPrintIssuePage]=useState(null);
   const [printPreviewIsSample,setPrintPreviewIsSample]=useState(false);
@@ -342,6 +348,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const canvasRef=useRef(null);
   const canvasScrollRef=useRef(null);
   const printPreviewFrameRef=useRef(null);
+  const coordinatedPrintPreviewFrameRef=useRef(null);
+  const coordinatedPrintPreviewRequestRef=useRef(0);
   const printCheckRef=useRef(null);
   const importRef=useRef(null);
   const htmlImportRef=useRef(null);
@@ -459,7 +467,127 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     }
   };
 
+  const openCoordinatedPrintPreview=async()=>{
+    if(!renderedLayoutPlanPreview)return;
+    if(renderedLayoutPlanPreview.baseSnapshot!==JSON.stringify(activeTemplate.blocks)||
+      renderedLayoutPlanPreview.suggestionsSnapshot!==JSON.stringify(renderedLayoutOptimizationSuggestions)){
+      setRenderedLayoutPlanPreview(null);
+      setCoordinatedPrintPreviewOpen(false);
+      setCoordinatedPrintPreviewHtml("");
+      setCoordinatedPrintPreviewAudit(null);
+      setCoordinatedPrintPreviewReady(false);
+      setMessage("The invoice changed while the proposal was open. Run the print check again before previewing it.");
+      return;
+    }
+    if(coordinatedPrintPreviewHtml){
+      setCoordinatedPrintPreviewOpen(true);
+      return;
+    }
+
+    const requestId=++coordinatedPrintPreviewRequestRef.current;
+    setCoordinatedPrintPreviewLoading(true);
+    setCoordinatedPrintPreviewReady(false);
+    setCoordinatedPrintPreviewAudit(null);
+    setCoordinatedPrintPreviewError("");
+    try{
+      const proposedDesign={
+        ...localDesign,
+        enabled:true,
+        templates:localDesign.templates.map(template=>template.id===activeTemplate.id
+          ?{...template,blocks:renderedLayoutPlanPreview.blocks}
+          :template)
+      };
+      const previewPath=!previewRecordId
+        ?"/api/order/sample-invoice-preview"
+        :"/api/order/"+encodeURIComponent(previewRecordId)+"/invoice-preview";
+      const response=await axios.post(
+        API+previewPath,
+        {design:proposedDesign},
+        {...auth(),responseType:"text"}
+      );
+      const html=typeof response.data==="string"?response.data:"";
+      const normalizedHtmlStart=html.trimStart().toLowerCase();
+      if(!normalizedHtmlStart.startsWith("<!doctype html")&&!normalizedHtmlStart.startsWith("<html")){
+        throw new Error("The invoice renderer did not return a printable preview.");
+      }
+      if(requestId!==coordinatedPrintPreviewRequestRef.current)return;
+      setCoordinatedPrintPreviewHtml(html);
+      setCoordinatedPrintPreviewOpen(true);
+    }catch(previewRenderError){
+      if(requestId!==coordinatedPrintPreviewRequestRef.current)return;
+      const responseMessage=previewRenderError.response?.data;
+      setCoordinatedPrintPreviewError(
+        (typeof responseMessage==="string"&&responseMessage)
+        ||responseMessage?.message
+        ||previewRenderError.message
+        ||"Unable to render the proposed invoice preview."
+      );
+    }finally{
+      if(requestId===coordinatedPrintPreviewRequestRef.current)setCoordinatedPrintPreviewLoading(false);
+    }
+  };
+
+  const closeCoordinatedPrintPreview=()=>{
+    setCoordinatedPrintPreviewOpen(false);
+  };
+
+  const handleCoordinatedPrintPreviewLoad=async event=>{
+    const requestId=coordinatedPrintPreviewRequestRef.current;
+    const frame=event.currentTarget;
+    const previewDocument=frame.contentDocument;
+    const documentHtml=previewDocument?.documentElement?.innerHTML||"";
+    if(!previewDocument||!documentHtml.trim())return;
+
+    setCoordinatedPrintPreviewReady(false);
+    setCoordinatedPrintPreviewAudit(null);
+    try{
+      const assetReadiness=await waitForInvoicePreviewAssets(previewDocument);
+      const previewWindow=frame.contentWindow;
+      if(previewWindow?.requestAnimationFrame){
+        await new Promise(resolve=>previewWindow.requestAnimationFrame(()=>previewWindow.requestAnimationFrame(resolve)));
+      }
+      if(requestId!==coordinatedPrintPreviewRequestRef.current)return;
+      const measurements=measureRenderedInvoiceDocument(previewDocument);
+      const audit=analyzeRenderedInvoiceMetrics(measurements,{
+        pageSize:activeTemplate.pageSize,
+        orientation:activeTemplate.orientation,
+        printMargins:activeTemplate.printMargins||{}
+      });
+      const warnings=[...audit.warnings,...analyzeInvoicePagination(measurements.pages)];
+      if(assetReadiness.timedOut){
+        const pendingAssets=[];
+        if(assetReadiness.fontsPending)pendingAssets.push("invoice fonts");
+        if(assetReadiness.pendingImageCount)pendingAssets.push(assetReadiness.pendingImageCount+" image"+(assetReadiness.pendingImageCount===1?"":"s"));
+        warnings.unshift({
+          id:"proposed-invoice-preview-assets-still-loading",
+          severity:"warning",
+          title:"Some proposed print assets are still loading",
+          detail:(pendingAssets.length?pendingAssets.join(" and "):"Some preview assets")+
+            " did not finish loading within "+assetReadiness.timeoutMs+" ms. The proposal was measured anyway; reopen this preview to check those assets again."
+        });
+      }
+      setCoordinatedPrintPreviewAudit({
+        ...audit,
+        warnings,
+        hasErrors:warnings.some(issue=>issue.severity==="error"),
+        measurementPages:measurements.pages
+      });
+      setCoordinatedPrintPreviewReady(true);
+    }catch(_auditError){
+      if(requestId!==coordinatedPrintPreviewRequestRef.current)return;
+      setCoordinatedPrintPreviewError("The proposed invoice loaded, but its layout could not be measured. Close and reopen the proposed preview.");
+      setCoordinatedPrintPreviewReady(false);
+    }
+  };
+
   const closeActualPrintPreview=()=>{
+    coordinatedPrintPreviewRequestRef.current+=1;
+    setCoordinatedPrintPreviewOpen(false);
+    setCoordinatedPrintPreviewHtml("");
+    setCoordinatedPrintPreviewLoading(false);
+    setCoordinatedPrintPreviewReady(false);
+    setCoordinatedPrintPreviewAudit(null);
+    setCoordinatedPrintPreviewError("");
     setColumnOptimizationPreview(null);
     setRenderedLayoutPlanPreview(null);
     setPrintPreviewOpen(false);
@@ -900,6 +1028,13 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     if(renderedLayoutPlanPreview&&
       (renderedLayoutPlanPreview.baseSnapshot!==JSON.stringify(activeTemplate.blocks)||
        renderedLayoutPlanPreview.suggestionsSnapshot!==JSON.stringify(renderedLayoutOptimizationSuggestions))){
+      coordinatedPrintPreviewRequestRef.current+=1;
+      setCoordinatedPrintPreviewOpen(false);
+      setCoordinatedPrintPreviewHtml("");
+      setCoordinatedPrintPreviewLoading(false);
+      setCoordinatedPrintPreviewReady(false);
+      setCoordinatedPrintPreviewAudit(null);
+      setCoordinatedPrintPreviewError("");
       setRenderedLayoutPlanPreview(null);
     }
   },[renderedLayoutPlanPreview,activeTemplate.blocks,renderedLayoutOptimizationSuggestions]);
@@ -3531,10 +3666,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           <small className="invoice-builder-layout-map-caption">The shaded edge represents your print margins. Orange elements extend beyond the printable area; red elements overlap other content. Use the rendered invoice above to check final text, colours and page breaks.</small>
                           <ul>{renderedLayoutPlanPreview.changes.map(change=><li key={change.id}><div><b>{change.title}</b><small>{change.summary}</small></div></li>)}</ul>
                           <small className="invoice-builder-coordinated-review-note">These changes are not a promise of fewer pages. Reopen Actual print after applying to measure the result and recalculate page breaks.</small>
+                          {coordinatedPrintPreviewError&&<p className="invoice-builder-coordinated-preview-error" role="alert">{coordinatedPrintPreviewError}</p>}
                           <div className="invoice-builder-layout-plan-actions">
+                            <button type="button" className="btn btn-outline-primary" onClick={openCoordinatedPrintPreview} disabled={coordinatedPrintPreviewLoading}>
+                              <i className="bi bi-file-earmark-check me-1"/>
+                              {coordinatedPrintPreviewLoading?"Preparing preview…":coordinatedPrintPreviewHtml?"View proposed invoice":"Preview proposed invoice"}
+                            </button>
                             <button type="button" className="btn btn-light border" onClick={()=>setRenderedLayoutPlanPreview(null)}>Keep current design</button>
                             <button type="button" className="btn btn-primary" onClick={applyRenderedLayoutPlanPreview} disabled={!renderedLayoutPlanPreview.appliedCount}>Apply {renderedLayoutPlanPreview.appliedCount} safe {renderedLayoutPlanPreview.appliedCount===1?"fix":"fixes"}</button>
                           </div>
+                          <small className="invoice-builder-coordinated-review-undo">The proposed invoice is temporary and never changes the saved design. Review its measured pages, then return here to apply or discard the fixes.</small>
                           <small className="invoice-builder-coordinated-review-undo">Use Undo in the designer to restore the previous design.</small>
                         </div>
                       )}
@@ -3652,6 +3793,70 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
               <div>
                 <button type="button" className="btn btn-light border" onClick={closeActualPrintPreview}>Back to designer</button>
                 <button type="button" className="btn btn-primary" onClick={printActualInvoice} disabled={!printPreviewReady||!printPreviewAudit?.pageCount||printPreviewAudit?.hasErrors} title={!printPreviewReady?"Wait for the browser layout check to finish":!printPreviewAudit?.pageCount?"The invoice page could not be measured":printPreviewAudit?.hasErrors?"Resolve critical layout issues before printing":printPreviewIsSample?"Print this sample only":"Print the measured invoice preview"}><i className="bi bi-printer me-1"/>{!printPreviewReady?"Checking print…":!printPreviewAudit?.pageCount?"Preview unavailable":printPreviewAudit?.hasErrors?"Resolve layout issues":printPreviewIsSample?"Print sample":"Print invoice"}</button>
+              </div>
+            </footer>
+          </div>
+        </div>
+      )}
+      {coordinatedPrintPreviewOpen&&coordinatedPrintPreviewHtml&&(
+        <div className="invoice-builder-print-preview invoice-builder-coordinated-print-preview" role="dialog" aria-modal="true" aria-label="Proposed invoice print preview">
+          <div className="invoice-builder-print-preview-dialog">
+            <header className="invoice-builder-print-preview-header">
+              <div>
+                <strong>Proposed invoice preview</strong>
+                <small>This uses the suggested layout with the same invoice data. It is temporary; your saved design and invoice values are unchanged.</small>
+              </div>
+              <button type="button" className="btn btn-light border" onClick={closeCoordinatedPrintPreview}>Return to layout review</button>
+            </header>
+            <div className="invoice-builder-proposed-preview-content">
+              <iframe
+                ref={coordinatedPrintPreviewFrameRef}
+                title="Rendered proposed invoice print preview"
+                srcDoc={coordinatedPrintPreviewHtml}
+                sandbox="allow-same-origin allow-modals"
+                onLoad={handleCoordinatedPrintPreviewLoad}
+              />
+              <aside className="invoice-builder-proposed-preview-audit" aria-live="polite">
+                {!coordinatedPrintPreviewReady?(
+                  <div className="invoice-builder-proposed-preview-status is-loading">
+                    <i className="bi bi-hourglass-split"/>
+                    <span>Measuring proposed pages and waiting for fonts and images…</span>
+                  </div>
+                ):(
+                  <>
+                    <div className={"invoice-builder-proposed-preview-status "+(coordinatedPrintPreviewAudit?.hasErrors?"has-errors":coordinatedPrintPreviewAudit?.warnings?.length?"has-warnings":"is-clear")}>
+                      <i className={"bi "+(coordinatedPrintPreviewAudit?.hasErrors?"bi-exclamation-octagon-fill":coordinatedPrintPreviewAudit?.warnings?.length?"bi-exclamation-circle":"bi-check-circle-fill")}/>
+                      <span>
+                        <strong>{coordinatedPrintPreviewAudit?.hasErrors?"Critical layout issues found":coordinatedPrintPreviewAudit?.warnings?.length?"Review the proposed layout":"No measured layout issues found"}</strong>
+                        <small>{coordinatedPrintPreviewAudit?.pageCount||0} page(s) measured in this browser{Number.isFinite(coordinatedPrintPreviewAudit?.expectedInvoiceItemCount)?" · "+coordinatedPrintPreviewAudit.renderedInvoiceItemCount+" of "+coordinatedPrintPreviewAudit.expectedInvoiceItemCount+" invoice items found":""}</small>
+                      </span>
+                    </div>
+                    <div className="invoice-builder-proposed-preview-counts">
+                      <span><strong>{coordinatedPrintPreviewAudit?.warnings?.filter(issue=>issue.severity==="error").length||0}</strong>Critical</span>
+                      <span><strong>{coordinatedPrintPreviewAudit?.warnings?.filter(issue=>issue.severity!=="error").length||0}</strong>Warnings</span>
+                      <span><strong>{coordinatedPrintPreviewAudit?.pageCount||0}</strong>Pages</span>
+                    </div>
+                    {coordinatedPrintPreviewAudit?.warnings?.length>0&&(
+                      <ul className="invoice-builder-proposed-preview-findings">
+                        {coordinatedPrintPreviewAudit.warnings.slice(0,5).map((issue,index)=>(
+                          <li key={issue.id||index}>
+                            <strong>{issue.title}</strong>
+                            <small>{issue.detail}</small>
+                            {Number(issue.pageNumber)>0&&<span>Page {issue.pageNumber}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+                {coordinatedPrintPreviewError&&<p role="alert" className="invoice-builder-coordinated-preview-error">{coordinatedPrintPreviewError}</p>}
+                <small className="invoice-builder-proposed-preview-note">This preview is for comparison only. Return to the layout review to apply the changes or keep the original design.</small>
+              </aside>
+            </div>
+            <footer className="invoice-builder-print-preview-footer">
+              <span>{!coordinatedPrintPreviewReady?"Checking the proposed layout…":coordinatedPrintPreviewAudit?.hasErrors?"The proposal still has critical layout issues. Review them before applying.":coordinatedPrintPreviewAudit?.warnings?.length?"Review the proposed page findings before applying.":"The proposed pages passed the current browser layout checks."}</span>
+              <div>
+                <button type="button" className="btn btn-light border" onClick={closeCoordinatedPrintPreview}>Back to layout review</button>
               </div>
             </footer>
           </div>

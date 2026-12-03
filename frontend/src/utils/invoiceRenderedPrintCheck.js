@@ -1871,8 +1871,18 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     const lastItemNumber=Number(page.lastItemNumber);
     const hasItemRange=Number.isInteger(firstItemNumber)&&firstItemNumber>0&&
       Number.isInteger(lastItemNumber)&&lastItemNumber>=firstItemNumber;
+    const pageNumber=Number(page.pageNumber)||index+1;
+    const pageNumberLabel=page.pageNumberLabel||{};
+    const pageNumberLabelChecked=pageNumberLabel.measured===true;
+    const pageNumberLabelCorrect=pageNumberLabelChecked&&pageNumberLabel.visible===true&&
+      Number(pageNumberLabel.pageNumber)===pageNumber&&Number(pageNumberLabel.totalPages)===pages.length;
+    const continuationCaption=page.continuationCaption||{};
+    const continuationCaptionChecked=page.isContinuation===true&&pageNumberLabel.source==="caption"&&
+      continuationCaption.measured===true;
+    const continuationCaptionCorrect=continuationCaptionChecked&&continuationCaption.visible===true&&
+      continuationCaption.containsContinuation===true;
     return {
-      pageNumber:Number(page.pageNumber)||index+1,
+      pageNumber,
       itemCount,
       ...(hasItemRange?{firstItemNumber,lastItemNumber}:{}),
       itemCapacityMm:Number.isFinite(itemCapacityMm)?itemCapacityMm:null,
@@ -1880,7 +1890,16 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       itemSpaceUsedPercent,
       reservedClosingSpaceMm:Math.max(0,Number(page.reservedClosingSpaceMm)||0),
       closingOnly:Boolean(page.closingOnly),
-      expandedTableForItem:Boolean(page.expandedTableForItem)
+      expandedTableForItem:Boolean(page.expandedTableForItem),
+      ...(pageNumberLabelChecked?{
+        pageNumberLabelChecked:true,
+        pageNumberLabelCorrect,
+        pageNumberLabelText:String(pageNumberLabel.text||"")
+      }:{}),
+      ...(continuationCaptionChecked?{
+        continuationCaptionChecked:true,
+        continuationCaptionCorrect
+      }:{})
     };
   });
   return {pageCount:pages.length,expectedPageCount,expectedInvoiceItemCount,renderedInvoiceItemCount,warnings,hasErrors:warnings.some(warning=>warning.severity==="error"),pageLayouts};

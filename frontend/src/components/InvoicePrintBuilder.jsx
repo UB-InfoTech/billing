@@ -3704,6 +3704,18 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                               </div>
                             )}
                             {page.reservedClosingSpaceMm>0.5&&<small className="invoice-builder-page-reservation">Keeps {page.reservedClosingSpaceMm.toFixed(1)} mm clear for closing details</small>}
+                            {page.pageNumberLabelChecked&&(
+                              <small className={"invoice-builder-page-inspector-check "+(page.pageNumberLabelCorrect?"is-clear":"is-warning")}>
+                                <i className={"bi "+(page.pageNumberLabelCorrect?"bi-check-circle-fill":"bi-exclamation-circle-fill")}/>
+                                Page counter: {page.pageNumberLabelCorrect?"verified":"check label"}
+                              </small>
+                            )}
+                            {page.continuationCaptionChecked&&(
+                              <small className={"invoice-builder-page-inspector-check "+(page.continuationCaptionCorrect?"is-clear":"is-warning")}>
+                                <i className={"bi "+(page.continuationCaptionCorrect?"bi-check-circle-fill":"bi-exclamation-circle-fill")}/>
+                                Continued heading: {page.continuationCaptionCorrect?"visible":"check heading"}
+                              </small>
+                            )}
                             <button
                               type="button"
                               className={"btn "+(selectedPrintIssuePage===page.pageNumber?"btn-primary":"btn-outline-primary")}

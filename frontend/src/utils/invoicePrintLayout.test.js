@@ -1477,6 +1477,33 @@ test("page navigation groups page-specific warnings without counting global warn
   ]);
 });
 
+test("page navigation shows verified or missing printed page labels without inventing checks",async()=>{
+  const {buildInvoicePageNavigation}=await import("./invoicePreviewNavigation.js");
+  const pages=buildInvoicePageNavigation([
+    {
+      pageNumber:1,itemCount:4,pageNumberLabelChecked:true,pageNumberLabelCorrect:true,
+      pageNumberLabelText:"Items 1–4 · Page 1 of 2"
+    },
+    {
+      pageNumber:2,itemCount:2,pageNumberLabelChecked:true,pageNumberLabelCorrect:false,
+      pageNumberLabelText:"Items 5–6 · Page 3 of 4",
+      continuationCaptionChecked:true,continuationCaptionCorrect:false
+    },
+    {pageNumber:3,itemCount:1}
+  ]);
+  assert.deepEqual(pages.map(page=>({
+    pageNumberLabelChecked:page.pageNumberLabelChecked,
+    pageNumberLabelCorrect:page.pageNumberLabelCorrect,
+    pageNumberLabelText:page.pageNumberLabelText,
+    continuationCaptionChecked:page.continuationCaptionChecked,
+    continuationCaptionCorrect:page.continuationCaptionCorrect
+  })),[
+    {pageNumberLabelChecked:true,pageNumberLabelCorrect:true,pageNumberLabelText:"Items 1–4 · Page 1 of 2",continuationCaptionChecked:undefined,continuationCaptionCorrect:undefined},
+    {pageNumberLabelChecked:true,pageNumberLabelCorrect:false,pageNumberLabelText:"Items 5–6 · Page 3 of 4",continuationCaptionChecked:true,continuationCaptionCorrect:false},
+    {pageNumberLabelChecked:undefined,pageNumberLabelCorrect:undefined,pageNumberLabelText:undefined,continuationCaptionChecked:undefined,continuationCaptionCorrect:undefined}
+  ]);
+});
+
 test("page navigation passes through measured row height and capacity without inventing missing values", async () => {
   const { buildInvoicePageNavigation } = await import("./invoicePreviewNavigation.js");
   const pages = buildInvoicePageNavigation([

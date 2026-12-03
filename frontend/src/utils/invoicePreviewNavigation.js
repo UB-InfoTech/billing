@@ -39,6 +39,15 @@ export function buildInvoicePageNavigation(pageLayouts = [], warnings = []) {
       itemCapacityMm: Number.isFinite(itemCapacityMm) ? itemCapacityMm : null,
       renderedItemHeightMm: Number.isFinite(renderedItemHeightMm) ? renderedItemHeightMm : null,
       itemSpaceUsedPercent: Number.isFinite(itemSpaceUsedPercent) ? itemSpaceUsedPercent : null,
+      ...(page?.pageNumberLabelChecked===true?{
+        pageNumberLabelChecked:true,
+        pageNumberLabelCorrect:page.pageNumberLabelCorrect===true,
+        pageNumberLabelText:String(page.pageNumberLabelText||"")
+      }:{}),
+      ...(page?.continuationCaptionChecked===true?{
+        continuationCaptionChecked:true,
+        continuationCaptionCorrect:page.continuationCaptionCorrect===true
+      }:{}),
       errorCount,
       warningCount,
       issueCount: pageIssues.length

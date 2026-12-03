@@ -217,23 +217,47 @@ export function analyzeInvoicePagination(pages = []) {
     });
   });
 
-  // Totals should normally follow the final item row. Do not auto-move them:
-  // free-positioned templates may intentionally place summaries elsewhere.
+  // Invoice closing details should follow the final item row. Keep the
+  // existing totals warning ID for compatibility, and also audit closing
+  // fields that must not appear before customers have seen every item.
   let finalItemPageIndex = -1;
   normalized.forEach((page, index) => {
     if (page.rows.length) finalItemPageIndex = index;
   });
   if (finalItemPageIndex > 0) {
+    const finalItemPageNumber = normalized[finalItemPageIndex].pageNumber;
     normalized.slice(0, finalItemPageIndex).forEach(page => {
-      page.blocks.filter(block => block?.type === "totals").forEach(block => {
+      page.blocks.filter(block =>
+        block?.type === "totals" && block.visible !== false && block.hasContent !== false
+      ).forEach(block => {
         warnings.push({
           id: "totals-before-final-items-" + page.pageNumber + "-" + (block.id || "totals"),
           severity: "warning",
           title: "Invoice totals appear before the final item page",
-          detail: "The totals section appears on page " + page.pageNumber + " while item rows continue on page " + normalized[finalItemPageIndex].pageNumber + ". Move the totals section after the final item table page so customers see the complete item list before the amount summary.",
+          detail: "The totals section appears on page " + page.pageNumber + " while item rows continue on page " + finalItemPageNumber + ". Move the totals section after the final item table page so customers see the complete item list before the amount summary.",
           pageNumber: page.pageNumber,
           blockId: block.id,
           blockType: block.type,
+          fixable: false
+        });
+      });
+      page.blocks.filter(block =>
+        block?.type === "field" &&
+        CLOSING_FIELD_KEYS.has(String(block.fieldKey || "")) &&
+        block.visible !== false &&
+        block.hasContent !== false
+      ).forEach(block => {
+        const fieldLabel = block.label || String(block.fieldKey).replace(/_/g, " ");
+        warnings.push({
+          id: "closing-field-before-final-items-" + page.pageNumber + "-" + (block.id || block.fieldKey),
+          severity: "warning",
+          title: "Invoice closing details appear before the final item page",
+          detail: fieldLabel + " appears on page " + page.pageNumber + " while item rows continue on page " + finalItemPageNumber + ". Keep payment, balance, bank, terms and signature details after the complete item list.",
+          pageNumber: page.pageNumber,
+          blockId: block.id,
+          blockType: block.type,
+          fieldKey: block.fieldKey,
+          finalItemPageNumber,
           fixable: false
         });
       });

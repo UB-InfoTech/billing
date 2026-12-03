@@ -2717,3 +2717,51 @@ test("rendered closing-layout fixes never move locked or grouped elements",()=>{
   assert.match(applied.reason,/changed after this measurement/);
  }
 });
+
+test("closing payment and signature fields are not shown before the final invoice item page",()=>{
+ const warnings=analyzeInvoicePagination([
+  {
+   pageNumber:1,
+   blocks:[
+    {id:"items-1",type:"items_table",rows:[{itemNumber:1}]},
+    {id:"bank",type:"field",fieldKey:"bank_details",label:"Bank details"},
+    {id:"paid",type:"field",fieldKey:"amount_paid",label:"Amount paid"},
+    {id:"customer",type:"field",fieldKey:"customer_name",label:"Customer"}
+   ]
+  },
+  {
+   pageNumber:2,
+   blocks:[
+    {id:"items-2",type:"items_table",rows:[{itemNumber:2}]},
+    {id:"signature",type:"field",fieldKey:"signature",label:"Authorised signature"}
+   ]
+  }
+ ]);
+ const earlyFields=warnings.filter(issue=>issue.id.startsWith("closing-field-before-final-items-"));
+ assert.equal(earlyFields.length,2);
+ assert.deepEqual(earlyFields.map(issue=>issue.blockId),["bank","paid"]);
+ earlyFields.forEach(issue=>{
+  assert.equal(issue.severity,"warning");
+  assert.equal(issue.finalItemPageNumber,2);
+  assert.equal(issue.fixable,false,"the audit should explain the layout issue without moving user content");
+ });
+ assert.equal(warnings.some(issue=>issue.blockId==="customer"),false,
+  "ordinary customer information is not closing content");
+ assert.equal(warnings.some(issue=>issue.blockId==="signature"),false,
+  "closing details on the final item page are not premature");
+});
+
+test("empty or hidden closing fields do not trigger an early closing-detail warning",()=>{
+ const warnings=analyzeInvoicePagination([
+  {
+   pageNumber:1,
+   blocks:[
+    {id:"items-1",type:"items_table",rows:[{itemNumber:1}]},
+    {id:"empty-bank",type:"field",fieldKey:"bank_details",hasContent:false},
+    {id:"hidden-signature",type:"field",fieldKey:"signature",visible:false}
+   ]
+  },
+  {pageNumber:2,blocks:[{id:"items-2",type:"items_table",rows:[{itemNumber:2}]}]}
+ ]);
+ assert.equal(warnings.some(issue=>issue.id.startsWith("closing-field-before-final-items-")),false);
+});

@@ -285,6 +285,44 @@ test("multipage print shows page ranges and continued captions without overlappi
   assert.doesNotMatch(html,/class="design-page-number"/,"prebuilt caption should own page numbering instead of a floating badge near the logo");
 });
 
+test("fallback page-number badge stays inside configured printer-safe margins",async()=>{
+  const template={
+    id:"badge-safe-margin",
+    name:"Badge safe margin",
+    pageSize:"A4",
+    orientation:"portrait",
+    printMargins:{top:10,right:8,bottom:4,left:4},
+    blocks:[
+      {id:"business",type:"field",fieldKey:"company_name",label:"",x:5,y:5,w:55,h:5,fontSize:14,visible:true},
+      {id:"items",type:"items_table",x:5,y:30,w:90,h:45,fontSize:8,visible:true,
+       columns:[{key:"description",label:"Description",width:70,visible:true},{key:"amount",label:"Amount",width:30,visible:true}]}
+    ]
+  };
+  const invoiceConfig={
+    ...baseConfig,
+    design:{enabled:true,activeTemplateId:template.id,templates:[template]}
+  };
+  const pages=[{
+    pageNumber:1,totalPages:2,firstItemNumber:1,lastItemNumber:1,
+    blocks:template.blocks,rows:[]
+  }];
+  const html=await ejs.renderFile(templatePath,{...locals,invoiceConfig,invoicePages:pages});
+  assert.match(html,/\.design-page-number\\{[^}]*right:8mm;top:10mm;/);
+  assert.match(html,/class="design-page-number">Page 1 of 2/);
+
+  const zeroMargins={
+    ...invoiceConfig,
+    design:{
+      ...invoiceConfig.design,
+      templates:[{...template,printMargins:{top:0,right:0,bottom:0,left:0}}]
+    }
+  };
+  const defaultSafeHtml=await ejs.renderFile(templatePath,{
+    ...locals,invoiceConfig:zeroMargins,invoicePages:pages
+  });
+  assert.match(defaultSafeHtml,/\.design-page-number\\{[^}]*right:4mm;top:4mm;/);
+});
+
 test("closing-only invoice page is clearly labelled as the invoice summary and has no empty item table",async()=>{
   const template={
     id:"closing-page-context",

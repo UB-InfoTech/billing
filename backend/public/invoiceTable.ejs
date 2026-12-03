@@ -74,7 +74,7 @@
     .design-cell-text{display:block;overflow:visible;line-height:inherit;overflow-wrap:anywhere;white-space:pre-wrap}
     .design-items thead{display:table-header-group}
     .design-items tr{height:9mm;break-inside:avoid;page-break-inside:avoid}
-    .design-page-number{position:absolute;right:6%;top:1%;z-index:5;padding:1.2mm 2mm;border:1px solid #dbe3eb;border-radius:2mm;background:rgba(255,255,255,.94);font-size:8px;font-weight:700;color:#52657a;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .design-page-number{position:absolute;right:<%= Math.max(4,designPrintMargins.right) %>mm;top:<%= Math.max(4,designPrintMargins.top) %>mm;z-index:5;padding:1.2mm 2mm;border:1px solid #dbe3eb;border-radius:2mm;background:rgba(255,255,255,.94);font-size:8px;font-weight:700;color:#52657a;white-space:nowrap;font-variant-numeric:tabular-nums}
     .design-item-caption{display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:nowrap;overflow:hidden}
     .design-item-caption-title{display:block;min-width:0;width:auto!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .design-item-caption-meta{display:block;flex:0 0 auto;width:auto!important;color:#64748b;font-size:.84em;font-weight:700;letter-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}

@@ -78,6 +78,7 @@ function measurePageIndicators(documentRef,sheet,sheetRect){
    source:captionMeta?"caption":pageBadge?"badge":null,
    exists:Boolean(labelElement),
    visible:labelVisible,
+   bounds:labelBounds,
    text:labelText,
    pageNumber:counter.pageNumber,
    totalPages:counter.totalPages
@@ -1415,6 +1416,44 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       }
     });
     const pageBlocks=Array.isArray(page.blocks)?page.blocks:[];
+    const pageNumberLabel=page?.pageNumberLabel||{};
+    const pageLabelBounds=pageNumberLabel.source==="badge"&&pageNumberLabel.visible===true
+      ?pageNumberLabel.bounds||null:null;
+    if(pageLabelBounds&&pageWidth&&pageHeight){
+      const labelOutside=Number(pageLabelBounds.left)<-RECT_TOLERANCE_PX||
+        Number(pageLabelBounds.top)<-RECT_TOLERANCE_PX||
+        Number(pageLabelBounds.right)>pageWidth+RECT_TOLERANCE_PX||
+        Number(pageLabelBounds.bottom)>pageHeight+RECT_TOLERANCE_PX;
+      if(labelOutside){
+        addWarning(warnings,{
+          id:"page-number-badge-outside-paper-"+pageNumber,
+          severity:"warning",
+          title:"The page number sits outside the paper",
+          detail:"The page number badge extends beyond the paper edge on page "+pageNumber+". Move it inward so the page number remains visible when printed.",
+          pageNumber,
+          blockId:"page-number-badge"
+        });
+      }
+      pageBlocks.filter(block=>block&&![\"shape\",\"divider\"].includes(block.type)).forEach(block=>{
+        const bounds=block.bounds||{};
+        const overlapWidth=Math.min(Number(pageLabelBounds.right),Number(bounds.right))-
+          Math.max(Number(pageLabelBounds.left),Number(bounds.left));
+        const overlapHeight=Math.min(Number(pageLabelBounds.bottom),Number(bounds.bottom))-
+          Math.max(Number(pageLabelBounds.top),Number(bounds.top));
+        if(![overlapWidth,overlapHeight].every(Number.isFinite)||overlapWidth<=2||overlapHeight<=2)return;
+        const blockName=block.label||block.id||"invoice content";
+        addWarning(warnings,{
+          id:"page-number-badge-overlap-"+pageNumber+"-"+(block.id||"element"),
+          severity:"warning",
+          title:"The page number overlaps invoice content",
+          detail:"The page number badge overlaps "+blockName+" on page "+pageNumber+". Move the element or add a clear page heading so the page counter remains readable.",
+          pageNumber,
+          blockId:block.id,
+          overlapWidthPx:Number(overlapWidth.toFixed(2)),
+          overlapHeightPx:Number(overlapHeight.toFixed(2))
+        });
+      });
+    }
     const itemTables=pageBlocks.filter(block=>block.type==="items_table");
     const measuredItemCount=itemTables.reduce((sum,table)=>sum+(Array.isArray(table.rows)?table.rows.length:0),0);
     const expectedItemCount=page.itemCount===null||page.itemCount===undefined?null:Math.max(0,Number(page.itemCount)||0);

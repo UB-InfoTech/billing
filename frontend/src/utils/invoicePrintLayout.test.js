@@ -810,6 +810,47 @@ test("rendered page measurements read visible page counters and continuation cap
   assert.equal(measured.pages[1].isLastPage,true);
 });
 
+test("actual print audit detects page-number badges overlapping content or extending outside paper",()=>{
+  const basePage={
+    pageNumber:1,width:793.7,height:1122.5,
+    pageNumberLabel:{
+      measured:true,source:"badge",exists:true,visible:true,text:"Page 1 of 1",
+      pageNumber:1,totalPages:1,bounds:{left:700,top:20,right:780,bottom:45,width:80,height:25}
+    },
+    blocks:[{
+      id:"company-name",type:"field",label:"Business name",hasContent:true,
+      bounds:{left:690,top:30,right:770,bottom:55}
+    }]
+  };
+  const overlap=analyzeRenderedInvoiceMetrics({pages:[basePage]});
+  const overlapWarning=overlap.warnings.find(issue=>issue.id==="page-number-badge-overlap-1-company-name");
+  assert.ok(overlapWarning);
+  assert.equal(overlapWarning.title,"The page number overlaps invoice content");
+  assert.equal(overlapWarning.blockId,"company-name");
+  assert.equal(overlapWarning.overlapWidthPx,70);
+  assert.equal(overlapWarning.overlapHeightPx,15);
+
+  const outside=analyzeRenderedInvoiceMetrics({pages:[{
+    ...basePage,
+    pageNumberLabel:{
+      ...basePage.pageNumberLabel,
+      bounds:{left:770,top:20,right:810,bottom:45,width:40,height:25}
+    },
+    blocks:[]
+  }]});
+  assert.ok(outside.warnings.some(issue=>issue.id==="page-number-badge-outside-paper-1"));
+
+  const separated=analyzeRenderedInvoiceMetrics({pages:[{
+    ...basePage,
+    pageNumberLabel:{
+      ...basePage.pageNumberLabel,
+      bounds:{left:700,top:20,right:780,bottom:45,width:80,height:25}
+    },
+    blocks:[{id:"company-name",type:"field",label:"Business name",bounds:{left:20,top:70,right:300,bottom:110}}]
+  }]});
+  assert.equal(separated.warnings.some(issue=>issue.id.startsWith("page-number-badge-overlap-")),false);
+});
+
 test("actual print audit checks visible page counters and continuation headings only for multipage invoices",()=>{
   const page=(pageNumber,overrides={})=>({
     pageNumber,

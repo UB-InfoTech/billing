@@ -2848,3 +2848,55 @@ test("closing-detail repositioning is declined when clearing all blockers would 
  assert.equal(suggestions.some(item=>item.action==="move-closing-after-overlap"),false,
   "never propose a closing element position outside the page");
 });
+
+test("coordinated closing suggestions reserve destinations as each element is planned",()=>{
+ const blocks=[
+  {id:"totals",type:"totals",label:"Invoice totals",x:60,y:20,w:35,h:20},
+  {id:"bank",type:"field",fieldKey:"bank_details",label:"Bank details",x:60,y:24,w:35,h:12},
+  {id:"terms",type:"field",fieldKey:"terms",label:"Payment terms",x:60,y:30,w:35,h:10},
+  {id:"signature",type:"field",fieldKey:"signature",label:"Signature",x:60,y:50,w:35,h:10}
+ ];
+ const warnings=[
+  {title:"Invoice closing details overlap",blockId:"totals",overlappingBlockId:"bank",suggestedShiftYPercent:2.6},
+  {title:"Invoice closing details overlap",blockId:"totals",overlappingBlockId:"terms",suggestedShiftYPercent:2.6}
+ ];
+ const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(blocks,warnings)
+  .filter(item=>item.action==="move-closing-after-overlap");
+ assert.equal(suggestions.length,2,"both movable closing elements should receive a coordinated safe position");
+ assert.equal(suggestions[0].blockId,"bank");
+ assert.equal(suggestions[1].blockId,"terms");
+ assert.ok(suggestions[1].nextY>suggestions[0].nextY,
+  "the later suggestion must account for the space reserved by the first move");
+
+ const preview=buildInvoiceLayoutOptimizationPlanPreview(blocks,suggestions);
+ assert.equal(preview.appliedCount,2);
+ assert.equal(preview.skippedCount,0);
+ const bank=preview.blocks.find(block=>block.id==="bank");
+ const terms=preview.blocks.find(block=>block.id==="terms");
+ assert.ok(bank.y+bank.h<=terms.y+0.001,
+  "the planned bank and terms blocks must not overlap");
+ assert.equal(bank.x,60);
+ assert.equal(terms.x,60);
+ assert.equal(bank.w,35);
+ assert.equal(terms.w,35);
+ assert.equal(bank.h,12);
+ assert.equal(terms.h,10);
+ assert.equal(blocks.find(block=>block.id==="bank").y,24,
+  "planning must not mutate the original design");
+ assert.equal(blocks.find(block=>block.id==="terms").y,30);
+});
+
+test("coordinated closing suggestions keep locked and grouped elements out of the move plan",()=>{
+ const blocks=[
+  {id:"totals",type:"totals",x:60,y:20,w:35,h:20},
+  {id:"locked-bank",type:"field",fieldKey:"bank_details",x:60,y:24,w:35,h:12,locked:true},
+  {id:"grouped-terms",type:"field",fieldKey:"terms",x:60,y:30,w:35,h:10,groupId:"closing"},
+  {id:"signature",type:"field",fieldKey:"signature",x:60,y:50,w:35,h:10}
+ ];
+ const warnings=[
+  {title:"Invoice closing details overlap",blockId:"totals",overlappingBlockId:"locked-bank",suggestedShiftYPercent:2.6},
+  {title:"Invoice closing details overlap",blockId:"totals",overlappingBlockId:"grouped-terms",suggestedShiftYPercent:2.6}
+ ];
+ const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(blocks,warnings);
+ assert.equal(suggestions.some(item=>item.action==="move-closing-after-overlap"),false);
+});

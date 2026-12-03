@@ -599,9 +599,17 @@ export function buildInvoiceRenderedLayoutOptimizationSuggestions(blocks=[],rend
   group.anchors.set(issue.blockId,true);
   closingMovesByTarget.set(targetId,group);
  });
+
+ // Build closing-section suggestions against a staged layout. Without this,
+ // two elements can independently be assigned the same free destination;
+ // the preview then applies one and has to skip the other. Simulating each
+ // accepted move makes later suggestions account for the space already used.
+ let plannedBlocks=source.slice();
  closingMovesByTarget.forEach((group,targetId)=>{
-  const target=source.find(block=>block?.id===targetId);
-  const anchors=Array.from(group.anchors.keys()).map(id=>source.find(block=>block?.id===id));
+  const target=plannedBlocks.find(block=>block?.id===targetId);
+  const anchors=Array.from(group.anchors.keys()).map(id=>
+   plannedBlocks.find(block=>block?.id===id)
+  );
   const shiftYPercent=group.shiftYPercent;
   if(!target||target.visible===false||target.locked===true||target.groupId||
     !["totals","field"].includes(target.type)||
@@ -609,10 +617,10 @@ export function buildInvoiceRenderedLayoutOptimizationSuggestions(blocks=[],rend
     !anchors.length||anchors.some(anchor=>!anchor||anchor.visible===false)||
     !Number.isFinite(shiftYPercent)||shiftYPercent<=0)return;
   const minimumY=Number(target.y)+shiftYPercent;
-  const nextY=findClearVerticalLayoutPosition(target,source,minimumY);
+  const nextY=findClearVerticalLayoutPosition(target,plannedBlocks,minimumY);
   if(!Number.isFinite(nextY)||nextY<=Number(target.y))return;
   const actualShiftYPercent=Number((nextY-Number(target.y)).toFixed(2));
-  suggestions.push({
+  const suggestion={
    id:"closing-group-clear-"+target.id,
    action:"move-closing-after-overlap",
    blockId:target.id,
@@ -625,7 +633,11 @@ export function buildInvoiceRenderedLayoutOptimizationSuggestions(blocks=[],rend
    anchorLabels:anchors.map(labelFor),
    nextY,
    shiftYPercent:actualShiftYPercent
-  });
+  };
+  const stagedResult=applyInvoiceLayoutOptimizationSuggestion(plannedBlocks,suggestion);
+  if(!stagedResult.changed)return;
+  plannedBlocks=stagedResult.blocks;
+  suggestions.push(suggestion);
  });
 
  return suggestions;

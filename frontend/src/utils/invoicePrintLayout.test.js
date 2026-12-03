@@ -746,6 +746,122 @@ test("actual print audit flags only failed fonts that are used and unresolved in
   assert.equal(audit.hasErrors,false,"asset readiness warnings do not alter invoice calculations or block printing");
 });
 
+test("rendered page measurements read visible page counters and continuation captions",()=>{
+  const rect=(left,top,width,height)=>({
+    left,top,right:left+width,bottom:top+height,width,height
+  });
+  const page=(number,{labelElement,labelType="caption",titleElement=null,last=false}={})=>{
+    const sheetRect=rect(0,0,794,1123);
+    const contentArea={getBoundingClientRect:()=>rect(0,0,760,1000)};
+    return {
+      clientWidth:794,
+      clientHeight:1123,
+      classList:{contains:name=>name==="is-last-page"&&last},
+      getBoundingClientRect:()=>sheetRect,
+      getAttribute:name=>({
+        "data-page-number":String(number),
+        "data-page-total-pages":"2",
+        "data-page-continuation":number===1?"false":"true"
+      }[name]??null),
+      querySelector:selector=>{
+        if(selector===".design-content-area")return contentArea;
+        if(selector===".design-item-caption-meta")return labelType==="caption"?labelElement:null;
+        if(selector===".design-page-number")return labelType==="badge"?labelElement:null;
+        if(selector===".design-item-caption-title")return titleElement;
+        return null;
+      },
+      querySelectorAll:()=>[]
+    };
+  };
+  const captionMeta={
+    textContent:"Items 1–2 · Page 1 of 2",
+    getBoundingClientRect:()=>rect(30,20,300,16)
+  };
+  const captionTitle={
+    textContent:"ITEM DETAILS",
+    getBoundingClientRect:()=>rect(30,0,300,18)
+  };
+  const pageBadge={
+    textContent:"Page 2 of 2",
+    getBoundingClientRect:()=>rect(700,10,70,20)
+  };
+  const pages=[
+    page(1,{labelElement:captionMeta,titleElement:captionTitle}),
+    page(2,{labelElement:pageBadge,labelType:"badge",last:true})
+  ];
+  const documentRef={
+    fonts:Object.assign([],{status:"loaded"}),
+    querySelectorAll:selector=>selector===".design-sheet"?pages:[],
+    defaultView:{getComputedStyle:()=>({display:"block",visibility:"visible"})}
+  };
+  const measured=measureRenderedInvoiceDocument(documentRef);
+  assert.deepEqual(measured.pages.map(item=>({
+    source:item.pageNumberLabel.source,
+    visible:item.pageNumberLabel.visible,
+    pageNumber:item.pageNumberLabel.pageNumber,
+    totalPages:item.pageNumberLabel.totalPages
+  })),[
+    {source:"caption",visible:true,pageNumber:1,totalPages:2},
+    {source:"badge",visible:true,pageNumber:2,totalPages:2}
+  ]);
+  assert.equal(measured.pages[0].continuationCaption.exists,true);
+  assert.equal(measured.pages[0].continuationCaption.containsContinuation,false);
+  assert.equal(measured.pages[1].isContinuation,true);
+  assert.equal(measured.pages[1].isLastPage,true);
+});
+
+test("actual print audit checks visible page counters and continuation headings only for multipage invoices",()=>{
+  const page=(pageNumber,overrides={})=>({
+    pageNumber,
+    width:793.7,
+    height:1122.5,
+    pageNumberLabel:{
+      measured:true,
+      source:"caption",
+      exists:true,
+      visible:true,
+      text:"Page "+pageNumber+" of 2",
+      pageNumber,
+      totalPages:2
+    },
+    continuationCaption:{
+      measured:true,
+      exists:true,
+      visible:true,
+      text:pageNumber===1?"ITEM DETAILS":"ITEM DETAILS · CONTINUED",
+      containsContinuation:pageNumber>1
+    },
+    isContinuation:pageNumber>1,
+    ...overrides
+  });
+  const valid=analyzeRenderedInvoiceMetrics({pages:[page(1),page(2)]});
+  assert.equal(valid.warnings.some(issue=>issue.id.startsWith("page-number-label-mismatch-")),false);
+  assert.equal(valid.warnings.some(issue=>issue.id.startsWith("continuation-caption-missing-")),false);
+
+  const invalid=analyzeRenderedInvoiceMetrics({pages:[
+    page(1,{pageNumberLabel:{measured:true,exists:false,visible:false,source:null,text:"",pageNumber:null,totalPages:null}}),
+    page(2,{
+      pageNumberLabel:{measured:true,exists:true,visible:true,source:"caption",text:"Items 3–4 · Page 3 of 4",pageNumber:3,totalPages:4},
+      continuationCaption:{measured:true,exists:true,visible:true,text:"ITEM DETAILS",containsContinuation:false}
+    })
+  ]});
+  const missing=invalid.warnings.find(issue=>issue.id==="page-number-label-mismatch-1");
+  const wrong=invalid.warnings.find(issue=>issue.id==="page-number-label-mismatch-2");
+  const continued=invalid.warnings.find(issue=>issue.id==="continuation-caption-missing-2");
+  assert.ok(missing);
+  assert.match(missing.detail,/does not show a visible/);
+  assert.ok(wrong);
+  assert.match(wrong.detail,/Page 3 of 4/);
+  assert.ok(continued);
+  assert.equal(invalid.hasErrors,false,"page labels are review warnings, not financial or item-data errors");
+
+  const singlePage=analyzeRenderedInvoiceMetrics({pages:[{
+    pageNumber:1,width:793.7,height:1122.5,
+    pageNumberLabel:{measured:true,exists:false,visible:false}
+  }]});
+  assert.equal(singlePage.warnings.some(issue=>issue.id.startsWith("page-number-label-mismatch-")),false);
+});
+
 test("actual print audit detects meaningful paper-size scaling differences but ignores normal pixel rounding",()=>{
   const rounded=analyzeRenderedInvoiceMetrics({
     pages:[{pageNumber:1,width:794,height:1123,blocks:[]}]

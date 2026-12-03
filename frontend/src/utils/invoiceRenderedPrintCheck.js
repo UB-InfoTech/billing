@@ -44,6 +44,53 @@ function getElementStyle(documentRef,element){
   }
 }
 
+function parsePageCounterLabel(value){
+ const text=String(value||"").replace(/\\s+/gu," ").trim();
+ const match=text.match(/\\bpage\\s+(\\d+)\\s+of\\s+(\\d+)\\b/iu);
+ return {
+  pageNumber:match?Number(match[1]):null,
+  totalPages:match?Number(match[2]):null
+ };
+}
+
+function measurePageIndicators(documentRef,sheet,sheetRect){
+ const captionMeta=sheet?.querySelector?.(".design-item-caption-meta")||null;
+ const pageBadge=sheet?.querySelector?.(".design-page-number")||null;
+ const labelElement=captionMeta||pageBadge;
+ const labelStyle=getElementStyle(documentRef,labelElement);
+ const labelBounds=getRect(labelElement,sheetRect);
+ const labelText=String(labelElement?.textContent||"").replace(/\\s+/gu," ").trim();
+ const counter=parsePageCounterLabel(labelText);
+ const labelVisible=Boolean(labelElement&&labelBounds&&labelBounds.width>0&&labelBounds.height>0&&
+  String(labelStyle?.display||"").toLowerCase()!=="none"&&
+  String(labelStyle?.visibility||"").toLowerCase()!=="hidden");
+ const continuationTitle=sheet?.querySelector?.(".design-item-caption-title")||null;
+ const continuationStyle=getElementStyle(documentRef,continuationTitle);
+ const continuationBounds=getRect(continuationTitle,sheetRect);
+ const continuationText=String(continuationTitle?.textContent||"").replace(/\\s+/gu," ").trim();
+ const continuationVisible=Boolean(continuationTitle&&continuationBounds&&continuationBounds.width>0&&continuationBounds.height>0&&
+  String(continuationStyle?.display||"").toLowerCase()!=="none"&&
+  String(continuationStyle?.visibility||"").toLowerCase()!=="hidden");
+ return {
+  pageNumberLabel:{
+   measured:true,
+   source:captionMeta?"caption":pageBadge?"badge":null,
+   exists:Boolean(labelElement),
+   visible:labelVisible,
+   text:labelText,
+   pageNumber:counter.pageNumber,
+   totalPages:counter.totalPages
+  },
+  continuationCaption:{
+   measured:true,
+   exists:Boolean(continuationTitle),
+   visible:continuationVisible,
+   text:continuationText,
+   containsContinuation:/\\bcontinued\\b/iu.test(continuationText)
+  }
+ };
+}
+
 function readOptionalNumberAttribute(element,name){
   const raw=element?.getAttribute?.(name);
   if(raw===null||raw===undefined||String(raw).trim()==="")return null;
@@ -331,6 +378,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           images
         };
       });
+      const pageIndicators=measurePageIndicators(documentRef,sheet,sheetRect);
       const rawPageNumber=sheet.getAttribute?.("data-page-number");
       const hasDeclaredPageNumber=rawPageNumber!==null&&rawPageNumber!==undefined&&String(rawPageNumber).trim()!=="";
       const parsedPageNumber=hasDeclaredPageNumber?Number(rawPageNumber):null;
@@ -340,6 +388,9 @@ export function measureRenderedInvoiceDocument(documentRef){
         pageNumber:declaredPageNumber||pageIndex+1,
         declaredPageNumber,
         hasDeclaredPageNumber,
+        isContinuation:sheet.getAttribute?.("data-page-continuation")==="true",
+        pageNumberLabel:pageIndicators.pageNumberLabel,
+        continuationCaption:pageIndicators.continuationCaption,
         isLastPage:hasLastPageMarker?sheet.classList.contains("is-last-page"):null,
         expectedPageCount:readOptionalNumberAttribute(sheet,"data-page-total-pages"),
         expectedInvoiceItemCount:readOptionalNumberAttribute(sheet,"data-invoice-total-items"),
@@ -1145,6 +1196,50 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         affectedPages:markerMismatches.map(({index})=>index+1)
       });
     }
+  }
+
+  // A valid layout plan is not enough: verify the page counter and
+  // continuation label that customers will actually see on the printed sheet.
+  const hasPageIndicatorMeasurements=pages.some(page=>page?.pageNumberLabel?.measured===true);
+  if(pages.length>1&&hasPageIndicatorMeasurements){
+    pages.forEach((page,index)=>{
+      const pageNumber=Number(page?.pageNumber)||index+1;
+      const label=page?.pageNumberLabel||{};
+      const hasCorrectVisibleLabel=label.visible===true&&
+        Number(label.pageNumber)===pageNumber&&
+        Number(label.totalPages)===pages.length;
+      if(!hasCorrectVisibleLabel){
+        const expectedLabel="Page "+pageNumber+" of "+pages.length;
+        const measuredLabel=String(label.text||"").trim();
+        addWarning(warnings,{
+          id:"page-number-label-mismatch-"+pageNumber,
+          severity:"warning",
+          title:"A printed page number is missing or incorrect",
+          detail:label.visible
+            ?"Page "+pageNumber+" shows \\""+(measuredLabel||"an unreadable page label")+"\\", but it should show \\""+expectedLabel+"\\". Check the page heading or page-number element before printing."
+            :"Page "+pageNumber+" does not show a visible \\""+expectedLabel+"\\" label. Add a page number or make the page counter visible before printing.",
+          pageNumber,
+          expectedPageNumber:pageNumber,
+          expectedTotalPages:pages.length,
+          measuredPageNumber:Number.isFinite(Number(label.pageNumber))?Number(label.pageNumber):null,
+          measuredTotalPages:Number.isFinite(Number(label.totalPages))?Number(label.totalPages):null,
+          measuredLabel:measuredLabel||null
+        });
+      }
+
+      const caption=page?.continuationCaption||{};
+      if(page?.isContinuation===true&&label.source==="caption"&&caption.measured===true&&
+        (caption.visible!==true||caption.containsContinuation!==true)){
+        addWarning(warnings,{
+          id:"continuation-caption-missing-"+pageNumber,
+          severity:"warning",
+          title:"The continued heading is missing on this page",
+          detail:"Page "+pageNumber+" continues the item list, but its visible heading does not say \\"CONTINUED\\". Add or restore the continuation caption so customers can tell the item table carries on from the previous page.",
+          pageNumber,
+          continuationCaption:caption.text||null
+        });
+      }
+    });
   }
 
   if(declaredItemCounts.length&&new Set(declaredItemCounts).size>1){

@@ -1434,7 +1434,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           blockId:"page-number-badge"
         });
       }
-      pageBlocks.filter(block=>block&&![\"shape\",\"divider\"].includes(block.type)).forEach(block=>{
+      pageBlocks.filter(block=>block&&!["shape","divider"].includes(block.type)).forEach(block=>{
         const bounds=block.bounds||{};
         const overlapWidth=Math.min(Number(pageLabelBounds.right),Number(bounds.right))-
           Math.max(Number(pageLabelBounds.left),Number(bounds.left));

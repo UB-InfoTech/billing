@@ -118,11 +118,13 @@ async function scanImportedInvoiceLayout(file,pageNumber=1){
 
 function buildInvoiceSmartLayout(scan){
   const table=scan?.table||{x:5,y:40,w:90,h:35};
-  const tableX=clamp(table.x,3,85);
-  const tableY=clamp(table.y,28,72);
+  // Keep imported tables in the upper page region, reserving a clear row
+  // below them for totals and terms even when the scan detects extreme bounds.
+  const tableX=clamp(table.x,3,81);
+  const tableY=clamp(table.y,28,54);
   const tableWidth=clamp(table.w,15,96-tableX);
-  const tableHeight=clamp(Math.max(table.h,25),22,45);
-  const bottom=clamp(tableY+tableHeight+2,68,84);
+  const tableHeight=clamp(Math.max(table.h,25),22,76-tableY);
+  const bottom=clamp(tableY+tableHeight+2,78,84);
   const blocks=[
     {type:"field",fieldKey:"company_name",label:"Business name",x:5,y:4,w:56,h:6},
     {type:"field",fieldKey:"company_address",label:"Business address",x:5,y:11,w:56,h:6},

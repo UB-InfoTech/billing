@@ -3537,7 +3537,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         </div>
       </div>}
       {printPreviewOpen&&printPreviewHtml&&(
-        <div className="invoice-builder-print-preview" role="dialog" aria-modal="true" aria-label={printPreviewIsSample?"Sample invoice print preview":"Actual invoice print preview"}>
+        <div className="invoice-builder-print-preview" role="dialog" aria-modal={!coordinatedPrintPreviewOpen} aria-hidden={coordinatedPrintPreviewOpen} aria-label={printPreviewIsSample?"Sample invoice print preview":"Actual invoice print preview"}>
           <div className="invoice-builder-print-preview-dialog">
             <header className="invoice-builder-print-preview-header">
               <div>
@@ -3806,7 +3806,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 <strong>Proposed invoice preview</strong>
                 <small>This uses the suggested layout with the same invoice data. It is temporary; your saved design and invoice values are unchanged.</small>
               </div>
-              <button type="button" className="btn btn-light border" onClick={closeCoordinatedPrintPreview}>Return to layout review</button>
+              <button type="button" className="btn btn-light border" onClick={closeCoordinatedPrintPreview} aria-label="Close proposed invoice preview"><i className="bi bi-x-lg"/></button>
             </header>
             <div className="invoice-builder-proposed-preview-content">
               <iframe

@@ -2684,3 +2684,36 @@ test("actual print audit accepts a valid page-by-page item distribution",()=>{
   assert.equal(result.warnings.some(issue=>issue.id.startsWith("page-item-range-mismatch-")),false);
   assert.equal(result.hasErrors,false);
 });
+
+test("rendered closing-layout fixes never move locked or grouped elements",()=>{
+ const makeBlocks=targetOverrides=>[
+  {id:"items",type:"items_table",x:5,y:20,w:90,h:40},
+  {id:"totals",type:"totals",label:"Invoice totals",x:60,y:61,w:35,h:20,...targetOverrides}
+ ];
+ const warnings=[{
+  title:"An item row overlaps invoice closing details",
+  blockId:"items",
+  overlappingBlockId:"totals",
+  itemNumber:3,
+  suggestedShiftYPercent:2.4
+ }];
+ const movable=makeBlocks({});
+ const suggestion=buildInvoiceRenderedLayoutOptimizationSuggestions(movable,warnings)
+  .find(item=>item.action==="move-closing-clear-of-items");
+ assert.ok(suggestion,"an unlocked standalone totals block should have a safe measured suggestion");
+
+ for(const protectedState of [{locked:true},{groupId:"closing-details"}]){
+  const protectedBlocks=makeBlocks(protectedState);
+  const proposals=buildInvoiceRenderedLayoutOptimizationSuggestions(protectedBlocks,warnings);
+  assert.equal(proposals.some(item=>item.action==="move-closing-clear-of-items"),false,
+   "locked or grouped closing details must not be offered as individual moves");
+
+  const stalePreview=movable.map(block=>block.id==="totals"
+   ?{...block,...protectedState}
+   :block);
+  const applied=applyInvoiceLayoutOptimizationSuggestion(stalePreview,suggestion);
+  assert.equal(applied.changed,false,
+   "apply-time validation must also protect elements locked or grouped after preview");
+  assert.match(applied.reason,/changed after this measurement/);
+ }
+});

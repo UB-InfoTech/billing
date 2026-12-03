@@ -418,7 +418,8 @@ export function buildInvoiceRenderedLayoutOptimizationSuggestions(blocks=[],rend
    const target=source.find(block=>block?.id===closingTargetIds[0]);
    const shifts=closingCollisionIssues.map(issue=>Number(issue.suggestedShiftYPercent));
    const shiftYPercent=Math.max(...shifts);
-   if(target&&target.visible!==false&&(target.type==="totals"||target.type==="field")&&
+   if(target&&target.visible!==false&&target.locked!==true&&!target.groupId&&
+      (target.type==="totals"||target.type==="field")&&
      Number.isFinite(Number(target.x))&&Number.isFinite(Number(target.y))&&
      Number.isFinite(Number(target.w))&&Number.isFinite(Number(target.h))&&
      Number.isFinite(shiftYPercent)&&shiftYPercent>0){
@@ -716,7 +717,8 @@ export function applyInvoiceLayoutOptimizationSuggestion(blocks=[],suggestion,de
  }else if(suggestion.action==="move-closing-clear-of-items"){
   const expected=suggestion.expected||{},expectedTable=suggestion.expectedTable||{};
   const table=source.find(block=>block?.id===expectedTable.id);
-  if(current.visible===false||!["totals","field"].includes(current.type)||
+  if(current.visible===false||current.locked===true||current.groupId||
+    !["totals","field"].includes(current.type)||
     !["x","y","w","h"].every(key=>sameNumber(current[key],expected[key]))||
     !table||table.visible===false||table.type!=="items_table"||
     !["x","y","w","h"].every(key=>sameNumber(table[key],expectedTable[key]))||

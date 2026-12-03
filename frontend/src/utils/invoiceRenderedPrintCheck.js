@@ -45,8 +45,8 @@ function getElementStyle(documentRef,element){
 }
 
 function parsePageCounterLabel(value){
- const text=String(value||"").replace(/\\s+/gu," ").trim();
- const match=text.match(/\\bpage\\s+(\\d+)\\s+of\\s+(\\d+)\\b/iu);
+ const text=String(value||"").replace(/\s+/gu," ").trim();
+ const match=text.match(/\bpage\s+(\d+)\s+of\s+(\d+)\b/iu);
  return {
   pageNumber:match?Number(match[1]):null,
   totalPages:match?Number(match[2]):null
@@ -59,7 +59,7 @@ function measurePageIndicators(documentRef,sheet,sheetRect){
  const labelElement=captionMeta||pageBadge;
  const labelStyle=getElementStyle(documentRef,labelElement);
  const labelBounds=getRect(labelElement,sheetRect);
- const labelText=String(labelElement?.textContent||"").replace(/\\s+/gu," ").trim();
+ const labelText=String(labelElement?.textContent||"").replace(/\s+/gu," ").trim();
  const counter=parsePageCounterLabel(labelText);
  const labelVisible=Boolean(labelElement&&labelBounds&&labelBounds.width>0&&labelBounds.height>0&&
   String(labelStyle?.display||"").toLowerCase()!=="none"&&
@@ -67,7 +67,7 @@ function measurePageIndicators(documentRef,sheet,sheetRect){
  const continuationTitle=sheet?.querySelector?.(".design-item-caption-title")||null;
  const continuationStyle=getElementStyle(documentRef,continuationTitle);
  const continuationBounds=getRect(continuationTitle,sheetRect);
- const continuationText=String(continuationTitle?.textContent||"").replace(/\\s+/gu," ").trim();
+ const continuationText=String(continuationTitle?.textContent||"").replace(/\s+/gu," ").trim();
  const continuationVisible=Boolean(continuationTitle&&continuationBounds&&continuationBounds.width>0&&continuationBounds.height>0&&
   String(continuationStyle?.display||"").toLowerCase()!=="none"&&
   String(continuationStyle?.visibility||"").toLowerCase()!=="hidden");
@@ -86,7 +86,7 @@ function measurePageIndicators(documentRef,sheet,sheetRect){
    exists:Boolean(continuationTitle),
    visible:continuationVisible,
    text:continuationText,
-   containsContinuation:/\\bcontinued\\b/iu.test(continuationText)
+   containsContinuation:/\bcontinued\b/iu.test(continuationText)
   }
  };
 }
@@ -1216,8 +1216,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           severity:"warning",
           title:"A printed page number is missing or incorrect",
           detail:label.visible
-            ?"Page "+pageNumber+" shows \\""+(measuredLabel||"an unreadable page label")+"\\", but it should show \\""+expectedLabel+"\\". Check the page heading or page-number element before printing."
-            :"Page "+pageNumber+" does not show a visible \\""+expectedLabel+"\\" label. Add a page number or make the page counter visible before printing.",
+            ?"Page "+pageNumber+" shows “"+(measuredLabel||"an unreadable page label")+"”, but it should show “"+expectedLabel+"”. Check the page heading or page-number element before printing."
+            :"Page "+pageNumber+" does not show a visible “"+expectedLabel+"” label. Add a page number or make the page counter visible before printing.",
           pageNumber,
           expectedPageNumber:pageNumber,
           expectedTotalPages:pages.length,
@@ -1234,7 +1234,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           id:"continuation-caption-missing-"+pageNumber,
           severity:"warning",
           title:"The continued heading is missing on this page",
-          detail:"Page "+pageNumber+" continues the item list, but its visible heading does not say \\"CONTINUED\\". Add or restore the continuation caption so customers can tell the item table carries on from the previous page.",
+          detail:"Page "+pageNumber+" continues the item list, but its visible heading does not include CONTINUED. Add or restore the continuation caption so customers can tell the item table carries on from the previous page.",
           pageNumber,
           continuationCaption:caption.text||null
         });

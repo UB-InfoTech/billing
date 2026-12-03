@@ -3482,26 +3482,31 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                                 Number(block.w)>0&&Number(block.h)>0
                               );
                               const outsideCount=visibleBlocks.filter(block=>!isInvoiceBlockWithinPrintableArea(block)).length;
+                              const overlapBlockIds=new Set(analyzeInvoiceLayout(view.blocks,previewColumns)
+                                .filter(issue=>issue.title==="Possible element overlap")
+                                .flatMap(issue=>[issue.blockId,issue.overlappingBlockId].filter(Boolean)));
+                              const overlapCount=visibleBlocks.filter(block=>overlapBlockIds.has(block.id)).length;
                               return (
                                 <div className={"invoice-builder-layout-map-panel"+(view.key==="proposed"?" is-proposed":"")} key={view.key}>
                                   <div className="invoice-builder-layout-map-heading">
                                     <strong>{view.title}</strong>
-                                    <small>{visibleBlocks.length} visible elements · {activeTemplate.pageSize||"A4"} {activeTemplate.orientation||"portrait"}{outsideCount?" · "+outsideCount+" outside":""}</small>
+                                    <small>{visibleBlocks.length} visible elements · {activeTemplate.pageSize||"A4"} {activeTemplate.orientation||"portrait"}{outsideCount?" · "+outsideCount+" outside":""}{overlapCount?" · "+overlapCount+" overlapping":""}</small>
                                   </div>
                                   <div
                                     className={"invoice-builder-layout-map-page"+(activeTemplate.orientation==="landscape"?" is-landscape":"")}
                                     role="img"
-                                    aria-label={view.title+" with "+visibleBlocks.length+" visible invoice elements"}
+                                    aria-label={view.title+" with "+visibleBlocks.length+" visible invoice elements"+(outsideCount?", "+outsideCount+" outside the printable area":"")+(overlapCount?", "+overlapCount+" overlapping elements":"")}
                                   >
                                     <div className="invoice-builder-layout-map-content" style={pageContentInset}>
                                     {visibleBlocks.map((block,index)=>{
                                       const changed=renderedLayoutPlanPreview.changes.some(change=>change.blockId===block.id);
                                       const outside=!isInvoiceBlockWithinPrintableArea(block);
+                                      const overlapping=overlapBlockIds.has(block.id);
                                       const label=block.label||FIELD_LABELS[block.fieldKey]||({items_table:"Item table",totals:"Invoice totals",logo:"Business logo",shape:"Shape",divider:"Divider"}[block.type])||"Invoice element";
                                       return (
                                         <div
                                           key={block.id||view.key+"-"+index}
-                                          className={"invoice-builder-layout-map-element"+(changed?" is-changed":"")+(outside?" is-outside":"")+(block.type==="items_table"?" is-table":"")+(block.type==="totals"?" is-totals":"")}
+                                          className={"invoice-builder-layout-map-element"+(changed?" is-changed":"")+(outside?" is-outside":"")+(overlapping?" is-overlapping":"")+(block.type==="items_table"?" is-table":"")+(block.type==="totals"?" is-totals":"")}
                                           style={{left:Number(block.x)+"%",top:Number(block.y)+"%",width:Number(block.w)+"%",height:Number(block.h)+"%"}}
                                           title={label}
                                           aria-hidden="true"
@@ -3521,8 +3526,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                             <span><i className="is-changed"/>Element being adjusted</span>
                             <span><i className="is-printable"/>Printable area</span>
                             <span><i className="is-outside"/>Outside printable area</span>
+                            <span><i className="is-overlapping"/>Overlapping elements</span>
                           </div>
-                          <small className="invoice-builder-layout-map-caption">The shaded edge represents your print margins. Orange elements extend beyond the printable area. Use the rendered invoice above to check final text, colours and page breaks.</small>
+                          <small className="invoice-builder-layout-map-caption">The shaded edge represents your print margins. Orange elements extend beyond the printable area; red elements overlap other content. Use the rendered invoice above to check final text, colours and page breaks.</small>
                           <ul>{renderedLayoutPlanPreview.changes.map(change=><li key={change.id}><div><b>{change.title}</b><small>{change.summary}</small></div></li>)}</ul>
                           <small className="invoice-builder-coordinated-review-note">These changes are not a promise of fewer pages. Reopen Actual print after applying to measure the result and recalculate page breaks.</small>
                           <div className="invoice-builder-layout-plan-actions">

@@ -1335,6 +1335,8 @@ test("layout analysis reports overlapping elements without proposing an unsafe m
   ]);
   const overlap = warnings.find(issue => issue.title === "Possible element overlap");
   assert.ok(overlap);
+  assert.equal(overlap.blockId,"one");
+  assert.equal(overlap.overlappingBlockId,"two");
   assert.equal(overlap.fixable, false);
 });
 

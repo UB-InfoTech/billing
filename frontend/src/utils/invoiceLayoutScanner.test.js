@@ -53,6 +53,30 @@ test("scanned table coordinates near the lower page are moved into the safe tabl
  assert.ok(terms.y>=table.y+table.h+2);
 });
 
+test("generated smart layouts do not overlap any non-decorative invoice elements",()=>{
+ const scans=[
+  {table:{x:5,y:39,w:90,h:35}},
+  {table:{x:94,y:90,w:2,h:90}},
+  {table:{x:84,y:70,w:14,h:45}},
+  {table:{x:5,y:28,w:90,h:45}},
+  {table:null}
+ ];
+ scans.forEach(scan=>{
+  const {blocks}=buildInvoiceSmartLayout(scan);
+  for(let first=0;first<blocks.length;first+=1){
+   for(let second=first+1;second<blocks.length;second+=1){
+    const a=blocks[first],b=blocks[second];
+    const overlapX=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x);
+    const overlapY=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
+    assert.ok(
+     overlapX<=0.5||overlapY<=0.5,
+     a.label+" overlaps "+b.label+" ("+overlapX.toFixed(2)+"% × "+overlapY.toFixed(2)+"%)"
+    );
+   }
+  }
+ });
+});
+
 test("standard fallback smart layout also keeps table and totals readable",()=>{
  const plan=buildInvoiceSmartLayout({table:null});
  const table=plan.blocks.find(block=>block.type==="items_table");

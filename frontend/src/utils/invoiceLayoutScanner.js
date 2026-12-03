@@ -130,7 +130,8 @@ function buildInvoiceSmartLayout(scan){
     {type:"field",fieldKey:"company_name",label:"Business name",x:5,y:4,w:56,h:6},
     {type:"field",fieldKey:"company_address",label:"Business address",x:5,y:11,w:56,h:6},
     {type:"field",fieldKey:"company_gstin",label:"Business GSTIN",x:5,y:18,w:55,h:3},
-    {type:"logo",fieldKey:"logo",label:"Business logo",x:82,y:4,w:12,h:11},
+    // The logo sits below invoice number/title and above customer dates.
+    {type:"logo",fieldKey:"logo",label:"Business logo",x:82,y:15.5,w:13,h:8},
     {type:"field",fieldKey:"invoice_title",label:"Invoice title",x:64,y:4,w:31,h:5,align:"right",bold:true,fontSize:13},
     {type:"field",fieldKey:"invoice_no",label:"Invoice number",x:64,y:11,w:31,h:4,align:"right"},
     {type:"field",fieldKey:"customer_name",label:"Customer name",x:5,y:24,w:46,h:5,bold:true},

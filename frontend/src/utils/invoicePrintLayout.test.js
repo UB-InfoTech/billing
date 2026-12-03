@@ -2837,7 +2837,7 @@ test("closing-detail repositioning is declined when clearing all blockers would 
  const blocks=[
   {id:"totals",type:"totals",x:60,y:60,w:35,h:10},
   {id:"bank",type:"field",fieldKey:"bank_details",x:60,y:68,w:35,h:12},
-  {id:"signature",type:"field",fieldKey:"signature",x:60,y:88,w:35,h:8}
+  {id:"signature",type:"field",fieldKey:"signature",x:60,y:80,w:35,h:15}
  ];
  const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(blocks,[{
   title:"Invoice closing details overlap",

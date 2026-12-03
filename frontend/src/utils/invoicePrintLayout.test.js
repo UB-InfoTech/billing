@@ -1773,7 +1773,7 @@ test("rendered layout optimizer safely separates overlapping invoice closing det
   assert.match(stale.reason,/changed or became protected/);
 });
 
-test("closing-detail layout optimizer declines moves that hit another element or exceed the page",()=>{
+test("closing-detail layout optimizer moves below a blocking element and declines when no page space remains",()=>{
   const makeBlocks=(signature)=>[
     {id:"totals",type:"totals",x:60,y:60,w:35,h:10},
     {id:"bank",type:"field",fieldKey:"bank_details",x:60,y:68,w:35,h:12},
@@ -1783,16 +1783,21 @@ test("closing-detail layout optimizer declines moves that hit another element or
     title:"Invoice closing details overlap",blockId:"totals",overlappingBlockId:"bank",
     suggestedShiftYPercent:2.6
   }];
-  const collision=buildInvoiceRenderedLayoutOptimizationSuggestions(
+  const blockedAtFirstPosition=buildInvoiceRenderedLayoutOptimizationSuggestions(
     makeBlocks({id:"signature",type:"field",fieldKey:"signature",x:60,y:72,w:35,h:10}),
     warning
   );
-  assert.equal(collision.some(item=>item.action==="move-closing-after-overlap"),false);
+  const safeAlternative=blockedAtFirstPosition.find(item=>item.action==="move-closing-after-overlap");
+  assert.ok(safeAlternative,"the optimizer should look below the signature rather than abandoning a safe move");
+  assert.equal(safeAlternative.nextY,82.6);
+
   const offPage=buildInvoiceRenderedLayoutOptimizationSuggestions([
-    {id:"totals",type:"totals",x:60,y:85,w:35,h:10},
-    {id:"bank",type:"field",fieldKey:"bank_details",x:60,y:90,w:35,h:8}
-  ],[{title:"Invoice closing details overlap",blockId:"totals",overlappingBlockId:"bank",suggestedShiftYPercent:5}]);
-  assert.equal(offPage.some(item=>item.action==="move-closing-after-overlap"),false);
+    {id:"totals",type:"totals",x:60,y:60,w:35,h:10},
+    {id:"bank",type:"field",fieldKey:"bank_details",x:60,y:68,w:35,h:12},
+    {id:"signature",type:"field",fieldKey:"signature",x:60,y:80,w:35,h:15}
+  ],warning);
+  assert.equal(offPage.some(item=>item.action==="move-closing-after-overlap"),false,
+    "a move that clears the signature but pushes bank details beyond the page must be declined");
 });
 
 test("rendered layout optimizer refuses a closing-element shift that would collide or leave the page",()=>{

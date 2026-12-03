@@ -2476,6 +2476,7 @@
 .invoice-builder-layout-map-panel.is-proposed .invoice-builder-layout-map-element.is-changed{border-style:solid;background:rgba(37,99,235,.23)}
 .invoice-builder-layout-map-element.is-outside{border:1px solid #c2410c;background:rgba(249,115,22,.23);box-shadow:0 0 0 1px rgba(194,65,12,.14)}
 .invoice-builder-layout-map-element.is-overlapping{border:1px solid #b42318;background:rgba(220,38,38,.2);box-shadow:0 0 0 1px rgba(180,35,24,.15)}
+.invoice-builder-layout-map-panel.is-proposed .invoice-builder-layout-map-element.is-overlapping{border-color:#b42318;background:rgba(220,38,38,.2)}
 .invoice-builder-layout-map-panel.is-proposed .invoice-builder-layout-map-element.is-outside{border-color:#c2410c;background:rgba(249,115,22,.23)}
 .invoice-builder-layout-map-element>span{display:block;overflow:hidden;padding:1px 2px;color:#174b86;font-size:clamp(6px,2vw,8px);font-weight:800;line-height:1.1;text-overflow:ellipsis;white-space:nowrap}
 .invoice-builder-layout-map-key{display:flex;flex-wrap:wrap;gap:8px 12px;margin:7px 0 4px}

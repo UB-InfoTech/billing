@@ -533,7 +533,8 @@ export function buildInvoiceRenderedLayoutOptimizationSuggestions(blocks=[],rend
  totalsWarnings.forEach(issue=>{
   const totals=source.find(block=>block?.id===issue.blockId&&block.type==="totals"&&block.visible!==false);
   const table=source.find(block=>block?.type==="items_table"&&block.visible!==false);
-  if(!totals||!table||suggestions.some(item=>item.blockId===totals.id&&item.action==="move-totals-after-items"))return;
+  if(!totals||totals.locked===true||totals.groupId||!table||
+    suggestions.some(item=>item.blockId===totals.id&&item.action==="move-totals-after-items"))return;
   const tx=Number(totals.x),ty=Number(totals.y),tw=Number(totals.w),th=Number(totals.h);
   const tableX=Number(table.x),tableY=Number(table.y),tableW=Number(table.w),tableH=Number(table.h);
   if(![tx,ty,tw,th,tableX,tableY,tableW,tableH].every(Number.isFinite)||tw<=0||th<=0||tableW<=0||tableH<=0)return;
@@ -703,7 +704,7 @@ export function applyInvoiceLayoutOptimizationSuggestion(blocks=[],suggestion,de
  }else if(suggestion.action==="move-totals-after-items"){
   const expected=suggestion.expected||{},expectedTable=suggestion.expectedTable||{};
   const table=source.find(block=>block?.id===expectedTable.id);
-  if(current.visible===false||current.type!=="totals"||
+  if(current.visible===false||current.locked===true||current.groupId||current.type!=="totals"||
     !["x","y","w","h"].every(key=>sameNumber(current[key],expected[key]))||
     !table||table.visible===false||table.type!=="items_table"||
     !["x","y","w","h"].every(key=>sameNumber(table[key],expectedTable[key]))||

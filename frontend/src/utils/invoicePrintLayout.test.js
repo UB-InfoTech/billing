@@ -2765,3 +2765,30 @@ test("empty or hidden closing fields do not trigger an early closing-detail warn
  ]);
  assert.equal(warnings.some(issue=>issue.id.startsWith("closing-field-before-final-items-")),false);
 });
+
+test("totals-after-items fixes respect locked and grouped layout elements",()=>{
+ const makeBlocks=overrides=>[
+  {id:"items",type:"items_table",x:0,y:20,w:100,h:40},
+  {id:"totals",type:"totals",x:65,y:45,w:30,h:15,...overrides}
+ ];
+ const warning=[{id:"totals-early",title:"The totals section overlaps invoice items",blockId:"totals"}];
+ const base=makeBlocks({});
+ const suggestion=buildInvoiceRenderedLayoutOptimizationSuggestions(base,warning)
+  .find(item=>item.action==="move-totals-after-items");
+ assert.ok(suggestion,"unlocked standalone totals should still receive the existing safe suggestion");
+
+ for(const protection of [{locked:true},{groupId:"invoice-closing"}]){
+  const protectedBlocks=makeBlocks(protection);
+  const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(protectedBlocks,warning);
+  assert.equal(suggestions.some(item=>item.action==="move-totals-after-items"),false,
+   "a locked or grouped totals block must not receive an individual move suggestion");
+
+  const newlyProtected=base.map(block=>block.id==="totals"
+   ?{...block,...protection}
+   :block);
+  const applied=applyInvoiceLayoutOptimizationSuggestion(newlyProtected,suggestion);
+  assert.equal(applied.changed,false,
+   "a prepared totals suggestion must be rejected if the element becomes protected");
+  assert.match(applied.reason,/placement changed/);
+ }
+});

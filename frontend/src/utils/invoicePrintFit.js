@@ -16,6 +16,12 @@ export function getInvoicePrintableAreaInset(pageSize="A4",orientation="portrait
   left:(margins.left/widthMm*100).toFixed(4)+"%"
  };
 }
+export function isInvoiceBlockWithinPrintableArea(block={},tolerance=0.001){
+ const x=Number(block?.x),y=Number(block?.y),width=Number(block?.w),height=Number(block?.h);
+ const allowed=Number.isFinite(Number(tolerance))?Math.max(0,Number(tolerance)):0.001;
+ return [x,y,width,height].every(Number.isFinite)&&width>0&&height>0&&
+  x>=-allowed&&y>=-allowed&&x+width<=100+allowed&&y+height<=100+allowed;
+}
 const FULL_WIDTH_SCRIPT=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Devanagari}\p{Script=Gujarati}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const MEDIUM_WIDTH_SCRIPT=/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Cyrillic}\p{Script=Greek}]/u;
 const charUnit=char=>{

@@ -61,6 +61,17 @@ test("invoice element measurements display millimetres from the printable area",
   assert.equal(getInvoiceBlockMeasurement(block, "unknown", 202, 289), null);
 });
 
+test("page-map marks only elements that extend beyond the printable area",()=>{
+  assert.equal(isInvoiceBlockWithinPrintableArea({x:0,y:0,w:100,h:100}),true);
+  assert.equal(isInvoiceBlockWithinPrintableArea({x:-0.001,y:0,w:50,h:50}),true);
+  assert.equal(isInvoiceBlockWithinPrintableArea({x:-0.01,y:0,w:50,h:50}),false);
+  assert.equal(isInvoiceBlockWithinPrintableArea({x:95,y:10,w:5.01,h:10}),false);
+  assert.equal(isInvoiceBlockWithinPrintableArea({x:10,y:95,w:10,h:5.01}),false);
+  assert.equal(isInvoiceBlockWithinPrintableArea({x:10,y:10,w:0,h:5}),false);
+  assert.equal(isInvoiceBlockWithinPrintableArea({x:10,y:10,w:"invalid",h:5}),false);
+  assert.equal(isInvoiceBlockWithinPrintableArea({x:-0.1,y:0,w:50,h:50},0.2),true);
+});
+
 test("page-map printable area follows A4, A5 and landscape print margins", () => {
   assert.deepEqual(getInvoicePrintableAreaInset("A4","portrait",{
     top:4,right:2,bottom:5,left:6

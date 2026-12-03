@@ -3471,6 +3471,52 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                             <div><strong>Before and after</strong><small>{printPreviewAudit.pageCount} page(s) measured · {renderedLayoutPlanPreview.appliedCount} safe change(s) ready</small></div>
                             <button type="button" className="btn btn-sm btn-light border" onClick={()=>setRenderedLayoutPlanPreview(null)}>Close</button>
                           </div>
+                          <div className="invoice-builder-layout-map-comparison" aria-label="Current and proposed invoice layout maps">
+                            {[
+                              {key:"current",title:"Current layout",blocks:activeTemplate.blocks},
+                              {key:"proposed",title:"Proposed layout",blocks:renderedLayoutPlanPreview.blocks}
+                            ].map(view=>{
+                              const visibleBlocks=(Array.isArray(view.blocks)?view.blocks:[]).filter(block=>
+                                block&&block.visible!==false&&
+                                [block.x,block.y,block.w,block.h].every(value=>Number.isFinite(Number(value)))&&
+                                Number(block.w)>0&&Number(block.h)>0
+                              );
+                              return (
+                                <div className={"invoice-builder-layout-map-panel"+(view.key==="proposed"?" is-proposed":"")} key={view.key}>
+                                  <div className="invoice-builder-layout-map-heading">
+                                    <strong>{view.title}</strong>
+                                    <small>{visibleBlocks.length} visible elements</small>
+                                  </div>
+                                  <div
+                                    className={"invoice-builder-layout-map-page"+(activeTemplate.orientation==="landscape"?" is-landscape":"")}
+                                    role="img"
+                                    aria-label={view.title+" with "+visibleBlocks.length+" visible invoice elements"}
+                                  >
+                                    {visibleBlocks.map((block,index)=>{
+                                      const changed=renderedLayoutPlanPreview.changes.some(change=>change.blockId===block.id);
+                                      const label=block.label||FIELD_LABELS[block.fieldKey]||({items_table:"Item table",totals:"Invoice totals",logo:"Business logo",shape:"Shape",divider:"Divider"}[block.type])||"Invoice element";
+                                      return (
+                                        <div
+                                          key={block.id||view.key+"-"+index}
+                                          className={"invoice-builder-layout-map-element"+(changed?" is-changed":"")+(block.type==="items_table"?" is-table":"")+(block.type==="totals"?" is-totals":"")}
+                                          style={{left:Number(block.x)+"%",top:Number(block.y)+"%",width:Number(block.w)+"%",height:Number(block.h)+"%"}}
+                                          title={label}
+                                          aria-hidden="true"
+                                        >
+                                          {changed&&Number(block.w)>=18&&Number(block.h)>=5.5&&<span>{label}</span>}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="invoice-builder-layout-map-key" aria-label="Layout map key">
+                            <span><i className="is-unchanged"/>Unchanged element</span>
+                            <span><i className="is-changed"/>Element being adjusted</span>
+                          </div>
+                          <small className="invoice-builder-layout-map-caption">The maps show element positions and sizes to scale. Use the rendered invoice above to check final text, colours and page breaks.</small>
                           <ul>{renderedLayoutPlanPreview.changes.map(change=><li key={change.id}><div><b>{change.title}</b><small>{change.summary}</small></div></li>)}</ul>
                           <small className="invoice-builder-coordinated-review-note">These changes are not a promise of fewer pages. Reopen Actual print after applying to measure the result and recalculate page breaks.</small>
                           <div className="invoice-builder-layout-plan-actions">

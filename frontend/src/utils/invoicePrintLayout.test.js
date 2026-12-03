@@ -810,6 +810,40 @@ test("rendered page measurements read visible page counters and continuation cap
   assert.equal(measured.pages[1].isLastPage,true);
 });
 
+test("page summaries distinguish correct badge text from safe badge placement",()=>{
+  const makePage=(overrides={})=>({
+    pageNumber:1,width:793.7,height:1122.5,
+    pageNumberLabel:{
+      measured:true,source:"badge",exists:true,visible:true,text:"Page 1 of 1",
+      pageNumber:1,totalPages:1,
+      bounds:{left:650,top:40,right:760,bottom:65,width:110,height:25}
+    },
+    blocks:[],
+    ...overrides
+  });
+  const safe=analyzeRenderedInvoiceMetrics({pages:[makePage()]},{
+    pageSize:"A4",orientation:"portrait",
+    printMargins:{top:10,right:8,bottom:4,left:4}
+  });
+  assert.equal(safe.pageLayouts[0].pageNumberLabelCorrect,true);
+  assert.equal(safe.pageLayouts[0].pageNumberBadgePositionChecked,true);
+  assert.equal(safe.pageLayouts[0].pageNumberBadgePositionSafe,true);
+
+  const unsafe=analyzeRenderedInvoiceMetrics({pages:[makePage({
+    pageNumberLabel:{
+      measured:true,source:"badge",exists:true,visible:true,text:"Page 1 of 1",
+      pageNumber:1,totalPages:1,
+      bounds:{left:700,top:10,right:780,bottom:35,width:80,height:25}
+    }
+  })]},{
+    pageSize:"A4",orientation:"portrait",
+    printMargins:{top:10,right:8,bottom:4,left:4}
+  });
+  assert.equal(unsafe.pageLayouts[0].pageNumberLabelCorrect,true);
+  assert.equal(unsafe.pageLayouts[0].pageNumberBadgePositionChecked,true);
+  assert.equal(unsafe.pageLayouts[0].pageNumberBadgePositionSafe,false);
+});
+
 test("actual print audit checks the fallback page badge against configured printer-safe margins",()=>{
   const page={
     pageNumber:1,width:793.7,height:1122.5,
@@ -1567,12 +1601,14 @@ test("page navigation shows verified or missing printed page labels without inve
     pageNumberLabelChecked:page.pageNumberLabelChecked,
     pageNumberLabelCorrect:page.pageNumberLabelCorrect,
     pageNumberLabelText:page.pageNumberLabelText,
+    pageNumberBadgePositionChecked:page.pageNumberBadgePositionChecked,
+    pageNumberBadgePositionSafe:page.pageNumberBadgePositionSafe,
     continuationCaptionChecked:page.continuationCaptionChecked,
     continuationCaptionCorrect:page.continuationCaptionCorrect
   })),[
-    {pageNumberLabelChecked:true,pageNumberLabelCorrect:true,pageNumberLabelText:"Items 1–4 · Page 1 of 2",continuationCaptionChecked:undefined,continuationCaptionCorrect:undefined},
-    {pageNumberLabelChecked:true,pageNumberLabelCorrect:false,pageNumberLabelText:"Items 5–6 · Page 3 of 4",continuationCaptionChecked:true,continuationCaptionCorrect:false},
-    {pageNumberLabelChecked:undefined,pageNumberLabelCorrect:undefined,pageNumberLabelText:undefined,continuationCaptionChecked:undefined,continuationCaptionCorrect:undefined}
+    {pageNumberLabelChecked:true,pageNumberLabelCorrect:true,pageNumberLabelText:"Items 1–4 · Page 1 of 2",pageNumberBadgePositionChecked:undefined,pageNumberBadgePositionSafe:undefined,continuationCaptionChecked:undefined,continuationCaptionCorrect:undefined},
+    {pageNumberLabelChecked:true,pageNumberLabelCorrect:false,pageNumberLabelText:"Items 5–6 · Page 3 of 4",pageNumberBadgePositionChecked:undefined,pageNumberBadgePositionSafe:undefined,continuationCaptionChecked:true,continuationCaptionCorrect:false},
+    {pageNumberLabelChecked:undefined,pageNumberLabelCorrect:undefined,pageNumberLabelText:undefined,pageNumberBadgePositionChecked:undefined,pageNumberBadgePositionSafe:undefined,continuationCaptionChecked:undefined,continuationCaptionCorrect:undefined}
   ]);
 });
 

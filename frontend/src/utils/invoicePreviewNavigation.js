@@ -44,6 +44,10 @@ export function buildInvoicePageNavigation(pageLayouts = [], warnings = []) {
         pageNumberLabelCorrect:page.pageNumberLabelCorrect===true,
         pageNumberLabelText:String(page.pageNumberLabelText||"")
       }:{}),
+      ...(page?.pageNumberBadgePositionChecked===true?{
+        pageNumberBadgePositionChecked:true,
+        pageNumberBadgePositionSafe:page.pageNumberBadgePositionSafe===true
+      }:{}),
       ...(page?.continuationCaptionChecked===true?{
         continuationCaptionChecked:true,
         continuationCaptionCorrect:page.continuationCaptionCorrect===true

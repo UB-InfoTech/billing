@@ -1934,6 +1934,12 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     const pageNumberLabelChecked=pageNumberLabel.measured===true;
     const pageNumberLabelCorrect=pageNumberLabelChecked&&pageNumberLabel.visible===true&&
       Number(pageNumberLabel.pageNumber)===pageNumber&&Number(pageNumberLabel.totalPages)===pages.length;
+    const badgeBounds=pageNumberLabel.bounds||{};
+    const pageNumberBadgePositionChecked=pageNumberLabelChecked&&pageNumberLabel.source==="badge"&&
+      ["left","top","right","bottom"].every(key=>Number.isFinite(Number(badgeBounds[key])));
+    const pageNumberBadgePositionSafe=pageNumberBadgePositionChecked&&
+      !warnings.some(issue=>Number(issue?.pageNumber)===pageNumber&&
+        String(issue?.id||"").startsWith("page-number-badge-"));
     const continuationCaption=page.continuationCaption||{};
     const continuationCaptionChecked=page.isContinuation===true&&pageNumberLabel.source==="caption"&&
       continuationCaption.measured===true;
@@ -1953,6 +1959,10 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         pageNumberLabelChecked:true,
         pageNumberLabelCorrect,
         pageNumberLabelText:String(pageNumberLabel.text||"")
+      }:{}),
+      ...(pageNumberBadgePositionChecked?{
+        pageNumberBadgePositionChecked:true,
+        pageNumberBadgePositionSafe
       }:{}),
       ...(continuationCaptionChecked?{
         continuationCaptionChecked:true,

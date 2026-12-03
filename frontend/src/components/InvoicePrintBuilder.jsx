@@ -3710,6 +3710,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                                 Page counter: {page.pageNumberLabelCorrect?"verified":"check label"}
                               </small>
                             )}
+                            {page.pageNumberBadgePositionChecked&&(
+                              <small className={"invoice-builder-page-inspector-check "+(page.pageNumberBadgePositionSafe?"is-clear":"is-warning")}>
+                                <i className={"bi "+(page.pageNumberBadgePositionSafe?"bi-check-circle-fill":"bi-exclamation-circle-fill")}/>
+                                Page number placement: {page.pageNumberBadgePositionSafe?"safe":"check position"}
+                              </small>
+                            )}
                             {page.continuationCaptionChecked&&(
                               <small className={"invoice-builder-page-inspector-check "+(page.continuationCaptionCorrect?"is-clear":"is-warning")}>
                                 <i className={"bi "+(page.continuationCaptionCorrect?"bi-check-circle-fill":"bi-exclamation-circle-fill")}/>

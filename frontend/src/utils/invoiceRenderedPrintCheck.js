@@ -54,6 +54,7 @@ function parsePageCounterLabel(value){
 }
 
 function measurePageIndicators(documentRef,sheet,sheetRect){
+ const measured=typeof sheet?.querySelector==="function";
  const captionMeta=sheet?.querySelector?.(".design-item-caption-meta")||null;
  const pageBadge=sheet?.querySelector?.(".design-page-number")||null;
  const labelElement=captionMeta||pageBadge;
@@ -73,7 +74,7 @@ function measurePageIndicators(documentRef,sheet,sheetRect){
   String(continuationStyle?.visibility||"").toLowerCase()!=="hidden");
  return {
   pageNumberLabel:{
-   measured:true,
+   measured,
    source:captionMeta?"caption":pageBadge?"badge":null,
    exists:Boolean(labelElement),
    visible:labelVisible,
@@ -82,7 +83,7 @@ function measurePageIndicators(documentRef,sheet,sheetRect){
    totalPages:counter.totalPages
   },
   continuationCaption:{
-   measured:true,
+   measured,
    exists:Boolean(continuationTitle),
    visible:continuationVisible,
    text:continuationText,

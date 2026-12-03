@@ -19,7 +19,10 @@ test("smart invoice layout scan finds a repeated table grid and builds editable 
   assert.equal(table.w,90);
   const layout=buildInvoiceSmartLayout({table});
   assert.equal(layout.tableDetected,true);
-  assert.equal(layout.blocks.find(block=>block.type==="items_table").y,39);
+  const generatedTable=layout.blocks.find(block=>block.type==="items_table");
+  const customerAddress=layout.blocks.find(block=>block.fieldKey==="customer_address");
+  assert.equal(generatedTable.y,40,"the smart layout adds a clear gap below the customer details");
+  assert.ok(generatedTable.y>=customerAddress.y+customerAddress.h+2);
   assert.equal(layout.blocks.find(block=>block.fieldKey==="company_name").type,"field");
   assert.equal(layout.blocks.some(block=>block.fieldKey==="customer_name"),true);
   assert.equal(layout.blocks.some(block=>block.type==="totals"),true);

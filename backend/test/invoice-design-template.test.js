@@ -308,6 +308,28 @@ test("all ready-made industry templates keep page counters and continued heading
     assert.ok(pages.some(page=>page.isContinuation),preset.key+" marks continued item pages");
     assert.equal(pages[pages.length-1].isFinalPage,true,preset.key+" marks its final page");
     assert.ok(pages.every(page=>page.totalPages===pages.length),preset.key+" gives every page the same total count");
+    pages.forEach(page=>{
+      assert.equal(
+        page.blocks.some(block=>block.id==="items-caption"),
+        true,
+        preset.key+" keeps the item heading visible on page "+page.pageNumber
+      );
+      assert.equal(
+        page.blocks.some(block=>block.type==="items_table"),
+        page.rows.length>0,
+        preset.key+" shows the item table only when that page has item rows"
+      );
+      assert.equal(
+        page.blocks.some(block=>block.type==="totals"),
+        page.isFinalPage,
+        preset.key+" shows invoice totals only on the final page"
+      );
+      assert.equal(
+        page.blocks.some(block=>block.fieldKey==="signature"),
+        page.isFinalPage,
+        preset.key+" shows the signatory only on the final page"
+      );
+    });
 
     let expectedItem=1;
     pages.forEach(page=>{

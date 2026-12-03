@@ -1525,6 +1525,24 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       bottom:Math.max(4,Number(printMargins.bottom)||0)*96/25.4,
       left:Math.max(4,Number(printMargins.left)||0)*96/25.4
     }:null;
+    if(pageLabelBounds&&safeMarginPx&&pageWidth&&pageHeight){
+      const edges=[];
+      if(Number(pageLabelBounds.left)<safeMarginPx.left-RECT_TOLERANCE_PX)edges.push("left");
+      if(Number(pageLabelBounds.top)<safeMarginPx.top-RECT_TOLERANCE_PX)edges.push("top");
+      if(Number(pageLabelBounds.right)>pageWidth-safeMarginPx.right+RECT_TOLERANCE_PX)edges.push("right");
+      if(Number(pageLabelBounds.bottom)>pageHeight-safeMarginPx.bottom+RECT_TOLERANCE_PX)edges.push("bottom");
+      if(edges.length){
+        addWarning(warnings,{
+          id:"page-number-badge-printer-margin-"+pageNumber,
+          severity:"warning",
+          title:"The page number is inside the printer-safe edge area",
+          detail:"The page number badge is too close to the "+edges.join(" and ")+" paper edge on page "+pageNumber+". Keep it at least "+Math.max(4,...edges.map(edge=>Number(printMargins[edge])||0)).toFixed(0)+" mm inside the paper so the number is less likely to be clipped by the printer.",
+          pageNumber,
+          blockId:"page-number-badge",
+          edges
+        });
+      }
+    }
     itemTables.forEach(table=>
       auditInvoiceItemRowsAgainstPrinterSafeArea(table,page,pageNumber,printMargins,warnings)
     );

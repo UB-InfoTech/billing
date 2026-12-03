@@ -810,6 +810,37 @@ test("rendered page measurements read visible page counters and continuation cap
   assert.equal(measured.pages[1].isLastPage,true);
 });
 
+test("actual print audit checks the fallback page badge against configured printer-safe margins",()=>{
+  const page={
+    pageNumber:1,width:793.7,height:1122.5,
+    pageNumberLabel:{
+      measured:true,source:"badge",exists:true,visible:true,text:"Page 1 of 2",
+      pageNumber:1,totalPages:2,bounds:{left:700,top:10,right:780,bottom:35,width:80,height:25}
+    },
+    blocks:[]
+  };
+  const clipped=analyzeRenderedInvoiceMetrics({pages:[page]},{
+    pageSize:"A4",orientation:"portrait",
+    printMargins:{top:10,right:8,bottom:4,left:4}
+  });
+  const warning=clipped.warnings.find(issue=>issue.id==="page-number-badge-printer-margin-1");
+  assert.ok(warning);
+  assert.deepEqual(warning.edges,["top","right"]);
+  assert.equal(warning.severity,"warning");
+
+  const safe=analyzeRenderedInvoiceMetrics({pages:[{
+    ...page,
+    pageNumberLabel:{
+      ...page.pageNumberLabel,
+      bounds:{left:650,top:40,right:760,bottom:65,width:110,height:25}
+    }
+  }]},{
+    pageSize:"A4",orientation:"portrait",
+    printMargins:{top:10,right:8,bottom:4,left:4}
+  });
+  assert.equal(safe.warnings.some(issue=>issue.id==="page-number-badge-printer-margin-1"),false);
+});
+
 test("actual print audit detects page-number badges overlapping content or extending outside paper",()=>{
   const basePage={
     pageNumber:1,width:793.7,height:1122.5,

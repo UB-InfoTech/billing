@@ -2792,3 +2792,54 @@ test("totals-after-items fixes respect locked and grouped layout elements",()=>{
   assert.match(applied.reason,/placement changed/);
  }
 });
+
+test("closing-detail repositioning finds a clear lower position when a second element blocks the first move",()=>{
+ const blocks=[
+  {id:"totals",type:"totals",label:"Invoice totals",x:60,y:60,w:35,h:10},
+  {id:"bank",type:"field",fieldKey:"bank_details",label:"Bank details",x:60,y:68,w:35,h:12},
+  {id:"signature",type:"field",fieldKey:"signature",label:"Signature",x:60,y:72,w:35,h:10}
+ ];
+ const warnings=[{
+  title:"Invoice closing details overlap",
+  blockId:"totals",
+  overlappingBlockId:"bank",
+  suggestedShiftYPercent:2.6
+ }];
+ const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(blocks,warnings);
+ const suggestion=suggestions.find(item=>item.action==="move-closing-after-overlap");
+ assert.ok(suggestion,"a safe lower position exists after the signature");
+ assert.equal(suggestion.nextY,82.6);
+ assert.equal(suggestion.shiftYPercent,14.6);
+ assert.equal(suggestion.expected.w,35,"the fix must preserve the original width");
+ assert.equal(suggestion.expected.h,12,"the fix must preserve the original height");
+
+ const preview=buildInvoiceLayoutOptimizationPlanPreview(blocks,[suggestion]);
+ assert.equal(preview.appliedCount,1);
+ assert.equal(preview.blocks[1].y,82.6);
+ assert.equal(blocks[1].y,68,"the preview must not alter the source design");
+
+ const applied=applyInvoiceLayoutOptimizationSuggestion(blocks,suggestion);
+ assert.equal(applied.changed,true);
+ assert.equal(applied.blocks[1].y,82.6);
+
+ const newlyOccupied=blocks.map(block=>block.id==="signature"?{...block,y:82}:block);
+ const rejected=applyInvoiceLayoutOptimizationSuggestion(newlyOccupied,suggestion);
+ assert.equal(rejected.changed,false,"apply-time validation must recheck every new collision");
+ assert.match(rejected.reason,/overlaps another element/);
+});
+
+test("closing-detail repositioning is declined when clearing all blockers would exceed the page",()=>{
+ const blocks=[
+  {id:"totals",type:"totals",x:60,y:60,w:35,h:10},
+  {id:"bank",type:"field",fieldKey:"bank_details",x:60,y:68,w:35,h:12},
+  {id:"signature",type:"field",fieldKey:"signature",x:60,y:88,w:35,h:8}
+ ];
+ const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(blocks,[{
+  title:"Invoice closing details overlap",
+  blockId:"totals",
+  overlappingBlockId:"bank",
+  suggestedShiftYPercent:2.6
+ }]);
+ assert.equal(suggestions.some(item=>item.action==="move-closing-after-overlap"),false,
+  "never propose a closing element position outside the page");
+});

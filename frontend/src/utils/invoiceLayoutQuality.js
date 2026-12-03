@@ -107,6 +107,38 @@ function hasLayoutCollision(candidate, blocks, excludedId) {
  });
 }
 
+/**
+ * Move a closing element down only as far as needed to clear every element in
+ * its path. Keep its horizontal position and size unchanged, and never leave
+ * the page. The preview remains advisory; apply-time validation repeats the
+ * collision check against the current design.
+ */
+function findClearVerticalLayoutPosition(block,blocks,minimumY,gap=0.6){
+ const x=Number(block?.x),width=Number(block?.w),height=Number(block?.h),currentY=Number(block?.y);
+ let nextY=Number(minimumY);
+ if(![x,width,height,currentY,nextY].every(Number.isFinite)||width<=0||height<=0||
+  x<0||x+width>100||height>100)return null;
+ nextY=Math.max(currentY+0.01,nextY);
+ const source=Array.isArray(blocks)?blocks:[];
+ for(let attempt=0;attempt<=source.length;attempt++){
+  if(nextY+height>100+0.001)return null;
+  const blockers=source.filter(other=>{
+   if(!other||other.id===block.id||other.visible===false||isLayoutDecoration(other))return false;
+   const otherX=Number(other.x),otherY=Number(other.y),otherW=Number(other.w),otherH=Number(other.h);
+   if(![otherX,otherY,otherW,otherH].every(Number.isFinite)||otherW<=0||otherH<=0)return false;
+   const overlapWidth=Math.min(x+width,otherX+otherW)-Math.max(x,otherX);
+   const overlapHeight=Math.min(nextY+height,otherY+otherH)-Math.max(nextY,otherY);
+   return overlapWidth>0.5&&overlapHeight>0.5;
+  });
+  if(!blockers.length)return Number(nextY.toFixed(2));
+  const lowestBlockerBottom=Math.max(...blockers.map(other=>Number(other.y)+Number(other.h)));
+  const advancedY=Number((lowestBlockerBottom+gap).toFixed(2));
+  if(!Number.isFinite(advancedY)||advancedY<=nextY+0.001)return null;
+  nextY=advancedY;
+ }
+ return null;
+}
+
 function sameNumber(a,b) {
  return Number.isFinite(Number(a))&&Number.isFinite(Number(b))&&Math.abs(Number(a)-Number(b))<0.001;
 }
@@ -576,23 +608,23 @@ export function buildInvoiceRenderedLayoutOptimizationSuggestions(blocks=[],rend
     !["x","y","w","h"].every(key=>Number.isFinite(Number(target[key])))||
     !anchors.length||anchors.some(anchor=>!anchor||anchor.visible===false)||
     !Number.isFinite(shiftYPercent)||shiftYPercent<=0)return;
-  const nextY=Number((Number(target.y)+shiftYPercent).toFixed(1));
-  if(nextY<=Number(target.y)||nextY+Number(target.h)>100)return;
-  const candidate={...target,y:nextY};
-  if(hasLayoutCollision(candidate,source,target.id))return;
+  const minimumY=Number(target.y)+shiftYPercent;
+  const nextY=findClearVerticalLayoutPosition(target,source,minimumY);
+  if(!Number.isFinite(nextY)||nextY<=Number(target.y))return;
+  const actualShiftYPercent=Number((nextY-Number(target.y)).toFixed(2));
   suggestions.push({
    id:"closing-group-clear-"+target.id,
    action:"move-closing-after-overlap",
    blockId:target.id,
    title:"Move "+labelFor(target)+" clear of other closing details",
-   detail:"Move this element below the overlapping invoice section with a measured 6 px clearance. The proposed position stays on the page and does not collide with another visible element.",
+   detail:"Move this element below the measured overlap and any content in its path, keeping its size and horizontal alignment. The proposed position stays on the page with clear spacing.",
    expected:{x:target.x,y:target.y,w:target.w,h:target.h},
    expectedAnchors:anchors.map(anchor=>({
     id:anchor.id,x:anchor.x,y:anchor.y,w:anchor.w,h:anchor.h
    })),
    anchorLabels:anchors.map(labelFor),
    nextY,
-   shiftYPercent
+   shiftYPercent:actualShiftYPercent
   });
  });
 

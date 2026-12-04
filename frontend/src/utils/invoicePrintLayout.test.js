@@ -980,6 +980,20 @@ test("actual print audit detects meaningful paper-size scaling differences but i
   const warning=scaled.warnings.find(issue=>issue.id==="page-size-mismatch-1");
   assert.ok(warning);
   assert.match(warning.detail,/100%/);
+  assert.equal(scaled.hasErrors,true,"printing must pause when the measured paper size does not match the selected format");
+});
+
+test("actual print audit blocks continuation pages whose physical CSS dimensions drift from page one",()=>{
+  const audit=analyzeRenderedInvoiceMetrics({
+    pages:[
+      {pageNumber:1,width:794,height:1123,blocks:[]},
+      {pageNumber:2,width:794,height:1000,blocks:[]}
+    ]
+  },{pageSize:"A4",orientation:"portrait"});
+  const issue=audit.warnings.find(item=>item.id==="inconsistent-page-size-2");
+  assert.ok(issue);
+  assert.equal(issue.severity,"error");
+  assert.equal(audit.hasErrors,true);
 });
 
 test("rendered invoice measurements identify each cell's estimated and actual wrapped lines", () => {

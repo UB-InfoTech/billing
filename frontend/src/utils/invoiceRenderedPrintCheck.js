@@ -1380,7 +1380,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       if(widthDeviation>0.025||heightDeviation>0.025){
         addWarning(warnings,{
           id:"page-size-mismatch-"+pageNumber,
-          severity:"warning",
+          severity:"error",
           title:"Paper size or orientation does not match",
           detail:"Page "+pageNumber+" measures approximately "+(pageWidth*25.4/96).toFixed(1)+" × "+(pageHeight*25.4/96).toFixed(1)+" mm, but the design is set to "+pageSpec.pageSize+" "+(pageSpec.orientation||"portrait")+". Check paper size, orientation and browser print scaling (Actual size / 100%).",
           pageNumber
@@ -1393,7 +1393,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       if(firstWidth&&firstHeight&&(Math.abs(pageWidth-firstWidth)/firstWidth>0.025||Math.abs(pageHeight-firstHeight)/firstHeight>0.025)){
         addWarning(warnings,{
           id:"inconsistent-page-size-"+pageNumber,
-          severity:"warning",
+          severity:"error",
           title:"Pages have different dimensions",
           detail:"Page "+pageNumber+" is a different size from page 1. Confirm the paper setting before printing.",
           pageNumber

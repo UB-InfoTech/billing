@@ -15,9 +15,7 @@ function collectCssBlocks(cssText, atRulePattern) {
     atRulePattern.flags.includes("g") ? atRulePattern.flags : atRulePattern.flags + "g"
   );
   const blocks = [];
-  let match;
-
-  while ((match = pattern.exec(source))) {
+  while (pattern.exec(source)) {
     const openingBrace = pattern.lastIndex - 1;
     let depth = 0;
     let quote = "";

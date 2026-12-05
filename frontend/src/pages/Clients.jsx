@@ -849,9 +849,9 @@ function Clients() {
                   </nav>
 
                   <main className="modal-body client-profile-content">
-                    {clientProfileTab==="timeline"&&<ClientActivityPanel clientId={viewingClient._id} apiBase={linkone} mode="timeline"/>}
+                    {clientProfileTab==="timeline"&&<ClientActivityPanel key={String(viewingClient._id)+"-timeline"} clientId={viewingClient._id} apiBase={linkone} mode="timeline"/>}
                     {clientProfileTab==="notes"&&<ClientNotesPanel clientId={viewingClient._id} apiBase={linkone}/>}
-                    {clientProfileTab==="activities"&&<ClientActivityPanel clientId={viewingClient._id} apiBase={linkone} mode="activities"/>}
+                    {clientProfileTab==="activities"&&<ClientActivityPanel key={String(viewingClient._id)+"-activities"} clientId={viewingClient._id} apiBase={linkone} mode="activities"/>}
                     {clientProfileTab==="billing"&&<ClientBillingPanel clientId={viewingClient._id} apiBase={linkone}/>}
                     {clientProfileTab==="opportunities"&&<ClientOpportunitiesPanel clientId={viewingClient._id}/>}
 

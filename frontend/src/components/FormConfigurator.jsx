@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useState} from "react";
+import React,{useMemo} from "react";
 import axios from "axios";
 import {evaluateArithmeticExpression} from "../utils/arithmetic";
 import {groupFieldsBySection} from "../hooks/useFormConfiguration";
@@ -164,6 +165,10 @@ export default function FormConfigurator({
   const [sourceCatalog,setSourceCatalog]=useState(DATA_SOURCES);
 
   const incomingFieldsSignature=JSON.stringify(fields.map(clone));
+  const incomingFields=useMemo(
+    ()=>JSON.parse(incomingFieldsSignature),
+    [incomingFieldsSignature]
+  );
   useEffect(()=>{
     if(!recentlyMovedKey)return undefined;
     const timer=window.setTimeout(()=>setRecentlyMovedKey(null),600);
@@ -191,7 +196,7 @@ export default function FormConfigurator({
     // while the builder is open, refresh only when the user's draft is still
     // clean; never silently overwrite unsaved changes.
     if(isOpening||(externalFieldsChanged&&draftIsClean)){
-      const next=fields.map(clone);
+      const next=incomingFields.map(clone);
       setDraft(next);
       setSavedDraftSignature(JSON.stringify(next));
       setSearch("");
@@ -203,7 +208,7 @@ export default function FormConfigurator({
     }
     wasOpenRef.current=true;
     lastIncomingFieldsSignatureRef.current=incomingFieldsSignature;
-  },[open,incomingFieldsSignature]);
+  },[open,incomingFields,incomingFieldsSignature]);
 
   useEffect(()=>{
     if(!open)return;

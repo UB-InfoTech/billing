@@ -8,6 +8,49 @@
 .dynamic-table-sort-indicator{font-weight:800}
 .dynamic-table-mobile-selection{display:none}
 
+/* Customer account statements: keep desktop/print tables, use readable cards on phones. */
+.customer-statement-mobile-list{display:none}
+.customer-statement-mobile-card{
+  display:grid;gap:10px;min-width:0;padding:12px;border:1px solid #e3e8ef;
+  border-radius:12px;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.035)
+}
+.customer-statement-mobile-card-heading{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0
+}
+.customer-statement-mobile-card-heading strong{
+  min-width:0;color:#26384b;overflow-wrap:anywhere;font-size:13px
+}
+.customer-statement-mobile-card-heading span{
+  flex:0 0 auto;color:#6b7b8e;font-size:11px;white-space:nowrap
+}
+.customer-statement-mobile-reference{
+  display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;min-width:0;
+  padding-top:8px;border-top:1px solid #edf0f4;font-size:11px
+}
+.customer-statement-mobile-reference span,
+.customer-statement-mobile-values span{color:#78879a}
+.customer-statement-mobile-reference strong{
+  min-width:0;color:#47586b;overflow-wrap:anywhere;text-align:right;font-weight:600
+}
+.customer-statement-mobile-values{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px
+}
+.customer-statement-mobile-values>div{display:grid;gap:3px;min-width:0}
+.customer-statement-mobile-values span{
+  font-size:10px;text-transform:uppercase;letter-spacing:.035em
+}
+.customer-statement-mobile-values strong{
+  min-width:0;color:#33465b;font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+.customer-statement-mobile-values .is-balance{
+  grid-column:1/-1;padding-top:8px;border-top:1px solid #edf0f4
+}
+.customer-statement-mobile-values .is-balance strong{color:#172f4a;font-size:14px}
+.customer-statement-mobile-empty{
+  padding:18px 12px;border:1px dashed #d9e0e8;border-radius:10px;
+  color:#718096;text-align:center;font-size:12px
+}
+
 /*
  * Shared responsive experience for the complete billing workspace.
  * Keep desktop layouts intact; on small screens, only the application shell,
@@ -1228,4 +1271,10 @@ svg {
     padding-right: 5px !important;
     padding-left: 5px !important;
   }
+}
+
+
+@media screen and (max-width: 767.98px){
+  .customer-statement-table-wrap{display:none}
+  .customer-statement-mobile-list{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;min-width:0}
 }

@@ -18,7 +18,7 @@ test("statement end dates include the complete selected India calendar day",()=>
 
 test("statement date parsing accepts valid leap days and early four-digit years",()=>{
   assert.equal(parseStatementDate("2024-02-29",false).toISOString(),"2024-02-28T18:30:00.000Z");
-  assert.equal(parseStatementDate("0001-01-01",false).toISOString(),"-000001-12-31T18:30:00.000Z");
+  assert.equal(parseStatementDate("0001-01-01",false).toISOString(),"0000-12-31T18:30:00.000Z");
 });
 
 test("statement date parsing rejects impossible or malformed calendar dates",()=>{

@@ -63,7 +63,10 @@ test("actual print audit blocks gaps, duplicate rows and empty continuation tabl
  assert.equal(sequence.expectedItemNumber,2);
  assert.equal(sequence.sequenceIssue,"missing-before");
  assert.ok(result.warnings.some(issue=>issue.title==="An invoice item is repeated"&&issue.severity==="error"));
- assert.ok(result.warnings.some(issue=>issue.title==="An item-table page is empty"));
+ const emptyPage=result.warnings.find(issue=>issue.title==="An unexpected item-table page is empty");
+  assert.ok(emptyPage);
+  assert.equal(emptyPage.severity,"error");
+  assert.equal(emptyPage.pageNumber,2);
  assert.equal(result.hasErrors,true);
 });
 

@@ -1173,9 +1173,12 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     .map(Number);
   const expectedPageCount=declaredPageCounts.length?declaredPageCounts[0]:null;
   const expectedInvoiceItemCount=declaredItemCounts.length?declaredItemCounts[0]:null;
-  const renderedInvoiceItemCount=pages.reduce((total,page)=>total+
-    (Array.isArray(page?.blocks)?page.blocks.reduce((pageTotal,block)=>
-      pageTotal+(block?.type==="items_table"&&Array.isArray(block.rows)?block.rows.length:0),0):0),0);
+  const renderedItemRows=pages.flatMap(page=>
+    (Array.isArray(page?.blocks)?page.blocks:[])
+      .filter(block=>block?.type==="items_table")
+      .flatMap(block=>Array.isArray(block.rows)?block.rows:[])
+  );
+  const renderedInvoiceItemCount=renderedItemRows.length;
 
   if(declaredPageCounts.length&&new Set(declaredPageCounts).size>1){
     addWarning(warnings,{
@@ -1297,6 +1300,68 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       expectedInvoiceItemCount,
       renderedInvoiceItemCount
     });
+  }
+
+  // A matching row total is not enough: one duplicated row can hide another
+  // missing row. Validate the actual item-number sequence across every sheet.
+  if(Number.isInteger(expectedInvoiceItemCount)&&expectedInvoiceItemCount>=0&&
+    (expectedInvoiceItemCount>0||renderedItemRows.length>0)){
+    const renderedItemNumbers=renderedItemRows.map(row=>Number(row?.itemNumber));
+    const seenItemNumbers=new Set();
+    const duplicateItemNumbers=new Set();
+    const invalidItemRows=[];
+    renderedItemNumbers.forEach((itemNumber,index)=>{
+      if(!Number.isInteger(itemNumber)||itemNumber<1){
+        invalidItemRows.push({rowIndex:index+1,itemNumber:Number.isFinite(itemNumber)?itemNumber:null});
+        return;
+      }
+      if(seenItemNumbers.has(itemNumber))duplicateItemNumbers.add(itemNumber);
+      seenItemNumbers.add(itemNumber);
+    });
+    const missingItemNumbers=[];
+    for(let itemNumber=1;itemNumber<=expectedInvoiceItemCount;itemNumber+=1){
+      if(!seenItemNumbers.has(itemNumber)){
+        missingItemNumbers.push(itemNumber);
+        if(missingItemNumbers.length>=50)break;
+      }
+    }
+    const unexpectedItemNumbers=Array.from(seenItemNumbers)
+      .filter(itemNumber=>itemNumber>expectedInvoiceItemCount)
+      .sort((a,b)=>a-b);
+    const outOfOrder=renderedItemNumbers.some((itemNumber,index)=>itemNumber!==index+1);
+    if(outOfOrder){
+      const details=[];
+      if(missingItemNumbers.length){
+        details.push("Missing item number(s): "+missingItemNumbers.join(", ")+
+          (missingItemNumbers.length===50?" or more":"")+".");
+      }
+      if(duplicateItemNumbers.size){
+        details.push("Duplicate item number(s): "+Array.from(duplicateItemNumbers).sort((a,b)=>a-b).join(", ")+".");
+      }
+      if(unexpectedItemNumbers.length){
+        details.push("Unexpected item number(s): "+unexpectedItemNumbers.join(", ")+".");
+      }
+      if(invalidItemRows.length){
+        details.push(invalidItemRows.length+" rendered row(s) have no valid positive item number.");
+      }
+      if(!details.length){
+        details.push("The rendered rows are not in the expected ascending invoice order.");
+      }
+      addWarning(warnings,{
+        id:"invoice-item-sequence-mismatch",
+        severity:"error",
+        title:"Invoice items are missing, duplicated or out of order",
+        detail:details.join(" ")+
+          " The actual print preview must contain each item exactly once, in order, from item 1 through item "+
+          expectedInvoiceItemCount+". Check the item table and page breaks before printing.",
+        expectedInvoiceItemCount,
+        renderedItemNumbers,
+        missingItemNumbers,
+        duplicateItemNumbers:Array.from(duplicateItemNumbers).sort((a,b)=>a-b),
+        unexpectedItemNumbers,
+        invalidItemRows
+      });
+    }
   }
 
   // Verify each page against its own pagination allocation. An invoice-wide

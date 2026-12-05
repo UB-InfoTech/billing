@@ -264,7 +264,7 @@ test("full Credit Note migration creates tenant index and seeds counters before 
   };
 
   const result=await migrateCreditNoteNumbering({
-    creditNoteCollection,
+    creditNoteCollection:creditCollection,
     counterCollection,
     userCollection,
     logger:{log(){},warn(){}}

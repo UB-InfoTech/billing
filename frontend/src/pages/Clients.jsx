@@ -1,5 +1,5 @@
 import BusinessPageHeader from "../components/BusinessPageHeader";
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import {useNavigate,useSearchParams} from "react-router-dom";
 import {CLIENT_FORM_FIELDS} from "../config/noCodeCatalog";
 import axios from 'axios';
@@ -101,7 +101,7 @@ function Clients() {
       searchParams.delete("action");
       setSearchParams(searchParams,{replace:true});
     }
-  },[searchParams,setSearchParams]);
+  },[searchParams,setSearchParams,emptyClient]);
 
   useEffect(()=>{
     const clientId=searchParams.get("openClient");
@@ -150,10 +150,10 @@ function Clients() {
   };
   const visibleClientFields=clientFormConfig.fields.filter(field=>field.visible!==false);
   const clientFormSections=groupFieldsBySection(visibleClientFields);
-  const emptyClient=()=>applyFormulas(
+  const emptyClient=useCallback(()=>applyFormulas(
     clientFormConfig.fields,
     buildNewRecordDefaults({name:"",email:"",phone:"",address:"",state:"",city:"",pinCode:"",stateCode:"",gstNumber:"",companyName:"",businessType:"",paymentTerms:"30",discountRate:0,accountStatus:"Active",notes:"",customFields:{}},clientFormConfig.fields)
-  );
+  ),[clientFormConfig.fields]);
   const renderClientField=field=>{
     const state=getFieldState(field,{...newClient,...(newClient.customFields||{})});
     if(!state.visible)return null;
@@ -195,11 +195,9 @@ function Clients() {
     return <div key={field.key} className={`col-12 col-md-${field.width||6}`}><ConfiguredField {...common}/></div>;
   };
 
-  useEffect(() => {
-    // setLoading(true);
+  useEffect(()=>{
     fetchClients();
-    // setLoading(false);
-  }, []);
+  },[fetchClients]);
 
   const token = localStorage.getItem('token');
   const authConfig = { headers: { "x-auth-token": token || "" } };
@@ -251,7 +249,7 @@ function Clients() {
     const parsed=value?new Date(value):null;
     return parsed&&!Number.isNaN(parsed.getTime())?parsed.toLocaleDateString("en-IN"):"—";
   };
-  const fetchClients = async () => {
+  const fetchClients = useCallback(async () => {
     setLoading(true);
     setClientsLoadError("");
     try {
@@ -270,14 +268,12 @@ function Clients() {
     } finally {
       setLoading(false);
     }
-  };
+  },[linkone,token]);
 
   const fetchGstDetails = async (gstNumber) => {
     setFormError("");
     try {
       const stateCode = gstNumber.slice(0, 2);
-      const pan = gstNumber.slice(2, 12);
-      const entityNumber = gstNumber[12];
       const gstinStates = {
         '01': 'Jammu and Kashmir',
         '02': 'Himachal Pradesh',
@@ -344,7 +340,7 @@ function Clients() {
       }));
 
       // return gstData;
-    } catch (error) {
+    } catch {
       setFormError("GST details could not be fetched. Check the GST number and try again.");
       // return null;
     }

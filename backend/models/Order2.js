@@ -174,6 +174,8 @@ orderSchema.index({createdBy:1,status:1,paymentStatus:1});
 orderSchema.index({createdBy:1,clientId:1,orderDate:-1});
 orderSchema.index({createdBy:1,"subOrders.productId":1,orderDate:-1});
 orderSchema.index({createdBy:1,orderNumber:1});
+orderSchema.index({createdBy:1,"financialHistory.previous.clientId":1,orderDate:1,createdAt:1},{name:"stmt_prev_customer_history"});
+orderSchema.index({createdBy:1,"financialHistory.next.clientId":1,orderDate:1,createdAt:1},{name:"stmt_next_customer_history"});
 
 function applyFinancials(doc){
   const calc=calculateFinancials(doc);

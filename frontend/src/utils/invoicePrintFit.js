@@ -24,6 +24,14 @@ export function isInvoiceBlockWithinPrintableArea(block={},tolerance=0.001){
 }
 const FULL_WIDTH_SCRIPT=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Devanagari}\p{Script=Gujarati}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const MEDIUM_WIDTH_SCRIPT=/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Cyrillic}\p{Script=Greek}]/u;
+// Count visible grapheme clusters rather than Unicode code points. Emoji joined with
+// zero-width joiners (and other multi-code-point symbols) occupy one visual cell.
+const graphemeSegmenter=typeof Intl!=="undefined"&&typeof Intl.Segmenter==="function"
+ ?new Intl.Segmenter(undefined,{granularity:"grapheme"})
+ :null;
+const splitGraphemes=value=>graphemeSegmenter
+ ?Array.from(graphemeSegmenter.segment(value),part=>part.segment)
+ :Array.from(value);
 const charUnit=char=>{
  if(/\p{Mark}/u.test(char)||char==="\u200d"||char==="\ufe0e"||char==="\ufe0f"||/\p{Emoji_Modifier}/u.test(char))return 0;
  if(/\p{Extended_Pictographic}/u.test(char))return 1;
@@ -42,7 +50,7 @@ function estimateLineCount(value,maxUnits,letterSpacingUnits=0){
   if(!words.length){total+=1;return;}
   let used=0;
   words.forEach(word=>{
-   const units=Array.from(word).reduce((sum,char)=>sum+Math.max(0,charUnit(char)+letterSpacingUnits),0),gap=used?0.3:0;
+   const units=splitGraphemes(word).reduce((sum,char)=>sum+Math.max(0,charUnit(char)+letterSpacingUnits),0),gap=used?0.3:0;
    if(used&&used+gap+units>maxUnits){total+=1;used=0;}
    if(units>maxUnits){const lines=Math.ceil(units/maxUnits);total+=Math.max(0,lines-1);used=units-(lines-1)*maxUnits;}
    else used+=(used?0.3:0)+units;

@@ -33,7 +33,7 @@ function RouteLoading(){
   );
 }
 
-function RouteErrorBoundary extends React.Component {
+class RouteErrorBoundary extends React.Component {
   constructor(props){
     super(props);
     this.state={hasError:false};

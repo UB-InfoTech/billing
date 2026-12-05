@@ -494,6 +494,8 @@ const OrdersTable = React.memo(({
 
       <DynamicTable
         tableKey="bulk-payments.selection"
+        mobileCardView
+        mobilePrimaryColumnKey="orderNumber"
         autoOpenSettings={searchParams.get("customize")==="selection"}
         emptyText={hasActiveFilters ? "No invoices match these filters. Clear filters to see all available invoices." : "No outstanding invoices are available for bulk payment."}
         rows={sortedData}
@@ -557,6 +559,8 @@ const AllocationPreview = React.memo(({
 
             <DynamicTable
         tableKey="bulk-payments.allocation-preview"
+        mobileCardView
+        mobilePrimaryColumnKey="orderNumber"
         autoOpenSettings={searchParams.get("customize")==="allocation-preview"}
         rows={allocatedPreview.map(allocation=>({
           ...allocation,

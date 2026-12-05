@@ -198,3 +198,86 @@ test("duplicate scan is restricted to business-owned, non-empty credit note numb
     }
   });
 });
+
+test("full Credit Note migration creates tenant index and seeds counters before dropping the global index",async()=>{
+  const operations=[];
+  let indexes=[
+    {name:"creditNoteNumber_1",key:{creditNoteNumber:1},unique:true}
+  ];
+  const notes=[
+    {createdBy:"owner-a",creditNoteNumber:"CN-2026-00042"}
+  ];
+  const legacyCounters=[
+    {_id:"CN-2026",value:100}
+  ];
+  const users=[
+    {_id:"owner-a"},
+    {_id:"owner-b"}
+  ];
+
+  const creditCollection={
+    async indexes(){return [...indexes];},
+    aggregate(){return {toArray:async()=>[]};},
+    async createIndex(keys,options){
+      operations.push("create-tenant-index");
+      indexes.push({
+        name:options.name,key:keys,unique:options.unique,
+        partialFilterExpression:options.partialFilterExpression
+      });
+      return options.name;
+    },
+    async dropIndex(name){
+      operations.push("drop:"+name);
+      indexes=indexes.filter(index=>index.name!==name);
+    },
+    find(){
+      return {
+        project(){
+          return {toArray:async()=>notes};
+        }
+      };
+    },
+    async countDocuments(){return 0;}
+  };
+  const counterCollection={
+    find(){
+      return {
+        project(){
+          return {toArray:async()=>legacyCounters};
+        }
+      };
+    },
+    async updateOne(filter,update,options){
+      operations.push("seed:"+filter._id);
+      assert.equal(options.upsert,true);
+      assert.ok(update.$max.value>=100);
+    }
+  };
+  const userCollection={
+    find(){
+      return {
+        project(){
+          return {toArray:async()=>users};
+        }
+      };
+    }
+  };
+
+  const result=await migrateCreditNoteNumbering({
+    creditNoteCollection,
+    counterCollection,
+    userCollection,
+    logger:{log(){},warn(){}}
+  });
+
+  assert.deepEqual(operations,[
+    "create-tenant-index",
+    "seed:CN-owner-a-2026",
+    "seed:CN-owner-b-2026",
+    "drop:creditNoteNumber_1"
+  ]);
+  assert.equal(result.seededCounters,2);
+  assert.deepEqual(result.removedIndexes,["creditNoteNumber_1"]);
+  assert.equal(indexes.some(index=>index.name===INDEX_NAME),true);
+  assert.equal(indexes.some(index=>index.name==="creditNoteNumber_1"),false);
+});

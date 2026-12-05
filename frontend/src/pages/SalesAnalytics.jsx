@@ -868,6 +868,8 @@ const SalesAnalytics = () => {
                     {stateData[selectedState] ? (
                       <DynamicTable
                           tableKey="sales-analytics.state-cities"
+                          mobileCardView
+                          mobilePrimaryColumnKey="city"
                           allowCustomFields={false}
                           autoOpenSettings={searchParams.get("customize")==="state-table"}
                           rows={Object.entries(stateData[selectedState].cities || {}).map(([city,count])=>({
@@ -903,10 +905,12 @@ const SalesAnalytics = () => {
               <div className="card-body">
                 {/* Filters */}
                 <div className="row mb-3 g-3">
-                  <div className="col-4">
-                    {/* <label className="form-label">Status:</label> */}
+                  <div className="col-12 col-sm-6 col-xl-4">
+                    <label className="visually-hidden" htmlFor="sales-analytics-status-filter">Filter by invoice status</label>
                     <select
+                      id="sales-analytics-status-filter"
                       className="form-select"
+                      aria-label="Filter by invoice status"
                       value={statusFilter}
                       onChange={e => setStatusFilter(e.target.value)}
                     >
@@ -928,22 +932,26 @@ const SalesAnalytics = () => {
                       onChange={e => setOrderNameFilter(e.target.value)}
                     />
                   </div> */}
-                  <div className="col-4">
-                    {/* <label className="form-label">Bill No.:</label> */}
+                  <div className="col-12 col-sm-6 col-xl-4">
+                    <label className="visually-hidden" htmlFor="sales-analytics-bill-filter">Filter by bill number</label>
                     <input
+                      id="sales-analytics-bill-filter"
                       type="text"
                       className="form-control"
                       placeholder="Filter by Bill No."
+                      aria-label="Filter by bill number"
                       value={orderNumberFilter}
                       onChange={e => setOrderNumberFilter(e.target.value)}
                     />
                   </div>
-                  <div className="col-4">
-                    {/* <label className="form-label">State:</label> */}
+                  <div className="col-12 col-sm-6 col-xl-4">
+                    <label className="visually-hidden" htmlFor="sales-analytics-state-filter">Filter by state</label>
                     <input
+                      id="sales-analytics-state-filter"
                       type="text"
                       className="form-control"
                       placeholder="Filter by State"
+                      aria-label="Filter by state"
                       value={stateFilter}
                       onChange={e => setStateFilter(e.target.value)}
                     />
@@ -964,6 +972,8 @@ const SalesAnalytics = () => {
                 <div className="table-responsive">
                   <DynamicTable
                     tableKey="sales-analytics.orders"
+                    mobileCardView
+                    mobilePrimaryColumnKey="orderNumber"
                     rows={currentOrders}
                     getRowKey={order=>order._id}
                     selectable
@@ -1044,6 +1054,8 @@ const SalesAnalytics = () => {
               {modalData.orders.length > 0 ? (
                 <DynamicTable
                       tableKey="sales-analytics.period-orders"
+                      mobileCardView
+                      mobilePrimaryColumnKey="orderNumber"
                       autoOpenSettings={searchParams.get("customize")==="period-orders"}
                       rows={(modalData.orders||[]).filter(order=>order.orderNumber.toLowerCase().includes(searchTerm.toLowerCase()))}
                       getRowKey={order=>order._id}

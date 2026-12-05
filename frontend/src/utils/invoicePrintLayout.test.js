@@ -5,7 +5,7 @@ import { isInvoicePointerIdMatch, getInvoiceDragCancelSnapshot, getInvoiceGridSn
 import { getInvoiceBuilderShortcutAction } from "./invoiceBuilderKeyboard.js";
 import { INVOICE_DESIGN_PRESETS, createInvoiceDesignTemplate } from "./invoiceTemplateLibrary.js";
 import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan } from "./invoicePaginationHints.js";
-import { analyzeRenderedInvoiceMetrics, measureRenderedInvoiceDocument } from "./invoiceRenderedPrintCheck.js";
+import { analyzeRenderedInvoiceMetrics, measureRenderedInvoiceDocument, countRenderedTextLinesFromRects } from "./invoiceRenderedPrintCheck.js";
 import {
   estimateInvoiceTextOverflow,
   getInvoiceMarginWarnings,
@@ -2786,6 +2786,25 @@ test("actual print audit tolerates the small row-to-table geometry measurement m
  assert.equal(audit.warnings.some(item=>item.id==="item-row-table-overflow-1-items-1"),false);
 });
 
+test("visual line counting groups mixed-size inline fragments on the same line",()=>{
+  assert.equal(countRenderedTextLinesFromRects([
+    {top:120,height:14},
+    {top:124,height:10},
+    {top:136,height:14},
+    {top:140,height:10},
+    {top:152,height:10}
+  ]),3,"different font sizes on one visual line must count as one line");
+  assert.equal(countRenderedTextLinesFromRects([
+    {top:100,height:10},
+    {top:90,height:10},
+    {top:110,height:10},
+    {top:110.3,height:9},
+    {top:Infinity,height:10},
+    {top:120,height:0}
+  ]),4,"input order and invalid rectangles must not change the visual line count");
+  assert.equal(countRenderedTextLinesFromRects([]),0);
+});
+
 test("actual preview counts visual text lines from Range fragments instead of rounded element height",()=>{
  const rect=(left,top,width,height)=>({left,top,right:left+width,bottom:top+height,width,height});
  const headerText={textContent:"Description",getBoundingClientRect:()=>rect(20,90,200,20)};
@@ -2828,7 +2847,11 @@ test("actual preview counts visual text lines from Range fragments instead of ro
  };
  const rangeRects=new Map([
   [headerText,[rect(20,90,70,10),rect(20,100,80,10)]],
-  [bodyText,[rect(20,120,85,10),rect(20,120.4,45,10),rect(20,130,110,10),rect(20,140,95,10)]]
+  [bodyText,[
+    rect(20,120,85,14),rect(20,124,45,10),
+    rect(20,136,110,14),rect(20,140,95,10),
+    rect(20,152,95,10)
+   ]]
  ]);
  const documentRef={
   querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
@@ -2857,7 +2880,7 @@ test("actual preview counts visual text lines from Range fragments instead of ro
  assert.equal(measuredBlock.headerCells[0].actualLines,2);
  assert.equal(measuredBlock.headerCells[0].lineCountSource,"range");
  assert.equal(measuredBlock.rows[0].cells[0].actualLines,3,
-  "four Range fragments on three visual baselines must count as three lines");
+  "five mixed-size Range fragments on three visual lines must count as three lines");
  assert.equal(measuredBlock.rows[0].cells[0].lineCountSource,"range");
  const audit=analyzeRenderedInvoiceMetrics(measured);
  const rowWarning=audit.warnings.find(issue=>issue.id==="item-row-height-estimate-1-items-1");

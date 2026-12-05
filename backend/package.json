@@ -9,7 +9,8 @@
     "migrate:table-custom-values": "node scripts/migrate-table-custom-values.js",
     "cleanup:no-code-files": "node scripts/cleanup-no-code-files.js",
     "migrate:supplier-index": "node scripts/migrate-supplier-index.js",
-    "migrate:customer-statement-indexes": "node scripts/migrate-customer-statement-indexes.js"
+    "migrate:customer-statement-indexes": "node scripts/migrate-customer-statement-indexes.js",
+    "migrate:credit-note-numbering": "node scripts/migrate-credit-note-numbering.js"
   },
   "keywords": [],
   "author": "",

@@ -541,7 +541,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setCoordinatedPrintPreviewReady(false);
     setCoordinatedPrintPreviewAudit(null);
     try{
-      const assetReadiness=await waitForInvoicePreviewAssets(previewDocument,{timeoutMs:assetWaitTimeoutMs});
+      const assetReadiness=await waitForInvoicePreviewAssets(previewDocument);
       const previewWindow=frame.contentWindow;
       if(previewWindow?.requestAnimationFrame){
         await new Promise(resolve=>previewWindow.requestAnimationFrame(()=>previewWindow.requestAnimationFrame(resolve)));
@@ -609,7 +609,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setPrintPreviewAudit(null);
     try{
       // Use a bounded wait: a stalled font or lazy image must not freeze print review.
-      const assetReadiness=await waitForInvoicePreviewAssets(previewDocument);
+      const assetReadiness=await waitForInvoicePreviewAssets(previewDocument,{timeoutMs:assetWaitTimeoutMs});
       const previewWindow=frame.contentWindow;
       if(previewWindow?.requestAnimationFrame){
         await new Promise(resolve=>previewWindow.requestAnimationFrame(()=>previewWindow.requestAnimationFrame(resolve)));

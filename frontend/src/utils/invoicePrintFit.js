@@ -61,7 +61,7 @@ export function segmentInvoiceTextGraphemes(value,segmenter=graphemeSegmenter){
 const charUnit=grapheme=>{
  const text=String(grapheme??""),characters=Array.from(text);
  if(!characters.length)return 0;
- if(/[\p{Extended_Pictographic}]\u20e3?/u.test(text)||/\u20e3/u.test(text))return 1;
+ if(/\p{Extended_Pictographic}/u.test(text)||/\u20e3/u.test(text))return 1;
  const regionalIndicators=characters.filter(isRegionalIndicator).length;
  if(regionalIndicators>=2)return 1;
  if(regionalIndicators===1)return 0.5;

@@ -1,5 +1,5 @@
 // Complete Expense Page - All-In-One
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 // import axios from '../api/axios';
 import axios from 'axios';
 import { useForm } from 'react-hook-form';
@@ -15,24 +15,9 @@ const ExpensePage = () => {
   const [filter, setFilter] = useState('');
   const [chartData, setChartData] = useState({});
 
-  useEffect(() => {
-    fetchExpenses();
-  }, []);
 
-  const fetchExpenses = async () => {
-    setLoading(true);
-    try {
-      const response = await axios.get('/expenses');
-      setExpenses(response.data);
-      generateChartData(response.data);
-    } catch (error) {
-      toast.error('Failed to load expenses');
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  const generateChartData = (data) => {
+  const generateChartData=useCallback(data=>{
     const categories = [...new Set(data.map(exp => exp.category))];
     const amounts = categories.map(cat =>
       data.filter(exp => exp.category === cat).reduce((acc, curr) => acc + curr.amount, 0)
@@ -41,7 +26,24 @@ const ExpensePage = () => {
       labels: categories,
       datasets: [{ label: 'Expense by Category', data: amounts, backgroundColor: 'rgba(75,192,192,0.6)' }],
     });
-  };
+  },[]);
+
+  const fetchExpenses=useCallback(async()=>{
+    setLoading(true);
+    try {
+      const response = await axios.get('/expenses');
+      setExpenses(response.data);
+      generateChartData(response.data);
+    } catch {
+      toast.error('Failed to load expenses');
+    } finally {
+      setLoading(false);
+    }
+  },[generateChartData]);
+
+  useEffect(()=>{
+    fetchExpenses();
+  },[fetchExpenses]);
 
   const onSubmit = async (data) => {
     try {
@@ -49,7 +51,7 @@ const ExpensePage = () => {
       toast.success('Expense added successfully');
       reset();
       fetchExpenses();
-    } catch (error) {
+    } catch {
       toast.error('Failed to add expense');
     }
   };

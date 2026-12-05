@@ -770,7 +770,7 @@ export default function BulkPayment() {
     });
   };
 
-  const paymentCustomFieldError=values=>{
+  const paymentCustomFieldError=useCallback(values=>{
     const formValues={...(values||{}),...((values||{}).customFields||{})};
     const missing=paymentFormConfig.fields.filter(field=>field.custom&&!field.formula).find(field=>{
       const state=getFieldState(field,formValues);
@@ -779,7 +779,7 @@ export default function BulkPayment() {
       return value===undefined||value===null||String(value).trim()==="";
     });
     return missing?`Please complete “${missing.label}” before saving the payment.`:"";
-  };
+  },[paymentFormConfig.fields]);
 
   const paymentCustomFieldNodes=paymentFormConfig.fields.filter(field=>field.custom).map(field=>{
     const state=getFieldState(field,{...form,...(form.customFields||{})});
@@ -884,7 +884,7 @@ export default function BulkPayment() {
       setValidationErrors(errors);
       return false;
     }
-  },[form,totalDue,customSplits,selectedOrders,selectedOrdersData,paymentFormConfig.fields]);
+  },[form,totalDue,customSplits,selectedOrders,selectedOrdersData,paymentCustomFieldError]);
 
   const handleSubmit = useCallback(async (e) => {
     e.preventDefault();
@@ -989,7 +989,7 @@ export default function BulkPayment() {
       submissionLockRef.current = false;
       setSubmitting(false);
     }
-  }, [form, selectedOrders, customSplits, orders, totalDue, selectedOrdersData,paymentFormConfig.fields,emptyPaymentForm,validateForm]);
+  }, [form,selectedOrders,customSplits,paymentFormConfig.fields,emptyPaymentForm,validateForm]);
 
   const toggleModal = useCallback(() => {
     setShowModal(prev => !prev);

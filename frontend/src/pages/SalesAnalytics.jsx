@@ -665,7 +665,7 @@ const SalesAnalytics = () => {
       csvRows.push(row.map(csvCell).join(","));
     });
 
-    saveAs(new Blob([csvRows.join("\\n")],{type:"text/csv;charset=utf-8;"}),fileName);
+    saveAs(new Blob([csvRows.join("\n")],{type:"text/csv;charset=utf-8;"}),fileName);
   };
 
   const exportFilteredToCSV=()=>exportOrdersToCSV(filteredOrders,"filtered-order-status.csv");

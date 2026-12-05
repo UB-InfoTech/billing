@@ -263,7 +263,6 @@ export const getFieldState=(field,values)=>{
 };
 
 export function useFormConfiguration(formKey,baseFields){
-  const baseSignature=useMemo(()=>JSON.stringify(baseFields.map(field=>({key:field.key,label:field.label,fieldType:field.fieldType,section:field.section}))),[baseFields]);
   const [fields,setFields]=useState(()=>mergeFormFields(baseFields,[],formKey));
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
@@ -277,7 +276,7 @@ export function useFormConfiguration(formKey,baseFields){
       setFields(mergeFormFields(baseFields,[],formKey));
       setError(loadError.response?.data?.message||"Unable to load form settings.");
     }finally{setLoading(false);}
-  },[formKey,baseSignature,baseFields]);
+  },[formKey,baseFields]);
   useEffect(()=>{load();},[load]);
   const save=useCallback(async(nextFields)=>{
     try{
@@ -287,7 +286,7 @@ export function useFormConfiguration(formKey,baseFields){
       setFields(merged);return merged;
     }catch(saveError){setError(saveError.response?.data?.message||"Unable to save form settings.");throw saveError;}
     finally{setSaving(false);}
-  },[formKey,baseSignature,baseFields]);
+  },[formKey,baseFields]);
   const reset=useCallback(async()=>{
     try{
       setSaving(true);setError("");
@@ -295,7 +294,7 @@ export function useFormConfiguration(formKey,baseFields){
       const defaults=mergeFormFields(baseFields,[],formKey);setFields(defaults);return defaults;
     }catch(resetError){setError(resetError.response?.data?.message||"Unable to reset form settings.");throw resetError;}
     finally{setSaving(false);}
-  },[formKey,baseSignature,baseFields]);
+  },[formKey,baseFields]);
   return {fields,setFields,loading,saving,error,setError,save,reset,reload:load};
 }export const hydrateConfiguredValues=(record,fields=[])=>{
   const source=record||{};

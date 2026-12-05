@@ -198,6 +198,8 @@ const creditNoteSchema = new mongoose.Schema(
 
 creditNoteSchema.index({ originalOrderId: 1, status: 1 });
 creditNoteSchema.index({ creditNoteDate: -1, createdAt: -1 });
+creditNoteSchema.index({ createdBy:1, clientId:1, creditNoteDate:1, createdAt:1 }, { name:"stmt_creditnote_customer_date" });
+creditNoteSchema.index({ createdBy:1, originalOrderId:1, creditNoteDate:1, createdAt:1 }, { name:"stmt_creditnote_invoice_date" });
 
 creditNoteSchema.pre("validate", function (next) {
   const total = Number(this.totals?.grandTotal || 0);

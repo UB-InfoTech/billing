@@ -453,6 +453,116 @@ test("transferred invoice payments and Credit Note adjustments stay with the cur
   assert.equal(newAfterTransfer.receivables.transactions[0].debit, 60);
 });
 
+test("invoice total changes and payments after a customer transfer stay with the new owner",()=>{
+  const transferredOrder={
+    ...order,
+    clientId:"customer-2",
+    roundOffFinalRevenue:120,
+    totalAmount:120,
+    paidAmount:45,
+    dueAmount:65,
+    payments:[
+      {
+        _id:"payment-before-transfer",
+        amount:30,
+        paymentDate:date("2026-01-02T10:00:00.000Z"),
+        method:"UPI",
+        amountReference:"UPI-BEFORE"
+      },
+      {
+        _id:"payment-after-transfer",
+        amount:15,
+        paymentDate:date("2026-01-07T10:00:00.000Z"),
+        method:"Cash",
+        amountReference:"CASH-AFTER"
+      }
+    ],
+    paymentHistory:[{
+      action:"added",
+      paymentId:"payment-after-transfer",
+      effectiveAt:date("2026-01-07T10:00:00.000Z"),
+      recordedAt:date("2026-01-07T10:00:00.000Z"),
+      after:{
+        amount:15,
+        paymentDate:date("2026-01-07T10:00:00.000Z"),
+        method:"Cash",
+        amountReference:"CASH-AFTER"
+      }
+    }],
+    financialHistory:[
+      {
+        eventType:"created",
+        effectiveAt:date("2026-01-01T09:00:00.000Z"),
+        next:{
+          invoiceTotal:100,
+          clientId:"customer-1",
+          orderDate:date("2026-01-01T09:00:00.000Z"),
+          orderNumber:"INV-001"
+        }
+      },
+      {
+        eventType:"edited",
+        effectiveAt:date("2026-01-06T09:00:00.000Z"),
+        recordedAt:date("2026-01-06T09:00:00.000Z"),
+        previous:{
+          invoiceTotal:100,
+          clientId:"customer-1",
+          orderDate:date("2026-01-01T09:00:00.000Z"),
+          orderNumber:"INV-001"
+        },
+        next:{
+          invoiceTotal:120,
+          clientId:"customer-2",
+          orderDate:date("2026-01-01T09:00:00.000Z"),
+          orderNumber:"INV-001"
+        }
+      }
+    ]
+  };
+  const note={
+    _id:"credit-note-transfer-total-change",
+    creditNoteNumber:"CN-TRANSFER-EDIT",
+    clientId:"customer-1",
+    originalOrderId:"invoice-1",
+    status:"Posted",
+    settlementHistory:[{
+      eventType:"posted",
+      status:"Posted",
+      effectiveAt:date("2026-01-03T10:00:00.000Z"),
+      adjustmentAmount:10,
+      customerCreditAmount:0,
+      refundAmount:0
+    }]
+  };
+  const common={
+    orders:[transferredOrder],
+    creditNotes:[note],
+    fromDate:date("2026-01-01T00:00:00.000Z"),
+    toDate:date("2026-01-08T00:00:00.000Z"),
+    now:date("2026-01-08T00:00:00.000Z")
+  };
+  const former=buildCustomerStatement({
+    ...common,
+    client:{...client,outstanding_balance:0,creditBalance:3,creditBalanceAdjustment:3,creditBalanceHistory:[]}
+  });
+  const current=buildCustomerStatement({
+    ...common,
+    client:{...client,_id:"customer-2",outstanding_balance:65,creditBalance:3,creditBalanceAdjustment:3,creditBalanceHistory:[]}
+  });
+
+  assert.equal(former.receivables.closingBalance,0);
+  assert.equal(former.receivables.currentOutstanding,0);
+  assert.equal(former.totals.paymentCredits,30);
+  assert.equal(former.totals.creditNoteCredits,10);
+  assert.equal(current.receivables.openingBalance,0);
+  assert.equal(current.receivables.closingBalance,65);
+  assert.equal(current.receivables.currentOutstanding,65);
+  assert.equal(current.totals.invoiceAdjustmentDebits,80);
+  assert.equal(current.totals.paymentCredits,15);
+  assert.equal(current.totals.creditNoteCredits,0);
+  assert.equal(current.receivables.reconcilesWithCustomerSummary,true);
+});
+
 test("customer statement invoice transfer query branches have tenant-scoped date indexes",()=>{
   const Order=require("../models/Order2");
   const indexes=Order.schema.indexes().map(([keys,options])=>({keys,options}));

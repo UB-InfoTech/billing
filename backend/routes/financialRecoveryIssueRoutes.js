@@ -96,7 +96,7 @@ router.post("/:id/retry-customer-sync", auth, async (req, res) => {
     try {
       for (const client of clients) {
         failedClientId = String(client._id);
-        const refreshed = await syncClientData(client._id);
+        const refreshed = await syncClientData(client._id, createdBy);
         if (!refreshed) throw new Error("The customer record could not be refreshed.");
       }
     } catch (refreshError) {

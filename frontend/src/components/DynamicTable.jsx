@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import {useNoCodeDataSources} from "../hooks/useNoCodeDataSources";
+import {getDynamicTableSortLabel,getVisibleSelectionState} from "../utils/dynamicTableUtils";
 
 const apiBase=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
 const authConfig=()=>({headers:{"x-auth-token":localStorage.getItem("token")||""}});
@@ -202,6 +203,8 @@ export default function DynamicTable({
   const [uploadingFiles,setUploadingFiles]=useState(()=>new Set());
   const [error,setError]=useState("");
   const [attachmentPreview,setAttachmentPreview]=useState(null);
+  const headerSelectAllRef=useRef(null);
+  const mobileSelectAllRef=useRef(null);
   const [showColumnDetails,setShowColumnDetails]=useState(false);
 
   const [customForm,setCustomForm]=useState({
@@ -1006,21 +1009,46 @@ export default function DynamicTable({
     setSearchTerm("");
   };
 
-  const visibleSelectedCount=rows.filter(row=>selectedIds.includes(String(getRowKey(row)))).length;
-  const allSelected=rows.length>0&&visibleSelectedCount===rows.length;
+  const visibleSelection=getVisibleSelectionState(rows,selectedIds,getRowKey);
+  const visibleSelectedCount=visibleSelection.selectedCount;
+  const allSelected=visibleSelection.allSelected;
+
+  useEffect(()=>{
+    [headerSelectAllRef.current,mobileSelectAllRef.current].forEach(input=>{
+      if(input)input.indeterminate=visibleSelection.partiallySelected;
+    });
+  },[visibleSelection.partiallySelected]);
 
   return(
     <>
-      <div className="d-flex justify-content-end mb-2">
-        <button
-          type="button"
-          className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-2"
-          onClick={openSettings}
-          disabled={loadingConfig}
-        >
-          <i className="bi bi-sliders2"></i>
-          Change columns
-        </button>
+      <div className="dynamic-table-toolbar d-flex justify-content-between align-items-center gap-2 mb-2">
+        {selectable&&mobileCardView&&(
+          <div className="dynamic-table-mobile-selection">
+            <label>
+              <input
+                ref={mobileSelectAllRef}
+                type="checkbox"
+                checked={allSelected}
+                onChange={onToggleAll}
+                disabled={!rows.length||loading}
+                aria-label={"Select all "+rows.length+" visible rows"}
+              />
+              <span>Select all {rows.length} visible</span>
+            </label>
+            <span aria-live="polite">{visibleSelectedCount} selected</span>
+          </div>
+        )}
+        <div className="ms-auto">
+          <button
+            type="button"
+            className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-2"
+            onClick={openSettings}
+            disabled={loadingConfig}
+          >
+            <i className="bi bi-sliders2"></i>
+            Change columns
+          </button>
+        </div>
       </div>
 
       {error&&<div className="alert alert-warning py-2">{error}</div>}
@@ -1030,29 +1058,39 @@ export default function DynamicTable({
           <thead className="table-light">
             <tr>
               {selectable&&(
-                <th style={{width:50}}>
+                <th scope="col" style={{width:50}}>
                   <input
+                    ref={headerSelectAllRef}
                     type="checkbox"
                     checked={allSelected}
                     onChange={onToggleAll}
-                    disabled={!rows.length}
-                    aria-label="Select all rows"
+                    disabled={!rows.length||loading}
+                    aria-label={"Select all "+rows.length+" visible rows"}
                   />
                 </th>
               )}
               {visibleColumns.map(column=>(
                 <th
                   key={column.key}
-                  onClick={()=>onSort?.(column.key)}
-                  aria-sort={sortKey===column.key?(sortDirection==="asc"?"ascending":"descending"):"none"}
+                  scope="col"
+                  aria-sort={onSort&&sortKey===column.key?(sortDirection==="asc"?"ascending":"descending"):undefined}
                   style={column.width?{width:`${(column.width/12)*100}%`}:undefined}
                 >
-                  <span>{column.label}</span>
-                  {sortKey===column.key&&(
-                    <span className="dynamic-table-sort-indicator ms-1" aria-label={sortDirection==="asc"?"sorted ascending":"sorted descending"}>
-                      {sortDirection==="asc"?"↑":"↓"}
-                    </span>
-                  )}
+                  {onSort?(
+                    <button
+                      type="button"
+                      className="dynamic-table-sort-button"
+                      onClick={()=>onSort(column.key)}
+                      aria-label={getDynamicTableSortLabel(column.label,column.key,sortKey,sortDirection)}
+                    >
+                      <span>{column.label}</span>
+                      {sortKey===column.key&&(
+                        <span className="dynamic-table-sort-indicator" aria-hidden="true">
+                          {sortDirection==="asc"?"↑":"↓"}
+                        </span>
+                      )}
+                    </button>
+                  ):<span>{column.label}</span>}
                 </th>
               ))}
               {actionColumn&&<th className="text-end">{actionColumn.label||"Actions"}</th>}

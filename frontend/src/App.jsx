@@ -56,7 +56,7 @@ class RouteErrorBoundary extends React.Component {
           </div>
           <h2 className="h5 mb-2">This page could not be opened</h2>
           <p className="text-secondary mb-3" style={{maxWidth:380}}>
-            Check your internet connection and try reloading this page. Your saved records have not been changed.
+            This page did not finish loading. Check your connection or reload to try again. Any unsaved changes on this page may be lost.
           </p>
           <button type="button" className="btn btn-primary" onClick={()=>window.location.reload()}>
             <i className="bi bi-arrow-clockwise me-2" aria-hidden="true"/>Reload page

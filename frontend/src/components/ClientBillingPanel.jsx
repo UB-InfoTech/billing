@@ -23,9 +23,10 @@ export default function ClientBillingPanel({clientId,apiBase}){
  const receiptRequestsRef=useRef(null);
  if(!receiptRequestsRef.current)receiptRequestsRef.current=createInFlightRequestGate();
  const requestTrackerRef=useRef(null);
+ const mountedRef=useRef(false);
  if(!requestTrackerRef.current)requestTrackerRef.current=createRequestVersionTracker();
  const load=useCallback(async()=>{
-  if(!clientId)return;
+  if(!clientId||!mountedRef.current)return;
   const requestId=requestTrackerRef.current.next();
   setLoading(true);setError("");setReceiptError("");
   try{
@@ -43,8 +44,12 @@ export default function ClientBillingPanel({clientId,apiBase}){
   }
  },[apiBase,clientId]);
  useEffect(()=>{
+  mountedRef.current=true;
   load();
-  return ()=>requestTrackerRef.current?.invalidate();
+  return ()=>{
+   mountedRef.current=false;
+   requestTrackerRef.current?.invalidate();
+  };
  },[load]);
 
  const visible=useMemo(()=>filter==="all"?transactions:transactions.filter(item=>item.type===filter),[filter,transactions]);
@@ -97,10 +102,10 @@ export default function ClientBillingPanel({clientId,apiBase}){
    try{printWindow.close();}catch(closeError){
     console.warn("Payment receipt window could not be closed:",closeError);
    }
-   setReceiptError(receiptLoadError.response?.data?.message||"The payment receipt could not be opened. Please try again.");
+   if(mountedRef.current)setReceiptError(receiptLoadError.response?.data?.message||"The payment receipt could not be opened. Please try again.");
   }finally{
    receiptRequestsRef.current.complete(receiptKey);
-   setReceiptLoadingIds(receiptRequestsRef.current.snapshot());
+   if(mountedRef.current)setReceiptLoadingIds(receiptRequestsRef.current.snapshot());
   }
  };
 

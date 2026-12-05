@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { useReactToPrint } from "react-to-print";
 import {useSearchParams} from "react-router-dom";
 import axios from "axios";
 import { ToastContainer, toast } from "react-toastify";
@@ -652,14 +651,14 @@ export default function BulkPayment() {
   const [validationErrors, setValidationErrors] = useState({});
   const [paymentFormSettingsOpen,setPaymentFormSettingsOpen]=useState(false);
   const paymentFormConfig=useFormConfiguration("orders.payments",PAYMENT_FORM_FIELDS);
-  const emptyPaymentForm=()=>buildConfiguredDefaults({
+  const emptyPaymentForm=useCallback(()=>buildConfiguredDefaults({
     method:"Cash",
     amountReference:"",
     amount:"",
     splitType:"proportional",
     paymentDate:getTodayDate(),
     customFields:{}
-  },paymentFormConfig.fields);
+  },paymentFormConfig.fields),[paymentFormConfig.fields]);
   const [form,setForm]=useState(()=>emptyPaymentForm());
   const paymentLookupResources=useMemo(
     ()=>Array.from(new Set(paymentFormConfig.fields.map(field=>field.dataSource?.resource).filter(Boolean))),
@@ -721,7 +720,7 @@ export default function BulkPayment() {
   );
 
   const allocatedPreview = useMemo(() => {
-    if (!form.amount || selectedOrders.length === 0) return [];
+    if (!form.amount || selectedOrdersData.length === 0) return [];
 
     const paymentAmount = parseDecimal(form.amount);
 
@@ -844,7 +843,7 @@ export default function BulkPayment() {
     setCustomSplits(prev => ({ ...prev, [orderId]: numValue }));
   }, []);
 
-  const validateForm = async () => {
+  const validateForm = useCallback(async () => {
     try {
       await paymentValidationSchema.validate(form, { abortEarly: false });
 
@@ -885,9 +884,9 @@ export default function BulkPayment() {
       setValidationErrors(errors);
       return false;
     }
-  };
+  },[form,totalDue,customSplits,selectedOrders,selectedOrdersData,paymentFormConfig.fields]);
 
-    const handleSubmit = useCallback(async (e) => {
+  const handleSubmit = useCallback(async (e) => {
     e.preventDefault();
     if (submissionLockRef.current) return;
     submissionLockRef.current = true;
@@ -990,10 +989,7 @@ export default function BulkPayment() {
       submissionLockRef.current = false;
       setSubmitting(false);
     }
-  }, [form, selectedOrders, customSplits, orders, totalDue, selectedOrdersData,paymentFormConfig.fields]);
-  const reportRef = useRef();
-  const contentRef = useRef(null);
-  const reactToPrintFn = useReactToPrint({ contentRef });
+  }, [form, selectedOrders, customSplits, orders, totalDue, selectedOrdersData,paymentFormConfig.fields,emptyPaymentForm,validateForm]);
 
   const toggleModal = useCallback(() => {
     setShowModal(prev => !prev);

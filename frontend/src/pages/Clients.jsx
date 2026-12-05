@@ -44,6 +44,7 @@ function Clients() {
   const [statementTo,setStatementTo]=useState("");
   const statementRequestRef=useRef(0);
   const clientsRequestRef=useRef(0);
+  const clientsMountedRef=useRef(false);
   const [newClient, setNewClient] = useState({
     name: '',
     email: '',
@@ -198,14 +199,19 @@ function Clients() {
   };
 
   useEffect(()=>{
+    clientsMountedRef.current=true;
     fetchClients();
-    return ()=>{clientsRequestRef.current+=1;};
+    return ()=>{
+      clientsMountedRef.current=false;
+      clientsRequestRef.current+=1;
+      statementRequestRef.current+=1;
+    };
   },[fetchClients]);
 
   const token = localStorage.getItem('token');
   const authConfig = { headers: { "x-auth-token": token || "" } };
   const fetchCustomerStatement=async(client,from=statementFrom,to=statementTo)=>{
-    if(!client?._id)return;
+    if(!client?._id||!clientsMountedRef.current)return;
     const requestId=++statementRequestRef.current;
     const rangeError=getStatementDateRangeError(from,to);
     if(rangeError){
@@ -224,14 +230,14 @@ function Clients() {
         headers:{"x-auth-token":token||""},
         params
       });
-      if(requestId===statementRequestRef.current)setStatementData(response.data?.statement||null);
+      if(clientsMountedRef.current&&requestId===statementRequestRef.current)setStatementData(response.data?.statement||null);
     }catch(error){
-      if(requestId===statementRequestRef.current){
+      if(clientsMountedRef.current&&requestId===statementRequestRef.current){
         setStatementData(null);
         setStatementError(error.response?.data?.message||"The customer statement could not be prepared. Try again.");
       }
     }finally{
-      if(requestId===statementRequestRef.current)setStatementLoading(false);
+      if(clientsMountedRef.current&&requestId===statementRequestRef.current)setStatementLoading(false);
     }
   };
   const openCustomerStatement=client=>{
@@ -260,6 +266,7 @@ function Clients() {
     return parsed&&!Number.isNaN(parsed.getTime())?parsed.toLocaleDateString("en-IN"):"—";
   };
   const fetchClients = useCallback(async () => {
+    if(!clientsMountedRef.current)return;
     const requestId=++clientsRequestRef.current;
     setLoading(true);
     setClientsLoadError("");

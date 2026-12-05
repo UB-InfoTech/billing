@@ -31,3 +31,26 @@ export function matchesSalesAnalyticsFilters(order={},filters={}){
     includesFilter(record.City??record.city,city)
   );
 }
+
+/**
+ * Toggle selection for the rows currently visible in a paginated table.
+ * Selections from other pages are preserved so users can build a multi-page
+ * selection without accidentally clearing items they already chose.
+ */
+export function toggleVisibleSalesSelection(selectedIds=[],visibleRows=[],getRowId=row=>row?._id){
+  const selected=[...new Set((Array.isArray(selectedIds)?selectedIds:[])
+    .filter(id=>id!==null&&id!==undefined&&id!=="")
+    .map(String))];
+  const visible=[...new Set((Array.isArray(visibleRows)?visibleRows:[])
+    .map(row=>getRowId(row))
+    .filter(id=>id!==null&&id!==undefined&&id!=="")
+    .map(String))];
+  if(!visible.length)return selected;
+  const selectedSet=new Set(selected);
+  const allVisibleSelected=visible.every(id=>selectedSet.has(id));
+  if(allVisibleSelected){
+    const visibleSet=new Set(visible);
+    return selected.filter(id=>!visibleSet.has(id));
+  }
+  return [...selected,...visible.filter(id=>!selectedSet.has(id))];
+}

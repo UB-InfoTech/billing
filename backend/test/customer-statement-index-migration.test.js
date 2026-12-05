@@ -1,5 +1,8 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const Order=require("../models/Order2");
+const CreditNote=require("../models/CreditNote");
+const Expense=require("../models/Expense");
 const {
   INDEXES,
   sameKeys,
@@ -43,6 +46,16 @@ test("statement migration defines the two invoice-history and two Credit Note qu
     "timeline_next_customer_updated",
     "timeline_customer_expense_date"
   ]);
+});
+
+test("every migrated customer statement and timeline index is declared by its Mongoose model",()=>{
+  const schemas=[Order.schema,CreditNote.schema,Expense.schema];
+  for(const spec of INDEXES){
+    const matches=schemas.flatMap(schema=>schema.indexes())
+      .filter(([,options])=>options?.name===spec.name);
+    assert.equal(matches.length,1,"Expected exactly one model declaration for "+spec.name);
+    assert.deepEqual(matches[0][0],spec.keys,"Model index does not match migration for "+spec.name);
+  }
 });
 
 test("index key comparison requires the same ordered fields and directions",()=>{

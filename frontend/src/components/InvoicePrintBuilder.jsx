@@ -575,7 +575,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         measurementPages:measurements.pages
       });
       setCoordinatedPrintPreviewReady(true);
-    }catch(_auditError){
+    }catch{
       if(requestId!==coordinatedPrintPreviewRequestRef.current)return;
       setCoordinatedPrintPreviewError("The proposed invoice loaded, but its layout could not be measured. Close and reopen the proposed preview.");
       setCoordinatedPrintPreviewReady(false);
@@ -640,7 +640,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       }
       setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error"),measurementPages:measurements.pages});
       setPrintPreviewReady(true);
-    }catch(_auditError){
+    }catch{
       setPrintPreviewError("The invoice loaded, but its layout could not be measured. Close the preview and try again.");
       setPrintPreviewReady(false);
     }
@@ -757,7 +757,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
           (rebalanceError?.message||"No changes were kept.")
         );
         refreshedSuccessfully=true;
-      }catch(_restoreError){
+      }catch{
         setPrintPreviewError("The page-balance check could not be completed. Close and reopen Actual print before printing.");
       }
     }finally{
@@ -1345,17 +1345,6 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setMessage("Evenly spaced "+changed.length+" selected elements. Use Undo to restore their previous positions.");
   };
 
-  const applyLayoutSuggestion=suggestion=>{
-    const result=applyInvoiceLayoutOptimizationSuggestion(activeTemplate.blocks,suggestion,previewColumns);
-    if(!result.changed){
-      setMessage(result.reason||"This suggestion is no longer applicable. Review the layout again.");
-      return;
-    }
-    updateActive({blocks:result.blocks});
-    setLayoutPlanPreview(null);
-    selectSingleBlock(suggestion.blockId);
-    setMessage("Applied: "+suggestion.title+". Use Undo to restore the previous layout.");
-  };
   const openLayoutPlanPreview=()=>{
     const preview=buildInvoiceLayoutOptimizationPlanPreview(activeTemplate.blocks,layoutOptimizationSuggestions,previewColumns);
     if(!preview||!preview.appliedCount){

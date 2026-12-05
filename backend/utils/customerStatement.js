@@ -394,28 +394,43 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
   const sequence = { value: 0 }, receivableEvents = [], walletEvents = [], warnings = [];
   let excludedCancelledInvoices = 0, reconstructedCreditNotes = 0;
   let reconstructedInvoiceHistory = 0, reconstructedPaymentHistory = 0;
-  const activeOrders = [], orderIds = new Set();
+  const activeOrders = [], orderIds = new Set(), currentOrderIds = new Set();
+  const currentOwnerByOrderId = new Map();
+  const currentCustomerId = String(client._id || "");
+  const belongsToCurrentCustomer = order =>
+    String(order.clientId?._id || order.clientId || "") === currentCustomerId;
 
   for (const order of Array.isArray(orders) ? orders : []) {
-    orderIds.add(String(order._id));
+    const orderId = String(order._id);
+    orderIds.add(orderId);
+    currentOwnerByOrderId.set(orderId,String(order.clientId?._id || order.clientId || ""));
     if (order.status === "Cancelled") { excludedCancelledInvoices += 1; continue; }
     activeOrders.push(order);
     const invoiceLedger = getInvoiceLedgerEvents(order, client._id, sequence);
     receivableEvents.push(...invoiceLedger.events);
     if (invoiceLedger.reconstructed) reconstructedInvoiceHistory += 1;
-    const paymentLedger = getPaymentLedgerEvents(order, sequence);
-    receivableEvents.push(...paymentLedger.events);
-    if (paymentLedger.reconstructed) reconstructedPaymentHistory += 1;
+
+    // An invoice and its complete payment ledger belong to its current
+    // customer after a customer transfer. Replaying those payments for every
+    // historical owner would leave the former customer's balance negative.
+    if (belongsToCurrentCustomer(order)) {
+      currentOrderIds.add(orderId);
+      const paymentLedger = getPaymentLedgerEvents(order, sequence);
+      receivableEvents.push(...paymentLedger.events);
+      if (paymentLedger.reconstructed) reconstructedPaymentHistory += 1;
+    }
   }
 
-  const linkedOrderIds = new Set(activeOrders.map(order => String(order._id)));
+  const linkedOrderIds = currentOrderIds;
   for (const note of Array.isArray(creditNotes) ? creditNotes : []) {
     const noteEvents = getCreditNoteEvents(note);
     if (noteEvents.some(event => event.reconstructed)) reconstructedCreditNotes += 1;
     const noteNumber = String(note.creditNoteNumber || note._id || "Credit Note");
-    const isLinkedInvoice = linkedOrderIds.has(String(note.originalOrderId || ""));
-    const isLinkedWallet = String(note.clientId || "") === String(client._id || "")
-      || (!note.clientId && orderIds.has(String(note.originalOrderId || "")));
+    const originalOrderId=String(note.originalOrderId || "");
+    const isLinkedInvoice = linkedOrderIds.has(originalOrderId);
+    const isLinkedWallet = note.clientId
+      ? String(note.clientId) === currentCustomerId
+      : currentOwnerByOrderId.get(originalOrderId) === currentCustomerId;
 
     for (const event of noteEvents) {
       const eventDescription = event.eventType === "cancelled" ? "Credit Note cancelled"

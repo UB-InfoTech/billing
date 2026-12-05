@@ -89,12 +89,6 @@ function emptyForm() {
     };
 }
 
-function getOrderBillableQty(item) {
-    const unit = item?.qtyUnit || "PCS";
-    if (unit === "MTR") return Math.max(0, r2(n(item?.MTR) - n(item?.shortPcs)));
-    return Math.max(0, r2(n(item?.quantity) - n(item?.shortPcs)));
-}
-
 function getCreditQty(item) {
     return item?.qtyUnit === "MTR" ? n(item.creditMTR) : n(item.creditQuantity);
 }
@@ -430,7 +424,6 @@ export default function CreditNote() {
             }));
 
             if (!existingNote) {
-                const due = Math.max(0, n(payload.dueAmount) - n(payload.alreadyAppliedCreditAmount));
                 setForm((current) => ({
                     ...current,
                     originalOrderId: payload._id,

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {matchesSalesAnalyticsFilters} from "./salesAnalyticsUtils.js";
+import {matchesSalesAnalyticsFilters,toggleVisibleSalesSelection} from "./salesAnalyticsUtils.js";
 
 const invoice={
   orderNumber:"INV-1042",
@@ -49,4 +49,27 @@ test("sales filters treat blank filters as no restriction and support legacy low
 test("sales filters safely handle absent and malformed order line arrays",()=>{
   assert.equal(matchesSalesAnalyticsFilters(null,{}),true);
   assert.equal(matchesSalesAnalyticsFilters({subOrders:"not-an-array"},{orderName:"invoice"}),false);
+});
+
+test("selecting visible analytics rows preserves selections from other pages",()=>{
+  const currentPage=[{_id:"page-1"},{_id:"page-2"}];
+  assert.deepEqual(toggleVisibleSalesSelection(["other-page"],currentPage),[
+    "other-page","page-1","page-2"
+  ]);
+});
+
+test("deselecting all visible analytics rows does not clear selections from other pages",()=>{
+  const currentPage=[{_id:"page-1"},{_id:"page-2"}];
+  assert.deepEqual(toggleVisibleSalesSelection(
+    ["other-page","page-1","page-2"],currentPage
+  ),["other-page"]);
+});
+
+test("visible analytics selection normalizes ids and ignores duplicate or missing keys",()=>{
+  const currentPage=[{_id:10},{_id:"20"},{name:"No identifier"},{_id:10}];
+  assert.deepEqual(toggleVisibleSalesSelection([20,20],currentPage),["20","10"]);
+});
+
+test("select all on an empty page is a safe no-op",()=>{
+  assert.deepEqual(toggleVisibleSalesSelection(["keep-me"],[]),["keep-me"]);
 });

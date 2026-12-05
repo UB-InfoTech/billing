@@ -78,10 +78,10 @@ export default function ClientBillingPanel({clientId,apiBase}){
    return;
   }
   setReceiptLoadingIds(receiptRequestsRef.current.snapshot());
-  printWindow.document.open();
-  printWindow.document.write("<p style='font-family:Arial,sans-serif;padding:24px'>Preparing payment receipt...</p>");
-  printWindow.document.close();
   try{
+   printWindow.document.open();
+   printWindow.document.write("<p style='font-family:Arial,sans-serif;padding:24px'>Preparing payment receipt...</p>");
+   printWindow.document.close();
    const response=await axios.get(
     apiBase+"/api/order/"+encodeURIComponent(item.orderId)+"/payments/"+encodeURIComponent(item.paymentId)+"/invoice",
     {
@@ -94,7 +94,9 @@ export default function ClientBillingPanel({clientId,apiBase}){
    printWindow.document.close();
    printWindow.focus();
   }catch(receiptLoadError){
-   printWindow.close();
+   try{printWindow.close();}catch(closeError){
+    console.warn("Payment receipt window could not be closed:",closeError);
+   }
    setReceiptError(receiptLoadError.response?.data?.message||"The payment receipt could not be opened. Please try again.");
   }finally{
    receiptRequestsRef.current.complete(receiptKey);

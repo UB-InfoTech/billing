@@ -320,6 +320,8 @@ export default function Calendar(){
           </div>
           <DynamicTable
             tableKey="calendar.events"
+            mobileCardView
+            mobilePrimaryColumnKey="title"
             rows={events}
             getRowKey={event=>event._id||event.id}
             autoOpenSettings={searchParams.get("customize")==="table"}

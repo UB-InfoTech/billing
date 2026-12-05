@@ -282,6 +282,25 @@ test("text overflow offers the largest estimated font size that fits", () => {
   assert.equal(block.fontSize, 16, "estimation must not mutate the saved design");
 });
 
+test("text fit treats joined emoji as one visible grapheme instead of several code points", () => {
+  const block = {
+    id: "emoji-description",
+    type: "text",
+    text: "👨‍👩‍👧‍👦 👨‍👩‍👧‍👦 👨‍👩‍👧‍👦",
+    x: 0,
+    y: 0,
+    w: 4,
+    h: 2,
+    fontSize: 10,
+    lineHeight: 1.25,
+    padding: 0
+  };
+  assert.deepEqual(estimateInvoiceTextOverflow([block], {}, {
+    pageSize: "A4",
+    orientation: "portrait"
+  }), [], "three joined family emoji fit as three visible symbols");
+});
+
 test("text that cannot fit at the minimum size does not get an unsafe auto-fix", () => {
   const block = {
     id: "long-code",

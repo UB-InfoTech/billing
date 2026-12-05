@@ -73,7 +73,7 @@ function getInvoiceLedgerEvents(order = {}, customerId, sequence = { value: 0 },
   const ordered = history.map((event, index) => ({
     ...event, effectiveAt: validDate(event.effectiveAt), recordedAt: validDate(event.recordedAt), _index: index
   })).filter(event => event.effectiveAt || event.recordedAt).sort((a, b) =>
-    (a.effectiveAt || a.recordedAt).getTime() - (b.effectiveAt || b.recordedAt).getTime()
+    (a.recordedAt || a.effectiveAt).getTime() - (b.recordedAt || b.effectiveAt).getTime()
     || a._index - b._index
   );
   const output = [];
@@ -232,7 +232,7 @@ function getInvoiceHistoryContext(order = {}) {
     recordedAt: validDate(event.recordedAt),
     _index: index
   })).filter(event => event.effectiveAt || event.recordedAt).sort((a, b) =>
-    (a.effectiveAt || a.recordedAt).getTime() - (b.effectiveAt || b.recordedAt).getTime()
+    (a.recordedAt || a.effectiveAt).getTime() - (b.recordedAt || b.effectiveAt).getTime()
     || a._index - b._index
   );
 

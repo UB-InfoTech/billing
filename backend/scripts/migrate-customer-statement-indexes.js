@@ -2,6 +2,7 @@ require("dotenv").config();
 const mongoose=require("mongoose");
 const Order=require("../models/Order2");
 const CreditNote=require("../models/CreditNote");
+const Expense=require("../models/Expense");
 
 const INDEXES=[
   {
@@ -23,7 +24,27 @@ const INDEXES=[
     collection:CreditNote.collection,
     name:"stmt_creditnote_invoice_date",
     keys:{createdBy:1,originalOrderId:1,creditNoteDate:1,createdAt:1}
-  }
+  },
+  {
+    collection:Order.collection,
+    name:"timeline_customer_updated",
+    keys:{createdBy:1,clientId:1,updatedAt:-1,createdAt:-1}
+  },
+  {
+    collection:Order.collection,
+    name:"timeline_previous_customer_updated",
+    keys:{createdBy:1,"financialHistory.previous.clientId":1,updatedAt:-1,createdAt:-1}
+  },
+  {
+    collection:Order.collection,
+    name:"timeline_next_customer_updated",
+    keys:{createdBy:1,"financialHistory.next.clientId":1,updatedAt:-1,createdAt:-1}
+  },
+  {
+    collection:Expense.collection,
+    name:"timeline_customer_expense_date",
+    keys:{createdBy:1,clientId:1,date:-1,createdAt:-1}
+  },
 ];
 
 function sameKeys(left,right){

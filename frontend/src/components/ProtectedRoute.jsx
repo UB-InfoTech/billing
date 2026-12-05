@@ -1,7 +1,6 @@
 // import React, { useState, useEffect } from 'react';
 // import { Navigate } from 'react-router-dom';
-// import axios from 'axios';
-// // import jwtDecode from 'jwt-decode';
+// // // import jwtDecode from 'jwt-decode';
 
 // const ProtectedRoute = ({ children }) => {
 //   const [isAuthenticated, setIsAuthenticated] = useState(null);

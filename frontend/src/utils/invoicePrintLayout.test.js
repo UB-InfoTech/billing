@@ -2987,6 +2987,46 @@ test("actual browser measurement detects nested text clipped by ellipsis and rep
  assert.equal(audit.hasErrors,false,"truncated text is a review warning, not a financial or page-integrity failure");
 });
 
+test("actual print audit blocks clipped financial content but keeps descriptive text as a warning",()=>{
+ const clipped=(className)=>[{
+  elementIndex:0,tagName:"span",className,axes:["width"],
+  textLength:24,scrollWidth:240,clientWidth:120,scrollHeight:16,clientHeight:16
+ }];
+ const audit=analyzeRenderedInvoiceMetrics({
+  pages:[{
+   pageNumber:1,width:793.7,height:1122.5,
+   blocks:[
+    {id:"totals",type:"totals",label:"Invoice totals",hasContent:true,clippedTextElements:clipped("design-totals-value")},
+    {id:"balance-due",type:"field",fieldKey:"balance_due",label:"Balance due",hasContent:true,clippedTextElements:clipped("design-field-value")},
+    {id:"description",type:"text",label:"Additional note",hasContent:true,clippedTextElements:clipped("design-text-content")}
+   ]
+  }]
+ });
+ const totals=audit.warnings.find(issue=>issue.id==="truncated-text-1-totals-0");
+ const balance=audit.warnings.find(issue=>issue.id==="truncated-text-1-balance-due-0");
+ const description=audit.warnings.find(issue=>issue.id==="truncated-text-1-description-0");
+ assert.ok(totals);
+ assert.equal(totals.severity,"error");
+ assert.ok(balance);
+ assert.equal(balance.severity,"error");
+ assert.equal(balance.fieldKey,"balance_due");
+ assert.ok(description);
+ assert.equal(description.severity,"warning");
+ assert.equal(audit.hasErrors,true,"clipped invoice totals and balance due must pause printing");
+
+ const descriptiveOnly=analyzeRenderedInvoiceMetrics({
+  pages:[{
+   pageNumber:1,width:793.7,height:1122.5,
+   blocks:[{
+    id:"description",type:"text",label:"Additional note",hasContent:true,
+    clippedTextElements:clipped("design-text-content")
+   }]
+  }]
+ });
+ assert.equal(descriptiveOnly.hasErrors,false,
+  "ordinary descriptive clipping remains a review warning rather than a print blocker");
+});
+
 test("actual browser measurement captures declared page numbers and the final-page marker",()=>{
  const rect={left:0,top:0,right:794,bottom:1123,width:794,height:1123};
  const sheet=(pageNumber,isLastPage)=>({

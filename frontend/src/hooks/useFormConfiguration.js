@@ -1,5 +1,5 @@
 import {evaluateArithmeticExpression} from "../utils/arithmetic";
-import {useCallback,useEffect,useMemo,useState} from "react";
+import {useCallback,useEffect,useState} from "react";
 import axios from "axios";
 import {normalizeNumericValidation} from "../utils/numericValidation";
 const FORM_SECTION_LABELS={

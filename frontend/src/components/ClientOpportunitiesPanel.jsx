@@ -1,4 +1,5 @@
-import React,{useCallback,useEffect,useState} from "react";
+import React,{useCallback,useEffect,useRef,useState} from "react";
+import {createRequestVersionTracker} from "../utils/requestVersion";
 import axios from "axios";
 import {useNavigate} from "react-router-dom";
 import "./ClientOpportunitiesPanel.css";
@@ -17,19 +18,30 @@ export default function ClientOpportunitiesPanel({clientId}){
  const [items,setItems]=useState([]);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
+ const requestTrackerRef=useRef(null);
+ if(!requestTrackerRef.current)requestTrackerRef.current=createRequestVersionTracker();
 
  const load=useCallback(async()=>{
   if(!clientId)return;
+  const requestId=requestTrackerRef.current.next();
   setLoading(true);setError("");
   try{
    const response=await axios.get(API+"/api/deals",{...auth(),params:{clientId,limit:500}});
+   if(!requestTrackerRef.current.isCurrent(requestId))return;
    setItems(Array.isArray(response.data?.deals)?response.data.deals:[]);
   }catch(loadError){
-   setError(loadError.response?.data?.message||"Sales opportunities could not be loaded.");
-  }finally{setLoading(false);}
+   if(requestTrackerRef.current.isCurrent(requestId)){
+    setError(loadError.response?.data?.message||"Sales opportunities could not be loaded.");
+   }
+  }finally{
+   if(requestTrackerRef.current.isCurrent(requestId))setLoading(false);
+  }
  },[clientId]);
 
- useEffect(()=>{load();},[load]);
+ useEffect(()=>{
+  load();
+  return ()=>requestTrackerRef.current?.invalidate();
+ },[load]);
 
  const open=deal=>navigate("/deals?dealId="+encodeURIComponent(deal._id));
  const openNew=()=>navigate("/deals?clientId="+encodeURIComponent(clientId));

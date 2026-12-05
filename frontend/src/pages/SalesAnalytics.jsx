@@ -1,5 +1,5 @@
 //using
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
@@ -112,9 +112,7 @@ const SalesAnalytics = () => {
   const [reportWidgets,setReportWidgets]=useState(DEFAULT_REPORT_WIDGETS);
 
 
-  useEffect(() => {
-    fetchSalesData();
-  }, []);
+
 
   useEffect(()=>{
     let cancelled=false;
@@ -126,7 +124,7 @@ const SalesAnalytics = () => {
         if(!cancelled&&Array.isArray(response.data?.widgets)&&response.data.widgets.length){
           setReportWidgets(response.data.widgets.slice().sort((a,b)=>a.order-b.order));
         }
-      }catch(error){
+      }catch{
         // Keep the built-in report layout when settings are unavailable.
       }
     };
@@ -140,7 +138,7 @@ const SalesAnalytics = () => {
   const reportTitle=(key)=>reportWidget(key).title||DEFAULT_REPORT_WIDGETS.find(widget=>widget.key===key)?.title||key;
   const reportStyle=(key)=>({order:reportOrder(key),display:reportVisible(key)?"":"none"});
 
-  const fetchSalesData = async () => {
+  const fetchSalesData = useCallback(async () => {
     try {
       const response = await axios.get(`${linkone}/api/order/sales-analytics`, {
         headers: {
@@ -149,7 +147,7 @@ const SalesAnalytics = () => {
       });
       setSalesData(response.data);
       setFilteredSales(response.data);
-     
+
       const allOrdersResponse = await axios.get(`${linkone}/api/order/all-orders`, {
         headers: {
           'x-auth-token': localStorage.getItem('token'),
@@ -158,12 +156,15 @@ const SalesAnalytics = () => {
 
       setAllOrders((Array.isArray(allOrdersResponse.data) ? allOrdersResponse.data : []).map(normalizeInvoiceRevenue));
       setLoading(false);
-    } catch (error) {
+    } catch {
       alert("❌ No Internet or Login again");
-      // console.error('Error fetching sales data:', error);
       setLoading(false);
     }
-  };
+  },[linkone]);
+
+  useEffect(()=>{
+    fetchSalesData();
+  },[fetchSalesData]);
 
   const handleShowModal = (title, orders) => {
     setModalData({ title, orders });

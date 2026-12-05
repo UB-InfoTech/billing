@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {useSearchParams} from "react-router-dom";
-import {getExpenseOptions,uploadReceipt,openExpenseReceipt} from "../services/api";
+import {uploadReceipt,openExpenseReceipt} from "../services/api";
 import FormConfigurator from "./FormConfigurator";
 import ConfiguredField from "./ConfiguredField";
 import {EXPENSE_FORM_FIELDS} from "../config/noCodeCatalog";
@@ -45,7 +45,7 @@ export default function ExpenseForm({onSubmit,onCancel,initialData=EMPTY_INITIAL
   const [error,setError]=useState("");
   const [formSettingsOpen,setFormSettingsOpen]=useState(false);
 
-  const fields=expenseFormConfig.fields||[];
+  const fields=expenseFormConfig.fields;
   const visibleFields=fields.filter(field=>field.visible!==false);
   const linkedSources=useMemo(()=>Array.from(new Set(fields.map(field=>field.dataSource?.resource).filter(Boolean))),[fields]);
   const {records:linkedRecords,searchRecords:searchLinkedRecords}=useNoCodeDataSources(linkedSources);

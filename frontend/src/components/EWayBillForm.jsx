@@ -3,7 +3,7 @@ import axios from "axios";
 import FormConfigurator from "./FormConfigurator";
 import ConfiguredField from "./ConfiguredField";
 import {EWAY_BILL_FIELDS} from "../config/noCodeCatalog";
-import {applyAutoFill,applyFormulas,buildConfiguredDefaults,getFieldState,hydrateConfiguredValues,syncConfiguredCustomFields,useFormConfiguration} from "../hooks/useFormConfiguration";
+import {applyAutoFill,applyFormulas,buildConfiguredDefaults,getFieldState,syncConfiguredCustomFields,useFormConfiguration} from "../hooks/useFormConfiguration";
 import {useNoCodeDataSources} from "../hooks/useNoCodeDataSources";
 
 const API=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
@@ -59,12 +59,6 @@ export default function EWayBillForm({orderId,customizeOnly=false,onClose}){
       next=applyFormulas(eventFields,next);
       return syncConfiguredCustomFields(next,eventFields);
     });
-  };
-
-  const resetValues=()=>{
-    setFormData(buildConfiguredDefaults(DEFAULT_VALUES,eventFields));
-    setResponse(null);
-    setError("");
   };
 
   const downloadPdf=async ewbNo=>{

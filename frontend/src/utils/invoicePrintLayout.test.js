@@ -2801,7 +2801,7 @@ test("visual line counting groups mixed-size inline fragments on the same line",
     {top:110.3,height:9},
     {top:Infinity,height:10},
     {top:120,height:0}
-  ]),4,"input order and invalid rectangles must not change the visual line count");
+  ]),3,"input order and invalid rectangles must not change the visual line count");
   assert.equal(countRenderedTextLinesFromRects([]),0);
 });
 

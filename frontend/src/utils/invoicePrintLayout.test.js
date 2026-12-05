@@ -286,7 +286,7 @@ test("text fit treats joined emoji as one visible grapheme instead of several co
   const block = {
     id: "emoji-description",
     type: "text",
-    text: "👨‍👩‍👧‍👦 👨‍👩‍👧‍👦 👨‍👩‍👧‍👦",
+    text: "👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦",
     x: 0,
     y: 0,
     w: 4,

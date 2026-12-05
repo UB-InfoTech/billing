@@ -1,3 +1,13 @@
+/* Accessible, keyboard-operable sorting controls in shared data tables. */
+.dynamic-table-sort-button{
+  display:inline-flex;align-items:center;gap:5px;padding:0;border:0;background:transparent;
+  color:inherit;font:inherit;font-weight:inherit;text-align:inherit;cursor:pointer
+}
+.dynamic-table-sort-button:hover{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+.dynamic-table-sort-button:focus-visible{outline:2px solid #6da6d8;outline-offset:3px;border-radius:3px}
+.dynamic-table-sort-indicator{font-weight:800}
+.dynamic-table-mobile-selection{display:none}
+
 /*
  * Shared responsive experience for the complete billing workspace.
  * Keep desktop layouts intact; on small screens, only the application shell,
@@ -1001,6 +1011,19 @@ svg {
     min-height: 36px;
     font-size: 14px;
   }
+
+  .dynamic-table-mobile-selection{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px;
+    padding:5px 10px;border:1px solid #e2e8f0;border-radius:9px;background:#f8fafc;
+    color:#52677c;font-size:12px
+  }
+  .dynamic-table-mobile-selection label{
+    display:inline-flex;align-items:center;gap:8px;min-width:0;font-weight:650
+  }
+  .dynamic-table-mobile-selection input{
+    width:18px;height:18px;min-width:18px;min-height:18px;margin:0
+  }
+  .dynamic-table-mobile-selection>span{white-space:nowrap;color:#718196}
 
   .dynamic-table-mobile-cards {
     display: block;

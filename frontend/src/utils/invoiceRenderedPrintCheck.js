@@ -1799,9 +1799,9 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         if(row.geometryAvailable===false){
           addWarning(warnings,{
             id:"item-row-unmeasured-"+pageNumber+"-"+block.id+"-"+row.itemNumber,
-            severity:"warning",
-            title:"An item row could not be measured",
-            detail:"Item "+row.itemNumber+" has no measurable row bounds in the preview. Reopen the actual print preview before printing.",
+            severity:"error",
+            title:"An invoice item row cannot be measured",
+            detail:"Item "+row.itemNumber+" has no measurable row bounds in the actual preview. Its text fit, page position and clipping cannot be verified, so printing is paused until the item is visible and the preview can measure it.",
             pageNumber,
             blockId:block.id,
             blockType:block.type,

@@ -76,11 +76,11 @@ export default function FinancialRecoveryIssues() {
     } finally {
       setLoading(false);
     }
-  }, [status, page, refreshToken]);
+  }, [status, page]);
 
   useEffect(() => {
     loadIssues();
-  }, [loadIssues]);
+  }, [loadIssues,refreshToken]);
 
   const changeStatus = value => {
     setStatus(value);

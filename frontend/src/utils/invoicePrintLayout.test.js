@@ -8,6 +8,7 @@ import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan } from "./invo
 import { analyzeRenderedInvoiceMetrics, measureRenderedInvoiceDocument, countRenderedTextLinesFromRects } from "./invoiceRenderedPrintCheck.js";
 import {
   estimateInvoiceTextOverflow,
+  segmentInvoiceTextGraphemes,
   getInvoiceMarginWarnings,
   getInvoicePrintGeometry,
   getInvoicePrintableAreaInset,
@@ -299,6 +300,65 @@ test("text fit treats joined emoji as one visible grapheme instead of several co
     pageSize: "A4",
     orientation: "portrait"
   }), [], "three joined family emoji fit as three visible symbols");
+});
+
+test("fallback invoice text segmentation preserves emoji and combining grapheme clusters", () => {
+  assert.deepEqual(
+    segmentInvoiceTextGraphemes("👨‍👩‍👧‍👦🇮🇳1\uFE0F\u20E3e\u0301", null),
+    ["👨‍👩‍👧‍👦", "🇮🇳", "1\uFE0F\u20E3", "e\u0301"]
+  );
+});
+
+test("text fit measures combining marks, keycaps and flag pairs as visible graphemes", () => {
+  const blocks = [
+    {
+      id: "combining-mark",
+      type: "text",
+      text: "e\u0301",
+      x: 0,
+      y: 0,
+      w: 0.7,
+      h: 2,
+      fontSize: 10,
+      lineHeight: 1.25,
+      padding: 0
+    },
+    {
+      id: "keycap-emoji",
+      type: "text",
+      text: "1\uFE0F\u20E3",
+      x: 0,
+      y: 0,
+      w: 0.7,
+      h: 2,
+      fontSize: 10,
+      lineHeight: 1.25,
+      padding: 0
+    },
+    {
+      id: "flag-emoji",
+      type: "text",
+      text: "\u{1F1EE}\u{1F1F3}",
+      x: 0,
+      y: 0,
+      w: 0.7,
+      h: 2,
+      fontSize: 10,
+      lineHeight: 1.25,
+      padding: 0
+    }
+  ];
+  const warnings = estimateInvoiceTextOverflow(blocks, {}, {
+    pageSize: "A4",
+    orientation: "portrait",
+    printMargins: { top: 4, right: 4, bottom: 4, left: 4 }
+  });
+
+  assert.deepEqual(
+    warnings.map(warning => warning.blockId).sort(),
+    blocks.map(block => block.id).sort()
+  );
+  warnings.forEach(warning => assert.match(warning.detail, /estimated to need 2 lines/));
 });
 
 test("text that cannot fit at the minimum size does not get an unsafe auto-fix", () => {

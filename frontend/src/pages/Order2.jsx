@@ -3017,6 +3017,8 @@ const styles = {
                                     ):(
                                         <DynamicTable
                                         tableKey="orders.payments"
+                                        mobileCardView
+                                        mobilePrimaryColumnKey="paymentDate"
                                         rows={payments}
                                         getRowKey={payment=>payment._id}
                                         columns={[

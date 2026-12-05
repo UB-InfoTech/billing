@@ -300,12 +300,15 @@ export function analyzeInvoicePagination(pages = []) {
   // highlight a potential opportunity to reduce empty space.
   if (finalItemPageIndex > 0) {
     const finalPage = normalized[finalItemPageIndex];
-    let previousItemPageIndex = finalItemPageIndex - 1;
-    while (previousItemPageIndex >= 0 && !normalized[previousItemPageIndex].rows.length) {
-      previousItemPageIndex -= 1;
-    }
+    const previousItemPageIndex = finalItemPageIndex - 1;
     const previousPage = normalized[previousItemPageIndex];
-    if (finalPage && previousPage && !finalPage.expandedTableForItem && !previousPage.expandedTableForItem &&
+    // A row can only be rebalanced from the immediately preceding physical
+    // page. Skipping an empty page would suggest moving a row across a blank
+    // or otherwise unrelated page and could leave the broken page untouched.
+    const pagesAreAdjacent = Boolean(previousPage && finalPage &&
+      previousPage.pageNumber + 1 === finalPage.pageNumber);
+    if (finalPage && previousPage && pagesAreAdjacent &&
+      !finalPage.expandedTableForItem && !previousPage.expandedTableForItem &&
       finalPage.itemCapacityMm !== null && previousPage.rows.length > 1) {
       const finalHeights = finalPage.rows.map(measuredRowHeightMm);
       const previousLastRowHeight = measuredRowHeightMm(previousPage.rows[previousPage.rows.length - 1]);

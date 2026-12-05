@@ -89,7 +89,9 @@ function ungroupInvoiceBlocks(blocks, selectedBlockIds) {
   const affectedIds = [];
   const nextBlocks = blocks.map(block => {
     if (!block || !groupIds.has(block.groupId)) return block;
-    const { groupId, groupName, ...rest } = block;
+    const rest={...block};
+    delete rest.groupId;
+    delete rest.groupName;
     affectedIds.push(block.id);
     return rest;
   });

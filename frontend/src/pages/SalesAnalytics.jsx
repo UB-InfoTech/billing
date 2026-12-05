@@ -23,6 +23,7 @@ import infoSVG from '../assets/info.svg';
 import DynamicTable from "../components/DynamicTable";
 import {getDateRangeBoundary} from "../utils/dateInput";
 import FinancialMetrics from "../components/FinancialMetrics";
+import {matchesSalesAnalyticsFilters} from "../utils/salesAnalyticsUtils";
 
 // Register Chart.js components
 ChartJS.register(
@@ -584,26 +585,16 @@ const SalesAnalytics = () => {
 
 
   // Enhanced Filtering Logic
+  const activeSalesFilters={
+    status:statusFilter,
+    orderName:orderNameFilter,
+    orderNumber:orderNumberFilter,
+    address:addressFilter,
+    state:stateFilter,
+    city:cityFilter
+  };
   const filteredOrders = allOrders
-    .filter(order => {
-      // Invoice rows contain their names/design numbers under subOrders.
-      // Older invoices may also lack a top-level name or invoice number.
-      const searchableItems = [
-        order.orderName,
-        ...(Array.isArray(order.subOrders)
-          ? order.subOrders.flatMap(item => [item.orderName, item.designNumber])
-          : [])
-      ].filter(Boolean).join(" ").toLowerCase();
-      const invoiceNumber = String(order.orderNumber || "").toLowerCase();
-      return (
-        (statusFilter === '' || order.status === statusFilter) &&
-        (orderNameFilter === '' || searchableItems.includes(orderNameFilter.toLowerCase())) &&
-        (orderNumberFilter === '' || invoiceNumber.includes(orderNumberFilter.toLowerCase())) &&
-        (addressFilter === '' || String(order.Address || "").toLowerCase().includes(addressFilter.toLowerCase())) &&
-        (stateFilter === '' || String(order.State || "").toLowerCase().includes(stateFilter.toLowerCase())) &&
-        (cityFilter === '' || String(order.City || "").toLowerCase().includes(cityFilter.toLowerCase()))
-      );
-    })
+    .filter(order=>matchesSalesAnalyticsFilters(order,activeSalesFilters))
     .sort((a, b) => {
       const aValue = a[sortField] || '';
       const bValue = b[sortField] || '';
@@ -922,16 +913,18 @@ const SalesAnalytics = () => {
                       <option value="Dispatched">Dispatched</option>
                     </select>
                   </div>
-                  {/* <div className="col-md-3">
-                    <label className="form-label">Order Name:</label>
+                  <div className="col-12 col-sm-6 col-xl-4">
+                    <label className="visually-hidden" htmlFor="sales-analytics-item-filter">Filter by item or order name</label>
                     <input
-                      type="text"
+                      id="sales-analytics-item-filter"
+                      type="search"
                       className="form-control"
-                      placeholder="Filter by Order Name"
+                      placeholder="Item / order name"
+                      aria-label="Filter by item or order name"
                       value={orderNameFilter}
-                      onChange={e => setOrderNameFilter(e.target.value)}
+                      onChange={e=>{setOrderNameFilter(e.target.value);setCurrentPage(1);}}
                     />
-                  </div> */}
+                  </div>
                   <div className="col-12 col-sm-6 col-xl-4">
                     <label className="visually-hidden" htmlFor="sales-analytics-bill-filter">Filter by bill number</label>
                     <input
@@ -948,24 +941,38 @@ const SalesAnalytics = () => {
                     <label className="visually-hidden" htmlFor="sales-analytics-state-filter">Filter by state</label>
                     <input
                       id="sales-analytics-state-filter"
-                      type="text"
+                      type="search"
                       className="form-control"
-                      placeholder="Filter by State"
+                      placeholder="State"
                       aria-label="Filter by state"
                       value={stateFilter}
-                      onChange={e => setStateFilter(e.target.value)}
+                      onChange={e=>{setStateFilter(e.target.value);setCurrentPage(1);}}
                     />
                   </div>
-                  {/* <div className="col-md-3">
-                    <label className="form-label">City:</label>
+                  <div className="col-12 col-sm-6 col-xl-4">
+                    <label className="visually-hidden" htmlFor="sales-analytics-address-filter">Filter by address</label>
                     <input
-                      type="text"
+                      id="sales-analytics-address-filter"
+                      type="search"
                       className="form-control"
-                      placeholder="Filter by City"
-                      value={cityFilter}
-                      onChange={e => setCityFilter(e.target.value)}
+                      placeholder="Address"
+                      aria-label="Filter by address"
+                      value={addressFilter}
+                      onChange={e=>{setAddressFilter(e.target.value);setCurrentPage(1);}}
                     />
-                  </div> */}
+                  </div>
+                  <div className="col-12 col-sm-6 col-xl-4">
+                    <label className="visually-hidden" htmlFor="sales-analytics-city-filter">Filter by city</label>
+                    <input
+                      id="sales-analytics-city-filter"
+                      type="search"
+                      className="form-control"
+                      placeholder="City"
+                      aria-label="Filter by city"
+                      value={cityFilter}
+                      onChange={e=>{setCityFilter(e.target.value);setCurrentPage(1);}}
+                    />
+                  </div>
                 </div>
 
                 {/* Table */}

@@ -1868,6 +1868,11 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   auditInvoiceContinuationTableConsistency(tablesWithHeaders,warnings);
 
   const anyItemTable=pages.some(page=>(Array.isArray(page.blocks)?page.blocks:[]).some(block=>block.type==="items_table"));
+  const invoiceHasRenderedItemRows=pages.some(candidate=>
+    (Array.isArray(candidate?.blocks)?candidate.blocks:[]).some(block=>
+      block?.type==="items_table"&&Array.isArray(block.rows)&&block.rows.length>0
+    )
+  );
   if(anyItemTable){
     const seen=new Set();
     let nextExpected=1;
@@ -1876,12 +1881,12 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       const tables=(Array.isArray(page.blocks)?page.blocks:[]).filter(block=>block.type==="items_table");
       tables.forEach(table=>{
         const rows=Array.isArray(table.rows)?table.rows:[];
-        if(!rows.length&&pages.some(candidate=>(candidate.blocks||[]).some(block=>block.type==="items_table"&&(block.rows||[]).length))){
+        if(!rows.length&&page.closingOnly!==true&&invoiceHasRenderedItemRows){
           addWarning(warnings,{
             id:"empty-item-table-page-"+pageNumber+"-"+table.id,
-            severity:"warning",
-            title:"An item-table page is empty",
-            detail:"The item table on page "+pageNumber+" has no item rows. Check the page-break layout.",
+            severity:"error",
+            title:"An unexpected item-table page is empty",
+            detail:"The item table on page "+pageNumber+" has no item rows, even though invoice items appear on other pages. This can leave a heading-only or blank page in the printed invoice. Correct the page break and run Actual print again before printing.",
             pageNumber,
             blockId:table.id
           });

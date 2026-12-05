@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {createRequestVersionTracker} from "../utils/requestVersion";
+import {createInFlightRequestGate} from "../utils/inFlightRequestGate";
 import axios from "axios";
 import {useNavigate} from "react-router-dom";
 import "./ClientBillingPanel.css";
@@ -19,7 +20,8 @@ export default function ClientBillingPanel({clientId,apiBase}){
  const [error,setError]=useState("");
  const [receiptError,setReceiptError]=useState("");
  const [receiptLoadingIds,setReceiptLoadingIds]=useState([]);
- const receiptRequestsRef=useRef(new Set());
+ const receiptRequestsRef=useRef(null);
+ if(!receiptRequestsRef.current)receiptRequestsRef.current=createInFlightRequestGate();
  const requestTrackerRef=useRef(null);
  if(!requestTrackerRef.current)requestTrackerRef.current=createRequestVersionTracker();
  const load=useCallback(async()=>{
@@ -58,7 +60,7 @@ export default function ClientBillingPanel({clientId,apiBase}){
  const printReceipt=async item=>{
   if(item.type!=="Payment"||!item.orderId||!item.paymentId)return;
   const receiptKey=String(item.orderId)+":"+String(item.paymentId);
-  if(receiptRequestsRef.current.has(receiptKey))return;
+  if(!receiptRequestsRef.current.begin(receiptKey))return;
   setReceiptError("");
   // Open the window from the click itself so the browser does not block it
   // while the authenticated receipt request is in progress.
@@ -67,8 +69,7 @@ export default function ClientBillingPanel({clientId,apiBase}){
    setReceiptError("Allow pop-ups to open this payment receipt, then try again.");
    return;
   }
-  receiptRequestsRef.current.add(receiptKey);
-  setReceiptLoadingIds(Array.from(receiptRequestsRef.current));
+  setReceiptLoadingIds(receiptRequestsRef.current.snapshot());
   printWindow.document.open();
   printWindow.document.write("<p style='font-family:Arial,sans-serif;padding:24px'>Preparing payment receipt...</p>");
   printWindow.document.close();
@@ -88,8 +89,8 @@ export default function ClientBillingPanel({clientId,apiBase}){
    printWindow.close();
    setReceiptError(receiptLoadError.response?.data?.message||"The payment receipt could not be opened. Please try again.");
   }finally{
-   receiptRequestsRef.current.delete(receiptKey);
-   setReceiptLoadingIds(Array.from(receiptRequestsRef.current));
+   receiptRequestsRef.current.complete(receiptKey);
+   setReceiptLoadingIds(receiptRequestsRef.current.snapshot());
   }
  };
 

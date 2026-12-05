@@ -980,6 +980,28 @@ function Clients() {
                               </tbody>
                             </table>
                           </div>
+<div className="customer-statement-mobile-list" aria-label="Invoice balance transactions">
+  {statementData.receivables.transactions.map((row,index)=>(
+    <article className="customer-statement-mobile-card" key={row.type+"-"+row.reference+"-"+index}>
+      <div className="customer-statement-mobile-card-heading">
+        <strong>{row.description||"Invoice transaction"}</strong>
+        <span>{statementDate(row.date)}</span>
+      </div>
+      <div className="customer-statement-mobile-reference">
+        <span>Reference</span><strong>{row.reference||"—"}</strong>
+      </div>
+      <div className="customer-statement-mobile-values">
+        <div><span>Debit</span><strong>{Number(row.debit||0)>0?statementMoney(row.debit):"—"}</strong></div>
+        <div><span>Credit</span><strong>{Number(row.credit||0)>0?statementMoney(row.credit):"—"}</strong></div>
+        <div className="is-balance"><span>Balance</span><strong>{statementMoney(row.balanceAfter)}</strong></div>
+      </div>
+    </article>
+  ))}
+  {!statementData.receivables.transactions.length&&<div className="customer-statement-mobile-empty">No invoice transactions in this period.</div>}
+</div>
+
+
+
                         </section>
                         <section className="customer-statement-section">
                           <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
@@ -1010,6 +1032,26 @@ function Clients() {
                               </tbody>
                             </table>
                           </div>
+<div className="customer-statement-mobile-list" aria-label="Customer credit transactions">
+  {statementData.customerCredit.transactions.map((row,index)=>(
+    <article className="customer-statement-mobile-card" key={row.type+"-"+row.reference+"-"+index}>
+      <div className="customer-statement-mobile-card-heading">
+        <strong>{row.description||"Customer credit movement"}</strong>
+        <span>{statementDate(row.date)}</span>
+      </div>
+      <div className="customer-statement-mobile-reference">
+        <span>Reference</span><strong>{row.reference||"—"}</strong>
+      </div>
+      <div className="customer-statement-mobile-values">
+        <div><span>Added</span><strong>{Number(row.credit||0)>0?statementMoney(row.credit):"—"}</strong></div>
+        <div><span>Deducted</span><strong>{Number(row.debit||0)>0?statementMoney(row.debit):"—"}</strong></div>
+        <div className="is-balance"><span>Balance</span><strong>{statementMoney(row.balanceAfter)}</strong></div>
+      </div>
+    </article>
+  ))}
+  {!statementData.customerCredit.transactions.length&&<div className="customer-statement-mobile-empty">No customer-credit movements in this period.</div>}
+</div>
+
                         </section>
                         {(statementData.warnings.length>0||statementData.limitations.length>0)&&(
                           <section className="customer-statement-notes">

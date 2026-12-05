@@ -43,6 +43,7 @@ function Clients() {
   const [statementFrom,setStatementFrom]=useState("");
   const [statementTo,setStatementTo]=useState("");
   const statementRequestRef=useRef(0);
+  const clientsRequestRef=useRef(0);
   const [newClient, setNewClient] = useState({
     name: '',
     email: '',
@@ -198,6 +199,7 @@ function Clients() {
 
   useEffect(()=>{
     fetchClients();
+    return ()=>{clientsRequestRef.current+=1;};
   },[fetchClients]);
 
   const token = localStorage.getItem('token');
@@ -258,14 +260,18 @@ function Clients() {
     return parsed&&!Number.isNaN(parsed.getTime())?parsed.toLocaleDateString("en-IN"):"—";
   };
   const fetchClients = useCallback(async () => {
+    const requestId=++clientsRequestRef.current;
     setLoading(true);
     setClientsLoadError("");
     try {
       const response = await axios.get(`${linkone}/api/clients`, {
         headers: {'x-auth-token': token}
       });
-      setClients(Array.isArray(response.data)?response.data:[]);
+      if(requestId===clientsRequestRef.current){
+        setClients(Array.isArray(response.data)?response.data:[]);
+      }
     } catch (error) {
+      if(requestId!==clientsRequestRef.current)return;
       if (error.response?.data?.msg === "Token is not valid") {
         localStorage.removeItem("token");
         window.location.reload();
@@ -274,7 +280,7 @@ function Clients() {
       setClientsLoadError(error.response?.data?.message||"Customers could not be loaded. Refresh the page to try again.");
       console.error("Error fetching customers",error);
     } finally {
-      setLoading(false);
+      if(requestId===clientsRequestRef.current)setLoading(false);
     }
   },[linkone,token]);
 

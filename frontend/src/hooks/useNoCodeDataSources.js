@@ -13,14 +13,12 @@ const mergeRecords=(existing=[],incoming=[])=>{
   return [...byId.values()];
 };
 
-export const normalizeRequestedResources=(resources=[])=>Array.from(new Set(
-  (Array.isArray(resources)?resources:[])
-    .map(resource=>String(resource??"").trim())
-    .filter(resource=>resource&&resource.toLowerCase()!=="none")
-));
+import {normalizeRequestedResources,getRequestedResourcesSignature} from "../utils/noCodeDataSources";
+export {normalizeRequestedResources};
 
 export function useNoCodeDataSources(resources=[]){
-  const requested=useMemo(()=>normalizeRequestedResources(resources),[JSON.stringify(resources||[])]);
+  const requestedSignature=getRequestedResourcesSignature(resources);
+  const requested=useMemo(()=>JSON.parse(requestedSignature),[requestedSignature]);
   const [records,setRecords]=useState({});
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");

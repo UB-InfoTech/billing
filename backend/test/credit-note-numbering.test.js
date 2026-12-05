@@ -46,3 +46,21 @@ test("generated Credit Note numbers keep the existing human-readable format",()=
   assert.equal(formatGeneratedCreditNoteNumber("2026",42),"CN-2026-00042");
   assert.throws(()=>formatGeneratedCreditNoteNumber(2026,0),/positive whole number/);
 });
+
+const CreditNote=require("../models/CreditNote");
+
+test("Credit Note numbers are unique per business and are not globally unique",()=>{
+  const indexes=CreditNote.schema.indexes();
+  const tenantIndex=indexes.find(([,options])=>options?.name==="createdBy_1_creditNoteNumber_1");
+  assert.ok(tenantIndex);
+  assert.deepEqual(tenantIndex[0],{createdBy:1,creditNoteNumber:1});
+  assert.equal(tenantIndex[1].unique,true);
+  assert.deepEqual(tenantIndex[1].partialFilterExpression,{
+    createdBy:{$type:"objectId"},
+    creditNoteNumber:{$type:"string",$gt:""}
+  });
+  const globalUnique=indexes.some(([keys,options])=>
+    Object.keys(keys).length===1&&keys.creditNoteNumber===1&&options?.unique===true
+  );
+  assert.equal(globalUnique,false);
+});

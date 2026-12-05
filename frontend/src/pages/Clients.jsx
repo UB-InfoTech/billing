@@ -13,6 +13,7 @@ import ClientOpportunitiesPanel from "../components/ClientOpportunitiesPanel";
 import {useFormConfiguration,applyFormulas,applyAutoFill,getFieldState,syncConfiguredCustomFields,buildConfiguredDefaults,buildNewRecordDefaults,groupFieldsBySection} from "../hooks/useFormConfiguration";
 import {useNoCodeDataSources} from "../hooks/useNoCodeDataSources";
 import * as XLSX from 'xlsx';
+import {getStatementDateRangeError} from "../utils/statementDateRange";
 
 const indianStates=[
   "Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh","Goa","Gujarat",
@@ -204,6 +205,13 @@ function Clients() {
   const fetchCustomerStatement=async(client,from=statementFrom,to=statementTo)=>{
     if(!client?._id)return;
     const requestId=++statementRequestRef.current;
+    const rangeError=getStatementDateRangeError(from,to);
+    if(rangeError){
+      setStatementData(null);
+      setStatementError(rangeError);
+      setStatementLoading(false);
+      return;
+    }
     setStatementLoading(true);
     setStatementError("");
     try{
@@ -930,11 +938,11 @@ function Clients() {
                     <div className="customer-statement-filter">
                       <div>
                         <label className="form-label small fw-semibold" htmlFor="statement-from">From date</label>
-                        <input id="statement-from" className="form-control form-control-sm" type="date" value={statementFrom} onChange={event=>setStatementFrom(event.target.value)}/>
+                        <input id="statement-from" className="form-control form-control-sm" type="date" value={statementFrom} max={statementTo||undefined} disabled={statementLoading} onChange={event=>setStatementFrom(event.target.value)}/>
                       </div>
                       <div>
                         <label className="form-label small fw-semibold" htmlFor="statement-to">To date</label>
-                        <input id="statement-to" className="form-control form-control-sm" type="date" value={statementTo} onChange={event=>setStatementTo(event.target.value)}/>
+                        <input id="statement-to" className="form-control form-control-sm" type="date" value={statementTo} min={statementFrom||undefined} disabled={statementLoading} onChange={event=>setStatementTo(event.target.value)}/>
                       </div>
                       <button type="button" className="btn btn-primary btn-sm align-self-end" onClick={()=>fetchCustomerStatement(statementFor)} disabled={statementLoading}>
                         {statementLoading?"Loading...":"Apply dates"}

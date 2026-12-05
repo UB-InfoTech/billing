@@ -14,6 +14,7 @@ const {buildClientCreditBalanceMutation}=require("../utils/clientCreditBalance")
 const {assertClientIdentity,hasClientIdentity}=require("../utils/clientIdentity");
 const {getInvoiceRevenue}=require("../utils/syncClientData");
 const {buildCustomerStatement}=require("../utils/customerStatement");
+const {parseStatementDate}=require("../utils/statementDate");
 const auth=require("../middleware/auth");
 const {escapeRegex}=require("../utils/escapeRegex");
 const {loadConfiguredFormFields,calculateConfiguredCustomFields,hasConfiguredCustomCalculations}=require("../utils/customFieldCalculations");
@@ -474,21 +475,6 @@ router.put("/:id/credit",auth,async(req,res)=>{
     return res.json(updated);
   }catch(error){res.status(400).json({message:error.message});}
 });
-
-function parseStatementDate(value,endOfDay=false){
-  const raw=String(value||"").trim();
-  if(!raw)return null;
-  const dateOnly=raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  let normalized=raw;
-  if(dateOnly){
-    const year=Number(dateOnly[1]),month=Number(dateOnly[2]),day=Number(dateOnly[3]);
-    const calendarDate=new Date(Date.UTC(year,month-1,day));
-    if(calendarDate.getUTCFullYear()!==year||calendarDate.getUTCMonth()+1!==month||calendarDate.getUTCDate()!==day)return null;
-    normalized=raw+"T"+(endOfDay?"23:59:59.999":"00:00:00.000")+"+05:30";
-  }
-  const parsed=new Date(normalized);
-  return Number.isNaN(parsed.getTime())?null:parsed;
-}
 
 router.get("/:id/statement",auth,async(req,res)=>{
   try{

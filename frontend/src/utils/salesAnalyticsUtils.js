@@ -8,6 +8,7 @@ const includesFilter=(value,filter)=>!filter||normalizeFilter(value).includes(fi
  * the invoice header, so search both levels.
  */
 export function matchesSalesAnalyticsFilters(order={},filters={}){
+  const record=order&&typeof order==="object"?order:{};
   const status=normalizeFilter(filters.status);
   const orderName=normalizeFilter(filters.orderName);
   const orderNumber=normalizeFilter(filters.orderNumber);
@@ -15,18 +16,18 @@ export function matchesSalesAnalyticsFilters(order={},filters={}){
   const state=normalizeFilter(filters.state);
   const city=normalizeFilter(filters.city);
   const searchableItems=[
-    order.orderName,
-    ...(Array.isArray(order.subOrders)
-      ?order.subOrders.flatMap(item=>[item?.orderName,item?.designNumber])
+    record.orderName,
+    ...(Array.isArray(record.subOrders)
+      ?record.subOrders.flatMap(item=>[item?.orderName,item?.designNumber])
       :[])
   ].filter(Boolean).join(" ");
 
   return (
-    includesFilter(order.status,status) &&
+    includesFilter(record.status,status) &&
     includesFilter(searchableItems,orderName) &&
-    includesFilter(order.orderNumber,orderNumber) &&
-    includesFilter(order.Address??order.address,address) &&
-    includesFilter(order.State??order.state,state) &&
-    includesFilter(order.City??order.city,city)
+    includesFilter(record.orderNumber,orderNumber) &&
+    includesFilter(record.Address??record.address,address) &&
+    includesFilter(record.State??record.state,state) &&
+    includesFilter(record.City??record.city,city)
   );
 }

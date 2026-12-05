@@ -1,4 +1,5 @@
-import React,{useCallback,useEffect,useMemo,useState} from "react";
+import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {createRequestVersionTracker} from "../utils/requestVersion";
 import {useNavigate} from "react-router-dom";
 import axios from "axios";
 import "./ClientActivityPanel.css";
@@ -82,26 +83,35 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  const [dueAt,setDueAt]=useState("");
  const [occurredAt,setOccurredAt]=useState("");
  const [showPastDate,setShowPastDate]=useState(false);
+ const activityRequestTrackerRef=useRef(null);
+ if(!activityRequestTrackerRef.current)activityRequestTrackerRef.current=createRequestVersionTracker();
 
  const loadActivities=useCallback(async()=>{
   if(!clientId)return;
+  const requestVersion=activityRequestTrackerRef.current.next();
   setLoading(true);
   setError("");
   try{
-   const response=await axios.get(apiBase+"/api/clients/"+clientId+"/activities",{
+   const response=await axios.get(apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities",{
     headers:{"x-auth-token":localStorage.getItem("token")||""},
     params:{limit}
    });
+   if(!activityRequestTrackerRef.current.isCurrent(requestVersion))return;
    setActivities(Array.isArray(response.data?.activities)?response.data.activities:[]);
    setHasMore(Boolean(response.data?.hasMore));
   }catch(loadError){
-   setError(loadError.response?.data?.message||"Activity history could not be loaded. Please try again.");
+   if(activityRequestTrackerRef.current.isCurrent(requestVersion)){
+    setError(loadError.response?.data?.message||"Activity history could not be loaded. Please try again.");
+   }
   }finally{
-   setLoading(false);
+   if(activityRequestTrackerRef.current.isCurrent(requestVersion))setLoading(false);
   }
  },[apiBase,clientId,limit]);
 
- useEffect(()=>{loadActivities();},[loadActivities]);
+ useEffect(()=>{
+  loadActivities();
+  return ()=>activityRequestTrackerRef.current?.invalidate();
+ },[loadActivities]);
 
  const filterOptions=mode==="activities"?ACTIVITY_FILTERS:FILTERS;
  const visibleActivities=useMemo(()=>{

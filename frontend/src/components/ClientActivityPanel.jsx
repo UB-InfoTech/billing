@@ -87,10 +87,11 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  const [occurredAt,setOccurredAt]=useState("");
  const [showPastDate,setShowPastDate]=useState(false);
  const activityRequestTrackerRef=useRef(null);
+ const mountedRef=useRef(false);
  if(!activityRequestTrackerRef.current)activityRequestTrackerRef.current=createRequestVersionTracker();
 
  const loadActivities=useCallback(async()=>{
-  if(!clientId)return;
+  if(!clientId||!mountedRef.current)return;
   const requestVersion=activityRequestTrackerRef.current.next();
   setLoading(true);
   setError("");
@@ -112,8 +113,12 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  },[apiBase,clientId,limit]);
 
  useEffect(()=>{
+  mountedRef.current=true;
   loadActivities();
-  return ()=>activityRequestTrackerRef.current?.invalidate();
+  return ()=>{
+   mountedRef.current=false;
+   activityRequestTrackerRef.current?.invalidate();
+  };
  },[loadActivities]);
 
  const filterOptions=mode==="activities"?ACTIVITY_FILTERS:FILTERS;
@@ -151,13 +156,14 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
     ...(occurredAt?{occurredAt:new Date(occurredAt).toISOString()}:{}),
     ...(dueAt&&["task","follow_up"].includes(type)?{dueAt:new Date(dueAt).toISOString()}: {})
    },{headers:{"x-auth-token":localStorage.getItem("token")||""}});
+   if(!mountedRef.current)return;
    resetComposer();
    setFilter("all");
    await loadActivities();
   }catch(saveError){
-   setError(saveError.response?.data?.message||"This activity could not be saved. Please try again.");
+   if(mountedRef.current)setError(saveError.response?.data?.message||"This activity could not be saved. Please try again.");
   }finally{
-   setSaving(false);
+   if(mountedRef.current)setSaving(false);
   }
  };
 
@@ -173,12 +179,12 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
    await axios.patch(endpoint,{status},{
     headers:{"x-auth-token":localStorage.getItem("token")||""}
    });
-   await loadActivities();
+   if(mountedRef.current)await loadActivities();
   }catch(updateError){
-   setError(updateError.response?.data?.message||"The reminder could not be updated.");
+   if(mountedRef.current)setError(updateError.response?.data?.message||"The reminder could not be updated.");
   }finally{
    followUpRequestsRef.current.complete(requestKey);
-   setUpdatingIds(followUpRequestsRef.current.snapshot());
+   if(mountedRef.current)setUpdatingIds(followUpRequestsRef.current.snapshot());
   }
  };
 

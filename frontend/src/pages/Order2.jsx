@@ -3,12 +3,6 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import {useNavigate,useSearchParams} from "react-router-dom";
 import {ORDER_FORM_FIELDS,ORDER_ITEM_FIELDS,PAYMENT_FORM_FIELDS} from "../config/noCodeCatalog";
 import axios from "axios";
-import editSVG from '../assets/edit.svg';
-import deleteSVG from '../assets/delete.svg';
-import infoSVG from '../assets/info.svg';
-import paymentsSVG from '../assets/payments.svg';
-import invoiceSVG from '../assets/invoice.svg';
-import receiptSVG from '../assets/receipt.svg';
 import 'bootstrap/dist/css/bootstrap.min.css'; // Ensure Bootstrap CSS is imported
 import EWayBillForm from "../components/EWayBillForm";
 import ClientActivityPanel from "../components/ClientActivityPanel";
@@ -45,7 +39,6 @@ function Order2() {
     const [orders, setOrders] = useState([]);
     const [clients, setClients] = useState([]);
     const [clientsLoading,setClientsLoading]=useState(true);
-    const [clientsData, setClientsData] = useState([]);
     const [products, setProducts] = useState([]);
     const [profile, setProfile] = useState({
         headerTitle: '',
@@ -223,7 +216,7 @@ function Order2() {
     // State declarations
     const [search, setSearch] = useState('');
 
-    const [loading, setLoading] = useState(false);
+    const loading=false;
     const [loadingOrders,setLoadingOrders]=useState(true);
     const [ordersError,setOrdersError]=useState("");
     const ordersListRequestRef=useRef(0);
@@ -423,10 +416,6 @@ function Order2() {
         return () => { ordersListRequestRef.current += 1; };
     },[fetchOrders,fetchClients,fetchProducts]);
 
-    const handleSubOrderChange = (index, e) => {
-        handleSubOrderValueChange(index,e.target.name,e.target.value);
-    };
-
     const handleSubOrderValueChange=(index,name,value,record=null,field=null)=>{
         const updatedOrders=[...subOrders];
         const current={...(updatedOrders[index]||{}),customFields:{...((updatedOrders[index]||{}).customFields||{})}};
@@ -496,7 +485,6 @@ function Order2() {
         setFormData(applyFormulas(orderFormConfig.fields,next));
     };
 
-    const fieldFor=(fields,key)=>fields.find(field=>field.key===key)||{key,label:key,fieldType:"text",width:6,visible:true,order:0};
     const lookupRecordId=(field,values)=>{
         const idMapping=(field?.dataSource?.autoFill||[]).find(mapping=>mapping.sourceKey==="_id");
         if(!idMapping)return undefined;
@@ -619,156 +607,6 @@ function Order2() {
     }, [showModal]);
 
 
-
-    const handleInputChange = (e) => {
-        const { name, value } = e.target;
-
-
-        // if(subOrders.map((subOrder) => subOrder.orderName).includes(value)) {
-        //     console.log("if enter subOrders");
-        //     const selectedProduct = products.find(product => product.productName === value);
-        //     console.log(selectedProduct ," selected product if enter subOrders")
-        //     const updatedSubOrders = subOrders.map((subOrder, index) => {
-        //         if (subOrder.orderName === value) {
-        //             console.log("if if enter subOrders")
-        //             return {
-        //                 ...subOrder,
-        //                 unitPrice: selectedProduct ? selectedProduct.rate : subOrder.unitPrice,
-        //             };
-        //         }
-        //         return subOrder;
-        //     });
-        //     setSubOrders(updatedSubOrders);
-        //     setFormData({
-        //         ...formData,
-        //         subOrders: updatedSubOrders,
-        //     });
-        // } 
-        // else {
-        //     console.log("else enter subOrders")
-        //     const selectedProduct = products.find(product => product.productName === value);
-        //     console.log(selectedProduct ," selected product else enter subOrders")
-        //     const updatedSubOrders = subOrders.map((subOrder, index) => {
-        //         if (subOrder.orderName === value) {
-        //             console.log("else if enter subOrders")
-        //             return {
-        //                 ...subOrder,
-        //                 unitPrice: selectedProduct ? selectedProduct.rate : subOrder.unitPrice,
-        //             };
-        //         }
-        //         return subOrder;
-        //     });
-        //     setSubOrders(updatedSubOrders);
-        //     setFormData({
-        //         ...formData,
-        //         subOrders: updatedSubOrders,
-        //     });
-        // }
-
-        // if (name === "orderName") {
-        //     console.log("if enter");
-        //     const updatedSubOrders = subOrders.map((subOrder, index) => {
-        //         if (subOrder.orderName === value) {
-        //         console.log("if if enter")
-        //         const selectedProduct = products.find(product => product.productName === value);
-        //         console.log(selectedProduct ," selected product if if enter")
-        //         return {
-        //             ...subOrder,
-        //             unitPrice: selectedProduct ? selectedProduct.rate : subOrder.unitPrice,
-        //         };
-        //     }
-        //     return subOrder;
-        //     });
-        //     setSubOrders(updatedSubOrders);
-        //     setFormData({
-        //     ...formData,
-        //     subOrders: updatedSubOrders,
-        //     });
-        // }
-
-
-        // if (name === "orderName") {
-        //     console.log(name, value, "name value orderName");
-        //     const selectedProduct = products.find(product => product.productName === value);
-        //     if (selectedProduct) {
-        //     const updatedSubOrders = subOrders.map((subOrder, index) => ({
-        //         ...subOrder,
-        //         unitPrice: selectedProduct.rate || "",
-        //         orderName: value,
-        //     }));
-        //     // const updatedSubOrders = subOrders.map((subOrder, index) => {  
-        //         // if (index === editIndex) {
-        //         // return { ...subOrder, unitPrice: selectedProduct.rate || "" };
-        //         // }
-        //         // return subOrder;
-        //     // });
-        //     setSubOrders(updatedSubOrders);
-        //     console.log(updatedSubOrders, "updatedSubOrders");
-        //     setFormData({
-        //         ...formData,
-        //         orderName: value,
-        //         subOrders: updatedSubOrders,
-        //     });
-        //     }
-        // }
-
-        if (name === "companyName") {
-            const selectedClient = clients.find(client => client.companyName === value);
-            if (selectedClient) {
-                setFormData({
-                    ...formData,
-                    companyName: value,
-                    clientId: selectedClient._id || "",
-                    Address: selectedClient.address || "",
-                    State: selectedClient.state || "",
-                    City: selectedClient.city || "",
-                    pinCode: selectedClient.pinCode || "",
-                    stateCode: selectedClient.stateCode || "",
-                    gstNumber: selectedClient.gstNumber || "",
-                    paymentTerms: selectedClient.paymentTerms || "30",
-                    discountRate: selectedClient.discountRate || "0"
-                });
-            }
-        }
-        else {
-            setFormData({
-                ...formData,
-                // subOrders: subOrders,
-                [name]: value,
-            });
-        }
-
-
-
-        // else {
-        //     setFormData({
-        //         ...formData,
-        //         [name]: value,
-        //     });
-        // }
-
-        // if (name === "orderName") {
-        //     // const selectedProduct = products.find(product => product._id === value);
-        //     const selectedProduct = products.find(product => product.productName === value);
-        //     console.log(selectedProduct, "selectedProduct");
-
-        //     if (selectedProduct) {
-        //         setFormData({
-        //             ...formData,
-        //             orderName: value,
-        //             unitPrice: selectedProduct.rate || "",
-        //             // quantity: selectedProduct.quantity || "",
-        //             // shortPcs: selectedClient.shortPcs || "",
-        //         });
-        //     }
-        // }
-        // else {
-        //   setFormData({
-        //     ...formData,
-        //     [name]: value,
-        //   });
-        // }
-    };
 
     const orderTotals = useMemo(() => {
         const round = value => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
@@ -992,11 +830,6 @@ function Order2() {
         paymentHistoryRequestRef.current += 1;
         setNewPayment(emptyPaymentRecord());
         setShowPaymentModal(true);
-    };
-
-    const handleStatus = (order) => {
-        setEditingOrder(order);
-        setStatusModal(true);
     };
 
     const handleStatusChange = async (orderId, newStatus) => {
@@ -1348,9 +1181,6 @@ function Order2() {
         }
     };
 
-    const printKachuBill = (order) => {
-        window.open(`${linkone}/api/order/${order}/KachuBill`, "_blank");
-    };
     const printInvoice = async (order) => {
         const printWindow = window.open("", "_blank");
         if (!printWindow) {

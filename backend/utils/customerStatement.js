@@ -394,7 +394,7 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
   const sequence = { value: 0 }, receivableEvents = [], walletEvents = [], warnings = [];
   let excludedCancelledInvoices = 0, reconstructedCreditNotes = 0;
   let reconstructedInvoiceHistory = 0, reconstructedPaymentHistory = 0;
-  const activeOrders = [], orderIds = new Set(), currentOrderIds = new Set();
+  const currentOrderIds = new Set();
   const currentOwnerByOrderId = new Map();
   const currentCustomerId = String(client._id || "");
   const belongsToCurrentCustomer = order =>
@@ -402,10 +402,8 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
 
   for (const order of Array.isArray(orders) ? orders : []) {
     const orderId = String(order._id);
-    orderIds.add(orderId);
     currentOwnerByOrderId.set(orderId,String(order.clientId?._id || order.clientId || ""));
     if (order.status === "Cancelled") { excludedCancelledInvoices += 1; continue; }
-    activeOrders.push(order);
     const invoiceLedger = getInvoiceLedgerEvents(order, client._id, sequence);
     receivableEvents.push(...invoiceLedger.events);
     if (invoiceLedger.reconstructed) reconstructedInvoiceHistory += 1;

@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const Order = require("../models/Order2");
 const CreditNote = require("../models/CreditNote");
 const CreditNoteCounter = require("../models/CreditNoteCounter");
+const {getCreditNoteCounterKey,formatGeneratedCreditNoteNumber}=require("../utils/creditNoteNumbering");
 const auth = require('../middleware/auth');
 const { syncClientDataSafely } = require("../utils/syncClientData");
 const { exceedsCurrencyLimit, meetsCurrencyTarget } = require("../utils/currencyValidation");
@@ -290,17 +291,15 @@ async function getPreviouslyCredited(orderId, session, excludeCreditNoteId = nul
   return { map, total: round2(total) };
 }
 
-async function nextNumber(session) {
-  const year = new Date().getFullYear();
-  const counterKey = `CN-${year}`;
-
-  const counter = await CreditNoteCounter.findOneAndUpdate(
-    { _id: counterKey },
-    { $inc: { value: 1 } },
-    { new: true, upsert: true, setDefaultsOnInsert: true, session }
+async function nextNumber(session,userId) {
+  const year=new Date().getFullYear();
+  const counterKey=getCreditNoteCounterKey(userId,year);
+  const counter=await CreditNoteCounter.findOneAndUpdate(
+    {_id:counterKey},
+    {$inc:{value:1}},
+    {new:true,upsert:true,setDefaultsOnInsert:true,session}
   );
-
-  return `CN-${year}-${String(counter.value).padStart(5, "0")}`;
+  return formatGeneratedCreditNoteNumber(year,counter.value);
 }
 
 async function searchInvoiceRows(search, limit = 25, createdBy) {
@@ -446,19 +445,21 @@ router.get("/", auth, async (req, res) => {
 });
 
 /** GET /api/credit-notes/next-number */
-router.get("/next-number", auth, async (req, res) => {
-  try {
-    const year = new Date().getFullYear();
-    const key = `CN-${year}`;
-    const counter = await CreditNoteCounter.findOne({ _id: key }).lean();
-    const next = Number(counter?.value || 0) + 1;
+router.get("/next-number",auth,async(req,res)=>{
+  try{
+    const userId=getAuthenticatedUserId(req);
+    if(!userId)return res.status(401).json({message:"Authentication required."});
+    const year=new Date().getFullYear();
+    const key=getCreditNoteCounterKey(userId,year);
+    const counter=await CreditNoteCounter.findOne({_id:key}).lean();
+    const next=Number(counter?.value||0)+1;
     return res.json({
-      creditNoteNumber: `CN-${year}-${String(next).padStart(5, "0")}`,
-      reserved: false,
+      creditNoteNumber:formatGeneratedCreditNoteNumber(year,next),
+      reserved:false
     });
-  } catch (error) {
-    console.error("Credit note next-number error:", error);
-    return res.status(500).json({ message: "Unable to generate next number." });
+  }catch(error){
+    console.error("Credit note next-number error:",error);
+    return res.status(500).json({message:"Unable to generate next number."});
   }
 });
 
@@ -1084,10 +1085,11 @@ router.post("/", auth, async (req, res) => {
 
     const number = requestedNumber?.trim()
       ? requestedNumber.trim().toUpperCase()
-      : await nextNumber(session);
+      : await nextNumber(session,userId);
 
     const duplicate = await CreditNote.findOne({
-      creditNoteNumber: number,
+      createdBy:userId,
+      creditNoteNumber:number
     })
       .session(session)
       .lean();
@@ -1542,8 +1544,9 @@ router.put("/:id", auth, async (req, res) => {
     if (number.length > 16) throw new Error("Credit Note number cannot exceed 16 characters.");
 
     const duplicate = await CreditNote.findOne({
-      creditNoteNumber: number,
-      _id: { $ne: note._id },
+      createdBy:userId,
+      creditNoteNumber:number,
+      _id:{$ne:note._id}
     }).session(session).lean();
     if (duplicate) {
       const conflict = new Error("Credit Note number already exists.");

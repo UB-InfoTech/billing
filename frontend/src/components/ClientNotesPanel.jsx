@@ -1,4 +1,5 @@
-import React,{useCallback,useEffect,useState} from "react";
+import React,{useCallback,useEffect,useRef,useState} from "react";
+import {createRequestVersionTracker} from "../utils/requestVersion";
 import axios from "axios";
 import "./ClientNotesPanel.css";
 
@@ -17,20 +18,31 @@ export default function ClientNotesPanel({clientId,apiBase}){
  const [editingNote,setEditingNote]=useState(null);
  const [title,setTitle]=useState("");
  const [content,setContent]=useState("");
+ const requestTrackerRef=useRef(null);
+ if(!requestTrackerRef.current)requestTrackerRef.current=createRequestVersionTracker();
 
  const loadNotes=useCallback(async()=>{
   if(!clientId)return;
+  const requestId=requestTrackerRef.current.next();
   setLoading(true);setError("");
   try{
-   const response=await axios.get(apiBase+"/api/clients/"+clientId+"/activities",{...auth(),params:{limit:500}});
+   const response=await axios.get(apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities",{...auth(),params:{limit:500}});
+   if(!requestTrackerRef.current.isCurrent(requestId))return;
    const entries=Array.isArray(response.data?.activities)?response.data.activities:[];
    setNotes(entries.filter(item=>item.type==="note"&&item.source==="manual"));
   }catch(loadError){
-   setError(loadError.response?.data?.message||"Customer notes could not be loaded. Please try again.");
-  }finally{setLoading(false);}
+   if(requestTrackerRef.current.isCurrent(requestId)){
+    setError(loadError.response?.data?.message||"Customer notes could not be loaded. Please try again.");
+   }
+  }finally{
+   if(requestTrackerRef.current.isCurrent(requestId))setLoading(false);
+  }
  },[apiBase,clientId]);
 
- useEffect(()=>{loadNotes();},[loadNotes]);
+ useEffect(()=>{
+  loadNotes();
+  return ()=>requestTrackerRef.current?.invalidate();
+ },[loadNotes]);
 
  const resetComposer=()=>{setComposerOpen(false);setEditingNote(null);setTitle("");setContent("");};
  const startEdit=note=>{

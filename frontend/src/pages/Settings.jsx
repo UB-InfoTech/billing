@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from "react";
+import React,{lazy,Suspense,useEffect,useMemo,useState} from "react";
 import {useNavigate,useSearchParams} from "react-router-dom";
 import axios from "axios";
 import {
@@ -13,7 +13,7 @@ import {
   workflowActionFieldsFor
 } from "../config/noCodeCatalog";
 import {useSoftwareConfiguration} from "../hooks/useSoftwareConfiguration";
-import InvoicePrintBuilder from "../components/InvoicePrintBuilder";
+const InvoicePrintBuilder=lazy(()=>import("../components/InvoicePrintBuilder"));
 
 const apiBase=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
 const auth=()=>({headers:{"x-auth-token":localStorage.getItem("token")||""}});
@@ -1226,24 +1226,36 @@ export default function Settings(){
         </div>
       </div>
       {invoiceBuilderOpen&&invoiceConfig&&(
-        <InvoicePrintBuilder
-          design={invoiceConfig.design}
-          saving={invoiceSaving}
-          onChange={design=>setInvoiceConfig(previous=>({...previous,design}))}
-          onSave={async design=>{
-            try{
-              setInvoiceSaving(true);
-              setInvoiceError("");
-              const nextConfig={...invoiceConfig,design:{...design,enabled:true}};
-              const response=await axios.put(apiBase+"/api/invoice-config",nextConfig,auth());
-              setInvoiceConfig(response.data||nextConfig);
-              setInvoiceBuilderOpen(false);
-            }catch(saveError){
-              setInvoiceError(saveError.response?.data?.message||"Unable to save the invoice design.");
-            }finally{setInvoiceSaving(false);}
-          }}
-          onClose={()=>setInvoiceBuilderOpen(false)}
-        />
+        <Suspense fallback={
+          <div
+            className="position-fixed top-0 start-0 w-100 h-100 d-flex flex-column justify-content-center align-items-center bg-white"
+            style={{zIndex:1700}}
+            role="status"
+            aria-live="polite"
+          >
+            <span className="spinner-border text-primary mb-2" aria-hidden="true"/>
+            <span className="small text-secondary">Opening invoice designer…</span>
+          </div>
+        }>
+          <InvoicePrintBuilder
+            design={invoiceConfig.design}
+            saving={invoiceSaving}
+            onChange={design=>setInvoiceConfig(previous=>({...previous,design}))}
+            onSave={async design=>{
+              try{
+                setInvoiceSaving(true);
+                setInvoiceError("");
+                const nextConfig={...invoiceConfig,design:{...design,enabled:true}};
+                const response=await axios.put(apiBase+"/api/invoice-config",nextConfig,auth());
+                setInvoiceConfig(response.data||nextConfig);
+                setInvoiceBuilderOpen(false);
+              }catch(saveError){
+                setInvoiceError(saveError.response?.data?.message||"Unable to save the invoice design.");
+              }finally{setInvoiceSaving(false);}
+            }}
+            onClose={()=>setInvoiceBuilderOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

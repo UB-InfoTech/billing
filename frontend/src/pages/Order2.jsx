@@ -279,20 +279,11 @@ function Order2() {
     });
 
 
-    useEffect(() => {
-        fetchOrders();
-        fetchClients();
-        fetchProducts();
-        fetchProfile();
-        // fetchSuppliers();
-        // fetchMachines();
 
-        return () => { ordersListRequestRef.current += 1; };
-    }, []);
 
     const token = localStorage.getItem('token');
 
-    const fetchOrders = async () => {
+    const fetchOrders=useCallback(async () => {
         const requestId=++ordersListRequestRef.current;
         setLoadingOrders(true);
         setOrdersError("");
@@ -343,7 +334,7 @@ function Order2() {
         } finally {
             if(requestId===ordersListRequestRef.current)setLoadingOrders(false);
         }
-    };
+    },[linkone,token]);
 
 
     const crmInvoiceOpenRef=useRef("");
@@ -367,7 +358,7 @@ function Order2() {
     // OrderBillNo = profile.billNoPrefix + billNoSequence + billNoSuffix
 
 
-    const fetchProfile = async () => {
+    const fetchProfile=useCallback(async () => {
         try {
             const response = await axios.get(`${linkone}/api/profile`, {
                 headers: {
@@ -379,15 +370,15 @@ function Order2() {
         } catch (error) {
             console.error("Error fetching profile", error);
         }
-    };
-    useEffect(() => {
+    },[linkone,token]);
 
-        fetchProfile();
-
-    }, []);
     // const OrderBillNo = profile.billNoPrefix + profile.billNoSequence + profile.billNoSuffix;
 
-    const fetchClients = async () => {
+    useEffect(()=>{
+        fetchProfile();
+    },[fetchProfile]);
+
+    const fetchClients=useCallback(async () => {
         setClientsLoading(true);
         try {
             const response = await axios.get(linkone+"/api/clients", {
@@ -407,9 +398,9 @@ function Order2() {
         } finally {
             setClientsLoading(false);
         }
-    };
+    },[linkone,token]);
 
-    const fetchProducts = async () => {
+    const fetchProducts=useCallback(async () => {
         try {
             const response = await fetchAllProducts();
             setProducts(Array.isArray(response.data?.products) ? response.data.products : []);
@@ -420,7 +411,17 @@ function Order2() {
             );
             console.error('Error fetching invoice products', error);
         }
-    };
+    },[]);
+
+    useEffect(() => {
+        fetchOrders();
+        fetchClients();
+        fetchProducts();
+        // fetchSuppliers();
+        // fetchMachines();
+
+        return () => { ordersListRequestRef.current += 1; };
+    },[fetchOrders,fetchClients,fetchProducts]);
 
     const handleSubOrderChange = (index, e) => {
         handleSubOrderValueChange(index,e.target.name,e.target.value);

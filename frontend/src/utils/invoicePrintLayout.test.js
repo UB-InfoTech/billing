@@ -3183,6 +3183,35 @@ test("actual print audit accepts a valid page-by-page item distribution",()=>{
   assert.equal(result.hasErrors,false);
 });
 
+test("actual print audit blocks duplicated and missing item numbers when the row total still matches",()=>{
+  const pages=[
+    createPageDistributionAuditFixture(1,[1,2]),
+    createPageDistributionAuditFixture(2,[2,4],{expectedItemCount:2,firstItemNumber:2,lastItemNumber:4})
+  ];
+  const result=analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
+  const issue=result.warnings.find(item=>item.id==="invoice-item-sequence-mismatch");
+  assert.ok(issue);
+  assert.deepEqual(issue.renderedItemNumbers,[1,2,2,4]);
+  assert.deepEqual(issue.duplicateItemNumbers,[2]);
+  assert.deepEqual(issue.missingItemNumbers,[3]);
+  assert.equal(result.renderedInvoiceItemCount,result.expectedInvoiceItemCount);
+  assert.equal(result.hasErrors,true);
+});
+
+test("actual print audit blocks item rows rendered out of order across otherwise valid pages",()=>{
+  const pages=[
+    createPageDistributionAuditFixture(1,[1,3],{expectedItemCount:2,firstItemNumber:1,lastItemNumber:3}),
+    createPageDistributionAuditFixture(2,[2,4],{expectedItemCount:2,firstItemNumber:2,lastItemNumber:4})
+  ];
+  const result=analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
+  const issue=result.warnings.find(item=>item.id==="invoice-item-sequence-mismatch");
+  assert.ok(issue);
+  assert.deepEqual(issue.renderedItemNumbers,[1,3,2,4]);
+  assert.deepEqual(issue.duplicateItemNumbers,[]);
+  assert.deepEqual(issue.missingItemNumbers,[]);
+  assert.equal(result.hasErrors,true);
+});
+
 test("rendered closing-layout fixes never move locked or grouped elements",()=>{
  const makeBlocks=targetOverrides=>[
   {id:"items",type:"items_table",x:5,y:20,w:90,h:40},

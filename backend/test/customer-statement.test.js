@@ -563,6 +563,98 @@ test("invoice total changes and payments after a customer transfer stay with the
   assert.equal(current.receivables.reconcilesWithCustomerSummary,true);
 });
 
+
+test("replays chained invoice transfers in recorded order when effective dates are backdated",()=>{
+  const transferOrder={
+    ...order,
+    _id:"invoice-transfer-chain",
+    clientId:"customer-3",
+    roundOffFinalRevenue:100,
+    totalAmount:100,
+    payments:[],
+    financialHistory:[
+      {
+        eventType:"created",
+        effectiveAt:date("2026-01-01T09:00:00.000Z"),
+        recordedAt:date("2026-01-01T09:00:00.000Z"),
+        next:{
+          invoiceTotal:100,
+          clientId:"customer-1",
+          orderDate:date("2026-01-01T09:00:00.000Z"),
+          orderNumber:"INV-TRANSFER"
+        }
+      },
+      {
+        eventType:"edited",
+        // This audit event is recorded first even though its effective date
+        // was backdated to after the next transfer.
+        effectiveAt:date("2026-01-07T09:00:00.000Z"),
+        recordedAt:date("2026-01-05T09:00:00.000Z"),
+        previous:{
+          invoiceTotal:100,
+          clientId:"customer-1",
+          orderDate:date("2026-01-01T09:00:00.000Z"),
+          orderNumber:"INV-TRANSFER"
+        },
+        next:{
+          invoiceTotal:100,
+          clientId:"customer-2",
+          orderDate:date("2026-01-01T09:00:00.000Z"),
+          orderNumber:"INV-TRANSFER"
+        }
+      },
+      {
+        eventType:"edited",
+        effectiveAt:date("2026-01-04T09:00:00.000Z"),
+        recordedAt:date("2026-01-06T09:00:00.000Z"),
+        previous:{
+          invoiceTotal:100,
+          clientId:"customer-2",
+          orderDate:date("2026-01-01T09:00:00.000Z"),
+          orderNumber:"INV-TRANSFER"
+        },
+        next:{
+          invoiceTotal:100,
+          clientId:"customer-3",
+          orderDate:date("2026-01-01T09:00:00.000Z"),
+          orderNumber:"INV-TRANSFER"
+        }
+      }
+    ]
+  };
+  const statementFor=(customerId,outstanding,to="2026-01-08T00:00:00.000Z")=>
+    buildCustomerStatement({
+      client:{
+        ...client,
+        _id:customerId,
+        outstanding_balance:outstanding,
+        creditBalance:3,
+        creditBalanceAdjustment:3,
+        creditBalanceHistory:[]
+      },
+      orders:[transferOrder],
+      creditNotes:[],
+      fromDate:date("2026-01-01T00:00:00.000Z"),
+      toDate:date(to),
+      now:date("2026-01-08T00:00:00.000Z")
+    });
+
+  const firstCustomer=statementFor("customer-1",0);
+  const secondCustomer=statementFor("customer-2",0);
+  const thirdCustomer=statementFor("customer-3",100);
+  assert.equal(firstCustomer.receivables.closingBalance,0);
+  assert.equal(secondCustomer.receivables.closingBalance,0);
+  assert.equal(thirdCustomer.receivables.openingBalance,0);
+  assert.equal(thirdCustomer.receivables.closingBalance,100);
+  assert.equal(thirdCustomer.receivables.currentOutstanding,100);
+  assert.equal(thirdCustomer.receivables.reconcilesWithCustomerSummary,true);
+
+  const secondBeforeFinalTransfer=statementFor("customer-2",0,"2026-01-05T23:59:59.999Z");
+  const thirdBeforeFinalTransfer=statementFor("customer-3",100,"2026-01-05T23:59:59.999Z");
+  assert.equal(secondBeforeFinalTransfer.receivables.closingBalance,100);
+  assert.equal(thirdBeforeFinalTransfer.receivables.closingBalance,0);
+});
+
 test("customer statement invoice transfer query branches have tenant-scoped date indexes",()=>{
   const Order=require("../models/Order2");
   const indexes=Order.schema.indexes().map(([keys,options])=>({keys,options}));

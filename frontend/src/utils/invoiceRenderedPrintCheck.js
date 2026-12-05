@@ -1336,12 +1336,23 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       });
     });
   });
-  if(measurements.fontSetStatus==="loading"){
+  const loadingFontFaces=(Array.isArray(measurements.fontFaces)?measurements.fontFaces:[])
+    .filter(face=>String(face?.status||"").toLowerCase()==="loading")
+    .map(face=>{
+      const family=String(face?.family||"").replace(/^["']|["']$/g,"").trim().toLowerCase();
+      return {face,family,usage:measuredFontFamilies.get(family)};
+    })
+    .filter(item=>item.family&&item.usage);
+  if(measurements.fontSetStatus==="loading"||loadingFontFaces.length){
+    const firstLoadingFont=loadingFontFaces[0];
     addWarning(warnings,{
       id:"invoice-fonts-still-loading",
-      severity:"warning",
+      severity:"error",
       title:"Invoice fonts are still loading",
-      detail:"The browser has not finished loading all invoice fonts. Reopen the actual preview after the fonts finish loading so text wrapping and spacing can be checked accurately."
+      detail:"The browser has not finished loading the font files used by this invoice. Text wrapping and page breaks cannot be verified reliably yet. Printing is paused; use “Wait and recheck” after the fonts have had more time to load.",
+      pageNumber:firstLoadingFont?.usage?.pageNumber,
+      blockId:firstLoadingFont?.usage?.blockId,
+      fontFamilies:loadingFontFaces.map(item=>item.face?.family).filter(Boolean)
     });
   }
   (Array.isArray(measurements.fontFaces)?measurements.fontFaces:[])

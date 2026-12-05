@@ -76,7 +76,7 @@ const protectedPage=Component=>(
   <ProtectedRoute>
     <RouteErrorBoundary>
       <Suspense fallback={<RouteLoading/>}>
-        <Component/>
+        {React.createElement(Component)}
       </Suspense>
     </RouteErrorBoundary>
   </ProtectedRoute>

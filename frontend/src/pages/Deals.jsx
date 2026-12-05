@@ -149,7 +149,7 @@ export default function Deals(){
   loadClients();
  },[pipeline,clients,loadClients]);
 
- const openEditDeal=deal=>{
+ const openEditDeal=useCallback(deal=>{
   const clientId=deal.clientId&&typeof deal.clientId==="object"?deal.clientId._id:deal.clientId;
   setEditingId(String(deal._id));
   setDraft({
@@ -166,7 +166,9 @@ export default function Deals(){
   setActivitySubject("");setActivityDescription("");setActivityDueAt("");setActivityType("note");
   loadClients();
   loadDealActivities(String(deal._id));
- };
+ },[loadClients,loadDealActivities]);
+
+
 
  useEffect(()=>{
   const clientId=searchParams.get("clientId");
@@ -187,7 +189,7 @@ export default function Deals(){
   params.delete("dealId");
   setSearchParams(params,{replace:true});
   openEditDeal(deal);
- },[deals,loading,searchParams,setSearchParams]);
+ },[deals,loading,searchParams,setSearchParams,openEditDeal]);
 
  const filteredDeals=useMemo(()=>{
   const needle=search.trim().toLowerCase();

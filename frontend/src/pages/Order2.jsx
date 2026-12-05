@@ -67,6 +67,7 @@ function Order2() {
         eWayUserName: '',
         eWayPassword: ''
     });
+    const OrderBillNo=(profile.billNoPrefix||"")+profile.billNoSequence+(profile.billNoSuffix||"");
    
     const [showModal, setShowModal] = useState(false);
     const [invoiceFormStep,setInvoiceFormStep]=useState("details");
@@ -87,6 +88,24 @@ function Order2() {
         setInvoiceFormStep(step);
         document.getElementById("invoice-step-"+step)?.scrollIntoView({behavior:"smooth",block:"start"});
     };
+
+
+
+
+
+
+    const orderFormConfig=useFormConfiguration("orders.form",ORDER_FORM_FIELDS);
+    const orderItemConfig=useFormConfiguration("orders.items",ORDER_ITEM_FIELDS);
+    const paymentFormConfig=useFormConfiguration("orders.payments",PAYMENT_FORM_FIELDS);
+    const emptyOrderItem=useCallback(()=>buildConfiguredDefaults({designNumber:"",orderName:"",productId:null,hsnCode:0,qtyUnit:"PCS",quantity:0,cut:0,MTR:0,unitPrice:0,shortPcs:0,customFields:{}},orderItemConfig.fields),[orderItemConfig.fields]);
+    const emptyPaymentRecord=useCallback(()=>buildConfiguredDefaults({amount:"",method:"Cash",amountReference:"",paymentDate:formatDateInput(new Date()),customFields:{}},paymentFormConfig.fields),[paymentFormConfig.fields]);
+    const emptyOrder=useCallback(()=>buildConfiguredDefaults({orderDate:new Date(),orderNumber:OrderBillNo,lrNo:"",challanNumber:"",Address:"",State:"",City:"",pinCode:"",stateCode:"",clientId:"",gstNumber:"",companyName:"",subOrders:[],status:"Pending",paymentTerms:"30",taxPercentage:5,discountRate:0,note:"",customFields:{}},orderFormConfig.fields),[orderFormConfig.fields,OrderBillNo]);
+    const linkedOrderSources=useMemo(()=>Array.from(new Set([
+        ...orderFormConfig.fields.map(field=>field.dataSource?.resource).filter(Boolean),
+        ...orderItemConfig.fields.map(field=>field.dataSource?.resource).filter(Boolean),
+        ...paymentFormConfig.fields.map(field=>field.dataSource?.resource).filter(Boolean)
+    ])),[orderFormConfig.fields,orderItemConfig.fields,paymentFormConfig.fields]);
+    const {records:linkedRecords,searchRecords:searchLinkedRecords}=useNoCodeDataSources(linkedOrderSources);
 
     useEffect(()=>{
         const customize=searchParams.get("customize");
@@ -117,7 +136,8 @@ function Order2() {
             searchParams.delete("productId");
             setSearchParams(searchParams,{replace:true});
         }
-    },[searchParams,setSearchParams]);
+    },[searchParams,setSearchParams,emptyOrder,emptyOrderItem]);
+
     useEffect(()=>{
         if(!crmPrefillClientId||!showModal||!clients.length)return;
         const client=clients.find(item=>String(item._id)===String(crmPrefillClientId));
@@ -153,20 +173,9 @@ function Order2() {
         setSubOrders([firstItem]);
         setFormData(previous=>({...previous,subOrders:[firstItem]}));
         setCrmPrefillProductId("");
-    },[crmPrefillProductId,showModal,products]);
+    },[crmPrefillProductId,showModal,products,emptyOrderItem]);
 
-    const orderFormConfig=useFormConfiguration("orders.form",ORDER_FORM_FIELDS);
-    const orderItemConfig=useFormConfiguration("orders.items",ORDER_ITEM_FIELDS);
-    const paymentFormConfig=useFormConfiguration("orders.payments",PAYMENT_FORM_FIELDS);
-    const emptyOrderItem=()=>buildConfiguredDefaults({designNumber:"",orderName:"",productId:null,hsnCode:0,qtyUnit:"PCS",quantity:0,cut:0,MTR:0,unitPrice:0,shortPcs:0,customFields:{}},orderItemConfig.fields);
-    const emptyPaymentRecord=()=>buildConfiguredDefaults({amount:"",method:"Cash",amountReference:"",paymentDate:formatDateInput(new Date()),customFields:{}},paymentFormConfig.fields);
-    const emptyOrder=()=>buildConfiguredDefaults({orderDate:new Date(),orderNumber:OrderBillNo,lrNo:"",challanNumber:"",Address:"",State:"",City:"",pinCode:"",stateCode:"",clientId:"",gstNumber:"",companyName:"",subOrders:[],status:"Pending",paymentTerms:"30",taxPercentage:5,discountRate:0,note:"",customFields:{}},orderFormConfig.fields);
-    const linkedOrderSources=useMemo(()=>Array.from(new Set([
-        ...orderFormConfig.fields.map(field=>field.dataSource?.resource).filter(Boolean),
-        ...orderItemConfig.fields.map(field=>field.dataSource?.resource).filter(Boolean),
-        ...paymentFormConfig.fields.map(field=>field.dataSource?.resource).filter(Boolean)
-    ])),[orderFormConfig.fields,orderItemConfig.fields,paymentFormConfig.fields]);
-    const {records:linkedRecords,searchRecords:searchLinkedRecords}=useNoCodeDataSources(linkedOrderSources);
+
     const [editingOrder, setEditingOrder] = useState(null);
     const [viewingOrder,setViewingOrder]=useState(null);
     const [invoiceDetailPayments,setInvoiceDetailPayments]=useState([]);
@@ -377,7 +386,6 @@ function Order2() {
 
     }, []);
     // const OrderBillNo = profile.billNoPrefix + profile.billNoSequence + profile.billNoSuffix;
-    const OrderBillNo = (profile.billNoPrefix || '') + profile.billNoSequence + (profile.billNoSuffix || '');
 
     const fetchClients = async () => {
         setClientsLoading(true);

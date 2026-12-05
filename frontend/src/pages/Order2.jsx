@@ -1021,20 +1021,16 @@ function Order2() {
     };
 
 
-    useEffect(() => {
-        // setLoading(true);
-        if (showPaymentModal) fetchPayments();
-        // setLoading(false);
-    }, [showPaymentModal]);
 
-    const fetchPayments = async () => {
+
+    const fetchPayments=useCallback(async () => {
         const currentOrderId = editingOrder?._id;
         if (!currentOrderId) return false;
         const requestId = ++paymentHistoryRequestRef.current;
         setPaymentsLoading(true);
         setPaymentsLoadError("");
         try {
-            const response = await axios.get(`${linkone}/api/order/orders/${currentOrderId}/payments`, authConfig());
+            const response = await axios.get(`${linkone}/api/order/orders/${currentOrderId}/payments`, {headers:{"x-auth-token":localStorage.getItem("token")||""}});
             if (requestId !== paymentHistoryRequestRef.current) return false;
             setPayments(Array.isArray(response.data) ? response.data : []);
             return true;
@@ -1048,7 +1044,13 @@ function Order2() {
         } finally {
             if (requestId === paymentHistoryRequestRef.current) setPaymentsLoading(false);
         }
-    };
+    },[editingOrder?._id,linkone]);
+
+    useEffect(()=>{
+        if(showPaymentModal)fetchPayments();
+    },[showPaymentModal,fetchPayments]);
+
+
 
     const loadInvoiceDetailPayments=useCallback(async invoiceId=>{
         if(!invoiceId)return false;

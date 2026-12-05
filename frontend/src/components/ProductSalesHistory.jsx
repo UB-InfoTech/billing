@@ -46,9 +46,9 @@ export default function ProductSalesHistory({product,onClose}){
       :error?<div className="alert alert-warning" role="alert">{error}</div>
       :<>
        <div className="row g-2 mb-3">
-        <div className="col-4"><div className="rounded border p-3 h-100"><div className="small text-muted">Invoices</div><strong className="fs-5">{invoiceCount.toLocaleString("en-IN")}</strong></div></div>
-        <div className="col-4"><div className="rounded border p-3 h-100"><div className="small text-muted">Units sold</div><strong className="fs-5">{totalUnits.toLocaleString("en-IN",{maximumFractionDigits:2})}</strong></div></div>
-        <div className="col-4"><div className="rounded border p-3 h-100"><div className="small text-muted">Still due</div><strong className="fs-5">{money(totalDue)}</strong></div></div>
+        <div className="col-12 col-sm-4"><div className="rounded border p-3 h-100"><div className="small text-muted">Invoices</div><strong className="fs-5">{invoiceCount.toLocaleString("en-IN")}</strong></div></div>
+        <div className="col-12 col-sm-4"><div className="rounded border p-3 h-100"><div className="small text-muted">Units sold</div><strong className="fs-5">{totalUnits.toLocaleString("en-IN",{maximumFractionDigits:2})}</strong></div></div>
+        <div className="col-12 col-sm-4"><div className="rounded border p-3 h-100"><div className="small text-muted">Still due</div><strong className="fs-5">{money(totalDue)}</strong></div></div>
        </div>
        {!invoices.length?<div className="text-center py-4">
         <div className="fs-2 text-secondary mb-2"><i className="bi bi-receipt"/></div>

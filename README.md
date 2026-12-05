@@ -556,6 +556,14 @@ node scripts/migrate-product-identifiers-to-workspace-unique.js
 
 This enforces business-scoped uniqueness for product codes, serial numbers, and non-empty barcodes. The migration stops before creating indexes if it finds existing duplicate barcodes, and it does not change or delete those products. Review and resolve the examples first, then rerun the migration. Verify the output and the target database before deploying; do not run it against an unintended database.
 
+**Existing installations — one-time customer statement index migration:** back up the target database first. With the backend `.env` pointing to the intended database, run:
+
+```bash
+npm run migrate:customer-statement-indexes
+```
+
+This creates tenant-scoped indexes for invoice history transferred between customers and for the Credit Note lookups used by customer account statements. The migration is safe to rerun: it skips index key patterns that already exist, and it does not modify business records. Run it once on each production database before relying on the faster statement lookups, and verify the output and target database before deploying.
+
 Start backend:
 
 ```bash

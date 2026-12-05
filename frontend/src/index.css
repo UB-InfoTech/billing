@@ -6194,10 +6194,43 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
     padding:10mm!important;
     background:#fff!important;
   }
-  .customer-statement-section,.customer-statement-notes{break-inside:avoid;border-color:#ccd4dd}
-  .customer-statement-table{min-width:0!important;font-size:9px!important}
-  .customer-statement-table th,.customer-statement-table td{padding:4px!important}
-  .customer-statement-table-wrap{overflow:visible!important}
+  .customer-statement-heading,
+  .customer-statement-total,
+  .customer-statement-notes{
+    break-inside:avoid;
+    page-break-inside:avoid
+  }
+  /* Always print the complete ledger table, even when the statement was
+     opened at a phone-sized viewport where responsive.css hides it. */
+  .customer-statement-table-wrap{
+    display:block!important;
+    width:100%!important;
+    overflow:visible!important
+  }
+  .customer-statement-mobile-list{display:none!important}
+  .customer-statement-table{
+    display:table!important;
+    width:100%!important;
+    min-width:0!important;
+    font-size:9px!important;
+    border-collapse:collapse!important
+  }
+  .customer-statement-table thead{display:table-header-group!important}
+  .customer-statement-table tbody{display:table-row-group!important}
+  .customer-statement-table tr{
+    break-inside:avoid;
+    page-break-inside:avoid
+  }
+  .customer-statement-table th,
+  .customer-statement-table td{
+    padding:4px!important;
+    vertical-align:top
+  }
+  .customer-statement-section{
+    break-inside:auto!important;
+    page-break-inside:auto!important;
+    border-color:#ccd4dd
+  }
 }
 
 

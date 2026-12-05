@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {createRequestVersionTracker} from "../utils/requestVersion";
+import {createInFlightRequestGate} from "../utils/inFlightRequestGate";
 import {useNavigate} from "react-router-dom";
 import axios from "axios";
 import "./ClientActivityPanel.css";
@@ -71,7 +72,9 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  const [activities,setActivities]=useState([]);
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
- const [updatingId,setUpdatingId]=useState("");
+ const [updatingIds,setUpdatingIds]=useState([]);
+ const followUpRequestsRef=useRef(null);
+ if(!followUpRequestsRef.current)followUpRequestsRef.current=createInFlightRequestGate();
  const [error,setError]=useState("");
  const [filter,setFilter]=useState("all");
  const [limit,setLimit]=useState(100);
@@ -159,8 +162,10 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  };
 
  const updateFollowUp=async(activity,status)=>{
+  const requestKey=String(activity.source)+":"+String(activity.sourceId||"");
+  if(!followUpRequestsRef.current.begin(requestKey))return;
+  setUpdatingIds(followUpRequestsRef.current.snapshot());
   setError("");
-  setUpdatingId(String(activity.sourceId));
   try{
    const endpoint=activity.source==="deal_activity"&&activity.dealId
     ?apiBase+"/api/deals/"+encodeURIComponent(activity.dealId)+"/activities/"+encodeURIComponent(activity.sourceId)
@@ -172,7 +177,8 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   }catch(updateError){
    setError(updateError.response?.data?.message||"The reminder could not be updated.");
   }finally{
-   setUpdatingId("");
+   followUpRequestsRef.current.complete(requestKey);
+   setUpdatingIds(followUpRequestsRef.current.snapshot());
   }
  };
 
@@ -212,11 +218,11 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
     <form className="client-activity-composer" onSubmit={submitActivity}>
      <div className="client-activity-composer-title">
       <div><strong>What would you like to record?</strong><span>Choose the type, add a short title and save.</span></div>
-      <button type="button" className="btn-close" aria-label="Close activity form" onClick={resetComposer}/>
+      <button type="button" className="btn-close" aria-label="Close activity form" onClick={resetComposer} disabled={saving}/>
      </div>
      <div className="client-activity-type-options" role="group" aria-label="Activity type">
       {(mode==="activities"?ACTIVITY_TYPES.filter(item=>item.value!=="note"):ACTIVITY_TYPES).map(item=>(
-       <button type="button" key={item.value} className={type===item.value?"is-selected":""} onClick={()=>setType(item.value)}>
+       <button type="button" key={item.value} className={type===item.value?"is-selected":""} onClick={()=>setType(item.value)} disabled={saving}>
         <i className={"bi "+item.icon}></i>{item.label}
        </button>
       ))}
@@ -224,23 +230,23 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
      <div className="row g-3">
       <div className="col-12">
        <label className="form-label" htmlFor="client-activity-subject">Title</label>
-       <input id="client-activity-subject" className="form-control" maxLength={160} value={subject} onChange={event=>setSubject(event.target.value)} placeholder={type==="task"?"Example: Send the revised quotation":type==="call"?"Example: Discussed delivery date":type==="follow_up"?"Example: Call about pending payment":"Write a short summary"} required autoFocus/>
+       <input id="client-activity-subject" className="form-control" maxLength={160} value={subject} onChange={event=>setSubject(event.target.value)} disabled={saving} placeholder={type==="task"?"Example: Send the revised quotation":type==="call"?"Example: Discussed delivery date":type==="follow_up"?"Example: Call about pending payment":"Write a short summary"} required autoFocus/>
       </div>
       <div className="col-12">
        <label className="form-label" htmlFor="client-activity-description">Details <span className="text-secondary fw-normal">(optional)</span></label>
-       <textarea id="client-activity-description" className="form-control" rows={2} maxLength={4000} value={description} onChange={event=>setDescription(event.target.value)} placeholder="Add details, decisions or next steps..."/>
+       <textarea id="client-activity-description" className="form-control" rows={2} maxLength={4000} value={description} onChange={event=>setDescription(event.target.value)} disabled={saving} placeholder="Add details, decisions or next steps..."/>
       </div>
       {needsDueDate&&(
        <div className="col-md-6">
         <label className="form-label" htmlFor="client-activity-due">Remind me by <span className="text-secondary fw-normal">(optional)</span></label>
-        <input id="client-activity-due" className="form-control" type="datetime-local" min={localDateTimeValue(new Date())} value={dueAt} onChange={event=>setDueAt(event.target.value)}/>
+        <input id="client-activity-due" className="form-control" type="datetime-local" min={localDateTimeValue(new Date())} value={dueAt} onChange={event=>setDueAt(event.target.value)} disabled={saving}/>
        </div>
       )}
       <div className="col-12">
-       <button type="button" className="client-activity-date-toggle" onClick={()=>setShowPastDate(value=>!value)}>
+       <button type="button" className="client-activity-date-toggle" onClick={()=>setShowPastDate(value=>!value)} disabled={saving}>
         <i className="bi bi-calendar3"></i>{showPastDate?"Hide activity date":"Record an earlier activity"}
        </button>
-       {showPastDate&&<input aria-label="Activity date" className="form-control client-activity-past-date" type="datetime-local" value={occurredAt} onChange={event=>setOccurredAt(event.target.value)}/>}
+       {showPastDate&&<input aria-label="Activity date" className="form-control client-activity-past-date" type="datetime-local" value={occurredAt} onChange={event=>setOccurredAt(event.target.value)} disabled={saving}/>}
       </div>
      </div>
      <div className="client-activity-composer-footer">
@@ -280,6 +286,8 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
      <div className="client-activity-timeline">
       {visibleActivities.map(activity=>{
        const isOpen=activity.status==="open";
+       const updateKey=String(activity.source)+":"+String(activity.sourceId||"");
+       const isUpdating=updatingIds.includes(updateKey);
        const statusLabel=activity.status==="completed"?"Done":activity.status==="cancelled"?"Cancelled":"To do";
        const linked=["invoice","payment","credit_note","calendar","expense","deal"].includes(activity.source)&&Boolean(activity.sourceId)
         ||activity.source==="deal_activity"&&Boolean(activity.dealId);
@@ -304,8 +312,8 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
            <div className="client-activity-task-actions">
             <span className={"client-activity-task-state "+(isOpen?"is-open":activity.status==="completed"?"is-complete":"is-cancelled")}>{statusLabel}</span>
             {isOpen
-             ?<button type="button" className="btn btn-sm btn-outline-success" disabled={updatingId===String(activity.sourceId)} onClick={()=>updateFollowUp(activity,"completed")}>{updatingId===String(activity.sourceId)?"Saving...":"Mark done"}</button>
-             :<button type="button" className="btn btn-sm btn-light border" disabled={updatingId===String(activity.sourceId)} onClick={()=>updateFollowUp(activity,"open")}>Reopen</button>}
+             ?<button type="button" className="btn btn-sm btn-outline-success" disabled={isUpdating} onClick={()=>updateFollowUp(activity,"completed")}>{isUpdating?"Saving...":"Mark done"}</button>
+             :<button type="button" className="btn btn-sm btn-light border" disabled={isUpdating} onClick={()=>updateFollowUp(activity,"open")}>Reopen</button>}
            </div>
           )}
          </div>

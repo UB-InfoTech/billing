@@ -743,7 +743,40 @@ test("actual print audit flags only failed fonts that are used and unresolved in
   assert.equal(audit.warnings.some(issue=>issue.id.includes("unused-font")),false);
   assert.ok(audit.warnings.some(issue=>issue.id==="broken-invoice-background-1-0"));
   assert.ok(audit.warnings.some(issue=>issue.id==="incomplete-image-1-logo-0"));
-  assert.equal(audit.hasErrors,false,"asset readiness warnings do not alter invoice calculations or block printing");
+  assert.equal(audit.hasErrors,false,"settled failed-font and image warnings do not alter invoice calculations or block printing");
+});
+
+test("actual print audit blocks printing while a used invoice font is still loading",()=>{
+  const audit=analyzeRenderedInvoiceMetrics({
+    fontSetStatus:"loaded",
+    fontFaces:[{family:"Invoice Sans",status:"loading"}],
+    pages:[{
+      pageNumber:1,width:793.7,height:1122.5,
+      blocks:[{
+        id:"company-name",type:"field",label:"Business name",
+        fontFamily:'"Invoice Sans", Arial, sans-serif',
+        rows:[]
+      }]
+    }]
+  });
+  const issue=audit.warnings.find(item=>item.id==="invoice-fonts-still-loading");
+  assert.ok(issue);
+  assert.equal(issue.severity,"error");
+  assert.equal(issue.blockId,"company-name");
+  assert.equal(issue.pageNumber,1);
+  assert.equal(audit.hasErrors,true);
+});
+
+test("actual print audit blocks printing while the browser font set remains loading",()=>{
+  const audit=analyzeRenderedInvoiceMetrics({
+    fontSetStatus:"loading",
+    fontFaces:[],
+    pages:[{pageNumber:1,width:793.7,height:1122.5,blocks:[]}]
+  });
+  const issue=audit.warnings.find(item=>item.id==="invoice-fonts-still-loading");
+  assert.ok(issue);
+  assert.equal(issue.severity,"error");
+  assert.equal(audit.hasErrors,true);
 });
 
 test("rendered page measurements read visible page counters and continuation captions",()=>{

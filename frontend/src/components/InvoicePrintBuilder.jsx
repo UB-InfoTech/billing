@@ -541,7 +541,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setCoordinatedPrintPreviewReady(false);
     setCoordinatedPrintPreviewAudit(null);
     try{
-      const assetReadiness=await waitForInvoicePreviewAssets(previewDocument);
+      const assetReadiness=await waitForInvoicePreviewAssets(previewDocument,{timeoutMs:assetWaitTimeoutMs});
       const previewWindow=frame.contentWindow;
       if(previewWindow?.requestAnimationFrame){
         await new Promise(resolve=>previewWindow.requestAnimationFrame(()=>previewWindow.requestAnimationFrame(resolve)));
@@ -599,7 +599,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setPageRebalanceMessage("");
   };
 
-  const handleActualPreviewLoad=async event=>{
+  const handleActualPreviewLoad=async(event,assetWaitTimeoutMs=4000)=>{
     const frame=event.currentTarget;
     const previewDocument=frame.contentDocument;
     const documentHtml=previewDocument?.documentElement?.innerHTML||"";
@@ -617,16 +617,23 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       const measurements=measureRenderedInvoiceDocument(previewDocument);
       const audit=analyzeRenderedInvoiceMetrics(measurements,{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation,printMargins:activeTemplate.printMargins||{}});
       const warnings=[...audit.warnings,...analyzeInvoicePagination(measurements.pages)];
-      if(assetReadiness.timedOut){
-        const pendingAssets=[];
-        if(assetReadiness.fontsPending)pendingAssets.push("invoice fonts");
-        if(assetReadiness.pendingImageCount)pendingAssets.push(assetReadiness.pendingImageCount+" image"+(assetReadiness.pendingImageCount===1?"":"s"));
+      if(assetReadiness.fontsPending){
+        const fontIssue=warnings.find(issue=>issue.id==="invoice-fonts-still-loading");
+        if(fontIssue)fontIssue.severity="error";
+        else warnings.unshift({
+          id:"invoice-fonts-still-loading",
+          severity:"error",
+          title:"Invoice fonts are still loading",
+          detail:"The font files did not finish loading within "+assetReadiness.timeoutMs+" ms. Text fit and page breaks cannot be verified reliably yet. Printing is paused; use “Wait and recheck” to measure again after the fonts have had more time to load."
+        });
+      }
+      if(assetReadiness.timedOut&&assetReadiness.pendingImageCount>0){
         warnings.unshift({
-          id:"invoice-preview-assets-still-loading",
+          id:"invoice-preview-images-still-loading",
           severity:"warning",
-          title:"Some print assets are still loading",
-          detail:(pendingAssets.length?pendingAssets.join(" and "):"Some preview assets")+
-            " did not finish loading within "+assetReadiness.timeoutMs+" ms. The preview was measured anyway; check the affected assets and reopen Actual print before printing."
+          title:"Some invoice images are still loading",
+          detail:assetReadiness.pendingImageCount+" image"+(assetReadiness.pendingImageCount===1?"":"s")+
+            " did not finish decoding within "+assetReadiness.timeoutMs+" ms. The preview was measured anyway; check the affected image before printing."
         });
       }
       setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error"),measurementPages:measurements.pages});
@@ -637,6 +644,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     }
   };
 
+
+  const recheckActualPrintPreview=()=>{
+    const frame=printPreviewFrameRef.current;
+    if(!frame||!printPreviewReady)return;
+    void handleActualPreviewLoad({currentTarget:frame},10000);
+  };
 
   const applyMeasuredPageRebalance=async()=>{
     const plan=measuredPageRebalancePlan;
@@ -3750,6 +3763,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                         const shrinkableWarnings=["Text or totals may be clipped","Item table may be too wide","An item cell is clipped","An item row is taller than planned","An item row overlaps invoice closing details","An item row exceeds the table area","An item row extends beyond the page","Blank table content may be clipped","Invoice items exceed their allocated page space"];
                         const canReduceText=issueBlock&&issueBlock.visible!==false&&["field","text","totals","blank_table"].includes(issue.blockType)&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
                         const canOptimizeColumn=Boolean(issueBlock&&issueBlock.type==="items_table"&&issue.title==="An invoice item row is taller than planned"&&issue.columnKey&&issue.actualLines>issue.estimatedLines&&buildInvoiceColumnOptimizationPreview(issueBlock,issue,previewColumns));
+                        const canRecheckFonts=issue.id==="invoice-fonts-still-loading";
                         return <li key={issue.id||index} className={issue.severity==="error"?"is-error":"is-warning"}>
                           <div className="invoice-builder-rendered-finding-meta">
                             <span className={issue.severity==="error"?"is-error":"is-warning"}>{issue.severity==="error"?"Critical":"Warning"}</span>
@@ -3762,6 +3776,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                             {issue.overlappingBlockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.overlappingBlockId);closeActualPrintPreview();}}><i className="bi bi-layers me-1"/>Edit overlapping element</button>}
                             {canReduceText&&<button type="button" className="btn btn-outline-primary" onClick={()=>{const result=reduceInvoiceBlockFontSize(activeTemplate.blocks,issue.blockId,1);if(result.changed){updateActive({blocks:result.blocks});selectSingleBlock(issue.blockId);closeActualPrintPreview();setMessage("Text size reduced by up to 1 pt. Reopen Actual print to check the result. Use Undo to restore the previous size.");}}}><i className="bi bi-type me-1"/>Reduce text by up to 1 pt</button>}
                             {canOptimizeColumn&&<button type="button" className="btn btn-outline-primary" onClick={()=>openColumnOptimizationPreview(issue)}><i className="bi bi-layout-three-columns me-1"/>Compare column widths</button>}
+                            {canRecheckFonts&&<button type="button" className="btn btn-outline-primary" onClick={recheckActualPrintPreview} disabled={!printPreviewReady}><i className="bi bi-arrow-repeat me-1"/>Wait and recheck</button>}
                           </div>
                         </li>;
                       })}</ul>

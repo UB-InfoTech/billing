@@ -562,7 +562,7 @@ This enforces business-scoped uniqueness for product codes, serial numbers, and 
 npm run migrate:customer-statement-indexes
 ```
 
-This creates tenant-scoped indexes for invoice history transferred between customers and for the Credit Note lookups used by customer account statements. The migration is safe to rerun: it skips index key patterns that already exist, and it does not modify business records. Run it once on each production database before relying on the faster statement lookups, and verify the output and target database before deploying.
+This creates tenant-scoped indexes for invoice history transferred between customers, customer statement Credit Note lookups, and the recent-invoice/expense lookups used by the CRM activity timeline. The migration is safe to rerun: it skips index key patterns that already exist, and it does not modify business records. Run it once on each production database before relying on the faster statement lookups, and verify the output and target database before deploying.
 
 Start backend:
 

@@ -23,7 +23,7 @@ import infoSVG from '../assets/info.svg';
 import DynamicTable from "../components/DynamicTable";
 import {getDateRangeBoundary} from "../utils/dateInput";
 import FinancialMetrics from "../components/FinancialMetrics";
-import {matchesSalesAnalyticsFilters} from "../utils/salesAnalyticsUtils";
+import {matchesSalesAnalyticsFilters,toggleVisibleSalesSelection} from "../utils/salesAnalyticsUtils";
 
 // Register Chart.js components
 ChartJS.register(
@@ -629,45 +629,52 @@ const SalesAnalytics = () => {
   };
 
   // Row Selection Handlers
-  const toggleSelectOrder = (orderId) => {
-    setSelectedOrders(prev =>
-      prev.includes(orderId) ? prev.filter(id => id !== orderId) : [...prev, orderId]
+  const toggleSelectOrder = orderId => {
+    if(orderId===null||orderId===undefined||orderId==="")return;
+    const selectedId=String(orderId);
+    setSelectedOrders(previous=>
+      previous.some(id=>String(id)===selectedId)
+        ?previous.filter(id=>String(id)!==selectedId)
+        :[...previous,selectedId]
     );
   };
 
   const toggleSelectAll = () => {
-    if (selectedOrders.length === filteredOrders.length) {
-      setSelectedOrders([]);
-    } else {
-      setSelectedOrders(filteredOrders.map(order => order._id));
-    }
+    setSelectedOrders(previous=>toggleVisibleSalesSelection(previous,currentOrders));
   };
 
-  // Export Filtered Data to CSV
-  const exportFilteredToCSV = () => {
-    const csvRows = [];
-    const headers = ['Date', 'Order Number', 'Order Name', 'Status', 'Revenue', 'Address', 'State', 'City'];
+  // Export only the records selected in the order table, or all filtered records.
+  const exportOrdersToCSV=(orders,fileName)=>{
+    const csvRows=[];
+    const headers=['Date','Order Number','Order Name','Status','Revenue','Address','State','City'];
     csvRows.push(headers.map(csvCell).join(','));
 
-    filteredOrders.forEach(order => {
-      const row = [
-        new Date(order.orderDate).toLocaleDateString(),
+    orders.forEach(order=>{
+      const row=[
+        order.orderDate?new Date(order.orderDate).toLocaleDateString():"",
         order.orderNumber,
         (Array.isArray(order.subOrders)
-          ? order.subOrders.map(item => item.orderName || item.designNumber).filter(Boolean).join(", ")
-          : order.orderName || ""),
+          ?order.subOrders.map(item=>item.orderName||item.designNumber).filter(Boolean).join(", ")
+          :order.orderName||""),
         order.status,
-        order.roundOffFinalRevenue || 0,
-        order.Address || 'N/A',
-        order.State || 'N/A',
-        order.City || 'N/A',
+        order.roundOffFinalRevenue||0,
+        order.Address||order.address||"N/A",
+        order.State||order.state||"N/A",
+        order.City||order.city||"N/A"
       ];
-      csvRows.push(row.map(csvCell).join(','));
+      csvRows.push(row.map(csvCell).join(","));
     });
 
-    const csvString = csvRows.join('\n');
-    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
-    saveAs(blob, 'filtered-order-status.csv');
+    saveAs(new Blob([csvRows.join("\\n")],{type:"text/csv;charset=utf-8;"}),fileName);
+  };
+
+  const exportFilteredToCSV=()=>exportOrdersToCSV(filteredOrders,"filtered-order-status.csv");
+
+  const exportSelectedToCSV=()=>{
+    const selectedIds=new Set(selectedOrders.map(String));
+    const selectedRecords=allOrders.filter(order=>selectedIds.has(String(order._id)));
+    if(!selectedRecords.length)return;
+    exportOrdersToCSV(selectedRecords,"selected-orders.csv");
   };
 
   return (
@@ -890,9 +897,20 @@ const SalesAnalytics = () => {
             <div className="card">
               <div className="card-header d-flex justify-content-between align-items-center">
                 <h5 className="card-title mb-0">{reportTitle("ordersTable")}</h5>
-                <button className="btn btn-success btn-sm" onClick={exportFilteredToCSV}>
-                  Export Filtered Data
-                </button>
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                  {selectedOrders.length>0&&(
+                    <button
+                      type="button"
+                      className="btn btn-outline-primary btn-sm"
+                      onClick={exportSelectedToCSV}
+                    >
+                      Export selected ({selectedOrders.length})
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-success btn-sm" onClick={exportFilteredToCSV}>
+                    Export filtered data
+                  </button>
+                </div>
               </div>
               <div className="card-body">
                 {/* Filters */}

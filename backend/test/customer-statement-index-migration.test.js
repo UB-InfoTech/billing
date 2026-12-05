@@ -1,5 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const mongoose=require("mongoose");
 const Order=require("../models/Order2");
 const CreditNote=require("../models/CreditNote");
 const Expense=require("../models/Expense");
@@ -143,4 +144,56 @@ test("migration propagates database errors instead of hiding them",async()=>{
     /permission denied/
   );
   assert.deepEqual(fake.calls.create,[]);
+});
+
+const mongoUri=process.env.MONGO_URI;
+
+test("customer statement index migration creates and verifies real MongoDB indexes idempotently",{
+  skip:!mongoUri?"Set MONGO_URI to run MongoDB index integration tests.":false
+},async()=>{
+  const dbName="billing_statement_index_ci_"+process.pid+"_"+Date.now();
+  const connection=await mongoose.createConnection(mongoUri,{
+    dbName,
+    serverSelectionTimeoutMS:10000,
+    autoIndex:false
+  }).asPromise();
+  const createCalls=[];
+  const logger={
+    log(action,collectionName,indexName){
+      if(action==="Created:")createCalls.push({collectionName,indexName});
+    }
+  };
+  const specs=INDEXES.map(spec=>({
+    ...spec,
+    collection:connection.collection(spec.collection.collectionName)
+  }));
+
+  try{
+    for(const spec of specs){
+      await ensureIndex(spec,logger);
+    }
+
+    for(const spec of specs){
+      const indexes=await spec.collection.listIndexes().toArray();
+      const actual=indexes.find(index=>index.name===spec.name);
+      assert.ok(actual,"MongoDB is missing "+spec.name);
+      assert.deepEqual(actual.key,spec.keys);
+      assert.notEqual(actual.hidden,true);
+      assert.notEqual(actual.sparse,true);
+      assert.equal(actual.partialFilterExpression,undefined);
+    }
+
+    assert.equal(createCalls.length,INDEXES.length,"The first pass must create each declared index once.");
+    createCalls.length=0;
+    for(const spec of specs){
+      await ensureIndex(spec,logger);
+    }
+    assert.equal(createCalls.length,0,"The second pass must not rebuild existing indexes.");
+  }finally{
+    try{
+      await connection.dropDatabase();
+    }finally{
+      await connection.close();
+    }
+  }
 });

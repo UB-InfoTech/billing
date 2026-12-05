@@ -621,6 +621,12 @@ function auditInvoiceItemRowGeometry(table,pageNumber,warnings){
 }
 
 const CLOSING_FIELD_KEYS=new Set(["amount_words","amount_paid","balance_due","bank_details","terms","signature"]);
+const CRITICAL_PRINT_FIELD_KEYS=new Set([
+  "invoice_no","company_gstin","customer_gstin","eway_bill",
+  "subtotal","discount","taxable_value","cgst","sgst","igst","round_off",
+  "grand_total","amount_paid","balance_due","amount_words",
+  "bank_details","terms","signature"
+]);
 
 function auditInvoiceItemRowsAgainstPrinterSafeArea(table,page,pageNumber,printMargins,warnings){
   if(!table||!Array.isArray(table.rows))return;
@@ -1641,14 +1647,19 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         const elementLabel=classLabel?("."+classLabel.replace(/\s+/g,".")):"a nested text element";
         const axes=Array.isArray(clippedElement?.axes)?clippedElement.axes:[];
         if(!axes.length)return;
+        const criticalInvoiceContent=block.type==="totals"||
+          (block.type==="field"&&CRITICAL_PRINT_FIELD_KEYS.has(String(block.fieldKey||"").trim().toLowerCase()));
         addWarning(warnings,{
           id:"truncated-text-"+pageNumber+"-"+block.id+"-"+(Number(clippedElement.elementIndex)||index),
-          severity:"warning",
-          title:"Text is truncated inside its element",
-          detail:blockName+" contains text clipped inside "+elementLabel+" on page "+pageNumber+" ("+axes.join(" and ")+"). Increase the available text area or adjust its width and line spacing so the full content is visible.",
+          severity:criticalInvoiceContent?"error":"warning",
+          title:criticalInvoiceContent?"Critical invoice content is truncated":"Text is truncated inside its element",
+          detail:criticalInvoiceContent
+            ?blockName+" contains clipped invoice information inside "+elementLabel+" on page "+pageNumber+" ("+axes.join(" and ")+"). Printing is paused because customers may not see the complete financial or compliance information. Increase the available text area and reopen Actual print before printing."
+            :blockName+" contains text clipped inside "+elementLabel+" on page "+pageNumber+" ("+axes.join(" and ")+"). Increase the available text area or adjust its width and line spacing so the full content is visible.",
           pageNumber,
           blockId:block.id,
           blockType:block.type,
+          fieldKey:block.fieldKey||null,
           axes,
           textLength:Number(clippedElement.textLength)||null
         });

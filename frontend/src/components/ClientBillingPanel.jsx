@@ -18,7 +18,8 @@ export default function ClientBillingPanel({clientId,apiBase}){
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
  const [receiptError,setReceiptError]=useState("");
- const [receiptLoadingId,setReceiptLoadingId]=useState("");
+ const [receiptLoadingIds,setReceiptLoadingIds]=useState([]);
+ const receiptRequestsRef=useRef(new Set());
  const requestTrackerRef=useRef(null);
  if(!requestTrackerRef.current)requestTrackerRef.current=createRequestVersionTracker();
  const load=useCallback(async()=>{
@@ -57,7 +58,7 @@ export default function ClientBillingPanel({clientId,apiBase}){
  const printReceipt=async item=>{
   if(item.type!=="Payment"||!item.orderId||!item.paymentId)return;
   const receiptKey=String(item.orderId)+":"+String(item.paymentId);
-  if(receiptLoadingId===receiptKey)return;
+  if(receiptRequestsRef.current.has(receiptKey))return;
   setReceiptError("");
   // Open the window from the click itself so the browser does not block it
   // while the authenticated receipt request is in progress.
@@ -66,7 +67,8 @@ export default function ClientBillingPanel({clientId,apiBase}){
    setReceiptError("Allow pop-ups to open this payment receipt, then try again.");
    return;
   }
-  setReceiptLoadingId(receiptKey);
+  receiptRequestsRef.current.add(receiptKey);
+  setReceiptLoadingIds(Array.from(receiptRequestsRef.current));
   printWindow.document.open();
   printWindow.document.write("<p style='font-family:Arial,sans-serif;padding:24px'>Preparing payment receipt...</p>");
   printWindow.document.close();
@@ -86,7 +88,8 @@ export default function ClientBillingPanel({clientId,apiBase}){
    printWindow.close();
    setReceiptError(receiptLoadError.response?.data?.message||"The payment receipt could not be opened. Please try again.");
   }finally{
-   setReceiptLoadingId("");
+   receiptRequestsRef.current.delete(receiptKey);
+   setReceiptLoadingIds(Array.from(receiptRequestsRef.current));
   }
  };
 
@@ -135,8 +138,8 @@ export default function ClientBillingPanel({clientId,apiBase}){
           <div className="client-billing-actions">
            {canOpen&&<button type="button" onClick={()=>openRecord(item)}>Open <i className="bi bi-arrow-up-right"></i></button>}
            {item.type==="Payment"&&item.orderId&&item.paymentId&&(
-            <button type="button" onClick={()=>printReceipt(item)} disabled={receiptLoadingId===receiptKey} aria-label={"Print receipt for "+(item.orderNumber||"payment")}>
-             {receiptLoadingId===receiptKey
+            <button type="button" onClick={()=>printReceipt(item)} disabled={receiptLoadingIds.includes(receiptKey)} aria-label={"Print receipt for "+(item.orderNumber||"payment")}>
+             {receiptLoadingIds.includes(receiptKey)
               ?<><span className="spinner-border spinner-border-sm" aria-hidden="true"></span>Opening</>
               :<><i className="bi bi-printer" aria-hidden="true"></i>Receipt</>}
             </button>

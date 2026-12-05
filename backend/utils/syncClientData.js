@@ -9,6 +9,17 @@ function round2(value) {
   return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 }
 
+function buildClientSummaryLookupFilter(clientId,createdBy){
+  if(!mongoose.isValidObjectId(clientId)){
+    throw new Error("A valid customer ID is required to refresh customer totals.");
+  }
+  if(!mongoose.isValidObjectId(createdBy)){
+    throw new Error("A valid business owner is required to refresh customer totals.");
+  }
+  return {_id:String(clientId),createdBy:String(createdBy)};
+}
+
+
 /**
  * Resolve invoice sales using the same precedence as the sales-analytics
  * endpoint. Legacy orders may have roundOffFinalRevenue persisted as 0 even
@@ -33,10 +44,10 @@ function getInvoiceRevenue(order = {}) {
     : 0;
 }
 
-async function syncClientData(clientId, attempt = 0) {
+async function syncClientData(clientId, createdBy, attempt = 0) {
   if (!clientId || !mongoose.isValidObjectId(clientId)) return null;
 
-  const client = await Client.findById(clientId)
+  const client = await Client.findOne(buildClientSummaryLookupFilter(clientId,createdBy))
     .select("_id createdBy creditBalance creditBalanceAdjustment +financialSummaryVersion")
     .lean();
   if (!client) return null;
@@ -70,7 +81,7 @@ async function syncClientData(clientId, attempt = 0) {
     ).lean();
 
     if (updated) return updated;
-    if (attempt < 2) return syncClientData(clientId, attempt + 1);
+    if (attempt < 2) return syncClientData(clientId, createdBy, attempt + 1);
     throw new Error("Customer balance changed during summary refresh; retry the refresh.");
 
   }
@@ -110,56 +121,46 @@ async function syncClientData(clientId, attempt = 0) {
   ).lean();
 
   if (updated) return updated;
-  if (attempt < 2) return syncClientData(clientId, attempt + 1);
+  if (attempt < 2) return syncClientData(clientId, createdBy, attempt + 1);
   throw new Error("Customer balance changed during summary refresh; retry the refresh.");
 }
 
 async function syncClientDataSafely(clientId, context = "a saved financial transaction", createdBy = null) {
+  const ownerId=mongoose.isValidObjectId(createdBy)?String(createdBy):null;
   try {
-    return await syncClientData(clientId);
+    return await syncClientData(clientId,ownerId);
   } catch (firstError) {
     console.error(`Customer totals refresh failed after ${context}; retrying once.`, firstError);
     try {
-      return await syncClientData(clientId);
+      return await syncClientData(clientId,ownerId);
     } catch (retryError) {
       // The financial transaction is already saved. Never report it as failed:
       // users might retry it and accidentally create a duplicate payment.
       console.error(`Customer totals refresh still failed after ${context}; recording a recovery issue.`, retryError);
 
-      let issueOwner = createdBy;
-      if (!mongoose.isValidObjectId(issueOwner)) {
-        try {
-          const client = await Client.findById(clientId).select("createdBy").lean();
-          issueOwner = client?.createdBy;
-        } catch (ownerLookupError) {
-          console.error("[CUSTOMER_SUMMARY_RECOVERY_OWNER_LOOKUP_FAILED]", ownerLookupError);
-        }
-      }
-
-      if (mongoose.isValidObjectId(issueOwner)) {
+      if (ownerId) {
         await recordFinancialRecoveryIssue({
-          createdBy: issueOwner,
-          operation: "customer-summary-sync",
-          summary: "A saved transaction is complete, but customer totals could not be refreshed automatically. Refresh customer totals before relying on this customer's balance.",
-          originalError: retryError,
-          clientIds: [clientId],
-          recoveryFailures: [{
-            step: "refresh-customer-financial-summary",
-            entityType: "client",
-            entityId: String(clientId),
-            message: retryError?.message || "Customer totals refresh failed after the automatic retries."
+          createdBy:ownerId,
+          operation:"customer-summary-sync",
+          summary:"A saved transaction is complete, but customer totals could not be refreshed automatically. Refresh customer totals before relying on this customer's balance.",
+          originalError:retryError,
+          clientIds:[clientId],
+          recoveryFailures:[{
+            step:"refresh-customer-financial-summary",
+            entityType:"client",
+            entityId:String(clientId),
+            message:retryError?.message||"Customer totals refresh failed after the automatic retries."
           }]
         });
       } else {
-        console.error("[CUSTOMER_SUMMARY_RECOVERY_OWNER_UNAVAILABLE]", JSON.stringify({
-          clientId: String(clientId || ""),
-          context: String(context || "")
+        console.error("[CUSTOMER_SUMMARY_RECOVERY_OWNER_UNAVAILABLE]",JSON.stringify({
+          clientId:String(clientId||""),
+          context:String(context||"")
         }));
       }
-
       return null;
     }
   }
 }
 
-module.exports={syncClientData,syncClientDataSafely,getInvoiceRevenue};
+module.exports={syncClientData,syncClientDataSafely,getInvoiceRevenue,buildClientSummaryLookupFilter};

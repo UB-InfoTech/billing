@@ -224,6 +224,208 @@ function getPaymentLedgerEvents(order = {}, sequence = { value: 0 }) {
 }
 
 
+function getInvoiceHistoryContext(order = {}) {
+  const history = Array.isArray(order.financialHistory) ? order.financialHistory : [];
+  const ordered = history.map((event, index) => ({
+    ...event,
+    effectiveAt: validDate(event.effectiveAt),
+    recordedAt: validDate(event.recordedAt),
+    _index: index
+  })).filter(event => event.effectiveAt || event.recordedAt).sort((a, b) =>
+    (a.effectiveAt || a.recordedAt).getTime() - (b.effectiveAt || b.recordedAt).getTime()
+    || a._index - b._index
+  );
+
+  const first = ordered[0];
+  const baseline = first
+    ? normalizeInvoiceSnapshot(first.eventType === "created" ? first.next : (first.previous || first.next))
+    : normalizeInvoiceSnapshot({
+      invoiceTotal: getInvoiceRevenue(order),
+      clientId: order.clientId,
+      orderDate: order.orderDate || order.createdAt,
+      orderNumber: order.orderNumber
+    });
+  const baselineDate = baseline.orderDate || validDate(order.orderDate) || validDate(order.createdAt);
+  const reconstructed = Boolean(first && first.eventType !== "created");
+
+  const ownerAt = value => {
+    const targetDate = validDate(value);
+    if (!targetDate) return "";
+    let ownerId = baseline.clientId;
+    for (const event of ordered) {
+      if (event.eventType === "created") continue;
+      const date = event.recordedAt || event.effectiveAt;
+      if (!date || date.getTime() > targetDate.getTime()) break;
+      const next = normalizeInvoiceSnapshot(event.next || {});
+      if (event.next && Object.prototype.hasOwnProperty.call(event.next, "clientId")) {
+        ownerId = next.clientId;
+      }
+    }
+    return ownerId;
+  };
+
+  return { ordered, baseline, baselineDate, reconstructed, ownerAt };
+}
+
+/**
+ * Replay one invoice's receivable events against the customer who owned the
+ * invoice at that moment. A transfer moves the invoice's net outstanding
+ * balance, not its original gross total, so earlier payments and credit notes
+ * are not applied to both the former and new customer.
+ */
+function buildInvoiceReceivableEvents(order = {}, creditNotes = [], sequence = { value: 0 }) {
+  const context = getInvoiceHistoryContext(order);
+  const { ordered, baseline, baselineDate } = context;
+  const entries = [];
+
+  if (baselineDate) {
+    entries.push({
+      date: baselineDate,
+      type: "Invoice",
+      kind: "opening",
+      reference: baseline.orderNumber || order.orderNumber || "",
+      description: "Invoice " + (baseline.orderNumber || order.orderNumber || ""),
+      amount: baseline.invoiceTotal,
+      sequence: sequence.value++
+    });
+  }
+
+  for (const event of ordered) {
+    if (event.eventType === "created") continue;
+    const date = event.recordedAt || event.effectiveAt;
+    if (!date) continue;
+    entries.push({
+      date,
+      type: "Invoice adjustment",
+      kind: "invoice",
+      reference: event.next?.orderNumber || event.previous?.orderNumber || order.orderNumber || "",
+      next: normalizeInvoiceSnapshot(event.next || {}),
+      hasNextOwner: Boolean(event.next && Object.prototype.hasOwnProperty.call(event.next, "clientId")),
+      sequence: sequence.value++
+    });
+  }
+
+  const paymentLedger = getPaymentLedgerEvents(order, sequence);
+  entries.push(...paymentLedger.events.map(event => ({ ...event, kind: "financial" })));
+
+  let reconstructedCreditNotes = 0;
+  for (const note of Array.isArray(creditNotes) ? creditNotes : []) {
+    const noteEvents = getCreditNoteEvents(note);
+    if (noteEvents.some(event => event.reconstructed)) reconstructedCreditNotes += 1;
+    const reference = String(note.creditNoteNumber || note._id || "Credit Note");
+    for (const event of noteEvents) {
+      const adjustmentDelta = round2(event.adjustmentDelta);
+      if (Math.abs(adjustmentDelta) < 0.005) continue;
+      entries.push({
+        date: event.effectiveAt,
+        type: "Credit Note",
+        kind: "financial",
+        reference,
+        description: [
+          event.eventType === "cancelled" ? "Credit Note cancelled"
+            : event.eventType === "edited" ? "Credit Note settlement edited" : "Credit Note issued",
+          "Invoice balance " + (adjustmentDelta > 0 ? "reduced" : "increased")
+            + " by ₹" + Math.abs(adjustmentDelta).toFixed(2)
+        ].join(" · "),
+        debit: Math.max(0, round2(-adjustmentDelta)),
+        credit: Math.max(0, adjustmentDelta),
+        orderId: order._id,
+        creditNoteId: note._id,
+        status: event.status,
+        reconstructed: event.reconstructed,
+        sequence: sequence.value++
+      });
+    }
+  }
+
+  const priority = {
+    Invoice: 1,
+    "Invoice adjustment": 2,
+    "Credit Note": 3,
+    Payment: 4,
+    "Payment adjustment": 5,
+    "Payment reversal": 6
+  };
+  entries.sort((a, b) =>
+    a.date.getTime() - b.date.getTime()
+    || (priority[a.type] || 9) - (priority[b.type] || 9)
+    || String(a.reference || "").localeCompare(String(b.reference || ""))
+    || a.sequence - b.sequence
+  );
+
+  const output = [];
+  let currentOwner = baseline.clientId;
+  let invoiceTotal = baseline.invoiceTotal;
+  let balance = 0;
+  const addLine = (ownerId, event, debit, credit, description) => {
+    if (!ownerId || (Math.abs(debit) < 0.005 && Math.abs(credit) < 0.005)) return;
+    output.push({
+      ...event,
+      customerId: ownerId,
+      debit: round2(debit),
+      credit: round2(credit),
+      description: description || event.description || "",
+      sequence: sequence.value++
+    });
+  };
+
+  for (const event of entries) {
+    if (event.kind === "opening") {
+      balance = round2(event.amount);
+      addLine(currentOwner, event, balance, 0, event.description);
+      continue;
+    }
+
+    if (event.kind === "invoice") {
+      const nextTotal = event.next.invoiceTotal;
+      const nextOwner = event.hasNextOwner ? event.next.clientId : currentOwner;
+      const delta = round2(nextTotal - invoiceTotal);
+      if (nextOwner !== currentOwner) {
+        const nextBalance = round2(balance + delta);
+        addLine(
+          currentOwner,
+          event,
+          Math.max(0, -balance),
+          Math.max(0, balance),
+          "Invoice transferred to another customer"
+        );
+        addLine(
+          nextOwner,
+          event,
+          Math.max(0, nextBalance),
+          Math.max(0, -nextBalance),
+          "Invoice received from another customer"
+        );
+        currentOwner = nextOwner;
+        balance = nextBalance;
+      } else {
+        addLine(
+          currentOwner,
+          event,
+          Math.max(0, delta),
+          Math.max(0, -delta),
+          "Invoice total revised"
+        );
+        balance = round2(balance + delta);
+      }
+      invoiceTotal = nextTotal;
+      continue;
+    }
+
+    addLine(currentOwner, event, Number(event.debit || 0), Number(event.credit || 0), event.description);
+    balance = round2(balance + Number(event.debit || 0) - Number(event.credit || 0));
+  }
+
+  return {
+    events: output,
+    reconstructedInvoice: context.reconstructed,
+    reconstructedPayment: paymentLedger.reconstructed,
+    reconstructedCreditNotes,
+    ownerAt: context.ownerAt
+  };
+}
+
+
 /**
  * Build the dated financial history for one invoice. This deliberately reuses
  * the statement event reconstruction so payments and Credit Note settlements

@@ -33,18 +33,18 @@ function sameKeys(left,right){
     &&leftKeys.every((key,index)=>key===rightKeys[index]&&left[key]===right[key]);
 }
 
-async function ensureIndex(spec){
+async function ensureIndex(spec,logger=console){
   const existing=await spec.collection.listIndexes().toArray().catch(error=>{
     if(error.codeName==="NamespaceNotFound"||error.code===26)return [];
     throw error;
   });
   const matching=existing.find(index=>sameKeys(index.key,spec.keys));
   if(matching){
-    console.log("Already present:",spec.collection.collectionName,matching.name);
+    logger.log("Already present:",spec.collection.collectionName,matching.name);
     return matching.name;
   }
   const name=await spec.collection.createIndex(spec.keys,{name:spec.name});
-  console.log("Created:",spec.collection.collectionName,name);
+  logger.log("Created:",spec.collection.collectionName,name);
   return name;
 }
 
@@ -56,9 +56,13 @@ async function main(){
   console.log("Customer statement indexes are ready.");
 }
 
-main().catch(error=>{
-  console.error("Customer statement index migration failed:",error.message||error);
-  process.exitCode=1;
-}).finally(async()=>{
-  if(mongoose.connection.readyState)await mongoose.disconnect();
-});
+if(require.main===module){
+  main().catch(error=>{
+    console.error("Customer statement index migration failed:",error.message||error);
+    process.exitCode=1;
+  }).finally(async()=>{
+    if(mongoose.connection.readyState)await mongoose.disconnect();
+  });
+}
+
+module.exports={INDEXES,sameKeys,ensureIndex};

@@ -294,6 +294,103 @@ test("moves invoice receivables from the previous customer to the new customer a
   assert.equal(newCustomer.receivables.closingBalance, 100);
 });
 
+test("transferred invoice payments and Credit Note adjustments stay with the current customer",()=>{
+  const transferOrder = {
+    ...order,
+    clientId: "customer-2",
+    payments: [{
+      _id: "payment-before-transfer",
+      amount: 30,
+      paymentDate: date("2026-01-02T10:00:00.000Z"),
+      amountReference: "UPI-TRANSFER",
+      method: "UPI"
+    }],
+    financialHistory: [
+      {
+        eventType: "created",
+        effectiveAt: date("2026-01-01T09:00:00.000Z"),
+        next: {
+          invoiceTotal: 100,
+          clientId: "customer-1",
+          orderDate: date("2026-01-01T09:00:00.000Z"),
+          orderNumber: "INV-001"
+        }
+      },
+      {
+        eventType: "edited",
+        effectiveAt: date("2026-01-06T09:00:00.000Z"),
+        recordedAt: date("2026-01-06T09:00:00.000Z"),
+        previous: {
+          invoiceTotal: 100,
+          clientId: "customer-1",
+          orderDate: date("2026-01-01T09:00:00.000Z"),
+          orderNumber: "INV-001"
+        },
+        next: {
+          invoiceTotal: 100,
+          clientId: "customer-2",
+          orderDate: date("2026-01-01T09:00:00.000Z"),
+          orderNumber: "INV-001"
+        }
+      }
+    ]
+  };
+  const transferredCreditNote = {
+    _id: "credit-note-transfer",
+    creditNoteNumber: "CN-TRANSFER",
+    clientId: "customer-1",
+    originalOrderId: "invoice-1",
+    status: "Posted",
+    settlementHistory: [{
+      eventType: "posted",
+      status: "Posted",
+      effectiveAt: date("2026-01-03T10:00:00.000Z"),
+      adjustmentAmount: 10,
+      customerCreditAmount: 0,
+      refundAmount: 0
+    }]
+  };
+  const common = {
+    orders: [transferOrder],
+    creditNotes: [transferredCreditNote],
+    fromDate: date("2026-01-01T00:00:00.000Z"),
+    toDate: date("2026-01-07T00:00:00.000Z"),
+    now: date("2026-01-07T00:00:00.000Z")
+  };
+  const formerCustomer = buildCustomerStatement({
+    ...common,
+    client: {
+      ...client,
+      outstanding_balance: 0,
+      creditBalance: 3,
+      creditBalanceAdjustment: 3,
+      creditBalanceHistory: []
+    }
+  });
+  const newCustomer = buildCustomerStatement({
+    ...common,
+    client: {
+      ...client,
+      _id: "customer-2",
+      outstanding_balance: 60,
+      creditBalance: 3,
+      creditBalanceAdjustment: 3,
+      creditBalanceHistory: []
+    }
+  });
+
+  assert.equal(formerCustomer.receivables.closingBalance, 0);
+  assert.equal(formerCustomer.receivables.currentOutstanding, 0);
+  assert.equal(formerCustomer.receivables.transactions.some(row => row.type === "Payment"), false);
+  assert.equal(formerCustomer.receivables.transactions.some(row => row.type === "Credit Note"), false);
+
+  assert.equal(newCustomer.receivables.closingBalance, 60);
+  assert.equal(newCustomer.receivables.currentOutstanding, 60);
+  assert.equal(newCustomer.totals.paymentCredits, 30);
+  assert.equal(newCustomer.totals.creditNoteCredits, 10);
+  assert.equal(newCustomer.receivables.reconcilesWithCustomerSummary, true);
+});
+
 test("customer statement invoice transfer query branches have tenant-scoped date indexes",()=>{
   const Order=require("../models/Order2");
   const indexes=Order.schema.indexes().map(([keys,options])=>({keys,options}));

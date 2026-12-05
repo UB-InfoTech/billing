@@ -1,4 +1,5 @@
-import React,{useCallback,useEffect,useMemo,useState} from "react";
+import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {createRequestVersionTracker} from "../utils/requestVersion";
 import axios from "axios";
 import {useNavigate} from "react-router-dom";
 import "./ClientBillingPanel.css";
@@ -18,19 +19,30 @@ export default function ClientBillingPanel({clientId,apiBase}){
  const [error,setError]=useState("");
  const [receiptError,setReceiptError]=useState("");
  const [receiptLoadingId,setReceiptLoadingId]=useState("");
+ const requestTrackerRef=useRef(null);
+ if(!requestTrackerRef.current)requestTrackerRef.current=createRequestVersionTracker();
  const load=useCallback(async()=>{
   if(!clientId)return;
+  const requestId=requestTrackerRef.current.next();
   setLoading(true);setError("");setReceiptError("");
   try{
-   const response=await axios.get(apiBase+"/api/clients/"+clientId+"/transactions",{
+   const response=await axios.get(apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/transactions",{
     headers:{"x-auth-token":localStorage.getItem("token")||""}
    });
+   if(!requestTrackerRef.current.isCurrent(requestId))return;
    setTransactions(Array.isArray(response.data)?response.data:[]);
   }catch(loadError){
-   setError(loadError.response?.data?.message||"Billing history could not be loaded. Please try again.");
-  }finally{setLoading(false);}
+   if(requestTrackerRef.current.isCurrent(requestId)){
+    setError(loadError.response?.data?.message||"Billing history could not be loaded. Please try again.");
+   }
+  }finally{
+   if(requestTrackerRef.current.isCurrent(requestId))setLoading(false);
+  }
  },[apiBase,clientId]);
- useEffect(()=>{load();},[load]);
+ useEffect(()=>{
+  load();
+  return ()=>requestTrackerRef.current?.invalidate();
+ },[load]);
 
  const visible=useMemo(()=>filter==="all"?transactions:transactions.filter(item=>item.type===filter),[filter,transactions]);
  const invoices=transactions.filter(item=>item.type==="Invoice");

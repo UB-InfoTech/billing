@@ -29,19 +29,52 @@ const MEDIUM_WIDTH_SCRIPT=/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Cyrillic
 const graphemeSegmenter=typeof Intl!=="undefined"&&typeof Intl.Segmenter==="function"
  ?new Intl.Segmenter(undefined,{granularity:"grapheme"})
  :null;
-const splitGraphemes=value=>graphemeSegmenter
- ?Array.from(graphemeSegmenter.segment(value),part=>part.segment)
- :Array.from(value);
-const charUnit=char=>{
- if(/\p{Mark}/u.test(char)||char==="\u200d"||char==="\ufe0e"||char==="\ufe0f"||/\p{Emoji_Modifier}/u.test(char))return 0;
- if(/\p{Extended_Pictographic}/u.test(char))return 1;
- if(/\p{Regional_Indicator}/u.test(char))return 0.5;
- if(/\s/u.test(char))return 0.3;
- if(/[ilI.,'’!|:;]/u.test(char))return 0.28;
- if(/[MW@%₹#&]/u.test(char))return 0.82;
- if(FULL_WIDTH_SCRIPT.test(char))return 0.95;
- if(MEDIUM_WIDTH_SCRIPT.test(char))return 0.78;
- return 0.52;
+const isGraphemeExtension=char=>/[\p{Mark}]|\p{Emoji_Modifier}|[\u{E0020}-\u{E007F}]/u.test(char);
+const isRegionalIndicator=char=>/\p{Regional_Indicator}/u.test(char);
+function splitGraphemesFallback(value){
+ const characters=Array.from(value),clusters=[];
+ for(let index=0;index<characters.length;index+=1){
+  let cluster=characters[index];
+  if(cluster==="\r"&&characters[index+1]==="\n")cluster+=characters[++index];
+  if(isRegionalIndicator(cluster)&&isRegionalIndicator(characters[index+1]||""))cluster+=characters[++index];
+  const appendExtensions=()=>{
+   while(index+1<characters.length&&isGraphemeExtension(characters[index+1]))cluster+=characters[++index];
+  };
+  appendExtensions();
+  while(characters[index+1]==="\u200d"&&index+2<characters.length){
+   cluster+=characters[++index];
+   cluster+=characters[++index];
+   appendExtensions();
+  }
+  clusters.push(cluster);
+ }
+ return clusters;
+}
+const splitGraphemes=value=>{
+ const text=String(value??"");
+ return graphemeSegmenter
+  ?Array.from(graphemeSegmenter.segment(text),part=>part.segment)
+  :splitGraphemesFallback(text);
+};
+// Width is estimated for the whole grapheme. Marks and joiners must not erase the
+// visible base character, and flag pairs / keycaps occupy one full visual cell.
+const charUnit=grapheme=>{
+ const text=String(grapheme??""),characters=Array.from(text);
+ if(!characters.length)return 0;
+ if(/[\p{Extended_Pictographic}]\u20e3?/u.test(text)||/\u20e3/u.test(text))return 1;
+ const regionalIndicators=characters.filter(isRegionalIndicator).length;
+ if(regionalIndicators>=2)return 1;
+ if(regionalIndicators===1)return 0.5;
+ const visibleCharacters=characters.filter(character=>!isGraphemeExtension(character)&&character!=="\u200d");
+ if(!visibleCharacters.length)return 0;
+ return Math.max(...visibleCharacters.map(character=>{
+  if(/\s/u.test(character))return 0.3;
+  if(/[ilI.,'’!|:;]/u.test(character))return 0.28;
+  if(/[MW@%₹#&]/u.test(character))return 0.82;
+  if(FULL_WIDTH_SCRIPT.test(character))return 0.95;
+  if(MEDIUM_WIDTH_SCRIPT.test(character))return 0.78;
+  return 0.52;
+ }));
 };
 function estimateLineCount(value,maxUnits,letterSpacingUnits=0){
  let total=0;

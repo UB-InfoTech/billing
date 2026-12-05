@@ -23,10 +23,11 @@ export default function ClientNotesPanel({clientId,apiBase}){
  const [title,setTitle]=useState("");
  const [content,setContent]=useState("");
  const requestTrackerRef=useRef(null);
+  const mountedRef=useRef(false);
  if(!requestTrackerRef.current)requestTrackerRef.current=createRequestVersionTracker();
 
  const loadNotes=useCallback(async()=>{
-  if(!clientId)return;
+  if(!clientId||!mountedRef.current)return;
   const requestId=requestTrackerRef.current.next();
   setLoading(true);setError("");
   try{
@@ -44,8 +45,12 @@ export default function ClientNotesPanel({clientId,apiBase}){
  },[apiBase,clientId]);
 
  useEffect(()=>{
+  mountedRef.current=true;
   loadNotes();
-  return ()=>requestTrackerRef.current?.invalidate();
+  return ()=>{
+   mountedRef.current=false;
+   requestTrackerRef.current?.invalidate();
+  };
  },[loadNotes]);
 
  const resetComposer=()=>{setComposerOpen(false);setEditingNote(null);setTitle("");setContent("");};
@@ -63,11 +68,14 @@ export default function ClientNotesPanel({clientId,apiBase}){
    }else{
     await axios.post(apiBase+"/api/clients/"+clientId+"/activities",{type:"note",...payload},auth());
    }
+   if(!mountedRef.current)return;
    resetComposer();
    await loadNotes();
   }catch(saveError){
-   setError(saveError.response?.data?.message||"This note could not be saved. Please try again.");
-  }finally{setSaving(false);}
+   if(mountedRef.current)setError(saveError.response?.data?.message||"This note could not be saved. Please try again.");
+  }finally{
+   if(mountedRef.current)setSaving(false);
+  }
  };
  const deleteNote=async note=>{
   if(!note.sourceId||!window.confirm("Delete this customer note? This cannot be undone."))return;
@@ -77,12 +85,12 @@ export default function ClientNotesPanel({clientId,apiBase}){
   setError("");
   try{
    await axios.delete(apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities/"+encodeURIComponent(noteId),auth());
-   await loadNotes();
+   if(mountedRef.current)await loadNotes();
   }catch(deleteError){
-   setError(deleteError.response?.data?.message||"This note could not be deleted.");
+   if(mountedRef.current)setError(deleteError.response?.data?.message||"This note could not be deleted.");
   }finally{
    deleteRequestsRef.current.complete(noteId);
-   setDeletingNoteIds(deleteRequestsRef.current.snapshot());
+   if(mountedRef.current)setDeletingNoteIds(deleteRequestsRef.current.snapshot());
   }
  };
 

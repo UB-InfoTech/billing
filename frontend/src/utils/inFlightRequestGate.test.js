@@ -26,6 +26,19 @@ test("completing one receipt keeps other active receipts pending",()=>{
   assert.equal(gate.has("order-2:payment-2"),true);
 });
 
+test("an aborted receipt attempt releases its key so the customer can retry",()=>{
+  const gate=createInFlightRequestGate();
+  const receiptKey="order-1:payment-1";
+  assert.equal(gate.begin(receiptKey),true);
+  assert.equal(gate.has(receiptKey),true);
+
+  // The receipt window was blocked before an HTTP request could start.
+  gate.complete(receiptKey);
+
+  assert.equal(gate.has(receiptKey),false);
+  assert.equal(gate.begin(receiptKey),true);
+});
+
 test("a completed receipt can be requested again and empty keys are ignored",()=>{
   const gate=createInFlightRequestGate();
   assert.equal(gate.begin(""),false);

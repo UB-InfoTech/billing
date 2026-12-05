@@ -64,8 +64,16 @@ export default function ClientBillingPanel({clientId,apiBase}){
   setReceiptError("");
   // Open the window from the click itself so the browser does not block it
   // while the authenticated receipt request is in progress.
-  const printWindow=window.open("","_blank");
+  let printWindow=null;
+  try{
+   printWindow=window.open("","_blank");
+  }catch(openError){
+   // A browser privacy policy can throw instead of returning null.
+   console.warn("Payment receipt pop-up could not be opened:",openError);
+  }
   if(!printWindow){
+   receiptRequestsRef.current.complete(receiptKey);
+   setReceiptLoadingIds(receiptRequestsRef.current.snapshot());
    setReceiptError("Allow pop-ups to open this payment receipt, then try again.");
    return;
   }

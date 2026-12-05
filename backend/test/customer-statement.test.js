@@ -293,3 +293,35 @@ test("moves invoice receivables from the previous customer to the new customer a
   assert.equal(formerCustomer.receivables.closingBalance, 0);
   assert.equal(newCustomer.receivables.closingBalance, 100);
 });
+
+test("customer statement invoice transfer query branches have tenant-scoped date indexes",()=>{
+  const Order=require("../models/Order2");
+  const indexes=Order.schema.indexes().map(([keys,options])=>({keys,options}));
+  const previous=indexes.find(index=>index.options?.name==="stmt_prev_customer_history");
+  const next=indexes.find(index=>index.options?.name==="stmt_next_customer_history");
+  assert.deepEqual(previous?.keys,{
+    createdBy:1,
+    "financialHistory.previous.clientId":1,
+    orderDate:1,
+    createdAt:1
+  });
+  assert.deepEqual(next?.keys,{
+    createdBy:1,
+    "financialHistory.next.clientId":1,
+    orderDate:1,
+    createdAt:1
+  });
+});
+
+test("customer statement Credit Note lookups have owner-scoped date indexes",()=>{
+  const CreditNote=require("../models/CreditNote");
+  const indexes=CreditNote.schema.indexes().map(([keys,options])=>({keys,options}));
+  const customer=indexes.find(index=>index.options?.name==="stmt_creditnote_customer_date");
+  const invoice=indexes.find(index=>index.options?.name==="stmt_creditnote_invoice_date");
+  assert.deepEqual(customer?.keys,{
+    createdBy:1,clientId:1,creditNoteDate:1,createdAt:1
+  });
+  assert.deepEqual(invoice?.keys,{
+    createdBy:1,originalOrderId:1,creditNoteDate:1,createdAt:1
+  });
+});

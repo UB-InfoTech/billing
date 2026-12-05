@@ -357,6 +357,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const elementImageRef=useRef(null);
   const currentDesignRef=useRef(localDesign);
   const historyRef=useRef(history);
+  const shortcutActionsRef=useRef(null);
   const draggingRef=useRef(null);
   const marqueeRef=useRef(null);
   const previewRequestRef=useRef(0);
@@ -1096,40 +1097,45 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       if(!event.target?.closest?.(".invoice-builder-overlay"))return;
       if(event.isComposing||event.altKey)return;
       if(event.target.closest("input,textarea,select,[contenteditable=true]"))return;
-      const action=getInvoiceBuilderShortcutAction(event,{snapToGrid,snapGridStep});
+      const shortcuts=shortcutActionsRef.current;
+      if(!shortcuts)return;
+      const action=getInvoiceBuilderShortcutAction(event,{
+        snapToGrid:shortcuts.snapToGrid,
+        snapGridStep:shortcuts.snapGridStep
+      });
       if(!action)return;
       if(action==="undo"){
         event.preventDefault();
-        undo();
+        shortcuts.undo();
         return;
       }
       if(action==="redo"){
         event.preventDefault();
-        redo();
+        shortcuts.redo();
         return;
       }
       if(action==="duplicate"){
-        if(!selectedBlock)return;
+        if(!shortcuts.selectedBlock)return;
         event.preventDefault();
-        duplicateSelectedBlock();
+        shortcuts.duplicateSelectedBlock();
         return;
       }
       if(action==="delete"){
-        if(!selectedBlockId)return;
+        if(!shortcuts.selectedBlockId)return;
         event.preventDefault();
-        if(selectedArrangementBlocks.length>1)removeSelectedBlocks();
-        else removeBlock();
+        if(shortcuts.selectedArrangementBlocks.length>1)shortcuts.removeSelectedBlocks();
+        else shortcuts.removeBlock();
         return;
       }
       if(action.type==="nudge"){
-        if(!selectedBlockId)return;
+        if(!shortcuts.selectedBlockId)return;
         event.preventDefault();
-        nudgeSelectedBlocks(action.dx,action.dy,action.step);
+        shortcuts.nudgeSelectedBlocks(action.dx,action.dy,action.step);
       }
     };
     window.addEventListener("keydown",handleShortcut);
     return ()=>window.removeEventListener("keydown",handleShortcut);
-  },[history,selectedBlockId,selectedBlockIds,selectedPersistentGroupId,selectedBlock,selectedBlocks,activeTemplate,snapToGrid,snapGridStep]);
+  },[]);
   const updateActive=(patch,options={})=>{
     updateDesign({...localDesign,templates:localDesign.templates.map(template=>template.id===activeTemplate.id?{...template,...patch}:template)},options);
   };
@@ -2480,6 +2486,20 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     pasted.forEach((cells,rowOffset)=>cells.forEach((value,colOffset)=>{const targetRow=rowIndex+rowOffset,targetColumn=columnIndex+colOffset;if(targetRow<rowCount&&targetColumn<columnCount)rows[targetRow][targetColumn]=value.slice(0,240);}));
     updateBlock(selectedBlock.id,{tableColumns:normalized,tableRows:rows});
     setMessage("Pasted spreadsheet cells into the blank table.");
+  };
+
+  shortcutActionsRef.current={
+    snapToGrid,
+    snapGridStep,
+    undo,
+    redo,
+    selectedBlock,
+    selectedBlockId,
+    selectedArrangementBlocks,
+    duplicateSelectedBlock,
+    removeSelectedBlocks,
+    removeBlock,
+    nudgeSelectedBlocks
   };
 
   const renderBlockContent=block=>{

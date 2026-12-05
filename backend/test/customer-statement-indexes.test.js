@@ -6,7 +6,7 @@ const indexes=Order.schema.indexes();
 
 function namedIndex(name,expectedKeys){
   const match=indexes.find(([keys,options])=>options?.name===name);
-  assert.ok(match,\`Expected the customer-history index "\${name}" to remain declared.\`);
+  assert.ok(match,"Expected the customer-history index \""+name+"\" to remain declared.");
   assert.deepEqual(match[0],expectedKeys);
   return match;
 }
@@ -56,6 +56,6 @@ test("statement ownership indexes are not globally scoped to a customer id",()=>
     "timeline_next_customer_updated"
   ]){
     const index=indexes.find(([,options])=>options?.name===name);
-    assert.equal(index[0].createdBy,1,\`Index \"\${name}\" must begin with the business owner.\`);
+    assert.equal(index[0].createdBy,1,"Index \""+name+"\" must begin with the business owner.");
   }
 });

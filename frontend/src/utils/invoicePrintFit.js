@@ -50,12 +50,12 @@ function splitGraphemesFallback(value){
  }
  return clusters;
 }
-const splitGraphemes=value=>{
+export function segmentInvoiceTextGraphemes(value,segmenter=graphemeSegmenter){
  const text=String(value??"");
- return graphemeSegmenter
-  ?Array.from(graphemeSegmenter.segment(text),part=>part.segment)
+ return segmenter
+  ?Array.from(segmenter.segment(text),part=>part.segment)
   :splitGraphemesFallback(text);
-};
+}
 // Width is estimated for the whole grapheme. Marks and joiners must not erase the
 // visible base character, and flag pairs / keycaps occupy one full visual cell.
 const charUnit=grapheme=>{
@@ -83,7 +83,7 @@ function estimateLineCount(value,maxUnits,letterSpacingUnits=0){
   if(!words.length){total+=1;return;}
   let used=0;
   words.forEach(word=>{
-   const units=splitGraphemes(word).reduce((sum,char)=>sum+Math.max(0,charUnit(char)+letterSpacingUnits),0),gap=used?0.3:0;
+   const units=segmentInvoiceTextGraphemes(word).reduce((sum,char)=>sum+Math.max(0,charUnit(char)+letterSpacingUnits),0),gap=used?0.3:0;
    if(used&&used+gap+units>maxUnits){total+=1;used=0;}
    if(units>maxUnits){const lines=Math.ceil(units/maxUnits);total+=Math.max(0,lines-1);used=units-(lines-1)*maxUnits;}
    else used+=(used?0.3:0)+units;

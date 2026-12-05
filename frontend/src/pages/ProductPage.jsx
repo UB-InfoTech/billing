@@ -65,7 +65,7 @@ export default function ProductPage(){
     (_,index)=>visiblePageStart+index
   );
 
-  const configuredFields=productFormConfig.fields||[];
+  const configuredFields=productFormConfig.fields;
 
   // Keep the initial blank form in sync if a deep link opens it while saved
   // settings are still loading. The form is not editable until loading ends, so
@@ -88,14 +88,14 @@ export default function ProductPage(){
   const primaryProductKeySet=new Set(primaryProductFields.map(field=>field.key));
   const additionalProductFields=visibleFields.filter(field=>!primaryProductKeySet.has(field.key));
 
-  const resetProduct=(openForm=true)=>{
+  const resetProduct=useCallback((openForm=true)=>{
     setEditingProduct(null);
     setImages([]);
     setForm(applyFormulas(configuredFields,buildNewRecordDefaults({...emptyBase},configuredFields)));
     setError("");
     setSuccessMessage("");
     setShowForm(openForm);
-  };
+  },[configuredFields]);
 
   useEffect(()=>{
     const customize=searchParams.get("customize");
@@ -108,7 +108,7 @@ export default function ProductPage(){
       searchParams.delete("action");
       setSearchParams(searchParams,{replace:true});
     }
-  },[searchParams,setSearchParams]);
+  },[searchParams,setSearchParams,resetProduct]);
 
   const loadProducts=useCallback(async()=>{
     const requestId=++productLoadRequestRef.current;

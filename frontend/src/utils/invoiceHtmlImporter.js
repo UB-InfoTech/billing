@@ -348,7 +348,7 @@ function rectForTextRange(doc,textNode,start,end){
     range.setStart(textNode,start);
     range.setEnd(textNode,end);
     return range.getBoundingClientRect();
-  }catch(error){
+  }catch{
     return null;
   }
 }

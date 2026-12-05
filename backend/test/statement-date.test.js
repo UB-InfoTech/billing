@@ -26,6 +26,8 @@ test("statement date parsing rejects impossible or malformed calendar dates",()=
   assert.equal(parseStatementDate("2026-13-01",false),null);
   assert.equal(parseStatementDate("2026-04-31",true),null);
   assert.equal(parseStatementDate("05/12/2026",false),null);
+  assert.equal(parseStatementDate("2026-12-05T12:00:00",false),null);
+  assert.equal(parseStatementDate("2026-02-31T12:00:00Z",false),null);
   assert.equal(parseStatementDate("",false),null);
 });
 

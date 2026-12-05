@@ -389,6 +389,66 @@ test("transferred invoice payments and Credit Note adjustments stay with the cur
   assert.equal(newCustomer.totals.paymentCredits, 30);
   assert.equal(newCustomer.totals.creditNoteCredits, 10);
   assert.equal(newCustomer.receivables.reconcilesWithCustomerSummary, true);
+
+  const formerBeforeTransfer = buildCustomerStatement({
+    ...common,
+    client: {
+      ...client,
+      outstanding_balance: 0,
+      creditBalance: 3,
+      creditBalanceAdjustment: 3,
+      creditBalanceHistory: []
+    },
+    toDate: date("2026-01-05T23:59:59.999Z")
+  });
+  const newBeforeTransfer = buildCustomerStatement({
+    ...common,
+    client: {
+      ...client,
+      _id: "customer-2",
+      outstanding_balance: 60,
+      creditBalance: 3,
+      creditBalanceAdjustment: 3,
+      creditBalanceHistory: []
+    },
+    toDate: date("2026-01-05T23:59:59.999Z")
+  });
+  assert.equal(formerBeforeTransfer.receivables.closingBalance, 60);
+  assert.equal(formerBeforeTransfer.totals.paymentCredits, 30);
+  assert.equal(formerBeforeTransfer.totals.creditNoteCredits, 10);
+  assert.equal(newBeforeTransfer.receivables.openingBalance, 0);
+  assert.equal(newBeforeTransfer.receivables.closingBalance, 0);
+  assert.equal(newBeforeTransfer.receivables.transactions.length, 0);
+  assert.equal(newBeforeTransfer.receivables.currentOutstanding, 60);
+  
+  const formerAfterTransfer = buildCustomerStatement({
+    ...common,
+    client: {
+      ...client,
+      outstanding_balance: 0,
+      creditBalance: 3,
+      creditBalanceAdjustment: 3,
+      creditBalanceHistory: []
+    },
+    fromDate: date("2026-01-06T00:00:00.000Z")
+  });
+  const newAfterTransfer = buildCustomerStatement({
+    ...common,
+    client: {
+      ...client,
+      _id: "customer-2",
+      outstanding_balance: 60,
+      creditBalance: 3,
+      creditBalanceAdjustment: 3,
+      creditBalanceHistory: []
+    },
+    fromDate: date("2026-01-06T00:00:00.000Z")
+  });
+  assert.equal(formerAfterTransfer.receivables.openingBalance, 60);
+  assert.equal(formerAfterTransfer.receivables.closingBalance, 0);
+  assert.equal(newAfterTransfer.receivables.openingBalance, 0);
+  assert.equal(newAfterTransfer.receivables.closingBalance, 60);
+  assert.equal(newAfterTransfer.receivables.transactions[0].debit, 60);
 });
 
 test("customer statement invoice transfer query branches have tenant-scoped date indexes",()=>{

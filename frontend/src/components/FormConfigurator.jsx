@@ -1,5 +1,4 @@
 import React,{useEffect,useMemo,useState} from "react";
-import React,{useMemo} from "react";
 import axios from "axios";
 import {evaluateArithmeticExpression} from "../utils/arithmetic";
 import {groupFieldsBySection} from "../hooks/useFormConfiguration";

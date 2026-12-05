@@ -3027,6 +3027,28 @@ test("actual print audit blocks clipped financial content but keeps descriptive 
   "ordinary descriptive clipping remains a review warning rather than a print blocker");
 });
 
+test("actual print audit blocks an invoice item row whose geometry cannot be measured",()=>{
+ const audit=analyzeRenderedInvoiceMetrics({
+  pages:[{
+   pageNumber:1,width:793.7,height:1122.5,
+   blocks:[{
+    id:"items",type:"items_table",tablePresent:true,
+    rows:[{
+     itemNumber:1,label:"Embroidery job work",geometryAvailable:false,
+     left:null,top:null,right:null,bottom:null,height:null,cells:[]
+    }]
+   }]
+  }]
+ });
+ const issue=audit.warnings.find(item=>item.id==="item-row-unmeasured-1-items-1");
+ assert.ok(issue);
+ assert.equal(issue.severity,"error");
+ assert.equal(issue.itemNumber,1);
+ assert.match(issue.detail,/text fit, page position and clipping cannot be verified/i);
+ assert.equal(audit.hasErrors,true,
+  "a visible line item that cannot be measured must not pass the actual print check");
+});
+
 test("actual browser measurement captures declared page numbers and the final-page marker",()=>{
  const rect={left:0,top:0,right:794,bottom:1123,width:794,height:1123};
  const sheet=(pageNumber,isLastPage)=>({

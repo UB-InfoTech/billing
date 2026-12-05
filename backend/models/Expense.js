@@ -30,6 +30,7 @@ const ExpenseSchema=new mongoose.Schema({
   customFields:{type:Map,of:mongoose.Schema.Types.Mixed,default:{}}
 },{timestamps:true});
 ExpenseSchema.index({createdBy:1,date:-1});
+ExpenseSchema.index({createdBy:1,clientId:1,date:-1,createdAt:-1},{name:"timeline_customer_expense_date"});
 ExpenseSchema.index({createdBy:1,category:1,date:-1});
 ExpenseSchema.index({createdBy:1,vendor:1});
 module.exports=mongoose.model("Expense",ExpenseSchema);

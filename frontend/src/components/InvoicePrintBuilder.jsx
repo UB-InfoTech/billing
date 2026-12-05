@@ -60,6 +60,7 @@ const DEFAULT_ITEM_COLUMNS=[
   {key:"taxable",label:"Taxable",width:12,order:12,visible:true}
 ];
 const ITEM_TABLE_COLUMN_OPTIONS=DEFAULT_ITEM_COLUMNS.map(({key,label})=>({key,label}));
+const DEFAULT_PRINT_MARGINS=Object.freeze({top:0,right:0,bottom:0,left:0});
 const SAMPLE_VALUES={
   company_name:"Your Business Name",company_address:"Business address · City · PIN",company_gstin:"GSTIN: 24ABCDE1234F1Z5",company_phone:"+91 98765 43210",company_email:"hello@yourbusiness.com",
   customer_name:"Customer / Company name",customer_address:"Customer billing address",customer_phone:"+91 98765 43210",customer_gstin:"Customer GSTIN",customer_state:"Gujarat",
@@ -826,6 +827,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     }
   },[
     activeTemplate.id,
+    activeTemplate.background,
     activeTemplate.background?.url,
     activeTemplate.background?.type,
     activeTemplate.background?.pageCount,
@@ -1019,7 +1021,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const liveFieldCount=activeTemplate.blocks.filter(block=>block.visible!==false&&["field","items_table","totals","logo"].includes(block.type)).length;
   const previewFields=previewInvoice?.fields||SAMPLE_VALUES;
   const previewColumns=previewInvoice?.itemColumns?.length?previewInvoice.itemColumns:DEFAULT_ITEM_COLUMNS;
-  const printMargins=activeTemplate.printMargins||{top:0,right:0,bottom:0,left:0};
+  const printMargins=activeTemplate.printMargins||DEFAULT_PRINT_MARGINS;
   const printGeometry=getInvoicePrintGeometry(activeTemplate.pageSize,activeTemplate.orientation,printMargins);
   const pageContentInset=getInvoicePrintableAreaInset(activeTemplate.pageSize,activeTemplate.orientation,printMargins);
   const designWarnings=useMemo(()=>[

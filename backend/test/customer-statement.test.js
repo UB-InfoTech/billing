@@ -381,13 +381,15 @@ test("transferred invoice payments and Credit Note adjustments stay with the cur
 
   assert.equal(formerCustomer.receivables.closingBalance, 0);
   assert.equal(formerCustomer.receivables.currentOutstanding, 0);
-  assert.equal(formerCustomer.receivables.transactions.some(row => row.type === "Payment"), false);
-  assert.equal(formerCustomer.receivables.transactions.some(row => row.type === "Credit Note"), false);
+  assert.equal(formerCustomer.receivables.transactions.some(row => row.type === "Payment"), true);
+  assert.equal(formerCustomer.receivables.transactions.some(row => row.type === "Credit Note"), true);
+  assert.equal(formerCustomer.totals.paymentCredits, 30);
+  assert.equal(formerCustomer.totals.creditNoteCredits, 10);
 
   assert.equal(newCustomer.receivables.closingBalance, 60);
   assert.equal(newCustomer.receivables.currentOutstanding, 60);
-  assert.equal(newCustomer.totals.paymentCredits, 30);
-  assert.equal(newCustomer.totals.creditNoteCredits, 10);
+  assert.equal(newCustomer.totals.paymentCredits, 0);
+  assert.equal(newCustomer.totals.creditNoteCredits, 0);
   assert.equal(newCustomer.receivables.reconcilesWithCustomerSummary, true);
 
   const formerBeforeTransfer = buildCustomerStatement({

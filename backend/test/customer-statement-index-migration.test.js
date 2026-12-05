@@ -76,6 +76,43 @@ test("migration skips an already-existing index with the same key pattern",async
   assert.deepEqual(fake.calls.create,[]);
 });
 
+test("migration replaces same-key hidden, sparse and partial indexes with a usable index",async()=>{
+  const spec={name:"statement-index",keys:{createdBy:1,clientId:1}};
+  for(const unsafeIndex of [
+    {name:"hidden-index",key:spec.keys,hidden:true},
+    {name:"sparse-index",key:spec.keys,sparse:true},
+    {name:"partial-index",key:spec.keys,partialFilterExpression:{clientId:{$exists:true}}}
+  ]){
+    const fake=fakeCollection({indexes:[unsafeIndex],createdName:spec.name});
+    assert.equal(await ensureIndex({...spec,collection:fake.collection},silentLogger),spec.name);
+    assert.equal(fake.calls.create.length,1);
+  }
+});
+
+test("migration stops with a clear error when its stable index name is already used for different keys",async()=>{
+  const spec={name:"statement-index",keys:{createdBy:1,clientId:1}};
+  const fake=fakeCollection({
+    indexes:[{name:spec.name,key:{createdBy:1,orderDate:-1}}]
+  });
+  await assert.rejects(
+    ensureIndex({...spec,collection:fake.collection},silentLogger),
+    /already exists with a different key pattern/
+  );
+  assert.deepEqual(fake.calls.create,[]);
+});
+
+test("migration refuses an unusable index when it occupies the stable name",async()=>{
+  const spec={name:"statement-index",keys:{createdBy:1,clientId:1}};
+  const fake=fakeCollection({
+    indexes:[{name:spec.name,key:spec.keys,hidden:true}]
+  });
+  await assert.rejects(
+    ensureIndex({...spec,collection:fake.collection},silentLogger),
+    /hidden, sparse or partial/
+  );
+  assert.deepEqual(fake.calls.create,[]);
+});
+
 test("migration creates a missing index with its stable name",async()=>{
   const spec={name:"statement-index",keys:{createdBy:1,clientId:1,orderDate:1}};
   const fake=fakeCollection({createdName:"statement-index"});

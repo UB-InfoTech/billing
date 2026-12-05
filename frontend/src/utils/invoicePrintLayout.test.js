@@ -359,6 +359,31 @@ test("missing page capacity is not treated as a measured zero", () => {
   assert.equal(warnings.some(issue => issue.id === "final-page-unused-capacity-2"), false);
 });
 
+test("final-page balancing suggestions never skip an empty physical page", () => {
+  const warnings = analyzeInvoicePagination([
+    {
+      pageNumber: 1,
+      itemCapacityMm: 100,
+      blocks: [{ id: "items-1", type: "items_table", rows: [
+        { itemNumber: 1, height: 20 },
+        { itemNumber: 2, height: 20 }
+      ] }]
+    },
+    {
+      pageNumber: 2,
+      itemCapacityMm: 100,
+      blocks: [{ id: "items-2", type: "items_table", rows: [] }]
+    },
+    {
+      pageNumber: 3,
+      itemCapacityMm: 100,
+      blocks: [{ id: "items-3", type: "items_table", rows: [{ itemNumber: 3, height: 20 }] }]
+    }
+  ]);
+  assert.equal(warnings.some(issue => issue.id === "final-page-unused-capacity-3"), false,
+    "a row must not be suggested for movement across an intervening empty page");
+});
+
 test("dedicated expanded tall-item pages are not reported as orphan pages or balancing candidates",()=>{
  const pages=[
   {
@@ -521,6 +546,41 @@ test("actual print audit blocks output when a page has no measurable dimensions"
   }, { pageSize: "A4", orientation: "portrait" });
   assert.equal(audit.hasErrors, true);
   assert.ok(audit.warnings.some(issue => issue.id === "page-geometry-unmeasured-1"));
+});
+
+test("actual print audit blocks an unexpected empty item-table page", () => {
+  const audit = analyzeRenderedInvoiceMetrics({
+    pages: [
+      {
+        pageNumber: 1, width: 794, height: 1123,
+        blocks: [{ id: "items-1", type: "items_table", rows: [{ itemNumber: 1 }] }]
+      },
+      {
+        pageNumber: 2, width: 794, height: 1123,
+        blocks: [{ id: "items-2", type: "items_table", rows: [] }]
+      }
+    ]
+  });
+  const issue = audit.warnings.find(item => item.id === "empty-item-table-page-2-items-2");
+  assert.ok(issue);
+  assert.equal(issue.severity, "error");
+  assert.equal(audit.hasErrors, true);
+});
+
+test("an explicitly closing-only page is not misclassified as an empty item-table page", () => {
+  const audit = analyzeRenderedInvoiceMetrics({
+    pages: [
+      {
+        pageNumber: 1, width: 794, height: 1123,
+        blocks: [{ id: "items-1", type: "items_table", rows: [{ itemNumber: 1 }] }]
+      },
+      {
+        pageNumber: 2, width: 794, height: 1123, closingOnly: true,
+        blocks: [{ id: "items-2", type: "items_table", rows: [] }]
+      }
+    ]
+  });
+  assert.equal(audit.warnings.some(item => item.id === "empty-item-table-page-2-items-2"), false);
 });
 
 test("actual print audit verifies expected page and item totals across the whole invoice",()=>{

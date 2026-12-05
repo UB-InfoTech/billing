@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useMemo,useState} from "react";
 import axios from "axios";
+import {normalizeRequestedResources,getRequestedResourcesSignature} from "../utils/noCodeDataSources";
 
 const apiBase=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
 const authConfig=()=>({headers:{"x-auth-token":localStorage.getItem("token")||""}});
@@ -13,7 +14,6 @@ const mergeRecords=(existing=[],incoming=[])=>{
   return [...byId.values()];
 };
 
-import {normalizeRequestedResources,getRequestedResourcesSignature} from "../utils/noCodeDataSources";
 export {normalizeRequestedResources};
 
 export function useNoCodeDataSources(resources=[]){

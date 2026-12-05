@@ -54,12 +54,30 @@ function sameKeys(left,right){
     &&leftKeys.every((key,index)=>key===rightKeys[index]&&left[key]===right[key]);
 }
 
+function isUsableIndex(index,keys){
+  return sameKeys(index?.key,keys)
+    &&index.hidden!==true
+    &&index.sparse!==true
+    &&!index.partialFilterExpression;
+}
+
 async function ensureIndex(spec,logger=console){
   const existing=await spec.collection.listIndexes().toArray().catch(error=>{
     if(error.codeName==="NamespaceNotFound"||error.code===26)return [];
     throw error;
   });
-  const matching=existing.find(index=>sameKeys(index.key,spec.keys));
+  const named=existing.find(index=>index.name===spec.name);
+  if(named&&!sameKeys(named.key,spec.keys)){
+    throw new Error(
+      "Index \""+spec.name+"\" already exists with a different key pattern. Resolve that index before rerunning the customer index migration."
+    );
+  }
+  if(named&&!isUsableIndex(named,spec.keys)){
+    throw new Error(
+      "Index \""+spec.name+"\" is hidden, sparse or partial and cannot safely serve all customer queries. Unhide or replace it before rerunning the customer index migration."
+    );
+  }
+  const matching=existing.find(index=>isUsableIndex(index,spec.keys));
   if(matching){
     logger.log("Already present:",spec.collection.collectionName,matching.name);
     return matching.name;

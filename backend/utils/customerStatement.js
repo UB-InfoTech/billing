@@ -596,75 +596,74 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
   const sequence = { value: 0 }, receivableEvents = [], walletEvents = [], warnings = [];
   let excludedCancelledInvoices = 0, reconstructedCreditNotes = 0;
   let reconstructedInvoiceHistory = 0, reconstructedPaymentHistory = 0;
-  const currentOrderIds = new Set();
-  const currentOwnerByOrderId = new Map();
   const currentCustomerId = String(client._id || "");
-  const belongsToCurrentCustomer = order =>
-    String(order.clientId?._id || order.clientId || "") === currentCustomerId;
+  const invoiceOwnershipByOrderId = new Map();
+  const creditNotesByOrderId = new Map();
+  const creditNoteEventsById = new Map();
 
-  for (const order of Array.isArray(orders) ? orders : []) {
-    const orderId = String(order._id);
-    currentOwnerByOrderId.set(orderId,String(order.clientId?._id || order.clientId || ""));
-    if (order.status === "Cancelled") { excludedCancelledInvoices += 1; continue; }
-    const invoiceLedger = getInvoiceLedgerEvents(order, client._id, sequence);
-    receivableEvents.push(...invoiceLedger.events);
-    if (invoiceLedger.reconstructed) reconstructedInvoiceHistory += 1;
-
-    // An invoice and its complete payment ledger belong to its current
-    // customer after a customer transfer. Replaying those payments for every
-    // historical owner would leave the former customer's balance negative.
-    if (belongsToCurrentCustomer(order)) {
-      currentOrderIds.add(orderId);
-      const paymentLedger = getPaymentLedgerEvents(order, sequence);
-      receivableEvents.push(...paymentLedger.events);
-      if (paymentLedger.reconstructed) reconstructedPaymentHistory += 1;
+  for (const note of Array.isArray(creditNotes) ? creditNotes : []) {
+    const noteId = String(note._id || note.creditNoteNumber || "");
+    const noteEvents = getCreditNoteEvents(note);
+    creditNoteEventsById.set(noteId, noteEvents);
+    if (noteEvents.some(event => event.reconstructed)) reconstructedCreditNotes += 1;
+    const originalOrderId = String(note.originalOrderId || "");
+    if (originalOrderId) {
+      if (!creditNotesByOrderId.has(originalOrderId)) creditNotesByOrderId.set(originalOrderId, []);
+      creditNotesByOrderId.get(originalOrderId).push(note);
     }
   }
 
-  const linkedOrderIds = currentOrderIds;
+  for (const order of Array.isArray(orders) ? orders : []) {
+    const orderId = String(order._id);
+    const ownership = getInvoiceHistoryContext(order);
+    invoiceOwnershipByOrderId.set(orderId, ownership);
+    if (order.status === "Cancelled") {
+      excludedCancelledInvoices += 1;
+      continue;
+    }
+
+    const invoiceLedger = buildInvoiceReceivableEvents(
+      order,
+      creditNotesByOrderId.get(orderId) || [],
+      sequence
+    );
+    receivableEvents.push(...invoiceLedger.events.filter(
+      event => String(event.customerId || "") === currentCustomerId
+    ));
+    if (invoiceLedger.reconstructedInvoice) reconstructedInvoiceHistory += 1;
+    if (invoiceLedger.reconstructedPayment) reconstructedPaymentHistory += 1;
+  }
+
+  // Invoice adjustments belong to the customer who owned the invoice when
+  // the Credit Note event was recorded. Wallet credit remains on the
+  // explicitly selected customer account, independently of invoice ownership.
   for (const note of Array.isArray(creditNotes) ? creditNotes : []) {
-    const noteEvents = getCreditNoteEvents(note);
-    if (noteEvents.some(event => event.reconstructed)) reconstructedCreditNotes += 1;
+    const noteId = String(note._id || note.creditNoteNumber || "");
+    const noteEvents = creditNoteEventsById.get(noteId) || [];
     const noteNumber = String(note.creditNoteNumber || note._id || "Credit Note");
-    const originalOrderId=String(note.originalOrderId || "");
-    const isLinkedInvoice = linkedOrderIds.has(originalOrderId);
-    const isLinkedWallet = note.clientId
-      ? String(note.clientId) === currentCustomerId
-      : currentOwnerByOrderId.get(originalOrderId) === currentCustomerId;
+    const originalOrderId = String(note.originalOrderId || "");
+    const ownership = invoiceOwnershipByOrderId.get(originalOrderId);
 
     for (const event of noteEvents) {
-      const eventDescription = event.eventType === "cancelled" ? "Credit Note cancelled"
-        : event.eventType === "edited" ? "Credit Note settlement edited" : "Credit Note issued";
-      const details = [
-        "adjustment " + round2(event.adjustmentAmount).toFixed(2),
-        "refund " + round2(event.refundAmount).toFixed(2),
-        "customer credit " + round2(event.customerCreditAmount).toFixed(2)
-      ].join(", ");
-      if (isLinkedInvoice && (
-        Math.abs(event.adjustmentDelta) >= 0.005
-        || Math.abs(event.customerCreditDelta) >= 0.005
-        || Math.abs(event.refundDelta) >= 0.005
-      )) {
-        receivableEvents.push({
-          date: event.effectiveAt, type: "Credit Note", reference: noteNumber,
-          description: eventDescription + " (" + details + ")",
-          debit: Math.max(0, round2(-event.adjustmentDelta)),
-          credit: Math.max(0, round2(event.adjustmentDelta)),
-          orderId: note.originalOrderId, creditNoteId: note._id,
-          status: event.status, reconstructed: event.reconstructed, sequence: sequence.value++
-        });
-      }
-      if (isLinkedWallet && Math.abs(event.customerCreditDelta) >= 0.005) {
-        walletEvents.push({
-          date: event.effectiveAt, type: "Credit Note credit", reference: noteNumber,
-          description: event.eventType === "cancelled" ? "Customer credit reversed from cancelled Credit Note"
-            : event.eventType === "edited" ? "Customer credit changed by Credit Note edit"
-              : "Customer credit added from Credit Note",
-          debit: Math.max(0, round2(-event.customerCreditDelta)),
-          credit: Math.max(0, round2(event.customerCreditDelta)),
-          creditNoteId: note._id, reconstructed: event.reconstructed, sequence: sequence.value++
-        });
-      }
+      const walletOwner = note.clientId
+        ? String(note.clientId)
+        : ownership?.ownerAt(event.effectiveAt) || "";
+      const isLinkedWallet = walletOwner === currentCustomerId;
+      if (!isLinkedWallet || Math.abs(event.customerCreditDelta) < 0.005) continue;
+
+      walletEvents.push({
+        date: event.effectiveAt,
+        type: "Credit Note credit",
+        reference: noteNumber,
+        description: event.eventType === "cancelled" ? "Customer credit reversed from cancelled Credit Note"
+          : event.eventType === "edited" ? "Customer credit changed by Credit Note edit"
+            : "Customer credit added from Credit Note",
+        debit: Math.max(0, round2(-event.customerCreditDelta)),
+        credit: Math.max(0, round2(event.customerCreditDelta)),
+        creditNoteId: note._id,
+        reconstructed: event.reconstructed,
+        sequence: sequence.value++
+      });
     }
   }
 

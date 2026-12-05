@@ -56,10 +56,8 @@ const creditNoteSchema = new mongoose.Schema(
     creditNoteNumber: {
       type: String,
       required: true,
-      unique: true,
       trim: true,
       uppercase: true,
-      index: true,
     },
     creditNoteDate: { type: Date, required: true, default: Date.now },
     reason: {
@@ -196,6 +194,17 @@ const creditNoteSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+creditNoteSchema.index(
+  {createdBy:1,creditNoteNumber:1},
+  {
+    unique:true,
+    partialFilterExpression:{
+      createdBy:{$type:"objectId"},
+      creditNoteNumber:{$type:"string",$gt:""}
+    },
+    name:"createdBy_1_creditNoteNumber_1"
+  }
+);
 creditNoteSchema.index({ originalOrderId: 1, status: 1 });
 creditNoteSchema.index({ creditNoteDate: -1, createdAt: -1 });
 creditNoteSchema.index({ createdBy:1, clientId:1, creditNoteDate:1, createdAt:1 }, { name:"stmt_creditnote_customer_date" });

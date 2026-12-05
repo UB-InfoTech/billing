@@ -135,6 +135,46 @@ function getCellOverflowAxes(cells){
   return Array.from(axes);
 }
 
+/**
+ * Count visual text lines from Range fragments. Inline runs with different
+ * font sizes can have different top coordinates while sharing one baseline;
+ * group those fragments by their vertical centres instead of counting every
+ * distinct top as a separate line.
+ */
+export function countRenderedTextLinesFromRects(rectangles=[]){
+  const fragments=(Array.isArray(rectangles)?rectangles:[])
+    .map(rect=>{
+      const top=Number(rect?.top);
+      const height=Number(rect?.height);
+      return {top,height,center:top+height/2};
+    })
+    .filter(rect=>Number.isFinite(rect.top)&&Number.isFinite(rect.height)&&rect.height>0)
+    .sort((a,b)=>a.center-b.center);
+  const lines=[];
+  fragments.forEach(fragment=>{
+    let closestIndex=-1;
+    let closestDistance=Infinity;
+    lines.forEach((line,index)=>{
+      const minimumHeight=Math.min(line.minimumHeight,fragment.height);
+      const tolerance=Math.max(2,Math.min(7,minimumHeight*0.8));
+      const distance=Math.abs(line.center-fragment.center);
+      if(distance<=tolerance&&distance<closestDistance){
+        closestIndex=index;
+        closestDistance=distance;
+      }
+    });
+    if(closestIndex<0){
+      lines.push({center:fragment.center,minimumHeight:fragment.height,count:1});
+      return;
+    }
+    const line=lines[closestIndex];
+    line.center=(line.center*line.count+fragment.center)/(line.count+1);
+    line.minimumHeight=Math.min(line.minimumHeight,fragment.height);
+    line.count+=1;
+  });
+  return lines.length;
+}
+
 function measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx){
   if(!String(textElement?.textContent||"").trim())return {actualLines:null,lineCountSource:null};
   let range=null;
@@ -142,18 +182,9 @@ function measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx)
     range=documentRef?.createRange?.();
     if(range?.selectNodeContents&&range?.getClientRects){
       range.selectNodeContents(textElement);
-      const rects=Array.from(range.getClientRects()||[])
-        .filter(rect=>Number.isFinite(Number(rect?.top))&&Number(rect?.height)>0)
-        .map(rect=>Number(rect.top))
-        .sort((a,b)=>a-b);
-      if(rects.length){
-        const tolerance=Math.max(1.5,Math.min(3,Math.max(0,Number(lineHeightPx)||0)*0.25));
-        const lineTops=[];
-        rects.forEach(top=>{
-          if(!lineTops.some(existing=>Math.abs(existing-top)<=tolerance))lineTops.push(top);
-        });
-        if(lineTops.length)return {actualLines:lineTops.length,lineCountSource:"range"};
-      }
+      const rects=Array.from(range.getClientRects()||[]);
+      const actualLines=countRenderedTextLinesFromRects(rects);
+      if(actualLines>0)return {actualLines,lineCountSource:"range"};
     }
   }catch{
     // Fall back to the element's rendered height where Range APIs are unavailable.

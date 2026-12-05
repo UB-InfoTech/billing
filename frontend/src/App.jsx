@@ -33,23 +33,60 @@ function RouteLoading(){
   );
 }
 
+function RouteErrorBoundary extends React.Component {
+  constructor(props){
+    super(props);
+    this.state={hasError:false};
+  }
+
+  static getDerivedStateFromError(){
+    return {hasError:true};
+  }
+
+  componentDidCatch(error){
+    console.error("Unable to load billing route:",error);
+  }
+
+  render(){
+    if(this.state.hasError){
+      return(
+        <div className="d-flex flex-column align-items-center justify-content-center text-center py-5 px-3" role="alert">
+          <div className="rounded-circle bg-light text-secondary d-flex align-items-center justify-content-center mb-3" style={{width:52,height:52}}>
+            <i className="bi bi-cloud-slash fs-4" aria-hidden="true"/>
+          </div>
+          <h2 className="h5 mb-2">This page could not be opened</h2>
+          <p className="text-secondary mb-3" style={{maxWidth:380}}>
+            Check your internet connection and try reloading this page. Your saved records have not been changed.
+          </p>
+          <button type="button" className="btn btn-primary" onClick={()=>window.location.reload()}>
+            <i className="bi bi-arrow-clockwise me-2" aria-hidden="true"/>Reload page
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function ProtectedRoute({children}){
   return localStorage.getItem("token")?children:<Navigate to="/login" replace/>;
 }
 
 const protectedPage=Component=>(
   <ProtectedRoute>
-    <Suspense fallback={<RouteLoading/>}>
-      <Component/>
-    </Suspense>
+    <RouteErrorBoundary>
+      <Suspense fallback={<RouteLoading/>}>
+        <Component/>
+      </Suspense>
+    </RouteErrorBoundary>
   </ProtectedRoute>
 );
 
 export default function App(){
   return(
     <Routes>
-      <Route path="/login" element={<Suspense fallback={<RouteLoading/>}><Login/></Suspense>}/>
-      <Route path="/register" element={<Suspense fallback={<RouteLoading/>}><Register/></Suspense>}/>
+      <Route path="/login" element={<RouteErrorBoundary><Suspense fallback={<RouteLoading/>}><Login/></Suspense></RouteErrorBoundary>}/>
+      <Route path="/register" element={<RouteErrorBoundary><Suspense fallback={<RouteLoading/>}><Register/></Suspense></RouteErrorBoundary>}/>
       <Route path="/" element={<Layout/>}>
         <Route index element={protectedPage(Home)}/>
         <Route path="dashboard" element={protectedPage(Home)}/>

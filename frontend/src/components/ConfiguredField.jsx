@@ -1,4 +1,4 @@
-import React,{useEffect,useId,useRef,useState} from "react";
+import React,{useEffect,useId,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import ArithmeticInput from "./ArithmeticInput";
 import {normalizeBooleanValue} from "../utils/fieldValue";
@@ -45,18 +45,23 @@ export default function ConfiguredField({
   const lookupValueField=field?.dataSource?.valueField||"_id";
   const lookupLabelField=field?.dataSource?.labelField||lookupValueField;
   const lookupSearchField=field?.dataSource?.searchField||lookupLabelField;
-  const selectedLookupValues=(Array.isArray(value)?value:[value])
-    .filter(item=>item!==null&&item!==undefined&&item!=="")
-    .map(String);
-  const missingSelectedIds=selectedLookupValues.filter(selectedId=>
-    !lookupRecords.some(record=>String(record?.[lookupValueField]??"")===selectedId)
+  const selectedLookupValues=useMemo(
+    ()=> (Array.isArray(value)?value:[value])
+      .filter(item=>item!==null&&item!==undefined&&item!=="")
+      .map(String),
+    [value]
   );
-  const missingSelectedSignature=JSON.stringify(missingSelectedIds);
+  const missingSelectedIds=useMemo(
+    ()=>selectedLookupValues.filter(selectedId=>
+      !lookupRecords.some(record=>String(record?.[lookupValueField]??"")===selectedId)
+    ),
+    [selectedLookupValues,lookupRecords,lookupValueField]
+  );
 
   useEffect(()=>{
     if(!lookupResource||!onLookupSearch||!missingSelectedIds.length)return;
     onLookupSearch(lookupResource,"",lookupSearchField,missingSelectedIds).catch(()=>{});
-  },[lookupResource,lookupSearchField,missingSelectedSignature,onLookupSearch]);
+  },[lookupResource,lookupSearchField,missingSelectedIds,onLookupSearch]);
 
   useEffect(()=>{
     const query=lookupQuery.trim();

@@ -3731,7 +3731,7 @@ body{
 .form-entry-label{display:flex;align-items:center;flex-wrap:wrap;gap:2px;margin-bottom:7px;color:#243449!important;font-size:14px;font-weight:700!important;line-height:1.35}
 .form-entry-required,.form-entry-optional{display:inline-flex;align-items:center;border-radius:5px;padding:2px 6px;font-size:10px;font-weight:700;line-height:1.4;letter-spacing:.01em}
 .form-entry-required{color:#a12622;background:#fff0ef}
-.form-entry-optional{color:#5b6b7e;background:#f0f3f7}
+.form-entry-optional{display:none}
 .form-entry-control{min-height:44px;border:1.5px solid #b9c5d3!important;border-radius:8px!important;background:#fff!important;color:#172536!important;box-shadow:none!important;font-size:15px!important}
 textarea.form-entry-control{min-height:84px;resize:vertical}
 .form-entry-control::placeholder{color:#8794a4!important;opacity:1}

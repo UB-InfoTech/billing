@@ -32,12 +32,16 @@ function fakeCollection({indexes=[],listError=null,createdName="created-index"}=
 }
 
 test("statement migration defines the two invoice-history and two Credit Note query indexes",()=>{
-  assert.equal(INDEXES.length,4);
+  assert.equal(INDEXES.length,8);
   assert.deepEqual(INDEXES.map(spec=>spec.name),[
     "stmt_prev_customer_history",
     "stmt_next_customer_history",
     "stmt_creditnote_customer_date",
-    "stmt_creditnote_invoice_date"
+    "stmt_creditnote_invoice_date",
+    "timeline_customer_updated",
+    "timeline_previous_customer_updated",
+    "timeline_next_customer_updated",
+    "timeline_customer_expense_date"
   ]);
 });
 

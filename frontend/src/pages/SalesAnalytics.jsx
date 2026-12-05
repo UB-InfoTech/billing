@@ -903,7 +903,7 @@ const SalesAnalytics = () => {
                       className="form-select"
                       aria-label="Filter by invoice status"
                       value={statusFilter}
-                      onChange={e => setStatusFilter(e.target.value)}
+                      onChange={e=>{setStatusFilter(e.target.value);setCurrentPage(1);}}
                     >
                       <option value="">Statuses</option>
                       <option value="Pending">Pending</option>
@@ -934,7 +934,7 @@ const SalesAnalytics = () => {
                       placeholder="Filter by Bill No."
                       aria-label="Filter by bill number"
                       value={orderNumberFilter}
-                      onChange={e => setOrderNumberFilter(e.target.value)}
+                      onChange={e=>{setOrderNumberFilter(e.target.value);setCurrentPage(1);}}
                     />
                   </div>
                   <div className="col-12 col-sm-6 col-xl-4">

@@ -1213,7 +1213,7 @@ router.post("/", auth, async (req, res) => {
       .lean();
 
     if (session) await session.commitTransaction();
-    await syncClientDataSafely(noteDoc.clientId);
+    await syncClientDataSafely(noteDoc.clientId,"a Credit Note creation",userId);
 
     return res.status(201).json({
       message: "Credit note created successfully.",
@@ -1788,7 +1788,7 @@ router.put("/:id", auth, async (req, res) => {
     };
 
     if (session) await session.commitTransaction();
-    await syncClientDataSafely(order.clientId, "a Credit Note edit");
+    await syncClientDataSafely(order.clientId,"a Credit Note edit",userId);
     return res.json(responseBody);
   } catch (error) {
     if (session) {
@@ -2048,7 +2048,7 @@ async function cancelCreditNote(req, res) {
     };
 
     if (session) await session.commitTransaction();
-    await syncClientDataSafely(order.clientId, "a Credit Note cancellation");
+    await syncClientDataSafely(order.clientId,"a Credit Note cancellation",userId);
     return res.json(responseBody);
   } catch (error) {
     if (session) {

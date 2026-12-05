@@ -65,6 +65,25 @@ function getAuthenticatedUserId(req) {
   return id && mongoose.isValidObjectId(id) ? id : null;
 }
 
+async function refreshCreditNoteCustomerSummaries(clientIds,context,ownerId){
+  const uniqueClientIds=[...new Set(
+    (Array.isArray(clientIds)?clientIds:[clientIds])
+      .filter(id=>mongoose.isValidObjectId(id))
+      .map(id=>String(id))
+  )];
+  const results=await Promise.allSettled(
+    uniqueClientIds.map(clientId=>syncClientDataSafely(clientId,context,ownerId))
+  );
+  results.forEach((result,index)=>{
+    if(result.status==="rejected"){
+      console.error(
+        "Credit Note customer summary refresh failed after "+context+" for customer "+uniqueClientIds[index]+":",
+        result.reason
+      );
+    }
+  });
+}
+
 function isReplicaSetAvailable() {
   const client = mongoose.connection.getClient?.();
   const topology = client?.topology?.description;
@@ -1213,7 +1232,7 @@ router.post("/", auth, async (req, res) => {
       .lean();
 
     if (session) await session.commitTransaction();
-    await syncClientDataSafely(noteDoc.clientId,"a Credit Note creation",userId);
+    await refreshCreditNoteCustomerSummaries([noteDoc.clientId],"a Credit Note creation",userId);
 
     return res.status(201).json({
       message: "Credit note created successfully.",
@@ -1788,7 +1807,7 @@ router.put("/:id", auth, async (req, res) => {
     };
 
     if (session) await session.commitTransaction();
-    await syncClientDataSafely(order.clientId,"a Credit Note edit",userId);
+    await refreshCreditNoteCustomerSummaries([order.clientId,note.clientId],"a Credit Note edit",userId);
     return res.json(responseBody);
   } catch (error) {
     if (session) {
@@ -2048,7 +2067,7 @@ async function cancelCreditNote(req, res) {
     };
 
     if (session) await session.commitTransaction();
-    await syncClientDataSafely(order.clientId,"a Credit Note cancellation",userId);
+    await refreshCreditNoteCustomerSummaries([order.clientId,note.clientId],"a Credit Note cancellation",userId);
     return res.json(responseBody);
   } catch (error) {
     if (session) {

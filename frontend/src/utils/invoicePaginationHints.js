@@ -54,6 +54,7 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
       expanded: Boolean(page?.expandedTableForItem),
       closingOnly: Boolean(page?.closingOnly),
       table,
+      tableCount: tables.length,
       rows: Array.isArray(table?.rows) ? table.rows.slice() : []
     };
   });
@@ -69,7 +70,10 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
   }
 
   const hasSafeMeasuredRows = page => {
-    if (page.closingOnly || page.expanded || !page.table ||
+    // Rebalancing is safe only when each physical page has one unambiguous
+    // item table. Multiple tables may represent intentional sections or
+    // duplicate content; never move rows based on only the first table.
+    if (page.closingOnly || page.expanded || page.tableCount !== 1 || !page.table ||
       !Number.isFinite(page.capacityMm) || page.capacityMm <= 0 || !page.rows.length) return false;
     const tableBounds = page.table.bounds || {};
     return page.rows.every(row => {

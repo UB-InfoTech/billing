@@ -92,3 +92,14 @@ test("measured page rebalance refuses pages with invalid numbering or incomplete
   ]);
   assert.deepEqual(unsafe.moves, []);
 });
+
+
+test("measured page rebalance refuses pages containing multiple item tables", () => {
+  const first = page(1, 100, [row(1, 30), row(2, 20)]);
+  first.blocks.push({ id: "items-extra", type: "items_table", rows: [row(3, 10)] });
+  const plan = buildMeasuredPageRebalancePlan([
+    first,
+    page(2, 100, [row(4, 20), row(5, 30)])
+  ]);
+  assert.deepEqual(plan.moves, []);
+});

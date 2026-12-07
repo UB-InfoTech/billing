@@ -30,3 +30,12 @@ test("group resize handles keep a practical touch target on mobile",()=>{
   const styles=readFileSync(new URL("../components/InvoicePrintBuilder.css",import.meta.url),"utf8");
   assert.ok(styles.includes(".invoice-builder-group-resize-overlay .invoice-builder-resize-handle{width:28px;height:28px}"));
 });
+
+test("selected element editing controls appear before imported reference tools",()=>{
+  const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+  const editControls=builder.indexOf('className="invoice-builder-quick-geometry"');
+  const referenceTools=builder.indexOf('className="invoice-builder-import-guide-heading"');
+  assert.ok(editControls>=0,"selected element controls should be present");
+  assert.ok(referenceTools>=0,"imported reference tools should remain available");
+  assert.ok(editControls<referenceTools,"editing controls should come before the imported reference guide");
+});

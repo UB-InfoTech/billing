@@ -2996,166 +2996,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
 
           <aside className="invoice-builder-sidebar invoice-builder-properties">
             <div className="invoice-builder-panel-heading"><strong>{selectedBlock?"Edit selected element":"Design settings"}</strong><small>{selectedBlock?"Change its text, size, position and appearance":"Manage your page, layers and saved designs"}</small></div>
-            {activeTemplate.background?.url&&(
-              <section className="invoice-builder-property-card">
-                <div className="invoice-builder-import-guide-heading">
-                  <div>
-                    <span className="invoice-builder-import-guide-step">IMPORTED REFERENCE</span>
-                    <h3>Your original design is safe</h3>
-                    <p>The {activeTemplate.background.type==="pdf"?"PDF":"image"} stays locked in the background. Live invoice details are added above it and use your actual invoice data when printed.</p>
-                  </div>
-                  <span className="invoice-builder-import-guide-lock"><i className="bi bi-lock-fill me-1"/>Locked</span>
-                </div>
-                <div className="invoice-builder-import-file">
-                  <i className={"bi "+(activeTemplate.background.type==="pdf"?"bi-file-earmark-pdf":"bi-image")}/>
-                  <div><strong>{importedReferenceFileReady?importedFile.name:"Saved reference file"}</strong><small>{activeTemplate.background.type.toUpperCase()} reference · {importedReferenceFileReady?Math.max(1,Math.round(importedFile.size/1024))+" KB · ":""}Original kept safe</small></div>
-                </div>
-                {activeTemplate.background.type==="pdf"&&<div className="invoice-builder-reference-page-control">
-                  <label htmlFor="invoice-reference-page">PDF page to work on</label>
-                  <div>
-                    <input
-                      id="invoice-reference-page"
-                      type="number"
-                      min="1"
-                      max={referencePageCountKnown?referencePageCount:9999}
-                      step="1"
-                      value={referencePageInput}
-                      onChange={event=>setReferencePageInput(event.target.value)}
-                      disabled={uploading||layoutScanLoading||ocrLoading}
-                    />
-                    <span>{referencePageCountKnown?"of "+referencePageCount:"PDF pages"}</span>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      onClick={applyReferencePageSelection}
-                      disabled={uploading||layoutScanLoading||ocrLoading||!Number.isInteger(Number(referencePageInput))||Number(referencePageInput)<1||Number(referencePageInput)>9999||(referencePageCountKnown&&Number(referencePageInput)>referencePageCount)||(referencePageCountKnown&&Number(referencePageInput)===(Number(activeTemplate.background.pageNumber)||1))}
-                    >Use page</button>
-                  </div>
-                  <small>The locked preview, table scan and text recognition all use this selected page.</small>
-                  <small>This one selected page is reused as the background on each printed invoice page. The original multi-page PDF stays unchanged.</small>
-                  {!importedFile&&<small className="invoice-builder-reference-page-note">The saved PDF is loaded automatically when you choose a page or run text recognition.</small>}
-                </div>}
-                <div className="invoice-builder-import-flow">
-                  <div className="invoice-builder-import-flow-step">
-                    <span>1</span><div><strong>Find the item table</strong><small>Look for table lines and suggest where invoice details should go. Nothing is moved until you choose the suggested layout.</small></div>
-                  </div>
-                  <div className="invoice-builder-import-flow-step">
-                    <span>2</span><div><strong>Match the printed labels</strong><small>Recognise words on the selected page and match them to live invoice fields. Review each match before placing it.</small></div>
-                  </div>
-                  <div className="invoice-builder-import-flow-step">
-                    <span>3</span><div><strong>Fine-tune on the page</strong><small>Place missing fields manually, then move and resize them to line up with the locked original.</small></div>
-                  </div>
-                </div>
-                <div className="d-flex flex-wrap gap-2">
-                  <button type="button" className="btn btn-sm btn-outline-danger" onClick={()=>{referenceScanRequestRef.current+=1;setPlacingField(false);setLayoutScan(null);setLayoutScanError("");setImportedFile(null);setImportedFileUrl("");setOcrScan(null);setOcrError("");setHighlightedOcrLineId("");updateActive({templateKey:"clean",background:{url:"",type:"none",locked:true,visible:true,pageNumber:1,pageCount:1},blocks:activeTemplate.blocks.map(block=>block.type==="field"?{...block,showLabel:true}:block)});}}>Remove</button>
-                </div>
-                <div className="invoice-builder-smart-scan mt-3">
-                  <strong><span className="invoice-builder-import-step-tag">STEP 1</span><i className="bi bi-magic me-1"/>Find the layout</strong>
-                  <p>Looks for table lines on the selected reference page and suggests positions for common invoice fields. This checks page structure only; it does not read printed words.</p>
-                  {layoutScanLoading&&<div className="small text-primary mb-2"><span className="spinner-border spinner-border-sm me-1"/>Scanning imported design…</div>}
-                  {layoutScan&&<div className="invoice-builder-scan-result mb-2">
-                    <i className="bi bi-check-circle me-1"/>
-                    {layoutScan.table
-                      ?(layoutScan.pageCount>1?"Page "+(layoutScan.pageNumber||1)+" of "+layoutScan.pageCount+" · ":"")+"Likely item table found · "+layoutScan.table.rows+" horizontal rules"
-                      :(layoutScan.pageCount>1?"Page "+(layoutScan.pageNumber||1)+" of "+layoutScan.pageCount+" scanned · ":"Page scanned · ")+"item table needs manual positioning"}
-                  </div>}
-                  {layoutScanError&&<div className="small text-warning mb-2">{layoutScanError}</div>}
-                  <div className="invoice-builder-smart-scan-actions">
-                    <button type="button" className="btn btn-sm btn-primary" onClick={()=>applySmartLayout()} disabled={!layoutScan||layoutScanLoading}>
-                      <i className="bi bi-plus-circle me-1"/>Add missing fields
-                    </button>
-                    <button type="button" className="btn btn-sm btn-outline-primary" onClick={()=>applySmartLayout({repositionExisting:true})} disabled={!layoutScan||layoutScanLoading}>
-                      <i className="bi bi-arrows-move me-1"/>Reposition existing fields
-                    </button>
-                  </div>
-                  <small className="invoice-builder-import-step-footnote">Add missing fields keeps existing positions. Reposition moves matching unlocked fields to the detected layout; locked elements stay protected. Use Undo to restore the previous layout.</small>
-                </div>
-                <div className="invoice-builder-ocr-card mt-3">
-                  <strong><span className="invoice-builder-import-step-tag">STEP 2</span><i className="bi bi-text-paragraph me-1"/>Match printed text</strong>
-                  <p>Reads English text on the selected PDF page and suggests matching invoice fields. Check each suggestion before placing it; recognised text is not used as a saved invoice value.</p>
-                  <button type="button" className="btn btn-sm btn-outline-primary w-100" onClick={runOcrScan} disabled={!activeTemplate.background?.url||ocrLoading}>
-                    {ocrLoading?<><span className="spinner-border spinner-border-sm me-1"/>Reading text…</>:<><i className="bi bi-search me-1"/>Find text and suggest fields</>}
-                  </button>
-                  {!importedReferenceFileReady&&<div className="small text-secondary mt-2">The saved reference file is loaded automatically when you run text recognition.</div>}
-                  {ocrLoading&&<div className="invoice-builder-ocr-progress mt-2">
-                    <div className="d-flex justify-content-between gap-2"><span>{ocrProgress.stage||"Preparing"}</span><span>{Math.round((ocrProgress.progress||0)*100)}%</span></div>
-                    <div className="progress mt-1" role="progressbar" aria-label="Text recognition progress" aria-valuenow={Math.round((ocrProgress.progress||0)*100)} aria-valuemin="0" aria-valuemax="100"><div className="progress-bar" style={{width:Math.round((ocrProgress.progress||0)*100)+"%"}}/></div>
-                  </div>}
-                  {ocrError&&<div className="small text-warning mt-2">{ocrError}</div>}
-                  {ocrScan&&<div className="invoice-builder-ocr-results mt-3">
-                    <div className="invoice-builder-ocr-results-heading">
-                      <strong>{suggestedOcrCount} suggested fields · {ocrScan.lines.length} text lines</strong>
-                      <small>{activeTemplate.background.type==="pdf"?"Page "+(ocrScan.page||1)+" of "+ocrScan.pageCount+" · English":"Image · English"}</small>
-                    </div>
-                    <div className="invoice-builder-ocr-batch">
-                      <div>
-                        <strong>{ocrBatchPlan.additions.length} new fields · {ocrBatchPlan.restorations.length} hidden to restore</strong>
-                        <small>Tick the detected printed values you want to place together. Visible fields stay as they are; hidden fields can be restored. Estimated spaces still need individual review.</small>
-                      </div>
-                      <button type="button" className="btn btn-sm btn-primary" onClick={placeSelectedOcrFields} disabled={!ocrBatchPlan.placements.length}>
-                        <i className="bi bi-check2-square me-1"/>Place checked fields
-                      </button>
-                    </div>
-                    <div className="invoice-builder-ocr-view-switch" role="group" aria-label="Which detected text to show">
-                      <button type="button" className={ocrView==="suggested"?"is-active":""} onClick={()=>setOcrView("suggested")}>Suggested fields</button>
-                      <button type="button" className={ocrView==="all"?"is-active":""} onClick={()=>setOcrView("all")}>All detected text</button>
-                    </div>
-                    <p>Review each match. Preview its area on the page, then place the live field or choose a position yourself.</p>
-                    {ocrScan.lines.length===0
-                      ?<div className="small text-secondary">No readable text was found. Try a clearer scan or use guided placement.</div>
-                      :visibleOcrLines.length===0
-                        ?<div className="invoice-builder-ocr-empty">No field labels were confidently matched. Open <strong>All detected text</strong> to choose a field manually.</div>
-                        :visibleOcrLines.map(line=>(
-                        <div className="invoice-builder-ocr-row" key={line.id}>
-                          <div className="invoice-builder-ocr-line">
-                            <span>{line.text}</span>
-                            <small>{line.confidence>0?Math.round(line.confidence)+"% confidence":"Text found"}</small>
-                          </div>
-                          <div className="invoice-builder-ocr-map">
-                            <select className="form-select form-select-sm" aria-label={"Map detected text: "+line.text} value={line.selectedField||""} onChange={event=>updateOcrMapping(line.id,event.target.value)}>
-                              <option value="">Choose field…</option>
-                              {FIELD_GROUPS.map(group=>(
-                                <optgroup label={group.title} key={group.title}>
-                                  {group.items.filter(([key])=>key!=="logo").map(([key,label])=><option value={key} key={key}>{label}</option>)}
-                                </optgroup>
-                              ))}
-                            </select>
-                            {line.selectedField&&line.valueBox?.kind==="printed"&&<label className="invoice-builder-ocr-batch-select">
-                              <input type="checkbox" checked={Boolean(line.applyToDesign)} onChange={event=>toggleOcrBatchSelection(line.id,event.target.checked)}/>
-                              <span>Include</span>
-                            </label>}
-                            <div className="invoice-builder-ocr-map-actions">
-                              <button type="button" className={"btn btn-sm "+(highlightedOcrLineId===line.id?"btn-outline-primary":"btn-light border")} onClick={()=>setHighlightedOcrLineId(highlightedOcrLineId===line.id?"":line.id)}><i className="bi bi-eye me-1"/>{highlightedOcrLineId===line.id?"Hide area":"Show area"}</button>
-                              {line.valueBox&&<button type="button" className="btn btn-sm btn-primary" disabled={!line.selectedField} onClick={()=>placeOcrMappingAtDetectedArea(line)}>{line.valueBox.kind==="estimated"?"Place in suggested space":"Place over detected value"}</button>}
-                              <button type="button" className="btn btn-sm btn-light border" disabled={!line.selectedField} onClick={()=>placeOcrMapping(line)}>{line.valueBox?"Choose position":"Place"}</button>
-                            </div>
-                            {line.valueBox&&<small className="invoice-builder-ocr-value-found">{line.valueBox.kind==="estimated"?"Space estimated from the label and nearby text":"Printed value area found"} · review after placing</small>}
-                          </div>
-                        </div>
-                      ))}
-                    {ocrAvailableLineCount>30&&<button type="button" className="invoice-builder-ocr-show-more" onClick={()=>setOcrShowAllLines(value=>!value)}>
-                      {ocrShowAllLines?"Show first 30 detected lines":"Show all "+ocrAvailableLineCount+" detected lines"}
-                    </button>}
-                  </div>}
-                  <div className="invoice-builder-import-step-footnote">Text recognition runs in your browser. Its English language file is downloaded on first use; your document is not sent to an external OCR service.</div>
-                </div>
-                <div className="invoice-builder-mapping-guide mt-3">
-                  <strong>Guided field placement</strong>
-                  <p>Choose an invoice field, then click its exact position on the reference. You can resize and style it afterwards.</p>
-                  <label className="form-label" htmlFor="invoice-field-to-place">Field to add</label>
-                  <select id="invoice-field-to-place" className="form-select form-select-sm" value={placementField} onChange={event=>{setPlacementField(event.target.value);setPlacingField(false);}}>
-                    {FIELD_GROUPS.map(group=><optgroup label={group.title} key={group.title}>{group.items.map(([key,label])=><option value={key} key={key}>{label}</option>)}</optgroup>)}
-                    <optgroup label="Invoice structure"><option value="items">Invoice items table</option><option value="totals">Invoice totals</option></optgroup>
-                  </select>
-                  <div className="d-flex gap-2 mt-2">
-                    <button type="button" className="btn btn-sm btn-primary flex-grow-1" onClick={()=>{setPlacingField(true);setMessage("Click the location on the invoice page where "+(FIELD_LABELS[placementField]||"the selected element")+" should appear.");}} disabled={!placementField}>Place on page</button>
-                    {placingField&&<button type="button" className="btn btn-sm btn-light border" onClick={()=>setPlacingField(false)}>Cancel</button>}
-                  </div>
-                  {placingField&&<div className="small text-primary mt-2">Placement mode is on. Click the matching area on the invoice page.</div>}
-                </div>
-                <div className="small text-secondary mt-2">{activeTemplate.background.type==="pdf"?"PDF page shown as a locked reference. Map fields onto the visible page; the original file will not move.":"Image shown as a locked reference. Map fields onto the visible page; the original file will not move."}</div>
-              </section>
-            )}
+            
             {(selectedBlocks.length>1||Boolean(selectedPersistentGroupId))&&(
               <section className="invoice-builder-property-card invoice-builder-group-arrange">
                 <div className="d-flex justify-content-between align-items-center gap-2 mb-2">
@@ -3434,6 +3275,166 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 <div className="form-check form-switch mt-2"><input id="invoice-block-italic" className="form-check-input" type="checkbox" checked={selectedBlock.italic===true} onChange={event=>updateBlock(selectedBlock.id,{italic:event.target.checked})}/><label className="form-check-label" htmlFor="invoice-block-italic">Italic text</label></div>
                 <div className="form-check form-switch mt-2"><input id="invoice-block-visible" className="form-check-input" type="checkbox" checked={selectedBlock.visible!==false} onChange={event=>updateBlock(selectedBlock.id,{visible:event.target.checked})}/><label className="form-check-label" htmlFor="invoice-block-visible">Show on invoice</label></div>
                 </details>
+              </section>
+            )}
+{activeTemplate.background?.url&&(
+              <section className="invoice-builder-property-card">
+                <div className="invoice-builder-import-guide-heading">
+                  <div>
+                    <span className="invoice-builder-import-guide-step">IMPORTED REFERENCE</span>
+                    <h3>Your original design is safe</h3>
+                    <p>The {activeTemplate.background.type==="pdf"?"PDF":"image"} stays locked in the background. Live invoice details are added above it and use your actual invoice data when printed.</p>
+                  </div>
+                  <span className="invoice-builder-import-guide-lock"><i className="bi bi-lock-fill me-1"/>Locked</span>
+                </div>
+                <div className="invoice-builder-import-file">
+                  <i className={"bi "+(activeTemplate.background.type==="pdf"?"bi-file-earmark-pdf":"bi-image")}/>
+                  <div><strong>{importedReferenceFileReady?importedFile.name:"Saved reference file"}</strong><small>{activeTemplate.background.type.toUpperCase()} reference · {importedReferenceFileReady?Math.max(1,Math.round(importedFile.size/1024))+" KB · ":""}Original kept safe</small></div>
+                </div>
+                {activeTemplate.background.type==="pdf"&&<div className="invoice-builder-reference-page-control">
+                  <label htmlFor="invoice-reference-page">PDF page to work on</label>
+                  <div>
+                    <input
+                      id="invoice-reference-page"
+                      type="number"
+                      min="1"
+                      max={referencePageCountKnown?referencePageCount:9999}
+                      step="1"
+                      value={referencePageInput}
+                      onChange={event=>setReferencePageInput(event.target.value)}
+                      disabled={uploading||layoutScanLoading||ocrLoading}
+                    />
+                    <span>{referencePageCountKnown?"of "+referencePageCount:"PDF pages"}</span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={applyReferencePageSelection}
+                      disabled={uploading||layoutScanLoading||ocrLoading||!Number.isInteger(Number(referencePageInput))||Number(referencePageInput)<1||Number(referencePageInput)>9999||(referencePageCountKnown&&Number(referencePageInput)>referencePageCount)||(referencePageCountKnown&&Number(referencePageInput)===(Number(activeTemplate.background.pageNumber)||1))}
+                    >Use page</button>
+                  </div>
+                  <small>The locked preview, table scan and text recognition all use this selected page.</small>
+                  <small>This one selected page is reused as the background on each printed invoice page. The original multi-page PDF stays unchanged.</small>
+                  {!importedFile&&<small className="invoice-builder-reference-page-note">The saved PDF is loaded automatically when you choose a page or run text recognition.</small>}
+                </div>}
+                <div className="invoice-builder-import-flow">
+                  <div className="invoice-builder-import-flow-step">
+                    <span>1</span><div><strong>Find the item table</strong><small>Look for table lines and suggest where invoice details should go. Nothing is moved until you choose the suggested layout.</small></div>
+                  </div>
+                  <div className="invoice-builder-import-flow-step">
+                    <span>2</span><div><strong>Match the printed labels</strong><small>Recognise words on the selected page and match them to live invoice fields. Review each match before placing it.</small></div>
+                  </div>
+                  <div className="invoice-builder-import-flow-step">
+                    <span>3</span><div><strong>Fine-tune on the page</strong><small>Place missing fields manually, then move and resize them to line up with the locked original.</small></div>
+                  </div>
+                </div>
+                <div className="d-flex flex-wrap gap-2">
+                  <button type="button" className="btn btn-sm btn-outline-danger" onClick={()=>{referenceScanRequestRef.current+=1;setPlacingField(false);setLayoutScan(null);setLayoutScanError("");setImportedFile(null);setImportedFileUrl("");setOcrScan(null);setOcrError("");setHighlightedOcrLineId("");updateActive({templateKey:"clean",background:{url:"",type:"none",locked:true,visible:true,pageNumber:1,pageCount:1},blocks:activeTemplate.blocks.map(block=>block.type==="field"?{...block,showLabel:true}:block)});}}>Remove</button>
+                </div>
+                <div className="invoice-builder-smart-scan mt-3">
+                  <strong><span className="invoice-builder-import-step-tag">STEP 1</span><i className="bi bi-magic me-1"/>Find the layout</strong>
+                  <p>Looks for table lines on the selected reference page and suggests positions for common invoice fields. This checks page structure only; it does not read printed words.</p>
+                  {layoutScanLoading&&<div className="small text-primary mb-2"><span className="spinner-border spinner-border-sm me-1"/>Scanning imported design…</div>}
+                  {layoutScan&&<div className="invoice-builder-scan-result mb-2">
+                    <i className="bi bi-check-circle me-1"/>
+                    {layoutScan.table
+                      ?(layoutScan.pageCount>1?"Page "+(layoutScan.pageNumber||1)+" of "+layoutScan.pageCount+" · ":"")+"Likely item table found · "+layoutScan.table.rows+" horizontal rules"
+                      :(layoutScan.pageCount>1?"Page "+(layoutScan.pageNumber||1)+" of "+layoutScan.pageCount+" scanned · ":"Page scanned · ")+"item table needs manual positioning"}
+                  </div>}
+                  {layoutScanError&&<div className="small text-warning mb-2">{layoutScanError}</div>}
+                  <div className="invoice-builder-smart-scan-actions">
+                    <button type="button" className="btn btn-sm btn-primary" onClick={()=>applySmartLayout()} disabled={!layoutScan||layoutScanLoading}>
+                      <i className="bi bi-plus-circle me-1"/>Add missing fields
+                    </button>
+                    <button type="button" className="btn btn-sm btn-outline-primary" onClick={()=>applySmartLayout({repositionExisting:true})} disabled={!layoutScan||layoutScanLoading}>
+                      <i className="bi bi-arrows-move me-1"/>Reposition existing fields
+                    </button>
+                  </div>
+                  <small className="invoice-builder-import-step-footnote">Add missing fields keeps existing positions. Reposition moves matching unlocked fields to the detected layout; locked elements stay protected. Use Undo to restore the previous layout.</small>
+                </div>
+                <div className="invoice-builder-ocr-card mt-3">
+                  <strong><span className="invoice-builder-import-step-tag">STEP 2</span><i className="bi bi-text-paragraph me-1"/>Match printed text</strong>
+                  <p>Reads English text on the selected PDF page and suggests matching invoice fields. Check each suggestion before placing it; recognised text is not used as a saved invoice value.</p>
+                  <button type="button" className="btn btn-sm btn-outline-primary w-100" onClick={runOcrScan} disabled={!activeTemplate.background?.url||ocrLoading}>
+                    {ocrLoading?<><span className="spinner-border spinner-border-sm me-1"/>Reading text…</>:<><i className="bi bi-search me-1"/>Find text and suggest fields</>}
+                  </button>
+                  {!importedReferenceFileReady&&<div className="small text-secondary mt-2">The saved reference file is loaded automatically when you run text recognition.</div>}
+                  {ocrLoading&&<div className="invoice-builder-ocr-progress mt-2">
+                    <div className="d-flex justify-content-between gap-2"><span>{ocrProgress.stage||"Preparing"}</span><span>{Math.round((ocrProgress.progress||0)*100)}%</span></div>
+                    <div className="progress mt-1" role="progressbar" aria-label="Text recognition progress" aria-valuenow={Math.round((ocrProgress.progress||0)*100)} aria-valuemin="0" aria-valuemax="100"><div className="progress-bar" style={{width:Math.round((ocrProgress.progress||0)*100)+"%"}}/></div>
+                  </div>}
+                  {ocrError&&<div className="small text-warning mt-2">{ocrError}</div>}
+                  {ocrScan&&<div className="invoice-builder-ocr-results mt-3">
+                    <div className="invoice-builder-ocr-results-heading">
+                      <strong>{suggestedOcrCount} suggested fields · {ocrScan.lines.length} text lines</strong>
+                      <small>{activeTemplate.background.type==="pdf"?"Page "+(ocrScan.page||1)+" of "+ocrScan.pageCount+" · English":"Image · English"}</small>
+                    </div>
+                    <div className="invoice-builder-ocr-batch">
+                      <div>
+                        <strong>{ocrBatchPlan.additions.length} new fields · {ocrBatchPlan.restorations.length} hidden to restore</strong>
+                        <small>Tick the detected printed values you want to place together. Visible fields stay as they are; hidden fields can be restored. Estimated spaces still need individual review.</small>
+                      </div>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={placeSelectedOcrFields} disabled={!ocrBatchPlan.placements.length}>
+                        <i className="bi bi-check2-square me-1"/>Place checked fields
+                      </button>
+                    </div>
+                    <div className="invoice-builder-ocr-view-switch" role="group" aria-label="Which detected text to show">
+                      <button type="button" className={ocrView==="suggested"?"is-active":""} onClick={()=>setOcrView("suggested")}>Suggested fields</button>
+                      <button type="button" className={ocrView==="all"?"is-active":""} onClick={()=>setOcrView("all")}>All detected text</button>
+                    </div>
+                    <p>Review each match. Preview its area on the page, then place the live field or choose a position yourself.</p>
+                    {ocrScan.lines.length===0
+                      ?<div className="small text-secondary">No readable text was found. Try a clearer scan or use guided placement.</div>
+                      :visibleOcrLines.length===0
+                        ?<div className="invoice-builder-ocr-empty">No field labels were confidently matched. Open <strong>All detected text</strong> to choose a field manually.</div>
+                        :visibleOcrLines.map(line=>(
+                        <div className="invoice-builder-ocr-row" key={line.id}>
+                          <div className="invoice-builder-ocr-line">
+                            <span>{line.text}</span>
+                            <small>{line.confidence>0?Math.round(line.confidence)+"% confidence":"Text found"}</small>
+                          </div>
+                          <div className="invoice-builder-ocr-map">
+                            <select className="form-select form-select-sm" aria-label={"Map detected text: "+line.text} value={line.selectedField||""} onChange={event=>updateOcrMapping(line.id,event.target.value)}>
+                              <option value="">Choose field…</option>
+                              {FIELD_GROUPS.map(group=>(
+                                <optgroup label={group.title} key={group.title}>
+                                  {group.items.filter(([key])=>key!=="logo").map(([key,label])=><option value={key} key={key}>{label}</option>)}
+                                </optgroup>
+                              ))}
+                            </select>
+                            {line.selectedField&&line.valueBox?.kind==="printed"&&<label className="invoice-builder-ocr-batch-select">
+                              <input type="checkbox" checked={Boolean(line.applyToDesign)} onChange={event=>toggleOcrBatchSelection(line.id,event.target.checked)}/>
+                              <span>Include</span>
+                            </label>}
+                            <div className="invoice-builder-ocr-map-actions">
+                              <button type="button" className={"btn btn-sm "+(highlightedOcrLineId===line.id?"btn-outline-primary":"btn-light border")} onClick={()=>setHighlightedOcrLineId(highlightedOcrLineId===line.id?"":line.id)}><i className="bi bi-eye me-1"/>{highlightedOcrLineId===line.id?"Hide area":"Show area"}</button>
+                              {line.valueBox&&<button type="button" className="btn btn-sm btn-primary" disabled={!line.selectedField} onClick={()=>placeOcrMappingAtDetectedArea(line)}>{line.valueBox.kind==="estimated"?"Place in suggested space":"Place over detected value"}</button>}
+                              <button type="button" className="btn btn-sm btn-light border" disabled={!line.selectedField} onClick={()=>placeOcrMapping(line)}>{line.valueBox?"Choose position":"Place"}</button>
+                            </div>
+                            {line.valueBox&&<small className="invoice-builder-ocr-value-found">{line.valueBox.kind==="estimated"?"Space estimated from the label and nearby text":"Printed value area found"} · review after placing</small>}
+                          </div>
+                        </div>
+                      ))}
+                    {ocrAvailableLineCount>30&&<button type="button" className="invoice-builder-ocr-show-more" onClick={()=>setOcrShowAllLines(value=>!value)}>
+                      {ocrShowAllLines?"Show first 30 detected lines":"Show all "+ocrAvailableLineCount+" detected lines"}
+                    </button>}
+                  </div>}
+                  <div className="invoice-builder-import-step-footnote">Text recognition runs in your browser. Its English language file is downloaded on first use; your document is not sent to an external OCR service.</div>
+                </div>
+                <div className="invoice-builder-mapping-guide mt-3">
+                  <strong>Guided field placement</strong>
+                  <p>Choose an invoice field, then click its exact position on the reference. You can resize and style it afterwards.</p>
+                  <label className="form-label" htmlFor="invoice-field-to-place">Field to add</label>
+                  <select id="invoice-field-to-place" className="form-select form-select-sm" value={placementField} onChange={event=>{setPlacementField(event.target.value);setPlacingField(false);}}>
+                    {FIELD_GROUPS.map(group=><optgroup label={group.title} key={group.title}>{group.items.map(([key,label])=><option value={key} key={key}>{label}</option>)}</optgroup>)}
+                    <optgroup label="Invoice structure"><option value="items">Invoice items table</option><option value="totals">Invoice totals</option></optgroup>
+                  </select>
+                  <div className="d-flex gap-2 mt-2">
+                    <button type="button" className="btn btn-sm btn-primary flex-grow-1" onClick={()=>{setPlacingField(true);setMessage("Click the location on the invoice page where "+(FIELD_LABELS[placementField]||"the selected element")+" should appear.");}} disabled={!placementField}>Place on page</button>
+                    {placingField&&<button type="button" className="btn btn-sm btn-light border" onClick={()=>setPlacingField(false)}>Cancel</button>}
+                  </div>
+                  {placingField&&<div className="small text-primary mt-2">Placement mode is on. Click the matching area on the invoice page.</div>}
+                </div>
+                <div className="small text-secondary mt-2">{activeTemplate.background.type==="pdf"?"PDF page shown as a locked reference. Map fields onto the visible page; the original file will not move.":"Image shown as a locked reference. Map fields onto the visible page; the original file will not move."}</div>
               </section>
             )}
             <section className="invoice-builder-property-card">

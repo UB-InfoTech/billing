@@ -94,12 +94,14 @@ test("measured page rebalance refuses pages with invalid numbering or incomplete
 });
 
 
-test("measured page rebalance refuses pages containing multiple item tables", () => {
-  const first = page(1, 100, [row(1, 30), row(2, 20)]);
-  first.blocks.push({ id: "items-extra", type: "items_table", rows: [row(3, 10)] });
+test("measured page rebalance refuses multiple item tables even when a move would otherwise improve balance", () => {
+  const first = page(1, 100, [row(1, 65), row(2, 20)]);
+  first.blocks.push({ id: "items-extra", type: "items_table", rows: [] });
   const plan = buildMeasuredPageRebalancePlan([
     first,
-    page(2, 100, [row(4, 20), row(5, 30)])
+    page(2, 100, [row(3, 10), row(4, 10)])
   ]);
+
   assert.deepEqual(plan.moves, []);
+  assert.deepEqual(plan.movedItemNumbers, []);
 });

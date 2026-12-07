@@ -43,7 +43,8 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
   const safetyGapMm = Math.max(1, Number(options.safetyGapMm) || 1.5);
   const normalized = source.map((page, index) => {
     const blocks = Array.isArray(page?.blocks) ? page.blocks : [];
-    const table = blocks.find(block => block?.type === "items_table");
+    const tables = blocks.filter(block => block?.type === "items_table");
+    const table = tables[0] || null;
     const rawCapacity = page?.itemCapacityMm;
     const capacity = rawCapacity === null || rawCapacity === undefined || rawCapacity === ""
       ? null

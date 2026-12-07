@@ -2529,3 +2529,15 @@
  .invoice-builder-coordinated-print-preview .invoice-builder-print-preview-header{align-items:flex-start}
  .invoice-builder-coordinated-print-preview .invoice-builder-print-preview-header .btn{min-height:38px;white-space:normal}
 }
+
+
+/* Keep page scrolling natural when a touch user starts on an invoice element.
+   Move mode deliberately disables browser panning so the same gesture can drag. */
+@media (any-pointer: coarse) {
+  .invoice-builder-workspace:not(.is-touch-move-mode) .invoice-builder-block {
+    touch-action: pan-x pan-y;
+  }
+  .invoice-builder-workspace.is-touch-move-mode .invoice-builder-block {
+    touch-action: none;
+  }
+}

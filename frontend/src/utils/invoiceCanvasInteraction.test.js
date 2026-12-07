@@ -24,3 +24,15 @@ test("mouse and pen drags remain precise",()=>{
   assert.equal(getInvoicePointerDragThreshold("mouse"),1.5);
   assert.equal(getInvoicePointerDragThreshold("pen"),1.5);
 });
+
+
+import {readFileSync} from "node:fs";
+
+test("touch scrolling starts naturally on invoice elements until Move mode is enabled",()=>{
+  const styles=readFileSync(new URL("../components/InvoicePrintBuilder.css",import.meta.url),"utf8");
+  assert.ok(styles.includes("@media (any-pointer: coarse)"));
+  assert.ok(styles.includes(".invoice-builder-workspace:not(.is-touch-move-mode) .invoice-builder-block"));
+  assert.ok(styles.includes("touch-action: pan-x pan-y;"));
+  assert.ok(styles.includes(".invoice-builder-workspace.is-touch-move-mode .invoice-builder-block"));
+  assert.ok(styles.includes("touch-action: none;"));
+});

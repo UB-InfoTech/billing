@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {getInvoiceCanvasScaleSettings} from "./invoiceCanvasScale.js";
+import {getInvoiceCanvasScaleSettings,getInvoiceCanvasZoomForMode} from "./invoiceCanvasScale.js";
 
 test("narrow desktop workspaces scale the page down instead of forcing a full-width horizontal scroll",()=>{
   const scale=getInvoiceCanvasScaleSettings(420,794,{isMobile:false,orientation:"portrait"});
@@ -46,4 +46,31 @@ test("invalid sizes fall back to safe dimensions and a readable desktop scale",(
     getInvoiceCanvasScaleSettings(0,0,{isMobile:false}),
     {fitScale:320/794,readableScale:0.82}
   );
+});
+
+
+test("mobile auto zoom fits the full invoice page to the available width",()=>{
+  const scale=getInvoiceCanvasScaleSettings(336,794,{isMobile:true,orientation:"portrait"});
+  const zoom=getInvoiceCanvasZoomForMode(scale,"auto",true);
+  assert.ok(Math.abs(scale.readableScale*zoom-scale.fitScale)<0.000001);
+});
+
+test("desktop auto zoom keeps the readable canvas size",()=>{
+  const scale=getInvoiceCanvasScaleSettings(420,794,{isMobile:false,orientation:"portrait"});
+  assert.equal(getInvoiceCanvasZoomForMode(scale,"auto",false),1);
+});
+
+test("explicit fit and readable modes remain available on mobile",()=>{
+  const scale=getInvoiceCanvasScaleSettings(336,794,{isMobile:true,orientation:"portrait"});
+  assert.equal(getInvoiceCanvasZoomForMode(scale,"fit",true),scale.fitScale/scale.readableScale);
+  assert.equal(getInvoiceCanvasZoomForMode(scale,"readable",true),1);
+});
+
+test("manual zoom is preserved when the viewport is resized",()=>{
+  const scale=getInvoiceCanvasScaleSettings(320,794,{isMobile:true,orientation:"portrait"});
+  assert.equal(getInvoiceCanvasZoomForMode(scale,"custom",true),null);
+});
+
+test("invalid zoom measurements do not replace a user's current zoom",()=>{
+  assert.equal(getInvoiceCanvasZoomForMode({fitScale:0,readableScale:0.76},"auto",true),null);
 });

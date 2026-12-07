@@ -12,4 +12,16 @@ function getInvoiceCanvasScaleSettings(availableWidth,pageWidth,{isMobile=false,
   return {fitScale,readableScale};
 }
 
-export {getInvoiceCanvasScaleSettings};
+function getInvoiceCanvasZoomForMode(scaleSettings,mode="auto",isMobile=false) {
+  const fitScale=Number(scaleSettings?.fitScale);
+  const readableScale=Number(scaleSettings?.readableScale);
+  if (!Number.isFinite(fitScale) || fitScale<=0 ||
+    !Number.isFinite(readableScale) || readableScale<=0) return null;
+  if (mode==="custom") return null;
+  if (mode==="readable") return 1;
+  const fitZoom=Math.max(0.25,Math.min(2.5,fitScale/readableScale));
+  if (mode==="fit") return fitZoom;
+  return isMobile ? fitZoom : 1;
+}
+
+export {getInvoiceCanvasScaleSettings,getInvoiceCanvasZoomForMode};

@@ -291,6 +291,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [canvasScale,setCanvasScale]=useState(1);
   const [canvasFitScale,setCanvasFitScale]=useState(1);
   const [canvasZoom,setCanvasZoom]=useState(1);
+  const [canvasZoomMode,setCanvasZoomMode]=useState("auto");
   const [showPrintCheck,setShowPrintCheck]=useState(false);
   const [showAllDesignWarnings,setShowAllDesignWarnings]=useState(false);
   const [uploading,setUploading]=useState(false);
@@ -889,6 +890,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       });
       setCanvasScale(scale.readableScale);
       setCanvasFitScale(scale.fitScale);
+      const nextZoom=getInvoiceCanvasZoomForMode(scale,canvasZoomMode,isMobile);
+      if(nextZoom!==null)setCanvasZoom(nextZoom);
     };
     updateCanvasScale();
     window.addEventListener("resize",updateCanvasScale);
@@ -901,7 +904,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       window.removeEventListener("resize",updateCanvasScale);
       observer?.disconnect();
     };
-  },[activeTemplate.orientation]);
+  },[activeTemplate.orientation,canvasZoomMode]);
   useEffect(()=>{
     if(!showPrintCheck)return;
     const frame=window.requestAnimationFrame(()=>printCheckRef.current?.scrollIntoView({behavior:"smooth",block:"nearest"}));
@@ -2975,11 +2978,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 <button type="button" onClick={()=>nudgeSelectedBlocks(1,0,1)} aria-label="Move selected elements right" title="Move right"><i className="bi bi-arrow-right" aria-hidden="true"/></button>
               </div>}
               <div className="invoice-builder-canvas-zoom" aria-label="Page zoom controls">
-                <button type="button" aria-label="Zoom out" title="Zoom out" onClick={()=>setCanvasZoom(value=>Math.max(0.25,Math.round((value-0.1)*100)/100))} disabled={canvasZoom<=0.25}><i className="bi bi-dash-lg"/></button>
+                <button type="button" aria-label="Zoom out" title="Zoom out" onClick={()=>{setCanvasZoomMode("custom");setCanvasZoom(value=>Math.max(0.25,Math.round((value-0.1)*100)/100));}} disabled={canvasZoom<=0.25}><i className="bi bi-dash-lg"/></button>
                 <span aria-live="polite">{effectiveCanvasScalePercent}%</span>
-                <button type="button" aria-label="Zoom in" title="Zoom in" onClick={()=>setCanvasZoom(value=>Math.min(2.5,Math.round((value+0.1)*100)/100))} disabled={canvasZoom>=2.5}><i className="bi bi-plus-lg"/></button>
-                <button type="button" onClick={()=>setCanvasZoom(Math.max(0.25,Math.min(2.5,canvasFitScale/canvasScale)))} title="Fit the full page into the available width">Fit width</button>
-                <button type="button" onClick={()=>setCanvasZoom(1)} title="Return to the readable editing size">Readable</button>
+                <button type="button" aria-label="Zoom in" title="Zoom in" onClick={()=>{setCanvasZoomMode("custom");setCanvasZoom(value=>Math.min(2.5,Math.round((value+0.1)*100)/100));}} disabled={canvasZoom>=2.5}><i className="bi bi-plus-lg"/></button>
+                <button type="button" onClick={()=>{setCanvasZoomMode("fit");setCanvasZoom(Math.max(0.25,Math.min(2.5,canvasFitScale/canvasScale)));}} title="Fit the full page into the available width">Fit width</button>
+                <button type="button" onClick={()=>{setCanvasZoomMode("readable");setCanvasZoom(1);}} title="Use the readable editing size">Readable</button>
               </div>
               {selectedBlock&&<button type="button" className="invoice-builder-mobile-edit-link" onClick={()=>setMobilePanel("settings")}>Edit selected</button>}
               <span className="invoice-builder-pagination-hint">Long invoices continue automatically. Headings repeat and totals move to the final page.</span>

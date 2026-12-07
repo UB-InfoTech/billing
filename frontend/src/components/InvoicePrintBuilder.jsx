@@ -9,7 +9,7 @@ import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeom
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics} from "../utils/invoiceRenderedPrintCheck.js";
 import {waitForInvoicePreviewAssets} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
-import {buildInvoicePageNavigation,filterInvoicePreviewWarnings} from "../utils/invoicePreviewNavigation.js";
+import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceGridSnapPosition,getInvoiceGroupGridSnapMove,getInvoiceMarqueeSelection,getInvoiceBlockMeasurement,getInvoiceBlockMeasurementBounds,getInvoiceBlockMeasurementPatch,isInvoicePointerIdMatch,getInvoiceDragCancelSnapshot} from "../utils/invoiceBlockGeometry.js";
@@ -778,7 +778,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     if(!navigationStyle){
       navigationStyle=previewDocument.createElement("style");
       navigationStyle.setAttribute("data-invoice-page-navigation","true");
-      navigationStyle.textContent=".design-sheet.invoice-preview-page-highlight{outline:3px solid #2876c7!important;outline-offset:3px!important}";
+      navigationStyle.textContent=INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS;
       previewDocument.head?.appendChild(navigationStyle);
     }
     sheets.forEach(sheet=>sheet.classList.remove("invoice-preview-page-highlight"));

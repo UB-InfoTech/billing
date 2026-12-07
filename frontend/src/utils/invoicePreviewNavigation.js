@@ -78,3 +78,8 @@ export function filterInvoicePreviewWarnings(warnings = [], pageNumber = null) {
     return true;
   });
 }
+
+// Page-navigation emphasis is for on-screen review only. It must never alter
+// the invoice's print output when a user prints from the open preview.
+export const INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS =
+  "@media screen{.design-sheet.invoice-preview-page-highlight{outline:3px solid #2876c7!important;outline-offset:3px!important}}";

@@ -1626,6 +1626,7 @@
     display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:100%;
     padding:6px 8px;border:1px solid #e0e7ef;border-radius:9px;background:#f8fafc;
   }
+  .invoice-builder-quick-geometry>.invoice-builder-mobile-nudge{margin:9px 0 12px}
   .invoice-builder-mobile-nudge>span{margin-right:3px;color:#52677d;font-size:12px;font-weight:750}
   .invoice-builder-mobile-nudge>button{
     display:inline-flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;

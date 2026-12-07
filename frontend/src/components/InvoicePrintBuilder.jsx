@@ -2519,6 +2519,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     nudgeSelectedBlocks
   };
 
+  const renderMobileNudgeControls=()=>selectedBlockId&&(
+    <div className="invoice-builder-mobile-nudge" role="group" aria-label="Move selected invoice elements">
+      <span>Move selection</span>
+      <button type="button" disabled={!areInvoiceLayersMovable(selectedArrangementBlocks)} onClick={()=>nudgeSelectedBlocks(-1,0,1)} aria-label="Move selected elements left" title="Move left"><i className="bi bi-arrow-left" aria-hidden="true"/></button>
+      <button type="button" disabled={!areInvoiceLayersMovable(selectedArrangementBlocks)} onClick={()=>nudgeSelectedBlocks(0,-1,1)} aria-label="Move selected elements up" title="Move up"><i className="bi bi-arrow-up" aria-hidden="true"/></button>
+      <button type="button" disabled={!areInvoiceLayersMovable(selectedArrangementBlocks)} onClick={()=>nudgeSelectedBlocks(0,1,1)} aria-label="Move selected elements down" title="Move down"><i className="bi bi-arrow-down" aria-hidden="true"/></button>
+      <button type="button" disabled={!areInvoiceLayersMovable(selectedArrangementBlocks)} onClick={()=>nudgeSelectedBlocks(1,0,1)} aria-label="Move selected elements right" title="Move right"><i className="bi bi-arrow-right" aria-hidden="true"/></button>
+    </div>
+  );
+
   const renderBlockContent=block=>{
     if(block.type==="shape")return null;
     if(block.type==="image")return <img className="invoice-builder-imported-image" style={{objectFit:block.imageFit||"contain"}} src={block.imageUrl} alt={block.label||"Imported invoice image"}/>;
@@ -2970,13 +2980,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 <i className="bi bi-arrows-move me-1"/>{touchMoveMode?"Move mode on":"Move elements"}
               </button>
               <span className="invoice-builder-touch-move-help">{touchMoveMode?"Drag an element to move it. Turn Move mode off to scroll the page.":"Swipe to scroll and tap an element to edit. Turn on Move elements when you need to drag."}</span>
-              {selectedBlockId&&<div className="invoice-builder-mobile-nudge" role="group" aria-label="Move selected invoice elements">
-                <span>Move selection</span>
-                <button type="button" onClick={()=>nudgeSelectedBlocks(-1,0,1)} aria-label="Move selected elements left" title="Move left"><i className="bi bi-arrow-left" aria-hidden="true"/></button>
-                <button type="button" onClick={()=>nudgeSelectedBlocks(0,-1,1)} aria-label="Move selected elements up" title="Move up"><i className="bi bi-arrow-up" aria-hidden="true"/></button>
-                <button type="button" onClick={()=>nudgeSelectedBlocks(0,1,1)} aria-label="Move selected elements down" title="Move down"><i className="bi bi-arrow-down" aria-hidden="true"/></button>
-                <button type="button" onClick={()=>nudgeSelectedBlocks(1,0,1)} aria-label="Move selected elements right" title="Move right"><i className="bi bi-arrow-right" aria-hidden="true"/></button>
-              </div>}
+              {renderMobileNudgeControls()}
               <div className="invoice-builder-canvas-zoom" aria-label="Page zoom controls">
                 <button type="button" aria-label="Zoom out" title="Zoom out" onClick={()=>{setCanvasZoomMode("custom");setCanvasZoom(value=>Math.max(0.25,Math.round((value-0.1)*100)/100));}} disabled={canvasZoom<=0.25}><i className="bi bi-dash-lg"/></button>
                 <span aria-live="polite">{effectiveCanvasScalePercent}%</span>
@@ -3233,6 +3237,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 </div>}
                 <div className="invoice-builder-quick-geometry">
                   <h4>Position and size</h4>
+                  {renderMobileNudgeControls()}
                   {isInvoiceLayerLocked(selectedBlock)&&<p className="invoice-builder-lock-note"><i className="bi bi-lock-fill me-1"/>This element is locked. Unlock it in the Elements list to change its position or size.</p>}
                   <div className="invoice-builder-measurement-grid">
                     {[

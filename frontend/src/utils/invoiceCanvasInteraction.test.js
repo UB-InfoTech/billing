@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold} from "./invoiceCanvasInteraction.js";
+import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold,getInvoiceBlockSelectionMode} from "./invoiceCanvasInteraction.js";
 
 test("touch selection and page scrolling do not start an element drag by default",()=>{
   assert.equal(canStartInvoiceBlockDrag("touch",false),false);
@@ -38,4 +38,21 @@ test("selected element editing controls appear before imported reference tools",
   assert.ok(editControls>=0,"selected element controls should be present");
   assert.ok(referenceTools>=0,"imported reference tools should remain available");
   assert.ok(editControls<referenceTools,"editing controls should come before the imported reference guide");
+});
+
+test("mobile multi-select mode allows tap selection without keyboard modifiers",()=>{
+  assert.equal(getInvoiceBlockSelectionMode({multiSelectMode:true}),"toggle");
+});
+
+test("single selection remains the default and keyboard modifiers still enable multi-selection",()=>{
+  assert.equal(getInvoiceBlockSelectionMode({}),"single");
+  assert.equal(getInvoiceBlockSelectionMode({shiftKey:true}),"toggle");
+  assert.equal(getInvoiceBlockSelectionMode({ctrlKey:true}),"toggle");
+  assert.equal(getInvoiceBlockSelectionMode({metaKey:true}),"toggle");
+});
+test("mobile multi-select control is touch-sized and hidden outside the mobile editor",()=>{
+  const styles=readFileSync(new URL("../components/InvoicePrintBuilder.css",import.meta.url),"utf8");
+  assert.ok(styles.includes(".invoice-builder-touch-multi-select-toggle,"));
+  assert.ok(styles.includes(".invoice-builder-touch-multi-select-toggle{"));
+  assert.ok(styles.includes("min-height:42px;"));
 });

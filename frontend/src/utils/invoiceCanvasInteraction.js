@@ -6,4 +6,8 @@ function getInvoicePointerDragThreshold(pointerType){
   return pointerType==="touch"?5:1.5;
 }
 
-export {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold};
+function getInvoiceBlockSelectionMode({multiSelectMode=false,shiftKey=false,ctrlKey=false,metaKey=false}={}){
+  return multiSelectMode||shiftKey||ctrlKey||metaKey?"toggle":"single";
+}
+
+export {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold,getInvoiceBlockSelectionMode};

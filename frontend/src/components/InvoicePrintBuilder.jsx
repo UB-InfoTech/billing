@@ -15,7 +15,7 @@ import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceGridSnapPosition,getInvoiceGroupGridSnapMove,getInvoiceMarqueeSelection,getInvoiceBlockMeasurement,getInvoiceBlockMeasurementBounds,getInvoiceBlockMeasurementPatch,isInvoicePointerIdMatch,getInvoiceDragCancelSnapshot} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
 import {getInvoiceCanvasScaleSettings,getInvoiceCanvasZoomForMode} from "../utils/invoiceCanvasScale.js";
-import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold} from "../utils/invoiceCanvasInteraction.js";
+import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold,getInvoiceBlockSelectionMode} from "../utils/invoiceCanvasInteraction.js";
 import {getInvoiceBuilderShortcutAction} from "../utils/invoiceBuilderKeyboard.js";
 import {getInvoiceBlockGroupMemberIds,assignInvoiceBlockGroup,expandInvoiceBlockGroupSelection,moveInvoiceLayerStack,ungroupInvoiceBlocks} from "../utils/invoiceBlockGroups.js";
 import {filterInvoiceLayerRows,isInvoiceLayerLocked,areInvoiceLayersMovable} from "../utils/invoiceLayerHelpers.js";
@@ -287,6 +287,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [snapToGrid,setSnapToGrid]=useState(false);
   const [snapGridStep,setSnapGridStep]=useState(2);
   const [touchMoveMode,setTouchMoveMode]=useState(false);
+  const [multiSelectMode,setMultiSelectMode]=useState(false);
   const [mobilePanel,setMobilePanel]=useState("design");
   const [canvasScale,setCanvasScale]=useState(1);
   const [canvasFitScale,setCanvasFitScale]=useState(1);
@@ -1011,7 +1012,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         onDrop={canReorder?event=>handleLayerDrop(event,[block.id]):undefined}
       >
         {canReorder&&<span className="invoice-builder-layer-grip" draggable onDragStart={event=>startLayerDrag(event,[block.id])} onDragEnd={clearLayerDrag} title="Drag to change layer order" aria-hidden="true"><i className="bi bi-grip-vertical"/></span>}
-        <button type="button" className="invoice-builder-layer-select" onClick={()=>selectBlockOrGroup(block.id)} aria-pressed={selectedBlockIds.includes(block.id)}>
+        <button type="button" className="invoice-builder-layer-select" onClick={()=>multiSelectMode?toggleBlockOrGroupSelection(block.id):selectBlockOrGroup(block.id)} aria-pressed={selectedBlockIds.includes(block.id)}>
           <i className={"bi "+(block.type==="field"?"bi-braces":block.type==="items_table"?"bi-table":block.type==="image"||block.type==="logo"?"bi-image":block.type==="shape"?"bi-square":block.type==="divider"?"bi-dash":"bi-fonts")}/>
           <span>{block.label||block.text||block.type.replace("_"," ")}</span>
           {isInvoiceLayerLocked(block)&&<i className="bi bi-lock-fill invoice-builder-layer-locked-mark" aria-label="Locked" title="Locked position and size"/>}
@@ -2827,8 +2828,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                       <React.Fragment key={block.id}>
                         <button type="button" className={"invoice-builder-block "+(selectedBlockIds.includes(block.id)?"is-selected":"")+(dragging?.mode==="group-move"&&selectedBlockIds.includes(block.id)||dragging?.id===block.id?" is-dragging":"")} data-invoice-block-id={block.id} style={{overflowWrap:["field","text"].includes(block.type)?"anywhere":undefined,whiteSpace:["field","text"].includes(block.type)?"normal":undefined,left:block.x+"%",top:block.y+"%",width:block.w+"%",height:block.h+"%",fontSize:block.fontSize+"px",fontWeight:block.bold?700:400,fontStyle:block.italic?"italic":"normal",fontFamily:block.fontFamily||"Arial",textAlign:block.align,color:block.color,backgroundColor:block.backgroundColor||"transparent",border:block.borderWidth?block.borderWidth+"px solid "+(block.borderColor||"#d8e0e9"):undefined,borderRadius:block.borderRadius+"px",padding:block.padding+"px",opacity:block.opacity??1,lineHeight:block.lineHeight??1.25,letterSpacing:(block.letterSpacing??0)+"px",textDecoration:block.textDecoration||"none",textTransform:block.textTransform||"none"}} onClick={event=>{
                           if(placingField)return;
-                          if(window.matchMedia?.("(max-width: 760px)").matches)setMobilePanel("settings");
-                          if(event.shiftKey||event.ctrlKey||event.metaKey){
+                          const isMobileEditor=window.matchMedia?.("(max-width: 760px)").matches||false;
+                          const selectionMode=getInvoiceBlockSelectionMode({
+                            multiSelectMode:isMobileEditor&&multiSelectMode,
+                            shiftKey:event.shiftKey,
+                            ctrlKey:event.ctrlKey,
+                            metaKey:event.metaKey
+                          });
+                          if(isMobileEditor&&selectionMode!=="toggle")setMobilePanel("settings");
+                          if(selectionMode==="toggle"){
                             toggleBlockOrGroupSelection(block.id);
                           }else{
                             selectBlockOrGroup(block.id);
@@ -2976,10 +2984,17 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   <span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd> Undo · <kbd>Shift</kbd> + <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd> Redo</span>
                 </div>
               </details>
-              <button type="button" className={"invoice-builder-touch-move-toggle"+(touchMoveMode?" is-active":"")} onClick={()=>setTouchMoveMode(value=>!value)} aria-pressed={touchMoveMode} title={touchMoveMode?"Turn off drag mode so the page can scroll normally":"Turn on drag mode to move invoice elements with your finger"}>
+              <button type="button" className={"invoice-builder-touch-move-toggle"+(touchMoveMode?" is-active":"")} onClick={()=>{setMultiSelectMode(false);setTouchMoveMode(value=>!value);}} aria-pressed={touchMoveMode} title={touchMoveMode?"Turn off drag mode so the page can scroll normally":"Turn on drag mode to move invoice elements with your finger"}>
                 <i className="bi bi-arrows-move me-1"/>{touchMoveMode?"Move mode on":"Move elements"}
               </button>
-              <span className="invoice-builder-touch-move-help">{touchMoveMode?"Drag an element to move it. Turn Move mode off to scroll the page.":"Swipe to scroll and tap an element to edit. Turn on Move elements when you need to drag."}</span>
+              <button type="button" className={"invoice-builder-touch-multi-select-toggle"+(multiSelectMode?" is-active":"")} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(value=>!value);}} aria-pressed={multiSelectMode} title={multiSelectMode?"Turn off multi-select mode":"Turn on multi-select mode to tap several invoice elements"}>
+                <i className="bi bi-check2-square me-1"/>{multiSelectMode?"Select mode on":"Select multiple"}
+              </button>
+              <span className="invoice-builder-touch-move-help">{touchMoveMode
+                ?"Drag an element to move it. Turn Move mode off to scroll the page."
+                :multiSelectMode
+                  ?"Tap invoice elements to add or remove them from the selection. Turn off Select multiple when finished."
+                  :"Swipe to scroll and tap an element to edit. Use Move elements to drag, or Select multiple to choose several."}</span>
               {renderMobileNudgeControls()}
               <div className="invoice-builder-canvas-zoom" aria-label="Page zoom controls">
                 <button type="button" aria-label="Zoom out" title="Zoom out" onClick={()=>{setCanvasZoomMode("custom");setCanvasZoom(value=>Math.max(0.25,Math.round((value-0.1)*100)/100));}} disabled={canvasZoom<=0.25}><i className="bi bi-dash-lg"/></button>

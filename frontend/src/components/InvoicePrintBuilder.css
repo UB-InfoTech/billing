@@ -1306,6 +1306,7 @@
 .invoice-builder-workspace.is-touch-move-mode .invoice-builder-block-layer,
 .invoice-builder-workspace.is-touch-move-mode .invoice-builder-block{touch-action:none}
 .invoice-builder-touch-move-toggle,
+.invoice-builder-touch-multi-select-toggle,
 .invoice-builder-touch-move-help{display:none}
 @media(max-width:760px){
   .invoice-builder-touch-move-toggle{
@@ -1335,8 +1336,28 @@
     font-size:10px;
     line-height:1.4;
   }
+  .invoice-builder-touch-multi-select-toggle{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-height:42px;
+    padding:7px 12px;
+    border:1px solid #cbd8e6;
+    border-radius:8px;
+    background:#fff;
+    color:#38536f;
+    font-size:12px;
+    font-weight:750;
+    touch-action:manipulation;
+  }
+  .invoice-builder-touch-multi-select-toggle.is-active{
+    border-color:#367bb8;
+    background:#eaf3fc;
+    color:#205d96;
+    box-shadow:0 0 0 2px rgba(54,123,184,.1);
+  }
   .invoice-builder-workspace.is-touch-move-mode .invoice-builder-touch-move-help{color:#2f6598}
-  .invoice-builder-canvas-footer{row-gap:7px}
+  .invoice-builder-canvas-footer{flex-wrap:wrap;row-gap:7px}
 }
 
 

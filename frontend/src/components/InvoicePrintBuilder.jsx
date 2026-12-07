@@ -7,7 +7,7 @@ import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry,getInvoicePrintableAreaInset,isInvoiceBlockWithinPrintableArea} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics} from "../utils/invoiceRenderedPrintCheck.js";
-import {waitForInvoicePreviewAssets} from "../utils/invoicePreviewReadiness.js";
+import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
@@ -349,6 +349,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const canvasRef=useRef(null);
   const canvasScrollRef=useRef(null);
   const printPreviewFrameRef=useRef(null);
+  const printPreviewAuditRequestRef=useRef(0);
   const coordinatedPrintPreviewFrameRef=useRef(null);
   const coordinatedPrintPreviewRequestRef=useRef(0);
   const printCheckRef=useRef(null);
@@ -430,6 +431,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
 
   const openActualPrintPreview=async()=>{
+    const requestId=++printPreviewAuditRequestRef.current;
     const useSampleInvoice=!previewRecordId;
     setPrintPreviewLoading(true);
     setPrintPreviewAudit(null);
@@ -448,6 +450,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         {design:{...localDesign,enabled:true}},
         {...auth(),responseType:"text"}
       );
+      if(requestId!==printPreviewAuditRequestRef.current)return;
       const html=typeof response.data==="string"?response.data:"";
       const normalizedHtmlStart=html.trimStart().toLowerCase();
       if(!normalizedHtmlStart.startsWith("<!doctype html")&&!normalizedHtmlStart.startsWith("<html")){
@@ -457,6 +460,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       setPrintPreviewHtml(html);
       setPrintPreviewOpen(true);
     }catch(previewRenderError){
+      if(requestId!==printPreviewAuditRequestRef.current)return;
       const responseMessage=previewRenderError.response?.data;
       setPrintPreviewError(
         (typeof responseMessage==="string"&&responseMessage)
@@ -465,7 +469,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         ||"Unable to open the actual invoice preview."
       );
     }finally{
-      setPrintPreviewLoading(false);
+      if(requestId===printPreviewAuditRequestRef.current)setPrintPreviewLoading(false);
     }
   };
 
@@ -583,6 +587,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   };
 
   const closeActualPrintPreview=()=>{
+    printPreviewAuditRequestRef.current+=1;
     coordinatedPrintPreviewRequestRef.current+=1;
     setCoordinatedPrintPreviewOpen(false);
     setCoordinatedPrintPreviewHtml("");
@@ -606,16 +611,22 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const previewDocument=frame.contentDocument;
     const documentHtml=previewDocument?.documentElement?.innerHTML||"";
     if(!previewDocument||!documentHtml.trim())return;
+    const requestId=++printPreviewAuditRequestRef.current;
+    const isCurrentCheck=()=>isCurrentInvoicePreviewCheck(
+      requestId,printPreviewAuditRequestRef.current,frame,previewDocument
+    );
 
     setPrintPreviewReady(false);
     setPrintPreviewAudit(null);
     try{
       // Use a bounded wait: a stalled font or lazy image must not freeze print review.
       const assetReadiness=await waitForInvoicePreviewAssets(previewDocument,{timeoutMs:assetWaitTimeoutMs});
+      if(!isCurrentCheck())return;
       const previewWindow=frame.contentWindow;
       if(previewWindow?.requestAnimationFrame){
         await new Promise(resolve=>previewWindow.requestAnimationFrame(()=>previewWindow.requestAnimationFrame(resolve)));
       }
+      if(!isCurrentCheck())return;
       const measurements=measureRenderedInvoiceDocument(previewDocument);
       const audit=analyzeRenderedInvoiceMetrics(measurements,{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation,printMargins:activeTemplate.printMargins||{}});
       const warnings=[...audit.warnings,...analyzeInvoicePagination(measurements.pages)];
@@ -641,6 +652,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error"),measurementPages:measurements.pages});
       setPrintPreviewReady(true);
     }catch{
+      if(!isCurrentCheck())return;
       setPrintPreviewError("The invoice loaded, but its layout could not be measured. Close the preview and try again.");
       setPrintPreviewReady(false);
     }

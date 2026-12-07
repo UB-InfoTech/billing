@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { waitForInvoicePreviewAssets } from "./invoicePreviewReadiness.js";
+import { waitForInvoicePreviewAssets, isCurrentInvoicePreviewCheck } from "./invoicePreviewReadiness.js";
 
 test("preview readiness waits for fonts and decoded images and eagerly loads lazy images", async () => {
   const image = {
@@ -54,4 +54,14 @@ test("preview readiness accepts documents without image or font APIs", async () 
 test("preview readiness clamps excessive timeouts", async () => {
   const result = await waitForInvoicePreviewAssets({}, { timeoutMs: 60000 });
   assert.equal(result.timeoutMs, 10000);
+});
+
+test("stale actual-print checks cannot publish results into a newer preview", () => {
+  const documentRef = {};
+  const frame = { contentDocument: documentRef };
+  assert.equal(isCurrentInvoicePreviewCheck(3, 3, frame, documentRef), true);
+  assert.equal(isCurrentInvoicePreviewCheck(2, 3, frame, documentRef), false);
+  assert.equal(isCurrentInvoicePreviewCheck(3, 3, frame, {}), false);
+  assert.equal(isCurrentInvoicePreviewCheck(3, 3, null, documentRef), false);
+  assert.equal(isCurrentInvoicePreviewCheck(3, 3, frame, null), false);
 });

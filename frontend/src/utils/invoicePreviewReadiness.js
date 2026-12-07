@@ -72,3 +72,17 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
     fontsPending
   };
 }
+
+/**
+ * Rejects async measurements that belong to an older preview or an iframe
+ * document that has since been replaced. A closed/reopened preview must never
+ * publish stale audit results over the currently visible invoice.
+ */
+export function isCurrentInvoicePreviewCheck(requestId, latestRequestId, frame, documentRef) {
+  if (requestId !== latestRequestId || !frame || !documentRef) return false;
+  try {
+    return frame.contentDocument === documentRef;
+  } catch {
+    return false;
+  }
+}

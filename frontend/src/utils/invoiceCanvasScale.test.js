@@ -74,3 +74,10 @@ test("manual zoom is preserved when the viewport is resized",()=>{
 test("invalid zoom measurements do not replace a user's current zoom",()=>{
   assert.equal(getInvoiceCanvasZoomForMode({fitScale:0,readableScale:0.76},"auto",true),null);
 });
+
+
+test("mobile landscape auto zoom also fits the full page to the available width",()=>{
+  const scale=getInvoiceCanvasScaleSettings(336,1123,{isMobile:true,orientation:"landscape"});
+  const zoom=getInvoiceCanvasZoomForMode(scale,"auto",true);
+  assert.ok(Math.abs(scale.readableScale*zoom-scale.fitScale)<0.000001);
+});

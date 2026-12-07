@@ -440,6 +440,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setPrintPreviewIsSample(useSampleInvoice);
     setPrintPreviewReady(false);
     setPrintPreviewError("");
+    setPageRebalanceBusy(false);
     setPageRebalanceMessage("");
     try{
       const previewPath=useSampleInvoice
@@ -603,6 +604,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setShowAllPrintWarnings(false);
     setSelectedPrintIssuePage(null);
     setPrintPreviewIsSample(false);
+    setPageRebalanceBusy(false);
     setPageRebalanceMessage("");
   };
 
@@ -667,10 +669,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
 
   const applyMeasuredPageRebalance=async()=>{
     const plan=measuredPageRebalancePlan;
-    const previewDocument=printPreviewFrameRef.current?.contentDocument;
-    const previewWindow=printPreviewFrameRef.current?.contentWindow;
+    const previewFrame=printPreviewFrameRef.current;
+    const previewDocument=previewFrame?.contentDocument;
+    const previewWindow=previewFrame?.contentWindow;
+    const requestId=printPreviewAuditRequestRef.current;
+    const isCurrentCheck=()=>isCurrentInvoicePreviewCheck(
+      requestId,printPreviewAuditRequestRef.current,previewFrame,previewDocument
+    );
     if(pageRebalanceBusy||!printPreviewReady||printPreviewAudit?.hasErrors||
-      !previewDocument||!previewWindow||!plan?.moves?.length)return;
+      !previewFrame||!previewDocument||!previewWindow||!plan?.moves?.length||!isCurrentCheck())return;
 
     setPageRebalanceBusy(true);
     setPageRebalanceMessage("");
@@ -741,6 +748,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
 
       changedSheets.forEach(updateSheetItemMetadata);
       await waitForLayout();
+      if(!isCurrentCheck())return;
       const nextAudit=measureCurrentPreview();
       const itemCountMatches=!Number.isFinite(nextAudit.expectedInvoiceItemCount)||
         nextAudit.renderedInvoiceItemCount===nextAudit.expectedInvoiceItemCount;
@@ -754,6 +762,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       );
       refreshedSuccessfully=true;
     }catch(rebalanceError){
+      if(!isCurrentCheck())return;
       for(let index=appliedMoves.length-1;index>=0;index-=1){
         const move=appliedMoves[index];
         const anchor=move.originalNextSibling?.parentNode===move.sourceBody
@@ -763,6 +772,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       changedSheets.forEach(updateSheetItemMetadata);
       try{
         await waitForLayout();
+        if(!isCurrentCheck())return;
         setPrintPreviewAudit(measureCurrentPreview());
         setPageRebalanceMessage(
           "The preview could not confirm a safe page balance, so the original row positions were restored. "+
@@ -770,11 +780,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         );
         refreshedSuccessfully=true;
       }catch{
+        if(!isCurrentCheck())return;
         setPrintPreviewError("The page-balance check could not be completed. Close and reopen Actual print before printing.");
       }
     }finally{
-      setPageRebalanceBusy(false);
-      setPrintPreviewReady(refreshedSuccessfully);
+      if(isCurrentCheck()){
+        setPageRebalanceBusy(false);
+        setPrintPreviewReady(refreshedSuccessfully);
+      }
     }
   };
 

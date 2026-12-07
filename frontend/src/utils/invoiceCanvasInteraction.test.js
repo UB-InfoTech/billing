@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold} from "./invoiceCanvasInteraction.js";
@@ -26,7 +27,6 @@ test("mouse and pen drags remain precise",()=>{
 });
 
 
-import {readFileSync} from "node:fs";
 
 test("touch scrolling starts naturally on invoice elements until Move mode is enabled",()=>{
   const styles=readFileSync(new URL("../components/InvoicePrintBuilder.css",import.meta.url),"utf8");

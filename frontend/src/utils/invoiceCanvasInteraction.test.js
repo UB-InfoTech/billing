@@ -53,7 +53,7 @@ test("single selection remains the default and keyboard modifiers still enable m
 test("mobile multi-select control is touch-sized and hidden outside the mobile editor",()=>{
   const styles=readFileSync(new URL("../components/InvoicePrintBuilder.css",import.meta.url),"utf8");
   assert.ok(styles.includes(".invoice-builder-touch-multi-select-toggle,"));
-  assert.ok(styles.includes(".invoice-builder-touch-multi-select-toggle{"));
+  assert.ok(styles.includes(".invoice-builder-touch-multi-select-toggle,\n  .invoice-builder-touch-selection-finish{"));
   assert.ok(styles.includes("min-height:42px;"));
 });
 

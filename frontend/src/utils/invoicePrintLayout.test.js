@@ -242,6 +242,14 @@ test("printer-safe margin warning includes a one-click recommendation", () => {
   assert.deepEqual(warning.recommendedMargins, { top: 4, right: 4, bottom: 4, left: 4 });
 });
 
+test("printer-safe margin recommendation never reduces an intentional larger margin", () => {
+  const warning = getInvoiceMarginWarnings("A4", "portrait", {
+    top: 8, right: 2, bottom: 12, left: 0
+  }).find(issue => issue.id === "printer-safe-margin");
+  assert.ok(warning);
+  assert.deepEqual(warning.recommendedMargins, { top: 8, right: 4, bottom: 12, left: 4 });
+});
+
 test("invalid saved margins expose normalized values without changing the design", () => {
   const warning = getInvoiceMarginWarnings("A5", "portrait", {
     top: -2,

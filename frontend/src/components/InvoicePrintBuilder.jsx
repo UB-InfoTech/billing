@@ -2990,6 +2990,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
               <button type="button" className={"invoice-builder-touch-multi-select-toggle"+(multiSelectMode?" is-active":"")} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(value=>!value);}} aria-pressed={multiSelectMode} title={multiSelectMode?"Turn off multi-select mode":"Turn on multi-select mode to tap several invoice elements"}>
                 <i className="bi bi-check2-square me-1"/>{multiSelectMode?"Select mode on":"Select multiple"}
               </button>
+              {multiSelectMode&&selectedBlocks.length>0&&<button
+                type="button"
+                className="invoice-builder-touch-selection-finish"
+                onClick={()=>{setMultiSelectMode(false);setMobilePanel("settings");}}
+                aria-label={"Finish selecting and edit "+selectedBlocks.length+" selected elements"}
+                title="Finish selecting and open actions for these elements"
+              >
+                <i className="bi bi-sliders me-1" aria-hidden="true"/>Edit {selectedBlocks.length} selected
+              </button>}
               <span className="invoice-builder-touch-move-help">{touchMoveMode
                 ?"Drag an element to move it. Turn Move mode off to scroll the page."
                 :multiSelectMode
@@ -3018,7 +3027,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                   <h3 className="mb-0">{selectedPersistentGroupId?"Saved element group":"Arrange selected elements"}</h3>
                   <span className="invoice-builder-selection-count">{selectedPersistentGroupId?selectedPersistentGroupSize+" in group":selectedBlocks.length+" selected"}</span>
                 </div>
-                <p>{selectedPersistentGroupId?"This group is saved with your design. Select any member to move the whole group.":"Select several elements by dragging across empty page space or Shift-clicking them."}</p>
+                <p>{selectedPersistentGroupId?"This group is saved with your design. Select any member to move the whole group.":"Tap elements while Select multiple is on, or use Shift-click or drag a selection area on a computer."}</p>
                 <div className="invoice-builder-group-actions invoice-builder-saved-group-card">
                   {selectedPersistentGroupId?(
                     <>

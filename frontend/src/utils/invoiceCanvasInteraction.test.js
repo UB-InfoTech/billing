@@ -56,3 +56,19 @@ test("mobile multi-select control is touch-sized and hidden outside the mobile e
   assert.ok(styles.includes(".invoice-builder-touch-multi-select-toggle{"));
   assert.ok(styles.includes("min-height:42px;"));
 });
+
+test("mobile multi-selection offers a direct handoff to edit the selected group",()=>{
+  const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+  const finishButton=builder.indexOf("invoice-builder-touch-selection-finish");
+  const selectionFinish=builder.indexOf("setMultiSelectMode(false);setMobilePanel(\"settings\");",finishButton);
+  assert.ok(finishButton>=0,"the mobile selection finish action should be available");
+  assert.ok(selectionFinish>finishButton,"finishing selection should open the edit panel and exit selection mode");
+  assert.ok(builder.includes("Edit {selectedBlocks.length} selected"),"the action should show how many elements are selected");
+});
+
+test("mobile selection finish action has a usable touch target",()=>{
+  const styles=readFileSync(new URL("../components/InvoicePrintBuilder.css",import.meta.url),"utf8");
+  const finishRule=styles.slice(styles.indexOf(".invoice-builder-touch-selection-finish{"),styles.indexOf(".invoice-builder-touch-selection-finish{")+500);
+  assert.ok(finishRule.includes("min-height:42px;"));
+  assert.ok(finishRule.includes("touch-action:manipulation;"));
+});

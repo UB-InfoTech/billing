@@ -2650,3 +2650,18 @@
   .invoice-builder-save-label-full{display:none}
   .invoice-builder-save-label-compact{display:inline}
 }
+
+/* Keep nested editor panels smooth to scroll on touch devices as well as the canvas. */
+@media(max-width:760px){
+  .invoice-builder-fields,
+  .invoice-builder-properties,
+  .invoice-builder-template-results{
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;
+  }
+  .invoice-builder-template-categories{
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior-x:contain;
+    touch-action:pan-x;
+  }
+}

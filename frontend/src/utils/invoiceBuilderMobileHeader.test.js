@@ -17,3 +17,13 @@ test("mobile save action has an explicit accessible name and does not ellipsize 
   assert.ok(styles.includes(".invoice-builder-top-actions .btn-primary{max-width:none;flex:0 0 auto;white-space:nowrap}"));
   assert.ok(styles.includes(".invoice-builder-save-label-compact{display:inline}"));
 });
+
+test("mobile Add, Edit and template panels use touch-friendly independent scrolling",()=>{
+  const mobileStyles=styles.slice(styles.lastIndexOf("/* Keep nested editor panels smooth"));
+  assert.ok(mobileStyles.includes(".invoice-builder-fields,"));
+  assert.ok(mobileStyles.includes(".invoice-builder-properties,"));
+  assert.ok(mobileStyles.includes(".invoice-builder-template-results{"));
+  assert.ok(mobileStyles.includes("-webkit-overflow-scrolling:touch;"));
+  assert.ok(mobileStyles.includes("overscroll-behavior:contain;"));
+  assert.ok(mobileStyles.includes("touch-action:pan-x;"));
+});

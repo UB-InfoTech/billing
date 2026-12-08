@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+
+const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+const styles=readFileSync(new URL("../components/InvoicePrintBuilder.css",import.meta.url),"utf8");
+
+test("actual print preview provides separate invoice and print-check views on mobile",()=>{
+  assert.ok(builder.includes('className="invoice-builder-print-preview-mobile-nav"'));
+  assert.ok(builder.includes('onClick={()=>setMobilePrintPreviewPanel("invoice")}'));
+  assert.ok(builder.includes('onClick={()=>setMobilePrintPreviewPanel("check")}'));
+  assert.ok(builder.includes('"invoice-builder-print-preview-content is-mobile-"+mobilePrintPreviewPanel'));
+});
+
+test("reviewing an issue page returns to the invoice view before scrolling it into view",()=>{
+  const handoff=builder.indexOf("const showInvoicePreviewPage=pageNumber=>");
+  const switchPanel=builder.indexOf('setMobilePrintPreviewPanel("invoice")',handoff);
+  const animation=builder.indexOf("window.requestAnimationFrame",handoff);
+  const jump=builder.indexOf("jumpToPrintPage(pageNumber)",handoff);
+  assert.ok(handoff>=0&&switchPanel>handoff&&animation>switchPanel&&jump>animation);
+  assert.ok(builder.includes("showInvoicePreviewPage(issue.pageNumber)"));
+});
+
+test("actual preview measurement errors are displayed inside the open preview",()=>{
+  assert.ok(builder.includes('className="invoice-builder-print-preview-error" role="alert"'));
+  assert.ok(builder.includes("Measuring the invoice pages and checking text, images and page breaks…"));
+});
+
+test("mobile invoice and diagnostics views use the full available content area independently",()=>{
+  assert.ok(styles.includes(".invoice-builder-print-preview-content.is-mobile-invoice{"));
+  assert.ok(styles.includes(".invoice-builder-print-preview-content.is-mobile-check{"));
+  assert.ok(styles.includes(".invoice-builder-print-preview-content.is-mobile-invoice>.invoice-builder-rendered-audit"));
+  assert.ok(styles.includes(".invoice-builder-print-preview-content.is-mobile-check>iframe{display:none}"));
+});
+
+test("mobile print preview actions fit into a full-width two-column button row",()=>{
+  assert.ok(styles.includes(".invoice-builder-print-preview-footer>div{"));
+  assert.ok(styles.includes("grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px;"));
+  assert.ok(styles.includes("min-height:44px;padding:8px 9px;font-size:12px;"));
+});
+
+test("mobile print review does not weaken the existing print safety checks",()=>{
+  const printStart=builder.indexOf("const printActualInvoice=");
+  const printEnd=builder.indexOf("useEffect(",printStart);
+  const printHandler=builder.slice(printStart,printEnd);
+  assert.ok(printHandler.includes("!printPreviewReady"));
+  assert.ok(printHandler.includes("!printPreviewAudit?.pageCount"));
+  assert.ok(printHandler.includes("printPreviewAudit?.hasErrors"));
+});

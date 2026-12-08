@@ -331,6 +331,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [previewLoading,setPreviewLoading]=useState(false);
   const [previewError,setPreviewError]=useState("");
   const [printPreviewOpen,setPrintPreviewOpen]=useState(false);
+  const [mobilePrintPreviewPanel,setMobilePrintPreviewPanel]=useState("invoice");
   const [printPreviewHtml,setPrintPreviewHtml]=useState("");
   const [printPreviewLoading,setPrintPreviewLoading]=useState(false);
   const [printPreviewReady,setPrintPreviewReady]=useState(false);
@@ -441,6 +442,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setSelectedPrintIssuePage(null);
     setPrintPreviewIsSample(useSampleInvoice);
     setPrintPreviewReady(false);
+    setMobilePrintPreviewPanel("invoice");
     setPrintPreviewError("");
     setPageRebalanceBusy(false);
     setPageRebalanceMessage("");
@@ -602,6 +604,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setRenderedLayoutPlanPreview(null);
     setPrintPreviewOpen(false);
     setPrintPreviewReady(false);
+    setMobilePrintPreviewPanel("invoice");
     setPrintPreviewAudit(null);
     setShowAllPrintWarnings(false);
     setSelectedPrintIssuePage(null);
@@ -813,6 +816,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     target.scrollIntoView?.({behavior:"smooth",block:"start"});
     if(!target.hasAttribute("tabindex"))target.setAttribute("tabindex","-1");
     target.focus?.({preventScroll:true});
+  };
+
+  const showInvoicePreviewPage=pageNumber=>{
+    setMobilePrintPreviewPanel("invoice");
+    if(window.matchMedia?.("(max-width: 760px)").matches){
+      window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>jumpToPrintPage(pageNumber)));
+      return;
+    }
+    jumpToPrintPage(pageNumber);
   };
 
   const printActualInvoice=()=>{
@@ -3628,7 +3640,31 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
               </div>
               <button type="button" className="btn btn-light border" onClick={closeActualPrintPreview} aria-label="Close print preview"><i className="bi bi-x-lg"/></button>
             </header>
-            <div className="invoice-builder-print-preview-content">
+            <nav className="invoice-builder-print-preview-mobile-nav" aria-label="Print preview views">
+              <button
+                type="button"
+                className={mobilePrintPreviewPanel==="invoice"?"is-active":""}
+                onClick={()=>setMobilePrintPreviewPanel("invoice")}
+                aria-pressed={mobilePrintPreviewPanel==="invoice"}
+                aria-controls="invoice-print-preview-content"
+              ><i className="bi bi-file-earmark-text me-1" aria-hidden="true"/>Invoice</button>
+              <button
+                type="button"
+                className={mobilePrintPreviewPanel==="check"?"is-active":""}
+                onClick={()=>setMobilePrintPreviewPanel("check")}
+                aria-pressed={mobilePrintPreviewPanel==="check"}
+                aria-controls="invoice-print-preview-content"
+              ><i className="bi bi-clipboard2-check me-1" aria-hidden="true"/>Print check <span>{printPreviewReady?(printPreviewAudit?.warnings?.length?printPreviewAudit.warnings.length+" findings":"Ready"):"Checking…"}</span></button>
+            </nav>
+            {printPreviewError&&<div className="invoice-builder-print-preview-error" role="alert">
+              <span>{printPreviewError}</span>
+              <button type="button" className="btn btn-sm btn-light border" onClick={()=>setPrintPreviewError("")}>Dismiss</button>
+            </div>}
+            <div id="invoice-print-preview-content" className={"invoice-builder-print-preview-content is-mobile-"+mobilePrintPreviewPanel}>
+              {mobilePrintPreviewPanel==="check"&&!printPreviewReady&&!printPreviewAudit&&<div className="invoice-builder-print-preview-check-loading" role="status">
+                <span className="spinner-border spinner-border-sm" aria-hidden="true"/>
+                <span>Measuring the invoice pages and checking text, images and page breaks…</span>
+              </div>}
               <iframe
                 ref={printPreviewFrameRef}
                 title="Rendered invoice print preview"
@@ -3807,7 +3843,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                             <button
                               type="button"
                               className={"btn "+(selectedPrintIssuePage===page.pageNumber?"btn-primary":"btn-outline-primary")}
-                              onClick={()=>{setSelectedPrintIssuePage(page.pageNumber);jumpToPrintPage(page.pageNumber);}}
+                              onClick={()=>{setSelectedPrintIssuePage(page.pageNumber);showInvoicePreviewPage(page.pageNumber);}}
                               aria-pressed={selectedPrintIssuePage===page.pageNumber}
                               aria-label={"Review invoice page "+page.pageNumber}
                             >{selectedPrintIssuePage===page.pageNumber?"Reviewing this page":"Review this page"} <i className="bi bi-arrow-up-right ms-1"/></button>
@@ -3840,7 +3876,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                           </div>
                           <div className="invoice-builder-rendered-finding-copy"><strong>{issue.title}</strong><p>{issue.detail}</p></div>
                           <div className="invoice-builder-rendered-finding-actions">
-                            {Number(issue.pageNumber)>0&&<button type="button" className="btn btn-light border" onClick={()=>{setSelectedPrintIssuePage(Number(issue.pageNumber));jumpToPrintPage(issue.pageNumber);}}><i className="bi bi-file-earmark-text me-1"/>View page {issue.pageNumber}</button>}
+                            {Number(issue.pageNumber)>0&&<button type="button" className="btn btn-light border" onClick={()=>{setSelectedPrintIssuePage(Number(issue.pageNumber));showInvoicePreviewPage(issue.pageNumber);}}><i className="bi bi-file-earmark-text me-1"/>View page {issue.pageNumber}</button>}
                             {issue.blockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.blockId);closeActualPrintPreview();}}><i className="bi bi-pencil me-1"/>Edit element</button>}
                             {issue.overlappingBlockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.overlappingBlockId);closeActualPrintPreview();}}><i className="bi bi-layers me-1"/>Edit overlapping element</button>}
                             {canReduceText&&<button type="button" className="btn btn-outline-primary" onClick={()=>{const result=reduceInvoiceBlockFontSize(activeTemplate.blocks,issue.blockId,1);if(result.changed){updateActive({blocks:result.blocks});selectSingleBlock(issue.blockId);closeActualPrintPreview();setMessage("Text size reduced by up to 1 pt. Reopen Actual print to check the result. Use Undo to restore the previous size.");}}}><i className="bi bi-type me-1"/>Reduce text by up to 1 pt</button>}

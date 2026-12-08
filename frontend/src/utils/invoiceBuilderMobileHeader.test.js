@@ -40,5 +40,8 @@ test("mobile layout review scrolls within a bounded area instead of displacing t
 test("leaving the mobile Page panel clears active touch-move and multi-select modes",()=>{
   assert.ok(builder.includes('aria-pressed={mobilePanel==="fields"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("fields");}}'));
   assert.ok(builder.includes('aria-pressed={mobilePanel==="settings"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}}'));
-  assert.ok(builder.includes('onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}} aria-label={"Finish selecting'));
+  const finishButton=builder.indexOf('className="invoice-builder-touch-selection-finish"');
+  assert.ok(finishButton>=0);
+  assert.ok(builder.indexOf('onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}}',finishButton)>finishButton);
+  assert.ok(builder.indexOf('aria-label={"Finish selecting',finishButton)>finishButton);
 });

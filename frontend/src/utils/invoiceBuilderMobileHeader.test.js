@@ -36,3 +36,9 @@ test("mobile layout review scrolls within a bounded area instead of displacing t
   assert.ok(reviewRule.includes("-webkit-overflow-scrolling:touch;"));
   assert.ok(reviewRule.includes("overscroll-behavior:contain;"));
 });
+
+test("leaving the mobile Page panel clears active touch-move and multi-select modes",()=>{
+  assert.ok(builder.includes('aria-pressed={mobilePanel==="fields"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("fields");}}'));
+  assert.ok(builder.includes('aria-pressed={mobilePanel==="settings"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}}'));
+  assert.ok(builder.includes('onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}} aria-label={"Finish selecting'));
+});

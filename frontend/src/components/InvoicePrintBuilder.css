@@ -2665,3 +2665,14 @@
     touch-action:pan-x;
   }
 }
+
+/* Keep the expanded layout review useful without pushing the phone canvas off-screen. */
+@media(max-width:760px){
+  .invoice-builder-print-check{
+    max-height:min(42vh,320px);
+    overflow-x:hidden;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;
+  }
+}

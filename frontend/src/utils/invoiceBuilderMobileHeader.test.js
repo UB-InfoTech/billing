@@ -27,3 +27,12 @@ test("mobile Add, Edit and template panels use touch-friendly independent scroll
   assert.ok(mobileStyles.includes("overscroll-behavior:contain;"));
   assert.ok(mobileStyles.includes("touch-action:pan-x;"));
 });
+
+test("mobile layout review scrolls within a bounded area instead of displacing the invoice canvas",()=>{
+  const reviewRule=styles.slice(styles.lastIndexOf("/* Keep the expanded layout review useful"));
+  assert.ok(reviewRule.includes(".invoice-builder-print-check{"));
+  assert.ok(reviewRule.includes("max-height:min(42vh,320px);"));
+  assert.ok(reviewRule.includes("overflow-y:auto;"));
+  assert.ok(reviewRule.includes("-webkit-overflow-scrolling:touch;"));
+  assert.ok(reviewRule.includes("overscroll-behavior:contain;"));
+});

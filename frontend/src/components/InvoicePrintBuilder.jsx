@@ -625,6 +625,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
 
     setPrintPreviewReady(false);
     setPrintPreviewAudit(null);
+    setPrintPreviewError("");
     try{
       // Use a bounded wait: a stalled font or lazy image must not freeze print review.
       const assetReadiness=await waitForInvoicePreviewAssets(previewDocument,{timeoutMs:assetWaitTimeoutMs});
@@ -3665,7 +3666,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
               <button type="button" className="btn btn-sm btn-light border" onClick={()=>setPrintPreviewError("")}>Dismiss</button>
             </div>}
             <div id="invoice-print-preview-content" className={"invoice-builder-print-preview-content is-mobile-"+mobilePrintPreviewPanel}>
-              {mobilePrintPreviewPanel==="check"&&!printPreviewReady&&!printPreviewAudit&&<div className="invoice-builder-print-preview-check-loading" role="status">
+              {mobilePrintPreviewPanel==="check"&&!printPreviewReady&&!printPreviewAudit&&!printPreviewError&&<div className="invoice-builder-print-preview-check-loading" role="status">
                 <span className="spinner-border spinner-border-sm" aria-hidden="true"/>
                 <span>Measuring the invoice pages and checking text, images and page breaks…</span>
               </div>}

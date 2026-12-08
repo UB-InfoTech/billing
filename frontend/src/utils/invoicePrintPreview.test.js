@@ -60,3 +60,13 @@ test("the inline save error remains visible in the mobile builder",()=>{
   assert.ok(styles.includes(".invoice-builder-save-error{"));
   assert.ok(styles.includes("@media(max-width:760px){\n  .invoice-builder-save-error{"));
 });
+
+test("an error stops the mobile print-check loading indicator and a new measurement clears the old error",()=>{
+  assert.ok(builder.includes('mobilePrintPreviewPanel==="check"&&!printPreviewReady&&!printPreviewAudit&&!printPreviewError'));
+  const handlerStart=builder.indexOf("const handleActualPreviewLoad=");
+  const handlerEnd=builder.indexOf("const recheckActualPrintPreview=",handlerStart);
+  const handler=builder.slice(handlerStart,handlerEnd);
+  const clearError=handler.indexOf('setPrintPreviewError("");');
+  const tryStart=handler.indexOf("try{");
+  assert.ok(clearError>=0&&clearError<tryStart,"a fresh measurement clears the previous error before waiting for assets");
+});

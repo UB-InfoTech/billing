@@ -942,7 +942,7 @@ export default function Settings(){
                 <div className="settings-section-heading">
                   <div><h2>Invoice & print</h2><p>Change what appears on printed invoices without editing templates or code.</p></div>
                   <div className="d-flex flex-wrap gap-2">
-                    <button type="button" className="btn btn-light border" onClick={()=>setInvoiceBuilderOpen(true)} disabled={invoiceLoading||!invoiceConfig}><i className="bi bi-layout-wtf me-1"></i>Open visual builder</button>
+                    <button type="button" className="btn btn-light border" onClick={()=>{setInvoiceError("");setInvoiceBuilderOpen(true);}} disabled={invoiceLoading||!invoiceConfig}><i className="bi bi-layout-wtf me-1"></i>Open visual builder</button>
                     <button type="button" className="btn btn-light border" onClick={resetInvoiceConfig} disabled={invoiceSaving}>Reset</button>
                     <button type="button" className="btn btn-primary" onClick={saveInvoiceConfig} disabled={invoiceSaving||invoiceLoading}>{invoiceSaving?"Saving...":"Save invoice settings"}</button>
                   </div>
@@ -1240,6 +1240,7 @@ export default function Settings(){
           <InvoicePrintBuilder
             design={invoiceConfig.design}
             saving={invoiceSaving}
+            saveError={invoiceError}
             onChange={design=>setInvoiceConfig(previous=>({...previous,design}))}
             onSave={async design=>{
               try{

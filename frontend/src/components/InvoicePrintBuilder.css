@@ -2630,3 +2630,15 @@
     line-height:1.25;white-space:normal;
   }
 }
+
+/* Keep save failures visible above the full-screen invoice builder workspace. */
+.invoice-builder-save-error{
+  display:flex;align-items:flex-start;gap:9px;flex:0 0 auto;
+  padding:10px 16px;border-bottom:1px solid #efcdcd;
+  background:#fff7f7;color:#963f3f;font-size:12px;line-height:1.45;
+}
+.invoice-builder-save-error>i{flex:0 0 auto;margin-top:1px}
+.invoice-builder-save-error>span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){
+  .invoice-builder-save-error{padding:9px 10px;font-size:12px}
+}

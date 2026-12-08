@@ -272,7 +272,7 @@ function renderTemplateThumbnail(preset){
   );
 }
 
-export default function InvoicePrintBuilder({design,onChange,onSave,onClose,saving=false}){
+export default function InvoicePrintBuilder({design,onChange,onSave,onClose,saving=false,saveError=""}){
   const [localDesign,setLocalDesign]=useState(()=>design&&Array.isArray(design.templates)&&design.templates.length?design:makeInitialDesign());
   const [selectedBlockId,setSelectedBlockId]=useState("business-name");
   const [selectedBlockIds,setSelectedBlockIds]=useState(["business-name"]);
@@ -2612,6 +2612,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
             <button type="button" className="btn btn-primary" disabled={saving||uploading} title="Save this design and make it your active invoice design" onClick={()=>onSave?.({...localDesign,enabled:true})}>{saving?<><span className="spinner-border spinner-border-sm me-2"/>Saving</>:"Save & use design"}</button>
           </div>
         </header>
+        {saveError&&<div className="invoice-builder-save-error" role="alert" aria-live="assertive">
+          <i className="bi bi-exclamation-circle-fill" aria-hidden="true"/>
+          <span>{saveError}</span>
+        </div>}
         <nav className="invoice-builder-steps" aria-label="Invoice design steps">
           <div className={designChosen?"is-complete":"is-current"}><span>{designChosen?<i className="bi bi-check-lg"/>:"1"}</span><div><strong>Choose a design</strong><small>{referenceReady?"Reference imported safely":activeTemplate.templateKey==="html-import"?"HTML design converted":"Starter design selected"}</small></div></div>
           <div className={liveFieldCount>0?"is-complete":referenceReady?"is-current":""}><span>{liveFieldCount>0?<i className="bi bi-check-lg"/>:"2"}</span><div><strong>Place invoice details</strong><small>{liveFieldCount>0?liveFieldCount+" editable elements":"Add the fields your invoice needs"}</small></div></div>

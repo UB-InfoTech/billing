@@ -47,3 +47,16 @@ test("mobile print review does not weaken the existing print safety checks",()=>
   assert.ok(printHandler.includes("!printPreviewAudit?.pageCount"));
   assert.ok(printHandler.includes("printPreviewAudit?.hasErrors"));
 });
+
+test("save failures from Settings are passed into and shown by the open designer",()=>{
+  const settings=readFileSync(new URL("../pages/Settings.jsx",import.meta.url),"utf8");
+  assert.ok(settings.includes("saveError={invoiceError}"));
+  assert.ok(settings.includes('setInvoiceError("");setInvoiceBuilderOpen(true);'));
+  assert.ok(builder.includes('saveError=""'));
+  assert.ok(builder.includes('className="invoice-builder-save-error" role="alert" aria-live="assertive"'));
+});
+
+test("the inline save error remains visible in the mobile builder",()=>{
+  assert.ok(styles.includes(".invoice-builder-save-error{"));
+  assert.ok(styles.includes("@media(max-width:760px){\n  .invoice-builder-save-error{"));
+});

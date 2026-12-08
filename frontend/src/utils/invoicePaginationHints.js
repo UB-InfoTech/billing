@@ -194,6 +194,21 @@ export function analyzeInvoicePagination(pages = []) {
   });
   const warnings = [];
 
+  // Multiple item tables on one physical page make row ownership and measured
+  // page capacity ambiguous. Surface this explicitly rather than allowing the
+  // flattened row list to imply that automatic rebalancing is safe.
+  normalized.filter(page => page.tables.length > 1).forEach(page => {
+    warnings.push({
+      id: "multiple-item-tables-page-" + page.pageNumber,
+      severity: "warning",
+      title: "More than one item table appears on this page",
+      detail: "Page " + page.pageNumber + " contains " + page.tables.length + " item tables. Check that the tables are intentional and that their headings, rows and page breaks remain in the correct order. Automatic row rebalancing is disabled for pages with multiple item tables.",
+      pageNumber: page.pageNumber,
+      tableCount: page.tables.length,
+      fixable: false
+    });
+  });
+
   // A single-row page is only considered an orphan when it is genuinely
   // between two populated item pages; first and last pages are valid cases.
   normalized.forEach((page, index) => {

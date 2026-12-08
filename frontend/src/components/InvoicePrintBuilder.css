@@ -2642,3 +2642,11 @@
 @media(max-width:760px){
   .invoice-builder-save-error{padding:9px 10px;font-size:12px}
 }
+
+/* Keep the primary save action readable instead of clipping its label on phones. */
+.invoice-builder-save-label-compact{display:none}
+@media(max-width:760px){
+  .invoice-builder-top-actions .btn-primary{max-width:none;flex:0 0 auto;white-space:nowrap}
+  .invoice-builder-save-label-full{display:none}
+  .invoice-builder-save-label-compact{display:inline}
+}

@@ -2610,7 +2610,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
           <div className="invoice-builder-top-actions">
             <span className="invoice-builder-save-status">{localDesign.enabled?"Custom design active":"Current print design unchanged"}</span>
             
-            <button type="button" className="btn btn-primary" disabled={saving||uploading} title="Save this design and make it your active invoice design" onClick={()=>onSave?.({...localDesign,enabled:true})}>{saving?<><span className="spinner-border spinner-border-sm me-2"/>Saving</>:"Save & use design"}</button>
+            <button type="button" className="btn btn-primary" disabled={saving||uploading} aria-label={saving?"Saving invoice design":"Save and use this invoice design"} title="Save this design and make it your active invoice design" onClick={()=>onSave?.({...localDesign,enabled:true})}>{saving?<><span className="spinner-border spinner-border-sm me-2"/><span className="invoice-builder-save-label-full">Saving</span><span className="invoice-builder-save-label-compact">Saving…</span></>:<><span className="invoice-builder-save-label-full">Save &amp; use design</span><span className="invoice-builder-save-label-compact">Save</span></>}</button>
           </div>
         </header>
         {saveError&&<div className="invoice-builder-save-error" role="alert" aria-live="assertive">

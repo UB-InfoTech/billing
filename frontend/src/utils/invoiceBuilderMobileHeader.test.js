@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+
+const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+const styles=readFileSync(new URL("../components/InvoicePrintBuilder.css",import.meta.url),"utf8");
+
+test("invoice builder keeps the full save label on desktop and provides a compact mobile label",()=>{
+  assert.ok(builder.includes('<span className="invoice-builder-save-label-full">Save &amp; use design</span>'));
+  assert.ok(builder.includes('<span className="invoice-builder-save-label-compact">Save</span>'));
+  assert.ok(styles.includes(".invoice-builder-save-label-full{display:none}"));
+  assert.ok(styles.includes(".invoice-builder-save-label-compact{display:inline}"));
+});
+
+test("mobile save action has an explicit accessible name and does not ellipsize its compact label",()=>{
+  assert.ok(builder.includes('aria-label={saving?"Saving invoice design":"Save and use this invoice design"}'));
+  assert.ok(styles.includes(".invoice-builder-top-actions .btn-primary{max-width:none;flex:0 0 auto;white-space:nowrap}"));
+  assert.ok(styles.includes(".invoice-builder-save-label-compact{display:inline}"));
+});

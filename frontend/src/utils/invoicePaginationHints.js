@@ -209,6 +209,43 @@ export function analyzeInvoicePagination(pages = []) {
     });
   });
 
+  // Browser-measured row fragments expose cases where a long description or
+  // cell content is physically split/clipped. These are print blockers, not
+  // candidates for automatic row movement: the content and row geometry need
+  // to be corrected before pagination can be safely optimized.
+  normalized.forEach(page => {
+    page.rows.forEach((row, rowIndex) => {
+      const fragments = Number(row?.renderedFragmentCount);
+      if (Number.isFinite(fragments) && fragments > 1) {
+        warnings.push({
+          id: "split-item-row-" + page.pageNumber + "-" + (row.itemNumber ?? rowIndex + 1),
+          severity: "error",
+          title: "An invoice item row is split in the print layout",
+          detail: "Item " + (row.itemNumber ?? rowIndex + 1) + " on page " + page.pageNumber + " appears in " + fragments + " rendered fragments. Increase the row's available height or adjust its content, then verify that the complete row prints together.",
+          pageNumber: page.pageNumber,
+          itemNumber: Number(row.itemNumber) || null,
+          renderedFragmentCount: fragments,
+          fixable: false
+        });
+      }
+      const overflowAxes = Array.isArray(row?.cellOverflowAxes)
+        ? [...new Set(row.cellOverflowAxes.map(axis => String(axis).toLowerCase()).filter(axis => ["x", "y", "horizontal", "vertical"].includes(axis)))]
+        : [];
+      if (overflowAxes.length) {
+        warnings.push({
+          id: "item-cell-overflow-" + page.pageNumber + "-" + (row.itemNumber ?? rowIndex + 1),
+          severity: "error",
+          title: "An invoice item cell overflows its row",
+          detail: "Item " + (row.itemNumber ?? rowIndex + 1) + " on page " + page.pageNumber + " has content extending beyond its measured cell bounds (" + overflowAxes.join(", ") + "). Widen the affected column, reduce unnecessary spacing or allow the text to wrap, then recheck the print preview.",
+          pageNumber: page.pageNumber,
+          itemNumber: Number(row.itemNumber) || null,
+          overflowAxes,
+          fixable: false
+        });
+      }
+    });
+  });
+
   // A single-row page is only considered an orphan when it is genuinely
   // between two populated item pages; first and last pages are valid cases.
   normalized.forEach((page, index) => {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildMeasuredPageRebalancePlan } from "./invoicePaginationHints.js";
+import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan } from "./invoicePaginationHints.js";
 
 const px = mm => mm * 96 / 25.4;
 const row = (itemNumber, heightMm) => ({
@@ -104,4 +104,32 @@ test("measured page rebalance refuses multiple item tables even when a move woul
 
   assert.deepEqual(plan.moves, []);
   assert.deepEqual(plan.movedItemNumbers, []);
+});
+
+
+test("pagination audit warns when a measured item row is split across printed fragments", () => {
+  const split = row(7, 24);
+  split.renderedFragmentCount = 2;
+  const warnings = analyzeInvoicePagination([page(1, 100, [split])]);
+  const warning = warnings.find(item => item.id === "split-item-row-1-7");
+  assert.ok(warning);
+  assert.equal(warning.severity, "error");
+  assert.equal(warning.renderedFragmentCount, 2);
+  assert.equal(warning.fixable, false);
+});
+
+test("pagination audit warns for horizontal and vertical item-cell overflow without suggesting unsafe fixes", () => {
+  const overflowing = row(3, 28);
+  overflowing.cellOverflowAxes = ["x", "vertical", "x", "unknown"];
+  const warnings = analyzeInvoicePagination([page(2, 100, [overflowing])]);
+  const warning = warnings.find(item => item.id === "item-cell-overflow-2-3");
+  assert.ok(warning);
+  assert.equal(warning.severity, "error");
+  assert.deepEqual(warning.overflowAxes, ["x", "vertical"]);
+  assert.equal(warning.fixable, false);
+});
+
+test("pagination audit does not flag complete rows with no measured overflow", () => {
+  const warnings = analyzeInvoicePagination([page(1, 100, [row(1, 28)])]);
+  assert.equal(warnings.some(item => item.id.startsWith("split-item-row-") || item.id.startsWith("item-cell-overflow-")), false);
 });

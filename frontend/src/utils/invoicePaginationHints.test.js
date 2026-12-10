@@ -133,3 +133,23 @@ test("pagination audit does not flag complete rows with no measured overflow", (
   const warnings = analyzeInvoicePagination([page(1, 100, [row(1, 28)])]);
   assert.equal(warnings.some(item => item.id.startsWith("split-item-row-") || item.id.startsWith("item-cell-overflow-")), false);
 });
+
+test("pagination audit warns when a measured item row extends beyond its owning table bounds", () => {
+  const overflowing = row(5, 24);
+  Object.assign(overflowing, { left: -3, top: 10, right: 710, bottom: 905 });
+  const warnings = analyzeInvoicePagination([page(4, 100, [overflowing])]);
+  const warning = warnings.find(item => item.id === "item-row-outside-table-4-0-5");
+  assert.ok(warning);
+  assert.equal(warning.severity, "error");
+  assert.deepEqual(warning.clippedEdges, ["left", "right", "bottom"]);
+  assert.equal(warning.fixable, false);
+});
+
+test("pagination audit ignores rows fully inside table bounds and incomplete row rectangles", () => {
+  const inside = row(1, 24);
+  Object.assign(inside, { left: 1, top: 1, right: 699, bottom: 899 });
+  const incomplete = row(2, 24);
+  incomplete.left = 0;
+  const warnings = analyzeInvoicePagination([page(1, 100, [inside, incomplete])]);
+  assert.equal(warnings.some(item => item.id.startsWith("item-row-outside-table-")), false);
+});

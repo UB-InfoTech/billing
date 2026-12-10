@@ -246,6 +246,37 @@ export function analyzeInvoicePagination(pages = []) {
     });
   });
 
+  // Compare measured item-row rectangles with their owning table. A row can
+  // have no scroll overflow and still be clipped by an ancestor's print box;
+  // flag only complete, finite rectangles and allow a small sub-pixel tolerance.
+  normalized.forEach(page => {
+    page.tables.forEach((table, tableIndex) => {
+      const tableBounds = getBlockBounds(table);
+      if (!tableBounds || !Array.isArray(table.rows)) return;
+      table.rows.forEach((row, rowIndex) => {
+        const rowBounds = getBlockBounds({ bounds: row });
+        if (!rowBounds) return;
+        const clippedEdges = [];
+        if (rowBounds.left < tableBounds.left - 2) clippedEdges.push("left");
+        if (rowBounds.top < tableBounds.top - 2) clippedEdges.push("top");
+        if (rowBounds.right > tableBounds.right + 2) clippedEdges.push("right");
+        if (rowBounds.bottom > tableBounds.bottom + 2) clippedEdges.push("bottom");
+        if (!clippedEdges.length) return;
+        const itemNumber = row.itemNumber ?? rowIndex + 1;
+        warnings.push({
+          id: "item-row-outside-table-" + page.pageNumber + "-" + tableIndex + "-" + itemNumber,
+          severity: "error",
+          title: "An invoice item row extends beyond its table",
+          detail: "Item " + itemNumber + " on page " + page.pageNumber + " extends beyond the measured item-table boundary (" + clippedEdges.join(", ") + "). Adjust the table or row layout and recheck the actual print preview.",
+          pageNumber: page.pageNumber,
+          itemNumber: Number(row.itemNumber) || null,
+          clippedEdges,
+          fixable: false
+        });
+      });
+    });
+  });
+
   // A single-row page is only considered an orphan when it is genuinely
   // between two populated item pages; first and last pages are valid cases.
   normalized.forEach((page, index) => {

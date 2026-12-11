@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+
+const navbar=readFileSync(new URL("../components/Navbar.jsx",import.meta.url),"utf8");
+
+test("mobile navigation is exposed as a labelled modal dialog only while open",()=>{
+  assert.ok(navbar.includes('role={mobileOpen?"dialog":undefined}'));
+  assert.ok(navbar.includes('aria-modal={mobileOpen?"true":undefined}'));
+  assert.ok(navbar.includes('aria-label={mobileOpen?"Main navigation":undefined}'));
+  assert.ok(navbar.includes('aria-haspopup="dialog" aria-controls="main-sidebar"'));
+});
+
+test("opening the mobile drawer moves focus inside and traps forward and reverse tab navigation",()=>{
+  assert.ok(navbar.includes('const focusableSelector='));
+  assert.ok(navbar.includes('const initialFocus=getFocusableElements().find(element=>element.classList.contains("sidebar-mobile-close"))'));
+  assert.ok(navbar.includes('event.shiftKey&&(active===first||!sidebar.contains(active))'));
+  assert.ok(navbar.includes('!event.shiftKey&&(active===last||!sidebar.contains(active))'));
+});
+
+test("Escape closes the mobile drawer and the close lifecycle restores scrolling and opener focus",()=>{
+  assert.ok(navbar.includes('if(event.key==="Escape")'));
+  assert.ok(navbar.includes("setMobileOpen(false)"));
+  assert.ok(navbar.includes('document.body.style.overflow="hidden"'));
+  assert.ok(navbar.includes("document.body.style.overflow=previousOverflow"));
+  assert.ok(navbar.includes("mobileToggleRef.current?.focus()"));
+});

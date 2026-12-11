@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {getInvoiceItemValidationIssue} from "./invoiceItemValidation.js";
+
+const validItem=overrides=>({
+  orderName:"Premium cotton fabric",
+  productId:"product-1",
+  qtyUnit:"PCS",
+  quantity:10,
+  cut:0,
+  MTR:0,
+  unitPrice:125,
+  shortPcs:2,
+  ...overrides
+});
+
+test("complete invoice item lines are accepted, including zero-priced samples",()=>{
+  assert.equal(getInvoiceItemValidationIssue([validItem()]),null);
+  assert.equal(getInvoiceItemValidationIssue([validItem({unitPrice:0})]),null);
+});
+
+test("missing names and positive quantities are caught with the correct field",()=>{
+  assert.deepEqual(getInvoiceItemValidationIssue([validItem({orderName:""})]),{
+    index:0,fieldKey:"orderName",message:"Item 1: Enter a product or service name."
+  });
+  assert.equal(getInvoiceItemValidationIssue([validItem({quantity:0})]).fieldKey,"quantity");
+  assert.equal(getInvoiceItemValidationIssue([validItem({qtyUnit:"MTR",MTR:0})]).fieldKey,"MTR");
+  assert.equal(getInvoiceItemValidationIssue([]).fieldKey,"orderName");
+});
+
+test("missing, non-numeric and negative rates are blocked",()=>{
+  assert.equal(getInvoiceItemValidationIssue([validItem({unitPrice:""})]).fieldKey,"unitPrice");
+  assert.equal(getInvoiceItemValidationIssue([validItem({unitPrice:"invalid"})]).fieldKey,"unitPrice");
+  assert.equal(getInvoiceItemValidationIssue([validItem({unitPrice:-1})]).fieldKey,"unitPrice");
+});
+
+test("short quantity cannot exceed the entered quantity in the selected unit",()=>{
+  assert.equal(getInvoiceItemValidationIssue([validItem({shortPcs:11})]).fieldKey,"shortPcs");
+  assert.equal(getInvoiceItemValidationIssue([validItem({shortPcs:-1})]).fieldKey,"shortPcs");
+  assert.equal(getInvoiceItemValidationIssue([validItem({qtyUnit:"MTR",quantity:10,MTR:48,shortPcs:2})]),null);
+});
+
+test("tracked products must be invoiced in the same stock unit",()=>{
+  const product={_id:"product-1",stockUnit:"MTR",trackInventory:true,quantity:0};
+  const issue=getInvoiceItemValidationIssue([validItem()],[product]);
+  assert.equal(issue.fieldKey,"qtyUnit");
+  assert.match(issue.message,/tracked in MTR/);
+  assert.equal(getInvoiceItemValidationIssue([validItem({qtyUnit:"MTR",MTR:48})],[product]),null);
+});
+
+test("untracked zero-stock products can use a different billing unit",()=>{
+  const product={_id:"product-1",stockUnit:"PCS",trackInventory:false,quantity:0};
+  assert.equal(getInvoiceItemValidationIssue([validItem({qtyUnit:"MTR",MTR:48})],[product]),null);
+});

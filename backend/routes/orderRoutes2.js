@@ -25,6 +25,7 @@ const {loadConfiguredFormFields,calculateConfiguredCustomFields,hasConfiguredCus
 const {prepareConfiguredFormValues,validateConfiguredFormValues}=require("../utils/configuredFormValidation");
 const {preparePaymentCustomFields}=require("../utils/paymentFormValidation");
 const {numberToWords}=require("../utils/numberToWords");
+const {assertValidInvoiceItemRows}=require("../utils/invoiceItemValidation");
 const {getPublicOrganizationLogoUrl}=require("../utils/organizationLogo");
 const {appendStatusTransition}=require("../utils/statusHistory");
 const {hasInvoiceSensitiveChanges,wouldReduceTotalBelowApplied}=require("../utils/orderEditPolicy");
@@ -290,6 +291,7 @@ router.post("/orders/create",auth,async(req,res)=>{
       preparedItems.push({...validatedItem.values,customFields:validatedItem.customFields});
     }
     body.subOrders=preparedItems;
+    assertValidInvoiceItemRows(body.subOrders);
 
     if(hasConfiguredCustomCalculations(orderFields)){
       body.customFields=calculateConfiguredCustomFields(orderFields,body,body.customFields);
@@ -514,6 +516,7 @@ router.put("/orders/:id/update",auth,async(req,res)=>{
         cleanItem.customFields=validatedItem.customFields;
         preparedItems.push(cleanItem);
       }
+      assertValidInvoiceItemRows(preparedItems);
       await validateProductReferences(preparedItems,userId(req));
       order.subOrders=preparedItems;
     }

@@ -164,6 +164,7 @@ export default function InvoiceProductPicker({
     if(action.type==="select")choose(options[action.index]);
   };
 
+  const selectedDetails=selected?productDetails(selected):null;
   const currentValue=open?query:(selected?productName(selected):(value?"Selected product":""));
 
   return(
@@ -248,6 +249,7 @@ export default function InvoiceProductPicker({
             ):options.length?options.map((record,index)=>{
               const optionId=String(record?.[valueField]??"");
               const selectedOption=optionId===String(value??"");
+              const details=productDetails(record);
               return(
                 <button
                   key={optionId}
@@ -267,8 +269,8 @@ export default function InvoiceProductPicker({
                   </span>
                   <span className="invoice-product-picker-copy">
                     <strong>{productName(record)}</strong>
-                    <small>{productDetails(record).identifiers||"No product code or design number"}</small>
-                    {productDetails(record).commercial&&<small className="invoice-product-picker-commercial">{productDetails(record).commercial}</small>}
+                    <small>{details.identifiers||"No product code or design number"}</small>
+                    {details.commercial&&<small className="invoice-product-picker-commercial">{details.commercial}</small>}
                   </span>
                   {selectedOption&&<i className="bi bi-check-circle-fill text-primary" aria-hidden="true"></i>}
                 </button>
@@ -288,8 +290,8 @@ export default function InvoiceProductPicker({
       {selected&&!open&&(
         <div className="invoice-product-picker-selected-hint">
           <i className="bi bi-check-circle-fill" aria-hidden="true"></i>
-          {productDetails(selected).identifiers||"Product selected"}
-          {productDetails(selected).commercial&&<span>{productDetails(selected).commercial}</span>}
+          {selectedDetails.identifiers||"Product selected"}
+          {selectedDetails.commercial&&<span>{selectedDetails.commercial}</span>}
         </div>
       )}
       {value&&!selected&&!open&&(

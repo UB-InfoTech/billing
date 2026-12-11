@@ -32,7 +32,7 @@ const DATA_SOURCES=[
     ["_id","Record ID"],["name","Contact person"],["companyName","Customer / business name"],["phone","Phone"],["email","Email"],["address","Address"],["pinCode","Pin Code"],["stateCode","State Code"],["gstNumber","GST Number"],["state","State"],["city","City"],["paymentTerms","Payment Terms"],["discountRate","Discount Rate"]
   ]},
   {value:"products",label:"Product records",fields:[
-    ["_id","Product ID"],["productName","Product Name"],["productCode","Product Code"],["designNo","Design No."],["rate","Rate"],["quantity","Stock"],["purchasePrice","Purchase Price"],["barcode","Barcode"]
+    ["_id","Product ID"],["productName","Product Name"],["productCode","Product Code"],["designNo","Design No."],["rate","Rate"],["quantity","Stock"],["stockUnit","Stock Unit"],["purchasePrice","Purchase Price"],["barcode","Barcode"]
   ]},
   {value:"orders",label:"Invoice records",fields:[
     ["_id","Invoice ID"],["orderNumber","Invoice No."],["companyName","Client"],["orderDate","Bill Date"],["totalAmount","Total"],["paidAmount","Paid"],["dueAmount","Due"],["status","Status"]

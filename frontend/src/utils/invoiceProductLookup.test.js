@@ -99,3 +99,9 @@ test("loading and empty-state messages are siblings of the listbox, not listbox 
   assert.ok(picker.indexOf("role=\"status\"")<listboxStart);
   assert.ok(picker.indexOf("!searching&&!options.length")>listboxClose);
 });
+
+test("desktop and mobile product menu height limits match the placement calculation",()=>{
+  const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
+  assert.ok(stylesheet.includes("max-height:min(350px,48vh)"));
+  assert.ok(stylesheet.includes("max-height:min(320px,48vh)"));
+});

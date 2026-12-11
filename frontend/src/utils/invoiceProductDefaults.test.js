@@ -2,15 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {ORDER_ITEM_FIELDS} from "../config/noCodeCatalog.js";
-import {applyAutoFill} from "../hooks/useFormConfiguration.js";
+import {applyInvoiceProductDefaults} from "./invoiceProductDefaults.js";
 
-const productField=ORDER_ITEM_FIELDS.find(field=>field.key==="orderName");
 const orderPage=readFileSync(new URL("../pages/Order2.jsx",import.meta.url),"utf8");
 
 test("selecting an MTR product fills its product details and its inventory unit",()=>{
-  const item=applyAutoFill(productField,{
-    _id:"product-mtr",productName:"Premium Cotton Fabric",designNo:"CF-120",rate:325,stockUnit:"MTR"
-  },{orderName:"",designNumber:"",unitPrice:0,qtyUnit:"PCS",productId:null});
+  const item=applyInvoiceProductDefaults(
+    {orderName:"",designNumber:"",unitPrice:0,qtyUnit:"PCS",productId:null},
+    {_id:"product-mtr",productName:"Premium Cotton Fabric",designNo:"CF-120",rate:325,stockUnit:"MTR"}
+  );
 
   assert.equal(item.productId,"product-mtr");
   assert.equal(item.orderName,"Premium Cotton Fabric");
@@ -20,9 +20,10 @@ test("selecting an MTR product fills its product details and its inventory unit"
 });
 
 test("selecting a PCS product after an MTR product replaces the previous unit and details",()=>{
-  const item=applyAutoFill(productField,{
-    _id:"product-pcs",productName:"Embroidered Dress Material",designNo:"ED-14",rate:700,stockUnit:"PCS"
-  },{orderName:"Premium Cotton Fabric",designNumber:"CF-120",unitPrice:325,qtyUnit:"MTR",productId:"product-mtr"});
+  const item=applyInvoiceProductDefaults(
+    {orderName:"Premium Cotton Fabric",designNumber:"CF-120",unitPrice:325,qtyUnit:"MTR",productId:"product-mtr"},
+    {_id:"product-pcs",productName:"Embroidered Dress Material",designNo:"ED-14",rate:700,stockUnit:"PCS"}
+  );
 
   assert.equal(item.productId,"product-pcs");
   assert.equal(item.designNumber,"ED-14");
@@ -31,15 +32,16 @@ test("selecting a PCS product after an MTR product replaces the previous unit an
 });
 
 test("clearing a product clears all product-linked default values",()=>{
-  const item=applyAutoFill(productField,null,{
-    orderName:"Premium Cotton Fabric",designNumber:"CF-120",unitPrice:325,qtyUnit:"MTR",productId:"product-mtr"
-  });
+  const item=applyInvoiceProductDefaults(
+    {orderName:"Premium Cotton Fabric",designNumber:"CF-120",unitPrice:325,qtyUnit:"MTR",productId:"product-mtr"},
+    {}
+  );
 
-  assert.equal(item.productId,"");
+  assert.equal(item.productId,null);
   assert.equal(item.orderName,"");
   assert.equal(item.designNumber,"");
   assert.equal(item.unitPrice,"");
-  assert.equal(item.qtyUnit,"");
+  assert.equal(item.qtyUnit,"PCS");
 });
 
 test("invoice quantity, cut, metres, unit and short quantity fields are grouped and explained together",()=>{
@@ -49,8 +51,10 @@ test("invoice quantity, cut, metres, unit and short quantity fields are grouped 
   assert.ok(fields.every(field=>field.helpText));
   assert.equal(ORDER_ITEM_FIELDS.find(field=>field.key==="MTR").formula,"quantity * cut");
   assert.equal(ORDER_ITEM_FIELDS.find(field=>field.key==="shortPcs").visible,true);
+  const productAutoFill=ORDER_ITEM_FIELDS.find(field=>field.key==="orderName").dataSource.autoFill;
+  assert.ok(productAutoFill.some(mapping=>mapping.targetKey==="qtyUnit"&&mapping.sourceKey==="stockUnit"));
 });
 
 test("selected product unit remains an explicit inventory-aligned rule in the invoice form",()=>{
-  assert.match(orderPage,/next\.qtyUnit=\["PCS","MTR"\]\.includes\(stockUnit\)\?stockUnit:"PCS"/);
+  assert.ok(orderPage.includes("applyInvoiceProductDefaults(next,record)"));
 });

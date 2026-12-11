@@ -80,3 +80,10 @@ test("changing financial values on a historical invoice line requires the curren
   assert.equal(getInvoiceItemValidationIssue([{...savedItem,unitPrice:120}],[product],[savedItem])?.fieldKey,"qtyUnit");
   assert.equal(getInvoiceItemValidationIssue([{...savedItem,shortPcs:1}],[product],[savedItem])?.fieldKey,"qtyUnit");
 });
+
+test("blank legacy numeric fields are treated like zero when preserving an unchanged historical line",()=>{
+  const savedItem=validItem({_id:"line-4",qtyUnit:"PCS",quantity:10,cut:"",MTR:"",unitPrice:100,shortPcs:""});
+  const updatedItem={...savedItem,cut:0,MTR:0,shortPcs:0};
+  const product={_id:"product-1",stockUnit:"MTR",trackInventory:true};
+  assert.equal(getInvoiceItemValidationIssue([updatedItem],[product],[savedItem]),null);
+});

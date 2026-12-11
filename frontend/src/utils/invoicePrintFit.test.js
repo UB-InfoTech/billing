@@ -37,5 +37,5 @@ test("text boxes too small to fit at the minimum font size do not offer an unsaf
   assert.ok(warning);
   assert.equal(warning.fixable,false);
   assert.equal(warning.fixAction,undefined);
-  assert.equal(warning.suggestedFontSize,undefined);
+  assert.equal(warning.suggestedFontSize,null);
 });

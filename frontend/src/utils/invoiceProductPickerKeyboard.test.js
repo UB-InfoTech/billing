@@ -25,3 +25,15 @@ test("Escape closes an open list and leaves closed lists alone",()=>{
   assert.deepEqual(getInvoiceProductPickerKeyboardAction({key:"Escape",open:true}),{type:"close"});
   assert.equal(getInvoiceProductPickerKeyboardAction({key:"Escape",open:false}),null);
 });
+
+test("the product menu opens upward when the input is near the viewport bottom",()=>{
+ const {getInvoiceProductPickerMenuPlacement}=await import("./invoiceProductPickerKeyboard.js");
+ assert.equal(getInvoiceProductPickerMenuPlacement({top:560,bottom:610,viewportHeight:640}),"up");
+ assert.equal(getInvoiceProductPickerMenuPlacement({top:180,bottom:230,viewportHeight:640}),"down");
+});
+
+test("the product menu stays below when there is more room below than above",()=>{
+ const {getInvoiceProductPickerMenuPlacement}=await import("./invoiceProductPickerKeyboard.js");
+ assert.equal(getInvoiceProductPickerMenuPlacement({top:40,bottom:90,viewportHeight:640}),"down");
+ assert.equal(getInvoiceProductPickerMenuPlacement({top:100,bottom:620,viewportHeight:640}),"down");
+});

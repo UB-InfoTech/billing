@@ -52,3 +52,17 @@ test("untracked products can use a different billing unit even when they have st
   const product={_id:"product-1",stockUnit:"PCS",trackInventory:false,quantity:20};
   assert.equal(getInvoiceItemValidationIssue([validItem({qtyUnit:"MTR",MTR:48})],[product]),null);
 });
+
+test("editing other invoice details does not reject an unchanged historical product unit",()=>{
+  const savedItem=validItem({_id:"line-1",qtyUnit:"PCS"});
+  const updatedItem={...savedItem,unitPrice:130};
+  const product={_id:"product-1",stockUnit:"MTR",trackInventory:true};
+  assert.equal(getInvoiceItemValidationIssue([updatedItem],[product],[savedItem]),null);
+});
+
+test("a changed product link or billing unit is still checked against current stock settings",()=>{
+  const savedItem=validItem({_id:"line-1",qtyUnit:"PCS"});
+  const product={_id:"product-1",stockUnit:"MTR",trackInventory:true};
+  assert.equal(getInvoiceItemValidationIssue([{...savedItem,qtyUnit:"MTR",MTR:20}],[product],[savedItem]),null);
+  assert.equal(getInvoiceItemValidationIssue([{...savedItem,productId:"product-2"}],[product],[savedItem]).fieldKey,"qtyUnit");
+});

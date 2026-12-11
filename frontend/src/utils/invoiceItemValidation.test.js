@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {getInvoiceItemValidationIssue,isUnchangedExistingRequiredValue} from "./invoiceItemValidation.js";
+import {getInvoiceItemValidationIssue,getInvoiceItemLiveIssue,isUnchangedExistingRequiredValue} from "./invoiceItemValidation.js";
 
 const validItem=overrides=>({
   orderName:"Premium cotton fabric",
@@ -138,4 +138,43 @@ test("unchanged blank required fields are retained only on existing invoice item
   assert.equal(isUnchangedExistingRequiredValue("","Previously entered",true),false);
   assert.equal(isUnchangedExistingRequiredValue("","",false),false);
   assert.equal(isUnchangedExistingRequiredValue("value","value",true),false);
+});
+
+test("empty new invoice rows stay quiet until the user enters an item",()=>{
+  assert.equal(getInvoiceItemLiveIssue({
+    orderName:"",productId:null,designNumber:"",qtyUnit:"PCS",
+    quantity:0,cut:0,MTR:0,unitPrice:0,shortPcs:0
+  }),null);
+});
+
+test("a selected product immediately shows a missing-quantity warning",()=>{
+  const issue=getInvoiceItemLiveIssue(validItem({quantity:0,MTR:0}));
+  assert.equal(issue?.fieldKey,"quantity");
+  assert.match(issue?.message,/quantity greater than zero/i);
+});
+
+test("a short deduction larger than the entered quantity is shown before saving",()=>{
+  const issue=getInvoiceItemLiveIssue(validItem({quantity:5,shortPcs:6}));
+  assert.equal(issue?.fieldKey,"shortPcs");
+  assert.match(issue?.message,/Short quantity cannot be greater than the entered quantity/i);
+});
+
+test("tracked product unit mismatches appear during entry, before invoice submission",()=>{
+  const product={_id:"product-1",stockUnit:"MTR",trackInventory:true};
+  const issue=getInvoiceItemLiveIssue(validItem({qtyUnit:"PCS"}),[product]);
+  assert.equal(issue?.fieldKey,"qtyUnit");
+  assert.match(issue?.message,/tracked in MTR/i);
+});
+
+test("unchanged blank legacy invoice rows do not show a live validation warning",()=>{
+  const legacy={_id:"legacy-3",orderName:"",productId:"",designNumber:"",qtyUnit:"PCS",quantity:0,cut:0,MTR:0,unitPrice:0,shortPcs:0,hsnCode:0};
+  assert.equal(getInvoiceItemLiveIssue(legacy,[],[legacy]),null);
+});
+
+test("clearing an existing item still shows its required product warning",()=>{
+  const previous=validItem({_id:"line-4"});
+  const cleared={...previous,orderName:""};
+  const issue=getInvoiceItemLiveIssue(cleared,[],[previous]);
+  assert.equal(issue?.fieldKey,"orderName");
+  assert.match(issue?.message,/product or service name/i);
 });

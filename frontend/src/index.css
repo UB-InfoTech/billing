@@ -8254,3 +8254,19 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 @media(prefers-reduced-motion:reduce){
   .invoice-workspace-jump-nav a{transition:none}
 }
+
+.invoice-item-line-validation{
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  margin-top:9px;
+  padding:9px 11px;
+  border:1px solid #f0d9a8;
+  border-radius:9px;
+  background:#fffaf0;
+  color:#805500;
+  font-size:12px;
+  font-weight:600;
+  line-height:1.45;
+}
+.invoice-item-line-validation>i{flex:0 0 auto;margin-top:1px}

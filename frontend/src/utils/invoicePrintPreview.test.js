@@ -21,6 +21,19 @@ test("reviewing an issue page returns to the invoice view before scrolling it in
   assert.ok(builder.includes("showInvoicePreviewPage(issue.pageNumber)"));
 });
 
+test("unresolved image decoding blocks actual printing until the preview is rechecked",()=>{
+  const timeoutStart=builder.indexOf("const hasMeasuredIncompleteImage=");
+  const timeoutEnd=builder.indexOf("setPrintPreviewAudit",timeoutStart);
+  const timeoutHandling=builder.slice(timeoutStart,timeoutEnd);
+  assert.ok(timeoutStart>=0);
+  assert.ok(timeoutHandling.includes('severity:"error"'));
+  assert.ok(timeoutHandling.includes("Printing is paused"));
+  const printStart=builder.indexOf("const printActualInvoice=");
+  const printEnd=builder.indexOf("useEffect(",printStart);
+  const printHandler=builder.slice(printStart,printEnd);
+  assert.ok(printHandler.includes("!printPreviewAudit?.hasErrors"));
+});
+
 test("actual preview measurement errors are displayed inside the open preview",()=>{
   assert.ok(builder.includes('className="invoice-builder-print-preview-error" role="alert"'));
   assert.ok(builder.includes("Measuring the invoice pages and checking text, images and page breaks…"));

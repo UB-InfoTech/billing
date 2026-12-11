@@ -51,9 +51,9 @@ export function getInvoiceItemValidationIssue(items=[],products=[],existingItems
       &&String(existingItem.qtyUnit||"PCS").toUpperCase()===unit;
     const financialFields=["quantity","cut","MTR","unitPrice","shortPcs"];
     const financialValuesUnchanged=sameProductAndUnit&&financialFields.every(key=>{
-      const previous=numericValue(existingItem[key]??0);
-      const current=numericValue(item[key]??0);
-      return previous!==null&&current!==null&&previous===current;
+      const previous=Number(existingItem[key]??0);
+      const current=Number(item[key]??0);
+      return Number.isFinite(previous)&&Number.isFinite(current)&&previous===current;
     });
     if(product&&!financialValuesUnchanged){
       const stockUnit=String(product.stockUnit||"PCS").trim().toUpperCase();

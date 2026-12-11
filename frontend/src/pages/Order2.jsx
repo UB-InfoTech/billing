@@ -2042,7 +2042,7 @@ const styles = {
                             </div>
                             <div className="modal-body invoice-view-body invoice-workspace-body">
                                 <div className="invoice-workspace">
-                                    <section className="invoice-workspace-metrics" aria-label="Invoice payment summary" aria-live="polite">
+                                    <section id="invoice-workspace-metrics" className="invoice-workspace-metrics" aria-label="Invoice payment summary" aria-live="polite">
                                         <div className="invoice-workspace-metric">
                                             <span>Invoice total</span>
                                             <strong>{formatInvoiceWorkspaceMoney(viewingInvoiceTotal)}</strong>
@@ -2060,8 +2060,17 @@ const styles = {
                                         </div>
                                     </section>
 
+                                    <nav className="invoice-workspace-jump-nav" aria-label="Invoice sections">
+                                        <a href="#invoice-workspace-metrics">Summary</a>
+                                        <a href="#invoice-workspace-invoice">Invoice</a>
+                                        <a href="#invoice-workspace-payments">Payments</a>
+                                        <a href="#invoice-workspace-reminders">Reminders</a>
+                                        <a href="#invoice-workspace-financial-history">Financial history</a>
+                                        <a href="#invoice-workspace-activity">Customer activity</a>
+                                    </nav>
+
                                     <div className="invoice-workspace-grid">
-                                        <article className="invoice-view-sheet invoice-workspace-invoice">
+                                        <article id="invoice-workspace-invoice" className="invoice-view-sheet invoice-workspace-invoice">
                                             <div className="invoice-view-paper-heading invoice-workspace-document-heading">
                                                 <div>
                                                     <div className="small text-secondary text-uppercase fw-semibold">BILLING INFORMATION</div>
@@ -2159,7 +2168,7 @@ const styles = {
                                         </article>
 
                                         <aside className="invoice-workspace-sidebar">
-                                            <section className="invoice-workspace-card invoice-workspace-payments" aria-labelledby="invoice-workspace-payment-title">
+                                            <section id="invoice-workspace-payments" className="invoice-workspace-card invoice-workspace-payments" aria-labelledby="invoice-workspace-payment-title">
                                                 <div className="invoice-workspace-card-heading">
                                                     <div>
                                                         <h6 id="invoice-workspace-payment-title">Payment history</h6>
@@ -2219,7 +2228,7 @@ const styles = {
                                                 {viewingInvoiceDue<=0&&viewingOrder.status!=="Cancelled"&&<small className="d-block text-secondary mt-2">This invoice has no outstanding amount.</small>}
                                             </section>
 
-                                            <section className="invoice-workspace-card invoice-workspace-reminders" aria-labelledby="invoice-workspace-reminder-title">
+                                            <section id="invoice-workspace-reminders" className="invoice-workspace-card invoice-workspace-reminders" aria-labelledby="invoice-workspace-reminder-title">
                                                 <div className="invoice-workspace-card-heading">
                                                     <div>
                                                         <h6 id="invoice-workspace-reminder-title">Customer reminders</h6>
@@ -2310,7 +2319,7 @@ const styles = {
                                     </div>
 
 
-                                    <section className="invoice-workspace-financial-history" aria-labelledby="invoice-financial-history-title">
+                                    <section id="invoice-workspace-financial-history" className="invoice-workspace-financial-history" aria-labelledby="invoice-financial-history-title">
                                         <div className="invoice-workspace-ledger-heading">
                                             <div>
                                                 <h6 id="invoice-financial-history-title">Financial history</h6>
@@ -2398,7 +2407,7 @@ const styles = {
                                         )}
                                     </section>
 
-                                    <section className="invoice-workspace-activity" aria-label="Customer activity">
+                                    <section id="invoice-workspace-activity" className="invoice-workspace-activity" aria-label="Customer activity">
                                         {viewingClientId
                                             ?<ClientActivityPanel key={String(viewingClientId)+":"+String(viewingOrder._id)+":"+invoiceActivityRefreshKey} clientId={viewingClientId} apiBase={linkone}/>
                                             :<div className="invoice-workspace-card invoice-workspace-no-customer">

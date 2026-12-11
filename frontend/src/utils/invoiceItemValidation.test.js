@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {getInvoiceItemValidationIssue} from "./invoiceItemValidation.js";
+import {getInvoiceItemValidationIssue,isUnchangedExistingRequiredValue} from "./invoiceItemValidation.js";
 
 const validItem=overrides=>({
   orderName:"Premium cotton fabric",
@@ -130,4 +130,12 @@ test("editing a legacy line activates current validation",()=>{
   assert.equal(getInvoiceItemValidationIssue([legacyItem],[],[legacyItem]),null);
   const changed=getInvoiceItemValidationIssue([{...legacyItem,orderName:"Updated item"}],[],[legacyItem]);
   assert.equal(changed?.fieldKey,"quantity");
+});
+
+test("unchanged blank required fields are retained only on existing invoice items",()=>{
+  assert.equal(isUnchangedExistingRequiredValue("","",true),true);
+  assert.equal(isUnchangedExistingRequiredValue(undefined,"",true),true);
+  assert.equal(isUnchangedExistingRequiredValue("","Previously entered",true),false);
+  assert.equal(isUnchangedExistingRequiredValue("","",false),false);
+  assert.equal(isUnchangedExistingRequiredValue("value","value",true),false);
 });

@@ -119,6 +119,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
     const sidebar=sidebarRef.current;
     if(!sidebar)return undefined;
     const previousOverflow=document.body.style.overflow;
+    const mobileToggle=mobileToggleRef.current;
     const focusableSelector='a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
     const getFocusableElements=()=>Array.from(sidebar.querySelectorAll(focusableSelector)).filter(element=>
       element.getClientRects().length>0&&element.getAttribute("aria-hidden")!=="true"
@@ -158,7 +159,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
     return()=>{
       document.body.style.overflow=previousOverflow;
       window.removeEventListener("keydown",handleKeyDown);
-      mobileToggleRef.current?.focus();
+      mobileToggle?.focus();
     };
   },[mobileOpen,setMobileOpen]);
 

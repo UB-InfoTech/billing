@@ -151,3 +151,27 @@ test("a one-character query still waits for server search rather than showing un
     selected
   }),[]);
 });
+
+test("tracked inventory shows out-of-stock and low-stock warnings using the saved minimum",()=>{
+  const out=getInvoiceProductOptionDetails({
+    rate:125,quantity:0,stockUnit:"PCS",trackInventory:true,minStock:5
+  });
+  assert.equal(out.inventoryStatus,"Out of stock");
+  assert.equal(out.inventoryStatusType,"out");
+
+  const low=getInvoiceProductOptionDetails({
+    rate:125,quantity:4,stockUnit:"MTR",trackInventory:true,minStock:5
+  });
+  assert.equal(low.inventoryStatus,"Low stock");
+  assert.equal(low.inventoryStatusType,"low");
+  assert.equal(low.commercial,"Rate ₹125.00 · Stock 4 MTR");
+});
+
+test("stock at or above the minimum is not flagged and untracked products show no inventory status",()=>{
+  assert.equal(getInvoiceProductOptionDetails({
+    quantity:5,stockUnit:"PCS",trackInventory:true,minStock:5
+  }).inventoryStatus,"");
+  assert.equal(getInvoiceProductOptionDetails({
+    quantity:0,stockUnit:"PCS",trackInventory:false,minStock:5
+  }).inventoryStatus,"");
+});

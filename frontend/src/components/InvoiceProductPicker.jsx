@@ -81,7 +81,8 @@ export default function InvoiceProductPicker({
       setMenuPlacement(getInvoiceProductPickerMenuPlacement({
         top:bounds.top,
         bottom:bounds.bottom,
-        viewportHeight:window.innerHeight
+        viewportHeight:window.innerHeight,
+        minimumMenuHeight:window.innerWidth<=767?320:350
       }));
     };
     updatePlacement();

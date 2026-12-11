@@ -528,7 +528,7 @@ router.put("/orders/:id/update",auth,async(req,res)=>{
         cleanItem.customFields=validatedItem.customFields;
         preparedItems.push(cleanItem);
       }
-      assertValidInvoiceItemRows(preparedItems);
+      assertValidInvoiceItemRows(preparedItems,originalOrder.subOrders);
       await validateProductReferences(preparedItems,userId(req),originalOrder.subOrders);
       order.subOrders=preparedItems;
     }

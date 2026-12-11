@@ -868,7 +868,7 @@ test("rendered invoice measurement captures failed web fonts and image readiness
   assert.equal(measured.pages[0].backgroundImages[0].broken,true);
 });
 
-test("actual print audit flags only failed fonts that are used and unresolved invoice images",()=>{
+test("actual print audit blocks unresolved invoice images but allows an explicit missing-image warning",()=>{
   const audit=analyzeRenderedInvoiceMetrics({
     fontSetStatus:"loaded",
     fontFaces:[
@@ -888,9 +888,47 @@ test("actual print audit flags only failed fonts that are used and unresolved in
   });
   assert.ok(audit.warnings.some(issue=>issue.id==="invoice-font-load-failed-invoice-sans"));
   assert.equal(audit.warnings.some(issue=>issue.id.includes("unused-font")),false);
-  assert.ok(audit.warnings.some(issue=>issue.id==="broken-invoice-background-1-0"));
-  assert.ok(audit.warnings.some(issue=>issue.id==="incomplete-image-1-logo-0"));
-  assert.equal(audit.hasErrors,false,"settled failed-font and image warnings do not alter invoice calculations or block printing");
+  const missingBackground=audit.warnings.find(issue=>issue.id==="broken-invoice-background-1-0");
+  const loadingLogo=audit.warnings.find(issue=>issue.id==="incomplete-image-1-logo-0");
+  assert.ok(missingBackground);
+  assert.equal(missingBackground.severity,"warning");
+  assert.ok(loadingLogo);
+  assert.equal(loadingLogo.severity,"error");
+  assert.equal(audit.hasErrors,true,"an unresolved logo must prevent printing until it has loaded");
+});
+
+test("an incomplete imported invoice background blocks printing until it is ready",()=>{
+  const audit=analyzeRenderedInvoiceMetrics({
+    pages:[{
+      pageNumber:2,width:793.7,height:1122.5,
+      backgroundImages:[{broken:false,incomplete:true,alt:"Imported letterhead"}],
+      blocks:[]
+    }]
+  },{pageSize:"A4",orientation:"portrait"});
+  const issue=audit.warnings.find(item=>item.id==="incomplete-invoice-background-2-0");
+  assert.ok(issue);
+  assert.equal(issue.severity,"error");
+  assert.equal(audit.hasErrors,true);
+});
+
+test("permanently missing invoice images remain visible warnings that do not block printing",()=>{
+  const audit=analyzeRenderedInvoiceMetrics({
+    pages:[{
+      pageNumber:1,width:793.7,height:1122.5,
+      backgroundImages:[{broken:true,incomplete:false,alt:"Imported letterhead"}],
+      blocks:[{
+        id:"logo",type:"image",label:"Business logo",
+        images:[{broken:true,incomplete:false,alt:"Business logo"}],
+        rows:[]
+      }]
+    }]
+  },{pageSize:"A4",orientation:"portrait"});
+  const issues=audit.warnings.filter(item=>
+    item.id==="broken-invoice-background-1-0"||item.id==="broken-image-1-logo-0"
+  );
+  assert.equal(issues.length,2);
+  assert.ok(issues.every(issue=>issue.severity==="warning"));
+  assert.equal(audit.hasErrors,false);
 });
 
 test("actual print audit blocks printing while a used invoice font is still loading",()=>{

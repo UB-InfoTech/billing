@@ -190,7 +190,7 @@ export default function ConfiguredField({
             className="form-control form-entry-control mb-2"
             value={lookupQuery}
             onChange={event=>setLookupQuery(event.target.value)}
-            placeholder={`Search ${label.toLowerCase()} by name or details`}
+            placeholder={lookupResource==="products"?"Search product name, code, design number or barcode":`Search ${label.toLowerCase()} by name or details`}
             aria-label={`Search records for ${label}`}
             disabled={effectiveDisabled||effectiveReadOnly}
             autoComplete="off"
@@ -220,7 +220,15 @@ export default function ConfiguredField({
           )}
           {lookupOptions.map(record=>{
             const optionValue=record?.[lookupValueField];
-            const optionLabel=record?.[lookupLabelField]??optionValue;
+            const baseLabel=record?.[lookupLabelField]??optionValue;
+            const optionLabel=lookupResource==="products"
+              ?[
+                String(baseLabel??""),
+                record?.productCode?("Code "+record.productCode):"",
+                record?.designNo?("Design "+record.designNo):"",
+                record?.stockUnit?("Unit "+record.stockUnit):""
+              ].filter(Boolean).join(" · ")
+              :String(baseLabel??"");
             return <option key={String(optionValue)} value={String(optionValue)}>{String(optionLabel??"")}</option>;
           })}
         </select>

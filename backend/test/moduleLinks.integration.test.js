@@ -54,6 +54,8 @@ test("linked module records remain owner-scoped and appear in customer/product v
    stockUnit:"MTR",
    trackInventory:true,
    minStock:15,
+   designNo:"DES-"+suffix.toUpperCase(),
+   barcode:"BAR-"+suffix.toUpperCase(),
    createdBy:ownerId
   });
   unitProductId=unitProduct._id;
@@ -171,6 +173,22 @@ test("linked module records remain owner-scoped and appear in customer/product v
   const hiddenProductSource=await request("/no-code-data/products",otherToken);
   assert.equal(hiddenProductSource.response.status,200);
   assert.equal(hiddenProductSource.payload.records.length,0);
+
+  for(const [identifier,label] of [
+   [unitProduct.productCode,"product code"],
+   [unitProduct.designNo,"design number"],
+   [unitProduct.barcode,"barcode"]
+  ]){
+   const search=await request("/no-code-data/products?q="+encodeURIComponent(identifier));
+   assert.equal(search.response.status,200,JSON.stringify(search.payload));
+   assert.ok(
+    search.payload.records.some(item=>String(item._id)===String(unitProduct._id)),
+    "Invoice product search must find a product by its "+label+"."
+   );
+   const hiddenSearch=await request("/no-code-data/products?q="+encodeURIComponent(identifier),otherToken);
+   assert.equal(hiddenSearch.response.status,200);
+   assert.equal(hiddenSearch.payload.records.length,0,"Product "+label+" searches must remain business-account scoped.");
+  }
 
   const dealSource=await request("/no-code-data/deals");
   assert.equal(dealSource.response.status,200);

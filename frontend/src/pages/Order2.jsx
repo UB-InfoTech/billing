@@ -33,6 +33,7 @@ const getInvoiceTotal = (order = {}) => {
 };
 import { useReactToPrint } from "react-to-print";
 import {formatInvoiceItemSummary} from "../utils/invoiceItemSummary";
+import {getInvoiceItemValidationIssue} from "../utils/invoiceItemValidation";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 
 function Order2() {
@@ -649,17 +650,25 @@ function Order2() {
 
         const lines = subOrders.map(item => {
             const unit = item.qtyUnit || "PCS";
-            const quantity = Math.max(0, Number(item.quantity || 0));
-            const mtr = Math.max(0, Number(item.MTR || 0));
-            const shortPcs = Math.max(0, Number(item.shortPcs || 0));
-            const unitPrice = Math.max(0, Number(item.unitPrice || 0));
-            const billableQty = unit === "MTR"
-                ? Math.max(0, mtr - shortPcs)
-                : Math.max(0, quantity - shortPcs);
+            const toNonNegativeNumber=value=>{
+                const number=Number(value??0);
+                return Number.isFinite(number)?Math.max(0,number):0;
+            };
+            const quantity=toNonNegativeNumber(item.quantity);
+            const cut=toNonNegativeNumber(item.cut);
+            const mtr=toNonNegativeNumber(item.MTR);
+            const shortQuantity=toNonNegativeNumber(item.shortPcs);
+            const unitPrice=toNonNegativeNumber(item.unitPrice);
+            const grossQuantity=unit==="MTR"?mtr:quantity;
+            const billableQty=Math.max(0,grossQuantity-shortQuantity);
 
             return {
                 billableQty,
-                amount: round(billableQty * unitPrice),
+                grossQuantity,
+                sourceQuantity:quantity,
+                cut,
+                shortQuantity,
+                amount:round(billableQty*unitPrice),
                 unit,
             };
         });
@@ -746,6 +755,15 @@ function Order2() {
             });
             setInvoiceFormError(`Please complete “${missingField?.label||"the item details"}” for the item before saving.`);
             focusInvoiceField(missingField?.key, subOrders.findIndex(item => item === missingItem));
+            return;
+        }
+
+        const invoiceItemIssue=getInvoiceItemValidationIssue(subOrders,[...products,...(linkedRecords.products||[])]);
+        if(invoiceItemIssue){
+            setInvoiceFormStep("items");
+            goToInvoiceFormStep("items");
+            setInvoiceFormError(invoiceItemIssue.message);
+            focusInvoiceField(invoiceItemIssue.fieldKey,invoiceItemIssue.index);
             return;
         }
 
@@ -2573,6 +2591,8 @@ const styles = {
                                                                     <div className="invoice-item-summary-value">
                                                                         <span>Billable quantity</span>
                                                                         <strong>{lineSummary.quantity}</strong>
+                                                                        <small>{lineSummary.calculation}</small>
+                                                                        {lineSummary.deduction&&<small>{lineSummary.deduction}</small>}
                                                                     </div>
                                                                     <div className="invoice-item-summary-value">
                                                                         <span>{lineSummary.rateLabel}</span>

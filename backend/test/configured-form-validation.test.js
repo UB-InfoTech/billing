@@ -233,8 +233,17 @@ test("existing required fields may retain the same blank legacy value",()=>{
     customFields:{deliveryNote:""},
     existingValues:{_id:"invoice-1"},
     existingCustomFields:{deliveryNote:""},
-    validateAllValues:false
+    validateAllValues:false,
+    preserveUnchangedRequiredValues:true
   }));
+  assert.throws(()=>validateConfiguredFormValues({
+    fields,
+    values:{},
+    customFields:{deliveryNote:""},
+    existingValues:{_id:"invoice-1"},
+    existingCustomFields:{deliveryNote:""},
+    validateAllValues:false
+  }),/Please complete “Delivery note”/);
 });
 
 test("new and newly-cleared required fields are still rejected",()=>{
@@ -248,7 +257,8 @@ test("new and newly-cleared required fields are still rejected",()=>{
     customFields:{deliveryNote:""},
     existingValues:{_id:"invoice-2"},
     existingCustomFields:{deliveryNote:"Previously supplied note"},
-    validateAllValues:false
+    validateAllValues:false,
+    preserveUnchangedRequiredValues:true
   }),/Please complete “Delivery note”/);
 });
 
@@ -258,13 +268,15 @@ test("unchanged built-in required values also retain legacy blanks",()=>{
     fields,
     values:{referenceNumber:""},
     existingValues:{_id:"invoice-3",referenceNumber:""},
-    validateAllValues:false
+    validateAllValues:false,
+    preserveUnchangedRequiredValues:true
   }));
   assert.throws(()=>validateConfiguredFormValues({
     fields,
     values:{referenceNumber:""},
     existingValues:{_id:"invoice-3",referenceNumber:"OLD-REF"},
-    validateAllValues:false
+    validateAllValues:false,
+    preserveUnchangedRequiredValues:true
   }),/Please complete “Reference number”/);
 });
 
@@ -276,6 +288,7 @@ test("an empty existing-values object is not treated as a persisted record",()=>
     customFields:{deliveryNote:""},
     existingValues:{},
     existingCustomFields:{deliveryNote:""},
-    validateAllValues:false
+    validateAllValues:false,
+    preserveUnchangedRequiredValues:true
   }),/Please complete “Delivery note”/);
 });

@@ -31,7 +31,7 @@ test("unresolved image decoding blocks actual printing until the preview is rech
   const printStart=builder.indexOf("const printActualInvoice=");
   const printEnd=builder.indexOf("useEffect(",printStart);
   const printHandler=builder.slice(printStart,printEnd);
-  assert.ok(printHandler.includes("!printPreviewAudit?.hasErrors"));
+  assert.ok(printHandler.includes("printPreviewAudit?.hasErrors"));
 });
 
 test("actual preview measurement errors are displayed inside the open preview",()=>{

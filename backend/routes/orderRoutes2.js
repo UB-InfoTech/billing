@@ -26,6 +26,7 @@ const {prepareConfiguredFormValues,validateConfiguredFormValues}=require("../uti
 const {preparePaymentCustomFields}=require("../utils/paymentFormValidation");
 const {numberToWords}=require("../utils/numberToWords");
 const {assertValidInvoiceItemRows}=require("../utils/invoiceItemValidation");
+const {getTrackedProductUnitError}=require("../utils/trackedProductUnitValidation");
 const {getPublicOrganizationLogoUrl}=require("../utils/organizationLogo");
 const {appendStatusTransition}=require("../utils/statusHistory");
 const {hasInvoiceSensitiveChanges,wouldReduceTotalBelowApplied}=require("../utils/orderEditPolicy");
@@ -116,12 +117,19 @@ async function validateProductReferences(items,createdBy){
   const products=await Product.find({
     _id:{$in:productIds},
     createdBy
-  }).select("_id").lean();
+  }).select("_id productName stockUnit trackInventory").lean();
 
   if(products.length!==productIds.length){
     const error=new Error("One of the selected products is unavailable in this business account. Remove it from the invoice or choose another product.");
     error.status=400;
     throw error;
+  }
+
+  const productById=new Map(products.map(product=>[String(product._id),product]));
+  for(const item of Array.isArray(items)?items:[]){
+    if(!item?.productId)continue;
+    const unitError=getTrackedProductUnitError(item,productById.get(String(item.productId)));
+    if(unitError)throw unitError;
   }
 }
 
@@ -292,6 +300,7 @@ router.post("/orders/create",auth,async(req,res)=>{
     }
     body.subOrders=preparedItems;
     assertValidInvoiceItemRows(body.subOrders);
+    await validateProductReferences(body.subOrders,userId(req));
 
     if(hasConfiguredCustomCalculations(orderFields)){
       body.customFields=calculateConfiguredCustomFields(orderFields,body,body.customFields);

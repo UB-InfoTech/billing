@@ -136,7 +136,7 @@ export function estimateInvoiceTextOverflow(blocks=[],values={},options={}){
    severity:"warning",
    title:"Text may overflow its box",
    detail:label+" is estimated to need "+current.requiredLines+" lines; its box fits about "+current.availableLines.toFixed(1)+"."+suggestion,
-   fixable:false,
+   fixable:Boolean(suggestedFontSize),
    fixAction:suggestedFontSize?"fit-text":undefined,
    suggestedFontSize,
    blockId:block.id
@@ -158,12 +158,12 @@ export function getInvoiceMarginWarnings(pageSize,orientation,printMargins={}){
  }
  if(invalid.length){
   const normalizedMargins=Object.fromEntries(keys.map(key=>[key,safeMm(printMargins[key])]));
-  warnings.push({severity:"warning",id:"invalid-print-margin",title:"One or more margin values are outside the allowed range",detail:"The "+invalid.join(", ")+" margin values must be between 0 and 25 mm. Apply the normalized values to make the saved settings and measured preview agree.",fixable:false,fixAction:"normalize-print-margins",normalizedMargins});
+  warnings.push({severity:"warning",id:"invalid-print-margin",title:"One or more margin values are outside the allowed range",detail:"The "+invalid.join(", ")+" margin values must be between 0 and 25 mm. Apply the normalized values to make the saved settings and measured preview agree.",fixable:true,fixAction:"normalize-print-margins",normalizedMargins});
  }
  const belowSafe=keys.filter(key=>geometry.margins[key]<PRINT_SAFE_MARGIN_MM);
  if(belowSafe.length){
   const labels={top:"Top",right:"Right",bottom:"Bottom",left:"Left"};
-  warnings.push({severity:"warning",id:"printer-safe-margin",title:"Some margins are below 4 mm",detail:belowSafe.map(key=>labels[key]).join(", ")+" margin"+(belowSafe.length===1?" is":"s are")+" below a common printer-safe distance. Content near these edges may be clipped on printers that cannot print borderlessly.",fixable:false,fixAction:"set-printer-safe-margins",recommendedMargins:Object.fromEntries(keys.map(key=>[key,Math.max(PRINT_SAFE_MARGIN_MM,geometry.margins[key])]))});
+  warnings.push({severity:"warning",id:"printer-safe-margin",title:"Some margins are below 4 mm",detail:belowSafe.map(key=>labels[key]).join(", ")+" margin"+(belowSafe.length===1?" is":"s are")+" below a common printer-safe distance. Content near these edges may be clipped on printers that cannot print borderlessly.",fixable:true,fixAction:"set-printer-safe-margins",recommendedMargins:Object.fromEntries(keys.map(key=>[key,Math.max(PRINT_SAFE_MARGIN_MM,geometry.margins[key])]))});
  }
  if(geometry.contentWidthMm/geometry.widthMm<0.68||geometry.contentHeightMm/geometry.heightMm<0.68){
   warnings.push({severity:"warning",id:"large-print-margins",title:"Print margins are very large",detail:"The printable area is unusually small. Reduce the margins or check the selected paper size.",fixable:false});

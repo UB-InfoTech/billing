@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { estimateInvoiceTextOverflow, getInvoiceMarginWarnings } from "./invoicePrintFit.js";
+
+test("text-fit warnings expose an actionable fix only when a safe font size is estimated", () => {
+  const [warning] = estimateInvoiceTextOverflow([
+    { id: "customer-name", type: "text", text: "A very long customer name that needs multiple lines", x: 0, y: 0, w: 8, h: 2, fontSize: 14 }
+  ]);
+  assert.ok(warning);
+  assert.equal(warning.fixAction, "fit-text");
+  assert.equal(warning.fixable, true);
+  assert.ok(warning.suggestedFontSize >= 6);
+  assert.ok(warning.suggestedFontSize < 14);
+});
+
+test("margin warnings distinguish safe one-click corrections from unsupported settings", () => {
+  const invalid = getInvoiceMarginWarnings("A4", "portrait", { top: -2, right: 30, bottom: 2, left: 0 });
+  const normalized = invalid.find(warning => warning.id === "invalid-print-margin");
+  const safe = invalid.find(warning => warning.id === "printer-safe-margin");
+  assert.equal(normalized.fixable, true);
+  assert.deepEqual(normalized.normalizedMargins, { top: 0, right: 25, bottom: 2, left: 0 });
+  assert.equal(safe.fixable, true);
+  assert.deepEqual(safe.recommendedMargins, { top: 4, right: 25, bottom: 4, left: 4 });
+  assert.equal(invalid.find(warning => warning.id === "unsupported-paper-size"), undefined);
+});
+
+test("unsupported paper and orientation are reported without unsafe automatic fixes", () => {
+  const warnings = getInvoiceMarginWarnings("A3", "sideways", {});
+  assert.equal(warnings.find(warning => warning.id === "unsupported-paper-size").fixable, false);
+  assert.equal(warnings.find(warning => warning.id === "unsupported-page-orientation").fixable, false);
+});

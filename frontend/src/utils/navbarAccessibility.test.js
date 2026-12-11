@@ -23,5 +23,5 @@ test("Escape closes the mobile drawer and the close lifecycle restores scrolling
   assert.ok(navbar.includes("setMobileOpen(false)"));
   assert.ok(navbar.includes('document.body.style.overflow="hidden"'));
   assert.ok(navbar.includes("document.body.style.overflow=previousOverflow"));
-  assert.ok(navbar.includes("mobileToggleRef.current?.focus()"));
+  assert.ok(navbar.includes("mobileToggle?.focus()"));
 });

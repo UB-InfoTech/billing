@@ -37,7 +37,7 @@ const SOURCES={
     searchFields:["productName","productCode","designNo","barcode"],
     fields:[
       ["productName","Product Name"],["productCode","Product Code"],["designNo","Design No."],
-      ["rate","Rate"],["quantity","Stock"],["stockUnit","Stock Unit"],["minStock","Minimum Stock"],["description","Description"],
+      ["rate","Rate"],["quantity","Stock"],["stockUnit","Stock Unit"],["trackInventory","Inventory tracking"],["minStock","Minimum Stock"],["description","Description"],
       ["purchasePrice","Purchase Price"],["barcode","Barcode"]
     ]
   },

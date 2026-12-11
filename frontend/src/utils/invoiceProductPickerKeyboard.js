@@ -18,7 +18,7 @@ export function getInvoiceProductPickerMenuPlacement({
   top=0,
   bottom=0,
   viewportHeight=0,
-  minimumMenuHeight=220
+  minimumMenuHeight=350
 }={}){
   const safeTop=Number.isFinite(Number(top))?Math.max(0,Number(top)):0;
   const safeBottom=Number.isFinite(Number(bottom))?Math.max(0,Number(bottom)):0;

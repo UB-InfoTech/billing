@@ -33,7 +33,7 @@ const getInvoiceTotal = (order = {}) => {
 };
 import { useReactToPrint } from "react-to-print";
 import {formatInvoiceItemSummary} from "../utils/invoiceItemSummary";
-import {getInvoiceItemValidationIssue,isUnchangedExistingRequiredValue} from "../utils/invoiceItemValidation";
+import {getInvoiceItemValidationIssue,getInvoiceItemLiveIssue,isUnchangedExistingRequiredValue} from "../utils/invoiceItemValidation";
 import {createInvoiceItemRowKey,ensureInvoiceItemRowKeys,stripInvoiceItemRowKey} from "../utils/invoiceItemRowKeys.js";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 
@@ -2554,6 +2554,7 @@ const styles = {
                                                     {subOrders.map((order,index)=>{
                                                         const itemValues={...order,...(order.customFields||{})};
                                                         const lineSummary=formatInvoiceItemSummary(orderTotals.lines[index],order.unitPrice);
+                                                        const lineValidationIssue=getInvoiceItemLiveIssue(order,[...products,...(linkedRecords.products||[])],editingOrder?.subOrders||[]);
                                                         const itemFields=orderItemConfig.fields.filter(field=>getFieldState(field,itemValues).visible).sort((a,b)=>a.order-b.order);
                                                         const itemSections=groupFieldsBySection(itemFields);
                                                         const renderItemField=field=>(
@@ -2612,6 +2613,12 @@ const styles = {
                                                                         {!lineSummary.isCalculated&&<small>Enter a quantity and rate to calculate.</small>}
                                                                     </div>
                                                                 </div>
+                                                                {lineValidationIssue&&(
+                                                                    <div className="invoice-item-line-validation" role="alert">
+                                                                        <i className="bi bi-exclamation-circle-fill" aria-hidden="true"></i>
+                                                                        <span>{lineValidationIssue.message}</span>
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                         );
                                                     })}

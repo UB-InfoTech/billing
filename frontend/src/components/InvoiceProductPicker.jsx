@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {getInvoiceProductPickerKeyboardAction,getInvoiceProductPickerMenuPlacement} from "../utils/invoiceProductPickerKeyboard.js";
 import {getInvoiceProductOptionDetails} from "../utils/invoiceProductOptionDetails.js";
+import {getInvoiceProductPickerOptions} from "../utils/invoiceProductPickerOptions.js";
 
 const normalize=value=>String(value??"").trim().toLocaleLowerCase();
 const productName=product=>String(product?.productName||"Unnamed product").trim();
@@ -37,18 +38,14 @@ export default function InvoiceProductPicker({
     )||null
   ),[records,value,valueField]);
 
-  const options=useMemo(()=>{
-    const needle=normalize(query);
-    const source=needle.length>=2?(results||[]):(needle.length===0?(records||[]):[]);
-    const byId=new Map();
-    source.forEach(record=>{
-      const key=String(record?.[valueField]??"");
-      if(key)byId.set(key,record);
-    });
-    return [...byId.values()]
-      .sort((first,second)=>productName(first).localeCompare(productName(second),undefined,{sensitivity:"base"}))
-      .slice(0,10);
-  },[query,results,records,valueField]);
+  const options=useMemo(()=>getInvoiceProductPickerOptions({
+    records,
+    results,
+    query,
+    selected,
+    valueField,
+    limit:10
+  }),[query,results,records,selected,valueField]);
 
   useEffect(()=>{
     const close=event=>{

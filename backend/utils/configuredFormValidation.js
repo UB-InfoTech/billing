@@ -465,7 +465,8 @@ const validateConfiguredFormValues=({
   customFields={},
   existingValues=null,
   existingCustomFields=null,
-  validateAllValues=false
+  validateAllValues=false,
+  preserveUnchangedRequiredValues=false
 })=>{
   const nextValues={...(values||{})};
   const nextCustomFields=plain(customFields);
@@ -481,7 +482,8 @@ const validateConfiguredFormValues=({
       if(idMapping)value=readTargetValue(idMapping.targetKey,fields,nextValues,nextCustomFields);
     }
     const previous=field.custom?existingCustom[field.key]:existing[field.key];
-    const unchangedEmptyExistingValue=!validateAllValues
+    const unchangedEmptyExistingValue=preserveUnchangedRequiredValues
+      &&!validateAllValues
       &&Boolean(existingValues?._id||existingValues?.id)
       &&isEmpty(value)
       &&isEmpty(previous);

@@ -15,6 +15,7 @@ import {useFormConfiguration,applyFormulas,hydrateConfiguredValues,applyAutoFill
 import {useNoCodeDataSources} from "../hooks/useNoCodeDataSources";
 import {fetchAllProducts} from "../services/productService";
 import {formatDateInput,getDateRangeBoundary} from "../utils/dateInput";
+import {applyInvoiceProductDefaults} from "../utils/invoiceProductDefaults";
 import * as XLSX from 'xlsx';
 import Report from '../components/Report';
 
@@ -470,12 +471,7 @@ function Order2() {
             }
         }
         if(record&&field?.dataSource?.resource==="products"){
-            next.productId=record._id||null;
-            next.orderName=record.productName||next.orderName;
-            next.unitPrice=record.rate??"";
-            next.designNumber=record.designNo||"";
-            const stockUnit=String(record.stockUnit||"PCS").toUpperCase();
-            next.qtyUnit=["PCS","MTR"].includes(stockUnit)?stockUnit:"PCS";
+            next=applyInvoiceProductDefaults(next,record);
         }
 
         next=applyFormulas(orderItemConfig.fields,next);

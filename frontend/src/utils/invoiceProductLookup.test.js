@@ -116,7 +116,8 @@ test("the selected product stays at the top even when alphabetical results excee
   const options=getInvoiceProductPickerOptions({records,selected,limit:10});
   assert.equal(options.length,10);
   assert.equal(options[0]._id,"product-11");
-  assert.ok(options.some(product=>product._id==="product-9"));
+  assert.ok(options.some(product=>product._id==="product-8"));
+  assert.equal(options.some(product=>product._id==="product-9"),false);
 });
 
 test("the selected product is included even when it is not in the initial lookup page",()=>{

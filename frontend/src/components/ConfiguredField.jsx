@@ -189,7 +189,6 @@ export default function ConfiguredField({
           value={value}
           records={lookupRecords}
           valueField={lookupValueField}
-          searchField={lookupSearchField}
           onSearch={searchProductRecords}
           onSelect={record=>handleValue(record?.[lookupValueField]??"",record||null)}
           disabled={effectiveDisabled}

@@ -48,7 +48,7 @@ test("tracked products must be invoiced in the same stock unit",()=>{
   assert.equal(getInvoiceItemValidationIssue([validItem({qtyUnit:"MTR",MTR:48})],[product]),null);
 });
 
-test("untracked zero-stock products can use a different billing unit",()=>{
-  const product={_id:"product-1",stockUnit:"PCS",trackInventory:false,quantity:0};
+test("untracked products can use a different billing unit even when they have stock",()=>{
+  const product={_id:"product-1",stockUnit:"PCS",trackInventory:false,quantity:20};
   assert.equal(getInvoiceItemValidationIssue([validItem({qtyUnit:"MTR",MTR:48})],[product]),null);
 });

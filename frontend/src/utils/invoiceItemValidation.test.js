@@ -87,3 +87,10 @@ test("blank legacy numeric fields are treated like zero when preserving an uncha
   const product={_id:"product-1",stockUnit:"MTR",trackInventory:true};
   assert.equal(getInvoiceItemValidationIssue([updatedItem],[product],[savedItem]),null);
 });
+
+test("negative quantity, cut or metre components are rejected before saving",()=>{
+  assert.equal(getInvoiceItemValidationIssue([validItem({cut:-1,qtyUnit:"MTR",MTR:10})]).fieldKey,"cut");
+  assert.equal(getInvoiceItemValidationIssue([validItem({MTR:-1})]).fieldKey,"MTR");
+  assert.equal(getInvoiceItemValidationIssue([validItem({quantity:"invalid"})]).fieldKey,"quantity");
+  assert.equal(getInvoiceItemValidationIssue([validItem({cut:"",MTR:0,qtyUnit:"PCS"})]),null);
+});

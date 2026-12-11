@@ -35,3 +35,12 @@ test("the product menu stays below when there is more room below than above",()=
  assert.equal(getInvoiceProductPickerMenuPlacement({top:40,bottom:90,viewportHeight:640}),"down");
  assert.equal(getInvoiceProductPickerMenuPlacement({top:10,bottom:620,viewportHeight:640}),"down");
 });
+
+test("menu placement accounts for the actual maximum menu height",()=>{
+  assert.equal(getInvoiceProductPickerMenuPlacement({
+    top:320,bottom:370,viewportHeight:640,minimumMenuHeight:350
+  }),"up");
+  assert.equal(getInvoiceProductPickerMenuPlacement({
+    top:180,bottom:230,viewportHeight:640,minimumMenuHeight:350
+  }),"down");
+});

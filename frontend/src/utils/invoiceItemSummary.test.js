@@ -8,28 +8,38 @@ const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
 
 test("invoice item summary uses the same billable quantity and amount as invoice totals",()=>{
   assert.deepEqual(formatInvoiceItemSummary({
-    billableQty:12.5,
+    billableQty:119,
+    grossQuantity:120,
+    sourceQuantity:10,
+    cut:12,
+    shortQuantity:1,
     unit:"MTR",
-    amount:3125
+    amount:29750
   },250),{
-    quantity:"12.5 MTR",
+    quantity:"119 MTR",
     rateLabel:"Rate / MTR",
     rate:"₹250.00",
-    amount:"₹3,125.00",
+    amount:"₹29,750.00",
+    calculation:"10 PCS × 12 MTR = 120 MTR",
+    deduction:"120 MTR − 1 MTR short = 119 MTR",
     isCalculated:true
   });
 });
 
 test("invoice item amounts use Indian digit grouping and never display invalid numeric values",()=>{
   assert.deepEqual(formatInvoiceItemSummary({
-    billableQty:1000,
+    billableQty:998,
+    grossQuantity:1000,
+    shortQuantity:2,
     unit:"PCS",
-    amount:125000
+    amount:124750
   },125),{
-    quantity:"1,000 PCS",
+    quantity:"998 PCS",
     rateLabel:"Rate / PCS",
     rate:"₹125.00",
-    amount:"₹1,25,000.00",
+    amount:"₹1,24,750.00",
+    calculation:"1,000 PCS",
+    deduction:"1,000 PCS − 2 PCS short = 998 PCS",
     isCalculated:true
   });
   assert.equal(formatInvoiceItemSummary({billableQty:Infinity,unit:"PCS",amount:NaN},"not a price").isCalculated,false);
@@ -40,6 +50,7 @@ test("zero quantity or rate is explained instead of appearing as a completed cal
   assert.equal(summary.quantity,"0 PCS");
   assert.equal(summary.amount,"₹0.00");
   assert.equal(summary.isCalculated,false);
+  assert.equal(formatInvoiceItemSummary({grossQuantity:5,billableQty:5,unit:"PCS",amount:0},0).isCalculated,true);
 });
 
 test("each invoice item displays its billable quantity, rate and calculated line amount",()=>{

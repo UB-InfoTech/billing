@@ -20,10 +20,14 @@ test("product search accepts name, product code, design number and barcode",()=>
   assert.ok(productLookupRoute.includes('searchFields:["productName","productCode","designNo","barcode"]'));
 });
 
-test("product options show code, design number and stock unit",()=>{
-  assert.ok(picker.includes('product?.productCode?("Code "+product.productCode)'));
-  assert.ok(picker.includes('product?.designNo?("Design "+product.designNo)'));
-  assert.ok(picker.includes('product?.stockUnit?("Unit "+product.stockUnit)'));
+test("product options display identifiers through the shared details formatter",()=>{
+  assert.ok(picker.includes("getInvoiceProductOptionDetails"));
+  const details=getInvoiceProductOptionDetails({
+    productCode:"FAB-101",
+    designNo:"D-101",
+    stockUnit:"MTR"
+  });
+  assert.equal(details.identifiers,"Code FAB-101 · Design D-101 · Unit MTR");
 });
 
 test("product selection passes the full record through to the invoice auto-fill handler",()=>{

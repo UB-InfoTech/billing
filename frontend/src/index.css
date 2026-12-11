@@ -8075,6 +8075,9 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 /* Shortcuts for the three parts of a long invoice on a phone. */
 .invoice-mobile-step-nav{display:none}
 @media(max-width:767.98px){
+  .invoice-create-body #invoice-step-details,
+  .invoice-create-body #invoice-step-items,
+  .invoice-create-body #invoice-step-review{scroll-margin-top:76px}
   .invoice-mobile-step-nav{
     position:sticky;
     top:0;

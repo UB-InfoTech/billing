@@ -519,7 +519,8 @@ router.put("/orders/:id/update",auth,async(req,res)=>{
           customFields:itemCustomFields,
           existingValues:existingItem||null,
           existingCustomFields:existingItemCustom,
-          validateAllValues:!existingItem
+          validateAllValues:!existingItem,
+          preserveUnchangedRequiredValues:Boolean(existingItem)
         });
         const cleanItem={};
         ["_id","productId","designNumber","orderName","hsnCode","qtyUnit","quantity","cut","MTR","unitPrice","shortPcs"].forEach(key=>{

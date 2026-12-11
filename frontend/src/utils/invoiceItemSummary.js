@@ -14,14 +14,35 @@ const safeNonNegativeNumber=value=>{
 export function formatInvoiceItemSummary(line,unitPrice){
   const unit=String(line?.unit||"PCS").trim()||"PCS";
   const quantity=safeNonNegativeNumber(line?.billableQty);
+  const grossQuantity=safeNonNegativeNumber(line?.grossQuantity??line?.billableQty);
+  const sourceQuantity=safeNonNegativeNumber(line?.sourceQuantity);
+  const cut=safeNonNegativeNumber(line?.cut);
+  const shortQuantity=safeNonNegativeNumber(line?.shortQuantity);
   const rate=safeNonNegativeNumber(unitPrice);
   const amount=safeNonNegativeNumber(line?.amount);
+  const rateIsValid=unitPrice!==null&&unitPrice!==undefined&&String(unitPrice).trim()!==""
+    &&Number.isFinite(Number(unitPrice))&&Number(unitPrice)>=0;
+
+  let calculation=quantityFormatter.format(grossQuantity)+" "+unit;
+  if(unit==="MTR"&&sourceQuantity>0&&cut>0){
+    calculation=quantityFormatter.format(sourceQuantity)+" PCS × "
+      +quantityFormatter.format(cut)+" MTR = "
+      +quantityFormatter.format(grossQuantity)+" MTR";
+  }
+
+  const deduction=shortQuantity>0
+    ?quantityFormatter.format(grossQuantity)+" "+unit+" − "
+      +quantityFormatter.format(shortQuantity)+" "+unit+" short = "
+      +quantityFormatter.format(quantity)+" "+unit
+    :"";
 
   return {
     quantity:quantityFormatter.format(quantity)+" "+unit,
     rateLabel:"Rate / "+unit,
     rate:"₹"+moneyFormatter.format(rate),
     amount:"₹"+moneyFormatter.format(amount),
-    isCalculated:quantity>0&&rate>0
+    calculation,
+    deduction,
+    isCalculated:grossQuantity>0&&rateIsValid
   };
 }

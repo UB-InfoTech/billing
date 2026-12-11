@@ -31,6 +31,7 @@ const getInvoiceTotal = (order = {}) => {
         : 0;
 };
 import { useReactToPrint } from "react-to-print";
+import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 
 function Order2() {
     const navigate=useNavigate();
@@ -64,6 +65,7 @@ function Order2() {
    
     const [showModal, setShowModal] = useState(false);
     const [invoiceFormStep,setInvoiceFormStep]=useState("details");
+    const invoiceModalBodyRef=useRef(null);
     const [statusModal, setStatusModal] = useState(false);
     const [showPaymentModal, setShowPaymentModal] = useState(false);
     const [showEwayBillModal, setShowEwayBillModal] = useState(false);
@@ -79,8 +81,41 @@ function Order2() {
 
     const goToInvoiceFormStep=step=>{
         setInvoiceFormStep(step);
-        document.getElementById("invoice-step-"+step)?.scrollIntoView({behavior:"smooth",block:"start"});
+        invoiceModalBodyRef.current?.querySelector("#invoice-step-"+step)?.scrollIntoView({behavior:"smooth",block:"start"});
     };
+
+    useEffect(()=>{
+        if(!showModal)return undefined;
+        const root=invoiceModalBodyRef.current;
+        if(!root||typeof window.IntersectionObserver!=="function")return undefined;
+
+        const activeSections=new Map();
+        const observer=new window.IntersectionObserver(entries=>{
+            entries.forEach(entry=>{
+                const sectionId=entry.target?.id;
+                const step=sectionId?.startsWith("invoice-step-")
+                    ?sectionId.slice("invoice-step-".length)
+                    :"";
+                if(!["details","items","review"].includes(step))return;
+                if(entry.isIntersecting)activeSections.set(step,entry);
+                else activeSections.delete(step);
+            });
+
+            const nextStep=getActiveInvoiceFormStep([...activeSections.values()]);
+            if(nextStep)setInvoiceFormStep(current=>current===nextStep?current:nextStep);
+        },{
+            root,
+            rootMargin:"-12% 0px -62% 0px",
+            threshold:0
+        });
+
+        ["details","items","review"].forEach(step=>{
+            const section=root.querySelector("#invoice-step-"+step);
+            if(section)observer.observe(section);
+        });
+
+        return()=>observer.disconnect();
+    },[showModal]);
 
 
 
@@ -2398,7 +2433,7 @@ const styles = {
                                     aria-label="Close invoice form"
                                 ></button>
                             </div>
-                            <div className="modal-body p-4 invoice-create-body">
+                            <div className="modal-body p-4 invoice-create-body" ref={invoiceModalBodyRef}>
                                 <form className="invoice-form-workspace" onSubmit={handleSubmit} noValidate>
                                     {invoiceFormError&&<div className="alert alert-danger d-flex gap-2 align-items-start" role="alert"><i className="bi bi-exclamation-circle-fill mt-1"></i><div>{invoiceFormError}</div></div>}
                                     <nav className="invoice-mobile-step-nav" aria-label="Invoice form steps">

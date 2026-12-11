@@ -19,7 +19,7 @@ const mongoUri=process.env.MONGO_URI;
 test("linked module records remain owner-scoped and appear in customer/product views",{
  skip:!mongoUri?"Set MONGO_URI to run module linking integration tests.":false
 },async()=>{
- let server,ownerId,otherOwnerId,clientId,productId,orderId,dealId;
+ let server,ownerId,otherOwnerId,clientId,productId,unitProductId,orderId,dealId;
  try{
   await mongoose.connect(mongoUri,{serverSelectionTimeoutMS:10000});
   await Promise.all([
@@ -46,6 +46,15 @@ test("linked module records remain owner-scoped and appear in customer/product v
    createdBy:ownerId
   });
   productId=product._id;
+  const unitProduct=await Product.create({
+   productName:"Meter product "+suffix,
+   productCode:"MP"+suffix.toUpperCase(),
+   rate:250,
+   quantity:12,
+   stockUnit:"MTR",
+   createdBy:ownerId
+  });
+  unitProductId=unitProduct._id;
   const order=await Order.create({
    orderNumber:"LINK-"+suffix.toUpperCase(),
    orderDate:new Date(),
@@ -144,6 +153,15 @@ test("linked module records remain owner-scoped and appear in customer/product v
    assert.ok(sourceKeys.includes(key),key+" should be available as a linked-record source.");
   }
 
+  const productSource=await request("/no-code-data/products");
+  assert.equal(productSource.response.status,200);
+  assert.ok(productSource.payload.fields.some(field=>field.value==="stockUnit"&&field.label==="Stock Unit"));
+  const linkedMeterProduct=productSource.payload.records.find(item=>String(item._id)===String(unitProduct._id));
+  assert.equal(linkedMeterProduct?.stockUnit,"MTR","Product lookups must include the unit used by invoice stock tracking.");
+  const hiddenProductSource=await request("/no-code-data/products",otherToken);
+  assert.equal(hiddenProductSource.response.status,200);
+  assert.equal(hiddenProductSource.payload.records.length,0);
+
   const dealSource=await request("/no-code-data/deals");
   assert.equal(dealSource.response.status,200);
   assert.ok(dealSource.payload.records.some(item=>String(item._id)===String(deal._id)));
@@ -158,6 +176,7 @@ test("linked module records remain owner-scoped and appear in customer/product v
    if(dealId)await Deal.deleteOne({_id:dealId,createdBy:ownerId});
    if(orderId)await Order.deleteOne({_id:orderId,createdBy:ownerId});
    if(productId)await Product.deleteOne({_id:productId,createdBy:ownerId});
+   if(unitProductId)await Product.deleteOne({_id:unitProductId,createdBy:ownerId});
    if(clientId)await Client.deleteOne({_id:clientId,createdBy:ownerId});
   }
   if(mongoose.connection.readyState===1)await mongoose.disconnect();

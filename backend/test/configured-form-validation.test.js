@@ -267,3 +267,15 @@ test("unchanged built-in required values also retain legacy blanks",()=>{
     validateAllValues:false
   }),/Please complete “Reference number”/);
 });
+
+test("an empty existing-values object is not treated as a persisted record",()=>{
+  const fields=[{key:"deliveryNote",label:"Delivery note",custom:true,fieldType:"text",required:true}];
+  assert.throws(()=>validateConfiguredFormValues({
+    fields,
+    values:{},
+    customFields:{deliveryNote:""},
+    existingValues:{},
+    existingCustomFields:{deliveryNote:""},
+    validateAllValues:false
+  }),/Please complete “Delivery note”/);
+});

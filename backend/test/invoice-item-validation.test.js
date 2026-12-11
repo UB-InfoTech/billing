@@ -54,7 +54,12 @@ test("invoice item validation reports the specific line and unit error",()=>{
  });
 });
 
-test("the invoice API validates normalized item rows on both creation and editing",()=>{
+test("the invoice API validates product units after resolving configured product defaults",()=>{
  assert.ok(orderRoute.includes("assertValidInvoiceItemRows(body.subOrders)"));
  assert.ok(orderRoute.includes("assertValidInvoiceItemRows(preparedItems)"));
+ const createPreparedItems=orderRoute.indexOf("body.subOrders=preparedItems;");
+ const createProductCheck=orderRoute.indexOf("await validateProductReferences(body.subOrders,userId(req));");
+ assert.ok(createProductCheck>createPreparedItems,"new invoice product validation must run after configured item values are prepared");
+ assert.ok(orderRoute.includes("await validateProductReferences(preparedItems,userId(req),originalOrder.subOrders);"));
+ assert.equal(orderRoute.includes("await validateProductReferences(req.body.subOrders,userId(req),originalOrder.subOrders);"),false);
 });

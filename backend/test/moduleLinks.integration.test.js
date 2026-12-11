@@ -156,9 +156,13 @@ test("linked module records remain owner-scoped and appear in customer/product v
 
   const productSource=await request("/no-code-data/products");
   assert.equal(productSource.response.status,200);
+  assert.ok(productSource.payload.fields.some(field=>field.value==="rate"&&field.label==="Rate"));
+  assert.ok(productSource.payload.fields.some(field=>field.value==="quantity"&&field.label==="Stock"));
   assert.ok(productSource.payload.fields.some(field=>field.value==="stockUnit"&&field.label==="Stock Unit"));
   assert.ok(productSource.payload.fields.some(field=>field.value==="trackInventory"&&field.label==="Inventory tracking"));
   const linkedMeterProduct=productSource.payload.records.find(item=>String(item._id)===String(unitProduct._id));
+  assert.equal(linkedMeterProduct?.rate,250,"Product lookup results must include the selling rate shown in the invoice picker.");
+  assert.equal(linkedMeterProduct?.quantity,12,"Product lookup results must include the tracked stock quantity shown in its stock unit.");
   assert.equal(linkedMeterProduct?.stockUnit,"MTR","Product lookups must include the unit used by invoice stock tracking.");
   assert.equal(linkedMeterProduct?.trackInventory,true,"Product lookups must include the stock tracking state for pre-save unit validation.");
   const hiddenProductSource=await request("/no-code-data/products",otherToken);

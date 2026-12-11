@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
-import {getInvoiceProductPickerKeyboardAction} from "../utils/invoiceProductPickerKeyboard.js";
+import {getInvoiceProductPickerKeyboardAction,getInvoiceProductPickerMenuPlacement} from "../utils/invoiceProductPickerKeyboard.js";
 
 const normalize=value=>String(value??"").trim().toLocaleLowerCase();
 const productName=product=>String(product?.productName||"Unnamed product").trim();
@@ -32,6 +32,7 @@ export default function InvoiceProductPicker({
   const [results,setResults]=useState(null);
   const [searching,setSearching]=useState(false);
   const [searchError,setSearchError]=useState("");
+  const [menuPlacement,setMenuPlacement]=useState("down");
 
   const selected=useMemo(()=>(
     (Array.isArray(records)?records:[]).find(record=>
@@ -71,6 +72,29 @@ export default function InvoiceProductPicker({
     if(!open||activeIndex<0)return;
     optionRefs.current[activeIndex]?.scrollIntoView?.({block:"nearest"});
   },[open,activeIndex,query]);
+
+  useEffect(()=>{
+    if(!open){
+      setMenuPlacement("down");
+      return;
+    }
+    const updatePlacement=()=>{
+      const bounds=root.current?.getBoundingClientRect();
+      if(!bounds)return;
+      setMenuPlacement(getInvoiceProductPickerMenuPlacement({
+        top:bounds.top,
+        bottom:bounds.bottom,
+        viewportHeight:window.innerHeight
+      }));
+    };
+    updatePlacement();
+    window.addEventListener("resize",updatePlacement);
+    window.addEventListener("scroll",updatePlacement,true);
+    return()=>{
+      window.removeEventListener("resize",updatePlacement);
+      window.removeEventListener("scroll",updatePlacement,true);
+    };
+  },[open]);
 
   useEffect(()=>{
     const needle=query.trim();
@@ -217,7 +241,7 @@ export default function InvoiceProductPicker({
       </div>
 
       {open&&(
-        <div className="invoice-product-picker-menu">
+        <div className={"invoice-product-picker-menu"+(menuPlacement==="up"?" is-open-up":"")}>
           <div id={id+"-list"} role="listbox" aria-label={label+" choices"}>
             {searching?(
               <div className="invoice-product-picker-state" role="status" aria-live="polite">

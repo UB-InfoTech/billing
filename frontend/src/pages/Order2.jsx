@@ -34,6 +34,7 @@ const getInvoiceTotal = (order = {}) => {
 import { useReactToPrint } from "react-to-print";
 import {formatInvoiceItemSummary} from "../utils/invoiceItemSummary";
 import {getInvoiceItemValidationIssue} from "../utils/invoiceItemValidation";
+import {createInvoiceItemRowKey,ensureInvoiceItemRowKeys,stripInvoiceItemRowKey} from "../utils/invoiceItemRowKeys.js";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 
 function Order2() {
@@ -128,7 +129,10 @@ function Order2() {
     const orderFormConfig=useFormConfiguration("orders.form",ORDER_FORM_FIELDS);
     const orderItemConfig=useFormConfiguration("orders.items",ORDER_ITEM_FIELDS);
     const paymentFormConfig=useFormConfiguration("orders.payments",PAYMENT_FORM_FIELDS);
-    const emptyOrderItem=useCallback(()=>buildConfiguredDefaults({designNumber:"",orderName:"",productId:null,hsnCode:0,qtyUnit:"PCS",quantity:0,cut:0,MTR:0,unitPrice:0,shortPcs:0,customFields:{}},orderItemConfig.fields),[orderItemConfig.fields]);
+    const emptyOrderItem=useCallback(()=>({
+        ...buildConfiguredDefaults({designNumber:"",orderName:"",productId:null,hsnCode:0,qtyUnit:"PCS",quantity:0,cut:0,MTR:0,unitPrice:0,shortPcs:0,customFields:{}},orderItemConfig.fields),
+        _clientRowKey:createInvoiceItemRowKey()
+    }),[orderItemConfig.fields]);
     const emptyPaymentRecord=useCallback(()=>buildConfiguredDefaults({amount:"",method:"Cash",amountReference:"",paymentDate:formatDateInput(new Date()),customFields:{}},paymentFormConfig.fields),[paymentFormConfig.fields]);
     const emptyOrder=useCallback(()=>buildConfiguredDefaults({orderDate:new Date(),orderNumber:OrderBillNo,lrNo:"",challanNumber:"",Address:"",State:"",City:"",pinCode:"",stateCode:"",clientId:"",gstNumber:"",companyName:"",subOrders:[],status:"Pending",paymentTerms:"30",taxPercentage:5,discountRate:0,note:"",customFields:{}},orderFormConfig.fields),[orderFormConfig.fields,OrderBillNo]);
     const linkedOrderSources=useMemo(()=>Array.from(new Set([
@@ -553,22 +557,8 @@ function Order2() {
     // };
 
     const addSubOrderRow = useCallback(() => {
-        setSubOrders(prev => [
-            ...prev,
-            {
-                designNumber: "",
-                orderName: "",
-                hsnCode: 0,
-                qtyUnit: "",
-                quantity: 0,
-                cut: 0,
-                MTR: 0,
-                unitPrice: 0,
-                shortPcs: 0,
-                customFields: {}
-            }
-        ]);
-    }, []);
+        setSubOrders(previous=>[...previous,emptyOrderItem()]);
+    },[emptyOrderItem]);
 
     const deleteSubOrder = (index) => {
         const updated = subOrders.filter((_, i) => i !== index);
@@ -774,7 +764,7 @@ function Order2() {
         ]));
 
         const cleanItems = subOrders.map(item => ({
-            ...item,
+            ...stripInvoiceItemRowKey(item),
             customFields:Object.fromEntries(orderItemConfig.fields.filter(field=>field.custom).map(field=>[
                 field.key,
                 item.customFields?.[field.key]??item[field.key]??field.defaultValue??""
@@ -867,7 +857,7 @@ function Order2() {
         setInvoiceFormStep("details");
         const configuredOrder=buildConfiguredDefaults(hydrateConfiguredValues(order,orderFormConfig.fields),orderFormConfig.fields);
         const configuredItems=(order.subOrders||[]).map(item=>buildConfiguredDefaults(hydrateConfiguredValues(item,orderItemConfig.fields),orderItemConfig.fields));
-        setSubOrders(configuredItems.map(item=>({...item,customFields:{...(item.customFields||{})}})));
+        setSubOrders(ensureInvoiceItemRowKeys(configuredItems.map(item=>({...item,customFields:{...(item.customFields||{})}}))));
         setFormData({...configuredOrder,customFields:{...(order.customFields||{})}});
         setShowModal(true);
     };
@@ -2567,7 +2557,7 @@ const styles = {
                                                             </div>
                                                         );
                                                         return (
-                                                            <div key={index} className={`order-config-item-row border rounded-3 bg-light p-3 mb-3 ${dropItemIndex===index&&draggedItemIndex!==index?"border-primary shadow-sm":""}`} onDragOver={event=>{if(draggedItemIndex!==null&&draggedItemIndex!==index){event.preventDefault();setDropItemIndex(index);}}} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget))setDropItemIndex(current=>current===index?null:current);}} onDrop={event=>handleSubOrderDrop(event,index)}>
+                                                            <div key={order._clientRowKey||order._id||index} className={`order-config-item-row border rounded-3 bg-light p-3 mb-3 ${dropItemIndex===index&&draggedItemIndex!==index?"border-primary shadow-sm":""}`} onDragOver={event=>{if(draggedItemIndex!==null&&draggedItemIndex!==index){event.preventDefault();setDropItemIndex(index);}}} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget))setDropItemIndex(current=>current===index?null:current);}} onDrop={event=>handleSubOrderDrop(event,index)}>
                                                                 <div className="d-flex align-items-center justify-content-between mb-3">
                                                                     <div className="d-flex align-items-center gap-2">
                                                                         <button type="button" className="btn btn-sm btn-light border" draggable onDragStart={event=>{event.dataTransfer?.setData("text/plain",String(index));if(event.dataTransfer)event.dataTransfer.effectAllowed="move";setDraggedItemIndex(index);setDropItemIndex(null);}} onDragEnd={()=>{setDraggedItemIndex(null);setDropItemIndex(null);}} title="Drag to change item order" aria-label={`Drag to move item ${index+1}`}><i className="bi bi-grip-vertical"></i></button>

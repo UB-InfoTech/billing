@@ -74,6 +74,7 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
     }finally{setSaving(false);}
   };
   const keyDown=event=>{
+    if(event.key!=="Escape"&&event.target!==input.current)return;
     const action=getInvoiceCustomerPickerKeyboardAction({
       key:event.key,
       open,
@@ -85,6 +86,7 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
     event.preventDefault();
     if(action.type==="close-create"){
       setCreateOpen(false);setError("");
+      input.current?.focus();
       return;
     }
     if(action.type==="close-list"){
@@ -97,7 +99,7 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
   };
 
   return(
-    <div className="form-config-field invoice-customer-picker-field" data-field-key={field?.key||"companyName"} ref={root}>
+    <div className="form-config-field invoice-customer-picker-field" data-field-key={field?.key||"companyName"} ref={root} onKeyDown={keyDown}>
       <label className="form-label form-entry-label" htmlFor={"invoice-customer-"+id}>
         {field?.label||"Customer"}
         {required?<span className="form-entry-required ms-2">Required</span>:<span className="form-entry-optional ms-2">Optional</span>}
@@ -118,7 +120,6 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
             onFocus={()=>{if(!disabled&&!open){setQuery("");setOpen(true);setActiveIndex(matches.length?0:-1);}}}
             onClick={()=>{if(!disabled&&!open){setOpen(true);setActiveIndex(matches.length?0:-1);}}}
             onChange={event=>{setQuery(event.target.value);setActiveIndex(0);setOpen(true);setCreateOpen(false);setError("");}}
-            onKeyDown={keyDown}
           />
           {selectedText&&!disabled&&<button type="button" className="invoice-customer-picker-clear" title="Clear customer" aria-label="Clear selected customer" onClick={()=>{choose(null);setOpen(true);input.current?.focus();}}><i className="bi bi-x-lg" aria-hidden="true"></i></button>}
         </div>

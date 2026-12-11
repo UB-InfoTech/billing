@@ -1,4 +1,5 @@
 import React,{useEffect,useId,useMemo,useRef,useState} from "react";
+import {getInvoiceCustomerPickerKeyboardAction} from "../utils/invoiceCustomerPickerKeyboard.js";
 
 const nameOf=record=>String(record?.companyName||record?.name||"").trim();
 const normalize=value=>String(value??"").trim().toLocaleLowerCase();
@@ -7,9 +8,11 @@ const detailsOf=record=>[record?.phone,record?.email,record?.gstNumber].filter(B
 export default function InvoiceCustomerPicker({field,clients=[],selectedClientId="",selectedLabel="",loading=false,required=false,disabled=false,onSelect,onCreateCustomer}){
   const root=useRef(null);
   const input=useRef(null);
+  const optionRefs=useRef([]);
   const id=useId();
   const [query,setQuery]=useState("");
   const [open,setOpen]=useState(false);
+  const [activeIndex,setActiveIndex]=useState(-1);
   const [createOpen,setCreateOpen]=useState(false);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
@@ -26,19 +29,26 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
 
   useEffect(()=>{
     const close=event=>{
-      if(root.current&&!root.current.contains(event.target)){setOpen(false);setQuery("");}
+      if(root.current&&!root.current.contains(event.target)){
+        setOpen(false);setQuery("");setActiveIndex(-1);
+      }
     };
     document.addEventListener("pointerdown",close);
     return()=>document.removeEventListener("pointerdown",close);
   },[]);
 
+  useEffect(()=>{
+    if(!open||activeIndex<0)return;
+    optionRefs.current[activeIndex]?.scrollIntoView?.({block:"nearest"});
+  },[open,activeIndex,query]);
+
   const choose=record=>{
     onSelect?.(record||null);
-    setOpen(false);setQuery("");setCreateOpen(false);setError("");
+    setOpen(false);setQuery("");setActiveIndex(-1);setCreateOpen(false);setError("");
   };
   const startCreate=()=>{
     setDraft({companyName:String(query||"").trim(),name:"",phone:"",email:"",gstNumber:""});
-    setError("");setOpen(false);setCreateOpen(true);
+    setError("");setOpen(false);setActiveIndex(-1);setCreateOpen(true);
   };
   const update=(key,value)=>{
     setDraft(previous=>({...previous,[key]:value}));
@@ -64,8 +74,26 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
     }finally{setSaving(false);}
   };
   const keyDown=event=>{
-    if(event.key==="Escape"){setOpen(false);setCreateOpen(false);setQuery("");}
-    if(event.key==="Enter"&&open&&matches.length===1){event.preventDefault();choose(matches[0]);}
+    const action=getInvoiceCustomerPickerKeyboardAction({
+      key:event.key,
+      open,
+      activeIndex,
+      optionCount:loading?0:matches.length,
+      createOpen
+    });
+    if(!action)return;
+    event.preventDefault();
+    if(action.type==="close-create"){
+      setCreateOpen(false);setError("");
+      return;
+    }
+    if(action.type==="close-list"){
+      setOpen(false);setQuery("");setActiveIndex(-1);
+      return;
+    }
+    if(action.type==="open")setOpen(true);
+    if(action.type==="open"||action.type==="move")setActiveIndex(action.activeIndex);
+    if(action.type==="select")choose(matches[action.index]);
   };
 
   return(
@@ -82,27 +110,44 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
             className="form-control form-entry-control invoice-customer-picker-input"
             value={open?query:selectedText}
             placeholder="Search customer, phone, email or GSTIN"
-            role="combobox" aria-autocomplete="list" aria-expanded={open}
-            aria-controls={"invoice-customer-list-"+id} aria-required={required}
+            role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={open}
+            aria-controls={"invoice-customer-list-"+id}
+            aria-activedescendant={open&&!loading&&activeIndex>=0&&matches[activeIndex]?"invoice-customer-option-"+id+"-"+activeIndex:undefined}
+            aria-required={required}
             autoComplete="off" disabled={disabled}
-            onFocus={()=>{if(!disabled&&!open){setQuery("");setOpen(true);}}}
-            onClick={()=>{if(!disabled)setOpen(true);}}
-            onChange={event=>{setQuery(event.target.value);setOpen(true);setCreateOpen(false);setError("");}}
+            onFocus={()=>{if(!disabled&&!open){setQuery("");setOpen(true);setActiveIndex(matches.length?0:-1);}}}
+            onClick={()=>{if(!disabled&&!open){setOpen(true);setActiveIndex(matches.length?0:-1);}}}
+            onChange={event=>{setQuery(event.target.value);setActiveIndex(0);setOpen(true);setCreateOpen(false);setError("");}}
             onKeyDown={keyDown}
           />
           {selectedText&&!disabled&&<button type="button" className="invoice-customer-picker-clear" title="Clear customer" aria-label="Clear selected customer" onClick={()=>{choose(null);setOpen(true);input.current?.focus();}}><i className="bi bi-x-lg" aria-hidden="true"></i></button>}
         </div>
         {open&&(
-          <div className="invoice-customer-picker-menu" id={"invoice-customer-list-"+id} role="listbox" aria-label="Customers">
-            {loading?<div className="invoice-customer-picker-state"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading customers…</div>:
-              matches.length?matches.map(record=>{
-                const selectedOption=String(record._id||"")===String(selectedClientId||"");
-                return <button type="button" role="option" aria-selected={selectedOption} key={String(record._id||nameOf(record))} className={"invoice-customer-option"+(selectedOption?" is-selected":"")} onMouseDown={event=>event.preventDefault()} onClick={()=>choose(record)}>
-                  <span className="invoice-customer-avatar" aria-hidden="true">{nameOf(record).charAt(0).toUpperCase()||"C"}</span>
-                  <span className="invoice-customer-option-copy"><strong>{nameOf(record)||"Unnamed customer"}</strong><small>{detailsOf(record)||"No contact details added"}</small></span>
-                  {selectedOption&&<i className="bi bi-check-circle-fill text-primary" aria-hidden="true"></i>}
-                </button>;
-              }):<div className="invoice-customer-picker-state">{query.trim()?"No matching customer found.":"No customers have been added yet."}</div>}
+          <div className="invoice-customer-picker-menu">
+            <div className="invoice-customer-picker-options" id={"invoice-customer-list-"+id} role="listbox" aria-label="Customers">
+              {loading?<div className="invoice-customer-picker-state" role="status" aria-live="polite"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading customers…</div>:
+                matches.length?matches.map((record,index)=>{
+                  const selectedOption=String(record._id||"")===String(selectedClientId||"");
+                  const activeOption=activeIndex===index;
+                  return <button
+                    type="button"
+                    role="option"
+                    id={"invoice-customer-option-"+id+"-"+index}
+                    aria-selected={selectedOption}
+                    tabIndex={-1}
+                    key={String(record._id||nameOf(record))}
+                    ref={element=>{optionRefs.current[index]=element;}}
+                    className={"invoice-customer-option"+(selectedOption?" is-selected":"")+(activeOption?" is-active":"")}
+                    onMouseDown={event=>event.preventDefault()}
+                    onMouseEnter={()=>setActiveIndex(index)}
+                    onClick={()=>choose(record)}
+                  >
+                    <span className="invoice-customer-avatar" aria-hidden="true">{nameOf(record).charAt(0).toUpperCase()||"C"}</span>
+                    <span className="invoice-customer-option-copy"><strong>{nameOf(record)||"Unnamed customer"}</strong><small>{detailsOf(record)||"No contact details added"}</small></span>
+                    {selectedOption&&<i className="bi bi-check-circle-fill text-primary" aria-hidden="true"></i>}
+                  </button>;
+                }):<div className="invoice-customer-picker-state" role="status" aria-live="polite">{query.trim()?"No matching customer found.":"No customers have been added yet."}</div>}
+            </div>
             {!disabled&&<button type="button" className="invoice-customer-create-trigger" onMouseDown={event=>event.preventDefault()} onClick={startCreate}>
               <span className="invoice-customer-create-icon"><i className="bi bi-plus-lg" aria-hidden="true"></i></span>
               <span><strong>{query.trim()?"Create a new customer":"Add a new customer"}</strong><small>{query.trim()?"Start a customer record with the name you searched":"Create without leaving this invoice"}</small></span>

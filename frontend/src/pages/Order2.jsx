@@ -758,7 +758,7 @@ function Order2() {
             return;
         }
 
-        const invoiceItemIssue=getInvoiceItemValidationIssue(subOrders,[...products,...(linkedRecords.products||[])]);
+        const invoiceItemIssue=getInvoiceItemValidationIssue(subOrders,[...products,...(linkedRecords.products||[])],editingOrder?.subOrders||[]);
         if(invoiceItemIssue){
             setInvoiceFormStep("items");
             goToInvoiceFormStep("items");

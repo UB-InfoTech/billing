@@ -8033,6 +8033,7 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 @keyframes invoiceCustomerMenuIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 .invoice-customer-option{display:flex;align-items:center;gap:11px;width:100%;min-width:0;padding:11px 13px;border:0;border-bottom:1px solid #f0f3f6;background:#fff;color:#26384d;text-align:left}
 .invoice-customer-option:hover,.invoice-customer-option:focus-visible,.invoice-customer-option.is-selected{background:#f3f8fd;outline:none}
+.invoice-customer-option.is-active{background:#edf5fd;box-shadow:inset 0 0 0 2px #9cc4ec}
 .invoice-customer-avatar{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;border-radius:10px;background:#eaf2fb;color:#28649c;font-size:14px;font-weight:750}
 .invoice-customer-option-copy{display:flex;flex:1 1 auto;flex-direction:column;min-width:0;gap:2px}
 .invoice-customer-option-copy strong{overflow:hidden;color:#26384d;font-size:13px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}

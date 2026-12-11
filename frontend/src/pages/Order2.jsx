@@ -2610,6 +2610,7 @@ const styles = {
                                                                     <div className="invoice-item-summary-value invoice-item-summary-total">
                                                                         <span>Item total</span>
                                                                         <strong>{lineSummary.amount}</strong>
+                                                                        {lineSummary.amountCalculation&&<small>{lineSummary.amountCalculation}</small>}
                                                                         {!lineSummary.isCalculated&&<small>Enter a quantity and rate to calculate.</small>}
                                                                     </div>
                                                                 </div>

@@ -250,7 +250,6 @@ router.post("/orders/create",auth,async(req,res)=>{
     if(!Array.isArray(body.subOrders)||!body.subOrders.some(item=>String(item?.orderName||"").trim())){
       return res.status(400).json({success:false,message:"Add at least one product or service before saving the invoice."});
     }
-    await validateProductReferences(body.subOrders,userId(req));
     if(body.clientId){
       const client=await Client.findOne({_id:body.clientId,createdBy:userId(req)}).lean();
       if(!client)return res.status(400).json({message:"Selected client was not found."});
@@ -400,9 +399,6 @@ router.put("/orders/:id/update",auth,async(req,res)=>{
     }
     if(req.body?.subOrders!==undefined&&(!Array.isArray(req.body.subOrders)||!req.body.subOrders.some(item=>String(item?.orderName||"").trim()))){
       return res.status(400).json({message:"Add at least one product or service before saving the invoice."});
-    }
-    if(req.body?.subOrders!==undefined){
-      await validateProductReferences(req.body.subOrders,userId(req),originalOrder.subOrders);
     }
     if(req.body?.orderNumber!==undefined){
       const requestedNumber=String(req.body.orderNumber||"").trim();

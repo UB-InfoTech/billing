@@ -89,3 +89,13 @@ test("missing or invalid product prices and stock values never display NaN",()=>
   assert.equal(details.commercial,"Inventory tracked");
   assert.doesNotMatch(JSON.stringify(details),/NaN/);
 });
+
+test("loading and empty-state messages are siblings of the listbox, not listbox options",()=>{
+  const listboxStart=picker.indexOf('id={id+"-list"} role="listbox"');
+  const listboxClose=picker.indexOf("</div>",listboxStart);
+  assert.ok(listboxStart>=0&&listboxClose>listboxStart);
+  const listboxMarkup=picker.slice(listboxStart,listboxClose);
+  assert.equal(listboxMarkup.includes('role="status"'),false);
+  assert.ok(picker.indexOf("role=\"status\"")<listboxStart);
+  assert.ok(picker.indexOf("!searching&&!options.length")>listboxClose);
+});

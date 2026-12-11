@@ -46,10 +46,16 @@ export function getInvoiceItemValidationIssue(items=[],products=[],existingItems
     }
     const product=item.productId?productById.get(String(item.productId)):null;
     const existingItem=existingById.get(String(item._id||""));
-    const sameSavedProduct=existingItem
+    const sameProductAndUnit=existingItem
       &&String(existingItem.productId||"")===String(item.productId||"")
       &&String(existingItem.qtyUnit||"PCS").toUpperCase()===unit;
-    if(product&&!sameSavedProduct){
+    const financialFields=["quantity","cut","MTR","unitPrice","shortPcs"];
+    const financialValuesUnchanged=sameProductAndUnit&&financialFields.every(key=>{
+      const previous=numericValue(existingItem[key]??0);
+      const current=numericValue(item[key]??0);
+      return previous!==null&&current!==null&&previous===current;
+    });
+    if(product&&!financialValuesUnchanged){
       const stockUnit=String(product.stockUnit||"PCS").trim().toUpperCase();
       const hasTrackedStock=product.trackInventory===true;
       if(hasTrackedStock&&ALLOWED_UNITS.has(stockUnit)&&stockUnit!==unit){

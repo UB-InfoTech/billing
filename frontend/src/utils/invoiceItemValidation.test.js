@@ -62,7 +62,13 @@ test("editing other invoice details does not reject an unchanged historical prod
 
 test("a changed product link or billing unit is still checked against current stock settings",()=>{
   const savedItem=validItem({_id:"line-1",qtyUnit:"PCS"});
-  const product={_id:"product-1",stockUnit:"MTR",trackInventory:true};
-  assert.equal(getInvoiceItemValidationIssue([{...savedItem,qtyUnit:"MTR",MTR:20}],[product],[savedItem]),null);
-  assert.equal(getInvoiceItemValidationIssue([{...savedItem,productId:"product-2"}],[product],[savedItem]).fieldKey,"qtyUnit");
+  const meterProduct={_id:"product-1",stockUnit:"MTR",trackInventory:true};
+  const nextMeterProduct={_id:"product-2",stockUnit:"MTR",trackInventory:true};
+  assert.equal(getInvoiceItemValidationIssue([{...savedItem,qtyUnit:"MTR",MTR:20}],[meterProduct],[savedItem]),null);
+  const issue=getInvoiceItemValidationIssue(
+    [{...savedItem,productId:"product-2",qtyUnit:"PCS"}],
+    [meterProduct,nextMeterProduct],
+    [savedItem]
+  );
+  assert.equal(issue?.fieldKey,"qtyUnit");
 });

@@ -61,6 +61,12 @@ test("Escape closes the customer creation panel before the results list",()=>{
   );
 });
 
+test("Escape closes the customer creation panel from any focused field",()=>{
+  assert.ok(component.includes('ref={root} onKeyDown={keyDown}'));
+  assert.ok(component.includes('if(event.key!=="Escape"&&event.target!==input.current)return;'));
+  assert.ok(component.includes("input.current?.focus()"));
+});
+
 test("customer picker exposes an accessible combobox and keeps option focus on the input",()=>{
   assert.ok(component.includes('role="combobox" aria-autocomplete="list" aria-haspopup="listbox"'));
   assert.ok(component.includes("aria-activedescendant={open&&!loading&&activeIndex>=0"));

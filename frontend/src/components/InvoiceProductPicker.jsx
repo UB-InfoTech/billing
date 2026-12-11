@@ -16,7 +16,6 @@ export default function InvoiceProductPicker({
   records=[],
   valueField="_id",
   onSearch,
-  searchField="productName",
   onSelect,
   disabled=false,
   readOnly=false,

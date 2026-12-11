@@ -1,13 +1,10 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {getInvoiceProductPickerKeyboardAction,getInvoiceProductPickerMenuPlacement} from "../utils/invoiceProductPickerKeyboard.js";
+import {getInvoiceProductOptionDetails} from "../utils/invoiceProductOptionDetails.js";
 
 const normalize=value=>String(value??"").trim().toLocaleLowerCase();
 const productName=product=>String(product?.productName||"Unnamed product").trim();
-const productDetails=product=>[
-  product?.productCode?("Code "+product.productCode):"",
-  product?.designNo?("Design "+product.designNo):"",
-  product?.stockUnit?("Unit "+product.stockUnit):""
-].filter(Boolean).join(" · ");
+const productDetails=product=>getInvoiceProductOptionDetails(product);
 
 export default function InvoiceProductPicker({
   id,
@@ -269,7 +266,8 @@ export default function InvoiceProductPicker({
                   </span>
                   <span className="invoice-product-picker-copy">
                     <strong>{productName(record)}</strong>
-                    <small>{productDetails(record)||"No product code or design number"}</small>
+                    <small>{productDetails(record).identifiers||"No product code or design number"}</small>
+                    {productDetails(record).commercial&&<small className="invoice-product-picker-commercial">{productDetails(record).commercial}</small>}
                   </span>
                   {selectedOption&&<i className="bi bi-check-circle-fill text-primary" aria-hidden="true"></i>}
                 </button>
@@ -289,7 +287,8 @@ export default function InvoiceProductPicker({
       {selected&&!open&&(
         <div className="invoice-product-picker-selected-hint">
           <i className="bi bi-check-circle-fill" aria-hidden="true"></i>
-          {productDetails(selected)||"Product selected"}
+          {productDetails(selected).identifiers||"Product selected"}
+          {productDetails(selected).commercial&&<span>{productDetails(selected).commercial}</span>}
         </div>
       )}
       {value&&!selected&&!open&&(

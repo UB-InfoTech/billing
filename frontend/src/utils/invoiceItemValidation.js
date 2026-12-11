@@ -1,0 +1,58 @@
+const ALLOWED_UNITS=new Set(["PCS","MTR","BOX","UNT"]);
+
+const numericValue=value=>{
+  if(value===null||value===undefined||String(value).trim()==="")return null;
+  const number=Number(value);
+  return Number.isFinite(number)?number:null;
+};
+
+export function getInvoiceItemValidationIssue(items=[],products=[]){
+  if(!Array.isArray(items)||items.length===0){
+    return {index:0,fieldKey:"orderName",message:"Add at least one product or service before saving this invoice."};
+  }
+  const productById=new Map((Array.isArray(products)?products:[])
+    .filter(product=>product?._id!==undefined&&product?._id!==null)
+    .map(product=>[String(product._id),product]));
+
+  for(let index=0;index<items.length;index+=1){
+    const item=items[index]||{};
+    const prefix="Item "+(index+1)+": ";
+    if(!String(item.orderName||"").trim()){
+      return {index,fieldKey:"orderName",message:prefix+"Enter a product or service name."};
+    }
+    const unit=String(item.qtyUnit||"PCS").trim().toUpperCase();
+    if(!ALLOWED_UNITS.has(unit)){
+      return {index,fieldKey:"qtyUnit",message:prefix+"Choose a valid billing unit."};
+    }
+    const enteredQuantity=numericValue(unit==="MTR"?item.MTR:item.quantity);
+    if(enteredQuantity===null||enteredQuantity<=0){
+      return {index,fieldKey:unit==="MTR"?"MTR":"quantity",message:prefix+"Enter a quantity greater than zero."};
+    }
+    const rate=numericValue(item.unitPrice);
+    if(rate===null||rate<0){
+      return {index,fieldKey:"unitPrice",message:prefix+"Enter a valid rate. Use 0 for a free item."};
+    }
+    const shortQuantity=item.shortPcs===null||item.shortPcs===undefined||String(item.shortPcs).trim()===""
+      ?0
+      :numericValue(item.shortPcs);
+    if(shortQuantity===null||shortQuantity<0){
+      return {index,fieldKey:"shortPcs",message:prefix+"Short quantity cannot be negative or invalid."};
+    }
+    if(shortQuantity>enteredQuantity){
+      return {index,fieldKey:"shortPcs",message:prefix+"Short quantity cannot be greater than the entered quantity."};
+    }
+    const product=item.productId?productById.get(String(item.productId)):null;
+    if(product){
+      const stockUnit=String(product.stockUnit||"PCS").trim().toUpperCase();
+      const hasTrackedStock=product.trackInventory===true||numericValue(product.quantity)>0;
+      if(hasTrackedStock&&ALLOWED_UNITS.has(stockUnit)&&stockUnit!==unit){
+        return {
+          index,
+          fieldKey:"qtyUnit",
+          message:prefix+"This product is tracked in "+stockUnit+". Change the billing unit to "+stockUnit+"."
+        };
+      }
+    }
+  }
+  return null;
+}

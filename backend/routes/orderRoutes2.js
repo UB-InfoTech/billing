@@ -102,7 +102,7 @@ function paymentAuditSnapshot(payment={}) {
   };
 }
 
-async function validateProductReferences(items,createdBy){
+async function validateProductReferences(items,createdBy,existingItems=[]){
   const productIds=[...new Set((Array.isArray(items)?items:[])
     .map(item=>String(item?.productId||"").trim())
     .filter(Boolean))];
@@ -126,9 +126,16 @@ async function validateProductReferences(items,createdBy){
   }
 
   const productById=new Map(products.map(product=>[String(product._id),product]));
+  const existingById=new Map((Array.isArray(existingItems)?existingItems:[])
+    .filter(item=>item?._id)
+    .map(item=>[String(item._id),item]));
   for(const item of Array.isArray(items)?items:[]){
     if(!item?.productId)continue;
-    const unitError=getTrackedProductUnitError(item,productById.get(String(item.productId)));
+    const unitError=getTrackedProductUnitError(
+      item,
+      productById.get(String(item.productId)),
+      existingById.get(String(item._id||""))||null
+    );
     if(unitError)throw unitError;
   }
 }
@@ -395,7 +402,7 @@ router.put("/orders/:id/update",auth,async(req,res)=>{
       return res.status(400).json({message:"Add at least one product or service before saving the invoice."});
     }
     if(req.body?.subOrders!==undefined){
-      await validateProductReferences(req.body.subOrders,userId(req));
+      await validateProductReferences(req.body.subOrders,userId(req),originalOrder.subOrders);
     }
     if(req.body?.orderNumber!==undefined){
       const requestedNumber=String(req.body.orderNumber||"").trim();
@@ -526,7 +533,7 @@ router.put("/orders/:id/update",auth,async(req,res)=>{
         preparedItems.push(cleanItem);
       }
       assertValidInvoiceItemRows(preparedItems);
-      await validateProductReferences(preparedItems,userId(req));
+      await validateProductReferences(preparedItems,userId(req),originalOrder.subOrders);
       order.subOrders=preparedItems;
     }
 

@@ -63,3 +63,10 @@ test("the invoice API validates product units after resolving configured product
  assert.ok(orderRoute.includes("await validateProductReferences(preparedItems,userId(req),originalOrder.subOrders);"));
  assert.equal(orderRoute.includes("await validateProductReferences(req.body.subOrders,userId(req),originalOrder.subOrders);"),false);
 });
+
+test("invoice item validation rejects negative or invalid quantity components",()=>{
+ assert.match(getInvoiceItemValidationError([validItem({cut:-1,qtyUnit:"MTR",MTR:10})]),/Cut cannot be negative/);
+ assert.match(getInvoiceItemValidationError([validItem({MTR:-1})]),/Metres cannot be negative/);
+ assert.match(getInvoiceItemValidationError([validItem({quantity:"invalid"})]),/valid quantity/);
+ assert.equal(getInvoiceItemValidationError([validItem({cut:"",MTR:0,qtyUnit:"PCS"})]),"");
+});

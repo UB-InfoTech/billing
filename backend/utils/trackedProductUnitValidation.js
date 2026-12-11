@@ -1,9 +1,15 @@
 function getTrackedProductUnitError(item={},product={},existingItem=null){
   if(product?.trackInventory!==true)return "";
-  const sameSavedProduct=existingItem
+  const sameProductAndUnit=existingItem
     &&String(existingItem.productId||"")===String(item.productId||"")
     &&String(existingItem.qtyUnit||"PCS").toUpperCase()===String(item.qtyUnit||"PCS").toUpperCase();
-  if(sameSavedProduct)return "";
+  const financialFields=["quantity","cut","MTR","unitPrice","shortPcs"];
+  const financialValuesUnchanged=sameProductAndUnit&&financialFields.every(key=>{
+    const previous=Number(existingItem[key]??0);
+    const current=Number(item[key]??0);
+    return Number.isFinite(previous)&&Number.isFinite(current)&&previous===current;
+  });
+  if(financialValuesUnchanged)return "";
   const stockUnit=String(product.stockUnit||"PCS").trim().toUpperCase();
   const billingUnit=String(item.qtyUnit||"PCS").trim().toUpperCase();
   if(stockUnit===billingUnit)return "";

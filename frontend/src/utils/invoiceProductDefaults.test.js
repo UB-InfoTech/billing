@@ -31,7 +31,7 @@ test("selecting a PCS product after an MTR product replaces the previous unit an
   assert.equal(item.qtyUnit,"PCS");
 });
 
-test("clearing a product clears all product-linked default values",()=>{
+test("product data without a stock unit uses a safe PCS fallback",()=>{
   const item=applyInvoiceProductDefaults(
     {orderName:"Premium Cotton Fabric",designNumber:"CF-120",unitPrice:325,qtyUnit:"MTR",productId:"product-mtr"},
     {}
@@ -42,6 +42,8 @@ test("clearing a product clears all product-linked default values",()=>{
   assert.equal(item.designNumber,"");
   assert.equal(item.unitPrice,"");
   assert.equal(item.qtyUnit,"PCS");
+  const invalidUnit=applyInvoiceProductDefaults({}, {stockUnit:"BOX"});
+  assert.equal(invalidUnit.qtyUnit,"PCS");
 });
 
 test("invoice quantity, cut, metres, unit and short quantity fields are grouped and explained together",()=>{

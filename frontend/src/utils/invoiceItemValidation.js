@@ -44,7 +44,7 @@ export function getInvoiceItemValidationIssue(items=[],products=[]){
     const product=item.productId?productById.get(String(item.productId)):null;
     if(product){
       const stockUnit=String(product.stockUnit||"PCS").trim().toUpperCase();
-      const hasTrackedStock=product.trackInventory===true||numericValue(product.quantity)>0;
+      const hasTrackedStock=product.trackInventory===true;
       if(hasTrackedStock&&ALLOWED_UNITS.has(stockUnit)&&stockUnit!==unit){
         return {
           index,

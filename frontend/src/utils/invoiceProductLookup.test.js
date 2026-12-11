@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {getInvoiceProductOptionDetails} from "./invoiceProductOptionDetails.js";
+import {getInvoiceProductPickerOptions} from "./invoiceProductPickerOptions.js";
 
 const picker=readFileSync(new URL("../components/InvoiceProductPicker.jsx",import.meta.url),"utf8");
 const configuredField=readFileSync(new URL("../components/ConfiguredField.jsx",import.meta.url),"utf8");
@@ -104,4 +105,48 @@ test("desktop and mobile product menu height limits match the placement calculat
   const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
   assert.ok(stylesheet.includes("max-height:min(350px,48vh)"));
   assert.ok(stylesheet.includes("max-height:min(320px,48vh)"));
+});
+
+test("the selected product stays at the top even when alphabetical results exceed the visible limit",()=>{
+  const records=Array.from({length:12},(_,index)=>({
+    _id:"product-"+index,
+    productName:"Product "+String(index+1).padStart(2,"0")
+  }));
+  const selected={_id:"product-11",productName:"Zulu fabric"};
+  const options=getInvoiceProductPickerOptions({records,selected,limit:10});
+  assert.equal(options.length,10);
+  assert.equal(options[0]._id,"product-11");
+  assert.ok(options.some(product=>product._id==="product-9"));
+});
+
+test("the selected product is included even when it is not in the initial lookup page",()=>{
+  const options=getInvoiceProductPickerOptions({
+    records:[{_id:"first",productName:"A product"}],
+    selected:{_id:"saved",productName:"Saved product"},
+    limit:10
+  });
+  assert.equal(options[0]._id,"saved");
+  assert.ok(options.some(product=>product._id==="first"));
+});
+
+test("typing a search query does not inject the previously selected product into unrelated results",()=>{
+  const selected={_id:"saved",productName:"Saved product"};
+  const results=[{_id:"match",productName:"Matched product"}];
+  const options=getInvoiceProductPickerOptions({
+    records:[selected],
+    results,
+    query:"matched",
+    selected,
+    limit:10
+  });
+  assert.deepEqual(options.map(product=>product._id),["match"]);
+});
+
+test("a one-character query still waits for server search rather than showing unrelated choices",()=>{
+  const selected={_id:"saved",productName:"Saved product"};
+  assert.deepEqual(getInvoiceProductPickerOptions({
+    records:[selected],
+    query:"x",
+    selected
+  }),[]);
 });

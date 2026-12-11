@@ -57,6 +57,8 @@ export default function InvoiceProductPicker({
       if(root.current&&!root.current.contains(event.target)){
         setOpen(false);
         setQuery("");
+        setResults(null);
+        setSearching(false);
         setActiveIndex(-1);
         setSearchError("");
       }
@@ -110,6 +112,8 @@ export default function InvoiceProductPicker({
   const close=()=>{
     setOpen(false);
     setQuery("");
+    setResults(null);
+    setSearching(false);
     setActiveIndex(-1);
     setSearchError("");
   };
@@ -138,7 +142,7 @@ export default function InvoiceProductPicker({
     if(action.type==="select")choose(options[action.index]);
   };
 
-  const currentValue=open?query:(selected?productName(selected):(value?"Loading selected product…":""));
+  const currentValue=open?query:(selected?productName(selected):(value?"Selected product":""));
 
   return(
     <div className="invoice-product-picker" ref={root}>
@@ -179,8 +183,10 @@ export default function InvoiceProductPicker({
             }
           }}
           onChange={event=>{
-            setQuery(event.target.value);
+            const nextQuery=event.target.value;
+            setQuery(nextQuery);
             setResults(null);
+            setSearching(nextQuery.trim().length>=2);
             setActiveIndex(-1);
             setOpen(true);
             setSearchError("");
@@ -198,6 +204,7 @@ export default function InvoiceProductPicker({
               onSelect?.(null);
               setQuery("");
               setResults(null);
+              setSearching(false);
               setSearchError("");
               setOpen(true);
               setActiveIndex(0);
@@ -259,6 +266,11 @@ export default function InvoiceProductPicker({
         <div className="invoice-product-picker-selected-hint">
           <i className="bi bi-check-circle-fill" aria-hidden="true"></i>
           {productDetails(selected)||"Product selected"}
+        </div>
+      )}
+      {value&&!selected&&!open&&(
+        <div className="invoice-product-picker-selected-hint" role="status">
+          Saved product details are unavailable. Search and select the product again.
         </div>
       )}
       {searchError&&!open&&<div className="form-text text-danger" role="alert">{searchError}</div>}

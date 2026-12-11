@@ -35,6 +35,10 @@ export function formatInvoiceItemSummary(line,unitPrice){
       +quantityFormatter.format(shortQuantity)+" "+unit+" short = "
       +quantityFormatter.format(quantity)+" "+unit
     :"";
+  const amountCalculation=rateIsValid&&grossQuantity>0
+    ?quantityFormatter.format(quantity)+" "+unit+" × ₹"+moneyFormatter.format(rate)
+      +" = ₹"+moneyFormatter.format(amount)
+    :"";
 
   return {
     quantity:quantityFormatter.format(quantity)+" "+unit,
@@ -43,6 +47,7 @@ export function formatInvoiceItemSummary(line,unitPrice){
     amount:"₹"+moneyFormatter.format(amount),
     calculation,
     deduction,
+    amountCalculation,
     isCalculated:grossQuantity>0&&rateIsValid
   };
 }

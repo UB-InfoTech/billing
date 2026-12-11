@@ -72,3 +72,11 @@ test("a changed product link or billing unit is still checked against current st
   );
   assert.equal(issue?.fieldKey,"qtyUnit");
 });
+
+test("changing financial values on a historical invoice line requires the current product unit",()=>{
+  const savedItem=validItem({_id:"line-3",qtyUnit:"PCS",quantity:10,unitPrice:100});
+  const product={_id:"product-1",stockUnit:"MTR",trackInventory:true};
+  assert.equal(getInvoiceItemValidationIssue([{...savedItem,quantity:12}],[product],[savedItem])?.fieldKey,"qtyUnit");
+  assert.equal(getInvoiceItemValidationIssue([{...savedItem,unitPrice:120}],[product],[savedItem])?.fieldKey,"qtyUnit");
+  assert.equal(getInvoiceItemValidationIssue([{...savedItem,shortPcs:1}],[product],[savedItem])?.fieldKey,"qtyUnit");
+});

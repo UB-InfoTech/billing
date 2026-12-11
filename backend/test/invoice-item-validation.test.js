@@ -56,7 +56,7 @@ test("invoice item validation reports the specific line and unit error",()=>{
 
 test("the invoice API validates product units after resolving configured product defaults",()=>{
  assert.ok(orderRoute.includes("assertValidInvoiceItemRows(body.subOrders)"));
- assert.ok(orderRoute.includes("assertValidInvoiceItemRows(preparedItems)"));
+ assert.ok(orderRoute.includes("assertValidInvoiceItemRows(preparedItems,originalOrder.subOrders)"));
  const createPreparedItems=orderRoute.indexOf("body.subOrders=preparedItems;");
  const createProductCheck=orderRoute.indexOf("await validateProductReferences(body.subOrders,userId(req));");
  assert.ok(createProductCheck>createPreparedItems,"new invoice product validation must run after configured item values are prepared");
@@ -69,4 +69,42 @@ test("invoice item validation rejects negative or invalid quantity components",(
  assert.match(getInvoiceItemValidationError([validItem({MTR:-1})]),/Metres cannot be negative/);
  assert.match(getInvoiceItemValidationError([validItem({quantity:"invalid"})]),/valid quantity/);
  assert.equal(getInvoiceItemValidationError([validItem({cut:"",MTR:0,qtyUnit:"PCS"})]),"");
+});
+
+test("unchanged legacy invoice lines remain editable when their original values were incomplete",()=>{
+ const legacyItem={
+  _id:"legacy-line-1",
+  orderName:"",
+  qtyUnit:"PCS",
+  quantity:0,
+  cut:0,
+  MTR:0,
+  unitPrice:0,
+  shortPcs:0,
+  hsnCode:0,
+  designNumber:""
+ };
+ assert.equal(getInvoiceItemValidationError([legacyItem],[legacyItem]),"");
+ assert.doesNotThrow(()=>assertValidInvoiceItemRows([legacyItem],[legacyItem]));
+ assert.match(getInvoiceItemValidationError([{...legacyItem,_id:undefined}], [legacyItem]),/product or service name/);
+ assert.match(getInvoiceItemValidationError([{...legacyItem,quantity:2}], [legacyItem]),/valid rate|product or service name/);
+});
+
+test("legacy line exception ends when any saved product, unit or line value changes",()=>{
+ const legacyItem={
+  _id:"legacy-line-2",
+  orderName:"Historic item",
+  productId:"product-1",
+  designNumber:"OLD-1",
+  qtyUnit:"PCS",
+  quantity:0,
+  cut:0,
+  MTR:0,
+  unitPrice:0,
+  shortPcs:0,
+  hsnCode:0
+ };
+ assert.equal(getInvoiceItemValidationError([legacyItem],[legacyItem]),"");
+ assert.match(getInvoiceItemValidationError([{...legacyItem,orderName:"Updated item"}],[legacyItem]),/quantity greater than zero/);
+ assert.match(getInvoiceItemValidationError([{...legacyItem,qtyUnit:"MTR"}],[legacyItem]),/quantity greater than zero/);
 });

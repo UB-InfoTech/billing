@@ -8182,3 +8182,7 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 .invoice-product-picker-commercial{color:#536b83!important;font-weight:650}
 .invoice-product-picker-copy .invoice-product-picker-commercial{white-space:normal}
 .invoice-product-picker-selected-hint>span{flex-basis:100%;padding-left:18px}
+
+.invoice-product-picker-stock-status{font-size:11px;font-weight:700;line-height:1.35}
+.invoice-product-picker-stock-status.is-low{color:#946200!important}
+.invoice-product-picker-stock-status.is-out{color:#b42318!important}

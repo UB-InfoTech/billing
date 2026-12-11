@@ -53,6 +53,11 @@ test("invoice quantity, cut, metres, unit and short quantity fields are grouped 
   assert.ok(fields.every(field=>field.helpText));
   assert.equal(ORDER_ITEM_FIELDS.find(field=>field.key==="MTR").formula,"quantity * cut");
   assert.equal(ORDER_ITEM_FIELDS.find(field=>field.key==="shortPcs").visible,true);
+  for(const key of ["quantity","cut","MTR","unitPrice","shortPcs"]){
+    assert.equal(ORDER_ITEM_FIELDS.find(field=>field.key===key).validation.min,0);
+  }
+  assert.doesNotMatch(ORDER_ITEM_FIELDS.find(field=>field.key==="shortPcs").helpText,/PCS or MTR/);
+  assert.match(ORDER_ITEM_FIELDS.find(field=>field.key==="unitPrice").helpText,/0 for free items/);
   const productAutoFill=ORDER_ITEM_FIELDS.find(field=>field.key==="orderName").dataSource.autoFill;
   assert.ok(productAutoFill.some(mapping=>mapping.targetKey==="qtyUnit"&&mapping.sourceKey==="stockUnit"));
 });

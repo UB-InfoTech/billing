@@ -55,7 +55,7 @@ test("untracked products can use a different billing unit even when they have st
 
 test("editing other invoice details does not reject an unchanged historical product unit",()=>{
   const savedItem=validItem({_id:"line-1",qtyUnit:"PCS"});
-  const updatedItem={...savedItem,unitPrice:130};
+  const updatedItem={...savedItem,customFields:{memo:"Invoice note updated"}};
   const product={_id:"product-1",stockUnit:"MTR",trackInventory:true};
   assert.equal(getInvoiceItemValidationIssue([updatedItem],[product],[savedItem]),null);
 });

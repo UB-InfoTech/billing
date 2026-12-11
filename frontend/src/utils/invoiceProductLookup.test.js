@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {getInvoiceProductOptionDetails} from "./invoiceProductOptionDetails.js";
 
 const picker=readFileSync(new URL("../components/InvoiceProductPicker.jsx",import.meta.url),"utf8");
 const configuredField=readFileSync(new URL("../components/ConfiguredField.jsx",import.meta.url),"utf8");
@@ -53,4 +54,34 @@ test("product results flip upward when there is not enough room below the field"
   assert.ok(picker.includes('menuPlacement==="up"?" is-open-up":""'));
   const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
   assert.ok(stylesheet.includes(".invoice-product-picker-menu.is-open-up"));
+});
+
+test("product search results display INR rate and tracked stock in its own unit",()=>{
+  const details=getInvoiceProductOptionDetails({
+    productCode:"FAB-101",
+    designNo:"D-101",
+    stockUnit:"MTR",
+    rate:125.5,
+    quantity:48.25,
+    trackInventory:true
+  });
+  assert.equal(details.identifiers,"Code FAB-101 · Design D-101 · Unit MTR");
+  assert.equal(details.commercial,"Rate ₹125.50 · Stock 48.25 MTR");
+});
+
+test("tracked zero stock remains visible while untracked stock is not presented as available inventory",()=>{
+  assert.equal(getInvoiceProductOptionDetails({
+    rate:0,quantity:0,stockUnit:"PCS",trackInventory:true
+  }).commercial,"Rate ₹0.00 · Stock 0 PCS");
+  assert.equal(getInvoiceProductOptionDetails({
+    rate:85,quantity:100,stockUnit:"PCS",trackInventory:false
+  }).commercial,"Rate ₹85.00");
+});
+
+test("missing or invalid product prices and stock values never display NaN",()=>{
+  const details=getInvoiceProductOptionDetails({
+    rate:"invalid",quantity:"invalid",stockUnit:"MTR",trackInventory:true
+  });
+  assert.equal(details.commercial,"Inventory tracked");
+  assert.doesNotMatch(JSON.stringify(details),/NaN/);
 });

@@ -21,11 +21,21 @@ export function getInvoiceProductOptionDetails(product={}){
     commercial.push("Rate "+currencyFormatter.format(rate));
   }
 
+  let inventoryStatus="";
+  let inventoryStatusType="";
   if(product.trackInventory===true){
     const stock=hasValue(product.quantity)?Number(product.quantity):null;
+    const minimum=hasValue(product.minStock)?Number(product.minStock):null;
     const unit=String(product.stockUnit||"PCS").trim().toUpperCase();
     if(stock!==null&&Number.isFinite(stock)&&stock>=0){
       commercial.push("Stock "+quantityFormatter.format(stock)+" "+unit);
+      if(stock===0){
+        inventoryStatus="Out of stock";
+        inventoryStatusType="out";
+      }else if(minimum!==null&&Number.isFinite(minimum)&&minimum>0&&stock<=minimum){
+        inventoryStatus="Low stock";
+        inventoryStatusType="low";
+      }
     }else{
       commercial.push("Inventory tracked");
     }
@@ -33,6 +43,8 @@ export function getInvoiceProductOptionDetails(product={}){
 
   return {
     identifiers:identifiers.join(" · "),
-    commercial:commercial.join(" · ")
+    commercial:commercial.join(" · "),
+    inventoryStatus,
+    inventoryStatusType
   };
 }

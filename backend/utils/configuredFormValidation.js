@@ -480,12 +480,15 @@ const validateConfiguredFormValues=({
       const idMapping=(field.dataSource.autoFill||[]).find(mapping=>mapping.sourceKey==="_id");
       if(idMapping)value=readTargetValue(idMapping.targetKey,fields,nextValues,nextCustomFields);
     }
-    if(state.visible&&state.required&&!state.disabled&&isEmpty(value)){
+    const previous=field.custom?existingCustom[field.key]:existing[field.key];
+    const unchangedEmptyExistingValue=!validateAllValues
+      &&Boolean(existingValues)
+      &&isEmpty(value)
+      &&isEmpty(previous);
+    if(state.visible&&state.required&&!state.disabled&&isEmpty(value)&&!unchangedEmptyExistingValue){
       throw makeValidationError(field,`Please complete “${field.label||"this field"}” before saving.`);
     }
     if(isEmpty(value))continue;
-
-    const previous=field.custom?existingCustom[field.key]:existing[field.key];
     if(!validateAllValues&&!sameValue(value,previous))continue;
     const normalized=normalizeConfiguredFieldValue(field,value);
     const referenceIdMapping=field.fieldType==="reference"&&!field.custom

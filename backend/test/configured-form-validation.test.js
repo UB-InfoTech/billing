@@ -224,3 +224,46 @@ test("minimum and real positive maximums remain enforced after legacy maximum re
   const bounded={...field,validation:{min:10,max:100}};
   assert.throws(()=>normalizeConfiguredFieldValue(bounded,"125"),/more than 100/i);
 });
+
+test("existing required fields may retain the same blank legacy value",()=>{
+  const fields=[{key:"deliveryNote",label:"Delivery note",custom:true,fieldType:"text",required:true}];
+  assert.doesNotThrow(()=>validateConfiguredFormValues({
+    fields,
+    values:{},
+    customFields:{deliveryNote:""},
+    existingValues:{_id:"invoice-1"},
+    existingCustomFields:{deliveryNote:""},
+    validateAllValues:false
+  }));
+});
+
+test("new and newly-cleared required fields are still rejected",()=>{
+  const fields=[{key:"deliveryNote",label:"Delivery note",custom:true,fieldType:"text",required:true}];
+  assert.throws(()=>validateConfiguredFormValues({
+    fields,values:{},customFields:{deliveryNote:""},existingValues:null,validateAllValues:true
+  }),/Please complete “Delivery note”/);
+  assert.throws(()=>validateConfiguredFormValues({
+    fields,
+    values:{},
+    customFields:{deliveryNote:""},
+    existingValues:{_id:"invoice-2"},
+    existingCustomFields:{deliveryNote:"Previously supplied note"},
+    validateAllValues:false
+  }),/Please complete “Delivery note”/);
+});
+
+test("unchanged built-in required values also retain legacy blanks",()=>{
+  const fields=[{key:"referenceNumber",label:"Reference number",fieldType:"text",required:true}];
+  assert.doesNotThrow(()=>validateConfiguredFormValues({
+    fields,
+    values:{referenceNumber:""},
+    existingValues:{_id:"invoice-3",referenceNumber:""},
+    validateAllValues:false
+  }));
+  assert.throws(()=>validateConfiguredFormValues({
+    fields,
+    values:{referenceNumber:""},
+    existingValues:{_id:"invoice-3",referenceNumber:"OLD-REF"},
+    validateAllValues:false
+  }),/Please complete “Reference number”/);
+});

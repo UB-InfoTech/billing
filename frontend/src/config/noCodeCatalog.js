@@ -51,14 +51,14 @@ export const ORDER_FORM_FIELDS=[
 export const ORDER_ITEM_FIELDS=[
  {key:"designNumber",label:"Design No.",fieldType:"text",width:3,section:"details",order:1},
  {key:"productId",label:"Product link",fieldType:"text",width:1,section:"items",order:999,visible:false,locked:true,system:true,editable:false,readOnly:true},
- {key:"orderName",label:"Product",fieldType:"reference",width:4,section:"items",order:0,dataSource:{type:"lookup",resource:"products",valueField:"_id",labelField:"productName",searchField:"productName",multiple:false,autoFill:[{targetKey:"productId",sourceKey:"_id"},{targetKey:"orderName",sourceKey:"productName"},{targetKey:"designNumber",sourceKey:"designNo"},{targetKey:"unitPrice",sourceKey:"rate"}]}},
+ {key:"orderName",label:"Product",helpText:"Choose a saved product. Its design number, selling rate and stock unit fill in automatically.",fieldType:"reference",width:4,section:"items",order:0,dataSource:{type:"lookup",resource:"products",valueField:"_id",labelField:"productName",searchField:"productName",multiple:false,autoFill:[{targetKey:"productId",sourceKey:"_id"},{targetKey:"orderName",sourceKey:"productName"},{targetKey:"designNumber",sourceKey:"designNo"},{targetKey:"unitPrice",sourceKey:"rate"},{targetKey:"qtyUnit",sourceKey:"stockUnit"}]}},
  {key:"hsnCode",label:"HSN Code",fieldType:"number",width:3,section:"details",order:2},
- {key:"quantity",label:"Quantity",fieldType:"number",width:2,section:"items",order:2},
- {key:"cut",label:"Cut",fieldType:"number",width:2,section:"items",order:3},
- {key:"MTR",label:"Meters (MTR)",fieldType:"number",width:2,section:"items",order:4,formula:"quantity * cut"},
- {key:"unitPrice",label:"Rate / unit",fieldType:"currency",width:3,section:"items",order:5},
- {key:"qtyUnit",label:"Unit",fieldType:"select",width:2,section:"items",order:6,options:["MTR","PCS","BOX","UNT"]},
- {key:"shortPcs",label:"Short pieces",fieldType:"number",width:2,section:"details",order:8,visible:false}
+ {key:"quantity",label:"Quantity",helpText:"Enter the number of pieces or units being sold.",fieldType:"number",width:2,section:"items",order:2},
+ {key:"cut",label:"Cut",helpText:"Length for one piece. Metres are calculated as Quantity × Cut.",fieldType:"number",width:2,section:"items",order:3},
+ {key:"MTR",label:"Meters (MTR)",helpText:"Calculated automatically from Quantity × Cut. This is used when the billing unit is MTR.",fieldType:"number",width:2,section:"items",order:4,formula:"quantity * cut"},
+ {key:"unitPrice",label:"Rate / unit",helpText:"Selling price for one selected billing unit.",fieldType:"currency",width:3,section:"items",order:5},
+ {key:"qtyUnit",label:"Billing unit",helpText:"The selected product's stock unit is filled in automatically. Keep it the same for tracked stock.",fieldType:"select",width:2,section:"items",order:6,options:["MTR","PCS","BOX","UNT"]},
+ {key:"shortPcs",label:"Short quantity",helpText:"Deducted from the billable quantity in the selected billing unit (PCS or MTR).",fieldType:"number",width:2,section:"items",order:7,visible:true}
 ];
 
 export const PAYMENT_FORM_FIELDS=[

@@ -6,13 +6,16 @@ const numericValue=value=>{
   return Number.isFinite(number)?number:null;
 };
 
-export function getInvoiceItemValidationIssue(items=[],products=[]){
+export function getInvoiceItemValidationIssue(items=[],products=[],existingItems=[]){
   if(!Array.isArray(items)||items.length===0){
     return {index:0,fieldKey:"orderName",message:"Add at least one product or service before saving this invoice."};
   }
   const productById=new Map((Array.isArray(products)?products:[])
     .filter(product=>product?._id!==undefined&&product?._id!==null)
     .map(product=>[String(product._id),product]));
+  const existingById=new Map((Array.isArray(existingItems)?existingItems:[])
+    .filter(item=>item?._id)
+    .map(item=>[String(item._id),item]));
 
   for(let index=0;index<items.length;index+=1){
     const item=items[index]||{};
@@ -42,7 +45,11 @@ export function getInvoiceItemValidationIssue(items=[],products=[]){
       return {index,fieldKey:"shortPcs",message:prefix+"Short quantity cannot be greater than the entered quantity."};
     }
     const product=item.productId?productById.get(String(item.productId)):null;
-    if(product){
+    const existingItem=existingById.get(String(item._id||""));
+    const sameSavedProduct=existingItem
+      &&String(existingItem.productId||"")===String(item.productId||"")
+      &&String(existingItem.qtyUnit||"PCS").toUpperCase()===unit;
+    if(product&&!sameSavedProduct){
       const stockUnit=String(product.stockUnit||"PCS").trim().toUpperCase();
       const hasTrackedStock=product.trackInventory===true;
       if(hasTrackedStock&&ALLOWED_UNITS.has(stockUnit)&&stockUnit!==unit){

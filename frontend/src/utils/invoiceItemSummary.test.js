@@ -45,7 +45,7 @@ test("invoice item amounts use Indian digit grouping and never display invalid n
   assert.equal(formatInvoiceItemSummary({billableQty:Infinity,unit:"PCS",amount:NaN},"not a price").isCalculated,false);
 });
 
-test("zero quantity or rate is explained instead of appearing as a completed calculation",()=>{
+test("zero quantity remains incomplete while a zero-priced non-empty line is still calculated",()=>{
   const summary=formatInvoiceItemSummary({billableQty:0,unit:"PCS",amount:0},0);
   assert.equal(summary.quantity,"0 PCS");
   assert.equal(summary.amount,"₹0.00");

@@ -27,6 +27,17 @@ export function getInvoiceItemValidationIssue(items=[],products=[],existingItems
     if(!ALLOWED_UNITS.has(unit)){
       return {index,fieldKey:"qtyUnit",message:prefix+"Choose a valid billing unit."};
     }
+    for(const [key,label] of [["quantity","Quantity"],["cut","Cut"],["MTR","Metres"]]){
+      const raw=item[key];
+      if(raw===null||raw===undefined||String(raw).trim()==="")continue;
+      const numeric=numericValue(raw);
+      if(numeric===null){
+        return {index,fieldKey:key,message:prefix+"Enter a valid "+label.toLowerCase()+"."};
+      }
+      if(numeric<0){
+        return {index,fieldKey:key,message:prefix+label+" cannot be negative."};
+      }
+    }
     const enteredQuantity=numericValue(unit==="MTR"?item.MTR:item.quantity);
     if(enteredQuantity===null||enteredQuantity<=0){
       return {index,fieldKey:unit==="MTR"?"MTR":"quantity",message:prefix+"Enter a quantity greater than zero."};

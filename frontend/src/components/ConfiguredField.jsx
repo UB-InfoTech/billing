@@ -1,6 +1,7 @@
 import React,{useEffect,useId,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import ArithmeticInput from "./ArithmeticInput";
+import InvoiceProductPicker from "./InvoiceProductPicker";
 import {normalizeBooleanValue} from "../utils/fieldValue";
 import {normalizeNumericValidation} from "../utils/numericValidation";
 
@@ -59,13 +60,13 @@ export default function ConfiguredField({
   );
 
   useEffect(()=>{
-    if(!lookupResource||!onLookupSearch||!missingSelectedIds.length)return;
+    if(!lookupResource||lookupResource==="products"||!onLookupSearch||!missingSelectedIds.length)return;
     onLookupSearch(lookupResource,"",lookupSearchField,missingSelectedIds).catch(()=>{});
   },[lookupResource,lookupSearchField,missingSelectedIds,onLookupSearch]);
 
   useEffect(()=>{
     const query=lookupQuery.trim();
-    if(!lookupResource||!onLookupSearch||query.length<2){
+    if(!lookupResource||lookupResource==="products"||!onLookupSearch||query.length<2){
       setLookupResults(null);
       setLookupSearching(false);
       setLookupSearchError("");
@@ -105,13 +106,15 @@ export default function ConfiguredField({
   const effectiveDisabled=disabled||Boolean(field.disabled);
   const validation=normalizeNumericValidation(field.fieldType,field.validation);
 
-  const handleValue=next=>{
+  const handleValue=(next,recordOverride)=>{
     onChange?.(next);
     // Auto-fill uses one selected record. Multiple selections are stored as
     // values only, since there is no single source record to copy from.
     if(!Array.isArray(next)&&onRecordChange&&Array.isArray(lookupRecords)){
       const candidates=[...lookupRecords,...(lookupResults||[])];
-      const selected=candidates.find(record=>String(record?.[lookupValueField]??"")===String(next??""));
+      const selected=recordOverride!==undefined
+        ?recordOverride
+        :candidates.find(record=>String(record?.[lookupValueField]??"")===String(next??""));
       // Notify the form when a selection is cleared as well as when a record
       // is chosen, so previously auto-filled values and hidden IDs are cleared.
       onRecordChange(selected||null,next);
@@ -172,6 +175,24 @@ export default function ConfiguredField({
 
   if(field.dataSource?.type==="lookup"&&Array.isArray(lookupRecords)){
     const multiple=field.fieldType==="multiselect"||Boolean(field.dataSource.multiple);
+    if(lookupResource==="products"&&!multiple){
+      control=(
+        <InvoiceProductPicker
+          id={controlId}
+          label={label}
+          value={value}
+          records={lookupRecords}
+          valueField={lookupValueField}
+          searchField={lookupSearchField}
+          onSearch={query=>onLookupSearch?.(lookupResource,query,lookupSearchField)}
+          onSelect={record=>handleValue(record?.[lookupValueField]??"",record||null)}
+          disabled={effectiveDisabled}
+          readOnly={effectiveReadOnly}
+          required={effectiveRequired}
+          describedBy={effectiveHelp?helpId:undefined}
+        />
+      );
+    }else{
     const selectedIds=new Set(selectedLookupValues);
     const currentOptions=lookupResults===null?lookupRecords:lookupResults;
     const optionMap=new Map();
@@ -238,6 +259,7 @@ export default function ConfiguredField({
         )}
       </div>
     );
+    }
   }else if(field.fieldType==="textarea"){
     control=<textarea {...common} rows={2}/>;
   }else if(field.fieldType==="select"){

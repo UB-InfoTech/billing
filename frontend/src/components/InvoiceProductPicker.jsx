@@ -269,6 +269,7 @@ export default function InvoiceProductPicker({
                     <strong>{productName(record)}</strong>
                     <small>{details.identifiers||"No product code or design number"}</small>
                     {details.commercial&&<small className="invoice-product-picker-commercial">{details.commercial}</small>}
+                    {details.inventoryStatus&&<small className={"invoice-product-picker-stock-status is-"+details.inventoryStatusType}>{details.inventoryStatus}</small>}
                   </span>
                   {selectedOption&&<i className="bi bi-check-circle-fill text-primary" aria-hidden="true"></i>}
                 </button>
@@ -291,6 +292,7 @@ export default function InvoiceProductPicker({
           <i className="bi bi-check-circle-fill" aria-hidden="true"></i>
           {selectedDetails.identifiers||"Product selected"}
           {selectedDetails.commercial&&<span>{selectedDetails.commercial}</span>}
+          {selectedDetails.inventoryStatus&&<span className={"invoice-product-picker-stock-status is-"+selectedDetails.inventoryStatusType}>{selectedDetails.inventoryStatus}</span>}
         </div>
       )}
       {value&&!selected&&!open&&(

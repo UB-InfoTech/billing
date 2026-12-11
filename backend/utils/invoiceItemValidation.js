@@ -23,6 +23,14 @@ function getInvoiceItemValidationError(items=[]){
       return prefix+"Choose a valid billing unit.";
     }
 
+    for(const [key,label] of [["quantity","Quantity"],["cut","Cut"],["MTR","Metres"]]){
+      const raw=item[key];
+      if(raw===null||raw===undefined||String(raw).trim()==="")continue;
+      const numeric=numberValue(raw);
+      if(numeric===null)return prefix+"Enter a valid "+label.toLowerCase()+".";
+      if(numeric<0)return prefix+label+" cannot be negative.";
+    }
+
     const enteredQuantity=numberValue(unit==="MTR"?item.MTR:item.quantity);
     if(enteredQuantity===null||enteredQuantity<=0){
       return prefix+"Enter a quantity greater than zero.";

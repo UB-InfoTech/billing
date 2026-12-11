@@ -8186,3 +8186,71 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 .invoice-product-picker-stock-status{font-size:11px;font-weight:700;line-height:1.35}
 .invoice-product-picker-stock-status.is-low{color:#946200!important}
 .invoice-product-picker-stock-status.is-out{color:#b42318!important}
+
+/* Quick navigation stays within the invoice detail screen. */
+.invoice-workspace-jump-nav{
+  position:sticky;
+  top:0;
+  z-index:12;
+  display:flex;
+  align-items:center;
+  gap:7px;
+  width:100%;
+  min-width:0;
+  margin:0 0 14px;
+  padding:9px 0 12px;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scrollbar-width:none;
+  background:rgba(243,246,250,.97);
+  border-bottom:1px solid #e2e8f0;
+  backdrop-filter:blur(8px);
+}
+.invoice-workspace-jump-nav::-webkit-scrollbar{display:none}
+.invoice-workspace-jump-nav a{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 auto;
+  min-height:36px;
+  padding:7px 12px;
+  border:1px solid #dfe6ee;
+  border-radius:9px;
+  background:#fff;
+  color:#51657a;
+  font-size:12px;
+  font-weight:650;
+  line-height:1.2;
+  text-decoration:none;
+  white-space:nowrap;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+.invoice-workspace-jump-nav a:hover,
+.invoice-workspace-jump-nav a:focus-visible{
+  border-color:#a9c4df;
+  background:#f0f6fc;
+  color:#245f98;
+  outline:none;
+}
+.invoice-workspace-jump-nav a:focus-visible{
+  box-shadow:0 0 0 3px rgba(42,119,190,.14);
+}
+.invoice-workspace [id^="invoice-workspace-"]{scroll-margin-top:70px}
+@media(max-width:767.98px){
+  .invoice-workspace-jump-nav{
+    gap:6px;
+    margin-bottom:11px;
+    padding:8px 0 10px;
+  }
+  .invoice-workspace-jump-nav a{
+    min-height:40px;
+    padding:8px 12px;
+    font-size:12px;
+  }
+}
+@media(prefers-reduced-motion:no-preference){
+  .invoice-view-body{scroll-behavior:smooth}
+}
+@media(prefers-reduced-motion:reduce){
+  .invoice-workspace-jump-nav a{transition:none}
+}

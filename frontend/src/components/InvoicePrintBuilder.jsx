@@ -648,13 +648,17 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
           detail:"The font files did not finish loading within "+assetReadiness.timeoutMs+" ms. Text fit and page breaks cannot be verified reliably yet. Printing is paused; use “Wait and recheck” to measure again after the fonts have had more time to load."
         });
       }
-      if(assetReadiness.timedOut&&assetReadiness.pendingImageCount>0){
+      const hasMeasuredIncompleteImage=warnings.some(issue=>
+        issue?.id?.startsWith("incomplete-image-")||
+        issue?.id?.startsWith("incomplete-invoice-background-")
+      );
+      if(assetReadiness.timedOut&&assetReadiness.pendingImageCount>0&&!hasMeasuredIncompleteImage){
         warnings.unshift({
           id:"invoice-preview-images-still-loading",
-          severity:"warning",
+          severity:"error",
           title:"Some invoice images are still loading",
           detail:assetReadiness.pendingImageCount+" image"+(assetReadiness.pendingImageCount===1?"":"s")+
-            " did not finish decoding within "+assetReadiness.timeoutMs+" ms. The preview was measured anyway; check the affected image before printing."
+            " did not finish decoding within "+assetReadiness.timeoutMs+" ms. Printing is paused until invoice images finish decoding. Wait and recheck the actual print preview."
         });
       }
       setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error"),measurementPages:measurements.pages});

@@ -68,5 +68,5 @@ test("customer picker exposes an accessible combobox and keeps option focus on t
   assert.ok(component.includes('role="option"'));
   assert.ok(component.includes("tabIndex={-1}"));
   assert.ok(component.includes("getInvoiceCustomerPickerKeyboardAction"));
-  assert.ok(component.includes("scrollIntoView?.({block:"nearest"})"));
+  assert.ok(component.includes('scrollIntoView?.({block:"nearest"})'));
 });

@@ -94,3 +94,40 @@ test("negative quantity, cut or metre components are rejected before saving",()=
   assert.equal(getInvoiceItemValidationIssue([validItem({quantity:"invalid"})]).fieldKey,"quantity");
   assert.equal(getInvoiceItemValidationIssue([validItem({cut:"",MTR:0,qtyUnit:"PCS"})]),null);
 });
+
+test("unchanged incomplete legacy invoice lines can still be saved",()=>{
+  const legacyItem={
+    _id:"legacy-line-1",
+    orderName:"",
+    productId:"",
+    designNumber:"",
+    qtyUnit:"PCS",
+    quantity:0,
+    cut:0,
+    MTR:0,
+    unitPrice:0,
+    shortPcs:0,
+    hsnCode:0
+  };
+  assert.equal(getInvoiceItemValidationIssue([legacyItem],[],[legacyItem]),null);
+  assert.equal(getInvoiceItemValidationIssue([{...legacyItem,_id:undefined}],[],[legacyItem])?.fieldKey,"orderName");
+});
+
+test("editing a legacy line activates current validation",()=>{
+  const legacyItem={
+    _id:"legacy-line-2",
+    orderName:"Historic item",
+    productId:"product-1",
+    designNumber:"OLD-1",
+    qtyUnit:"PCS",
+    quantity:0,
+    cut:0,
+    MTR:0,
+    unitPrice:0,
+    shortPcs:0,
+    hsnCode:0
+  };
+  assert.equal(getInvoiceItemValidationIssue([legacyItem],[],[legacyItem]),null);
+  const changed=getInvoiceItemValidationIssue([{...legacyItem,orderName:"Updated item"}],[],[legacyItem]);
+  assert.equal(changed?.fieldKey,"quantity");
+});

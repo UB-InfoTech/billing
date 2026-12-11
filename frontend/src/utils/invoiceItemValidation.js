@@ -6,6 +6,27 @@ const numericValue=value=>{
   return Number.isFinite(number)?number:null;
 };
 
+const NUMERIC_LINE_FIELDS=["quantity","cut","MTR","unitPrice","shortPcs","hsnCode"];
+const TEXT_LINE_FIELDS=["productId","orderName","designNumber"];
+
+const sameLegacyLineValue=(key,current,previous)=>{
+  if(key==="qtyUnit")return String(current||"PCS").trim().toUpperCase()===String(previous||"PCS").trim().toUpperCase();
+  if(NUMERIC_LINE_FIELDS.includes(key)){
+    const currentNumber=current===null||current===undefined||String(current).trim()===""?0:Number(current);
+    const previousNumber=previous===null||previous===undefined||String(previous).trim()===""?0:Number(previous);
+    return Number.isFinite(currentNumber)&&Number.isFinite(previousNumber)&&currentNumber===previousNumber;
+  }
+  return String(current??"")===String(previous??"");
+};
+
+const isUnchangedExistingInvoiceLine=(item,existingById)=>{
+  if(!item?._id)return false;
+  const previous=existingById.get(String(item._id));
+  if(!previous)return false;
+  return [...TEXT_LINE_FIELDS,"qtyUnit",...NUMERIC_LINE_FIELDS]
+    .every(key=>sameLegacyLineValue(key,item[key],previous[key]));
+};
+
 export function getInvoiceItemValidationIssue(items=[],products=[],existingItems=[]){
   if(!Array.isArray(items)||items.length===0){
     return {index:0,fieldKey:"orderName",message:"Add at least one product or service before saving this invoice."};
@@ -19,6 +40,7 @@ export function getInvoiceItemValidationIssue(items=[],products=[],existingItems
 
   for(let index=0;index<items.length;index+=1){
     const item=items[index]||{};
+    if(isUnchangedExistingInvoiceLine(item,existingById))continue;
     const prefix="Item "+(index+1)+": ";
     if(!String(item.orderName||"").trim()){
       return {index,fieldKey:"orderName",message:prefix+"Enter a product or service name."};

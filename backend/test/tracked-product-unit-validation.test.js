@@ -46,3 +46,14 @@ test("changing the product link or billing unit does not use the historical exce
     {_id:"line-1",productId:"product-1",qtyUnit:"PCS"}
   ).status,400);
 });
+
+test("changing quantities or rates on historical lines must follow the current stock unit",()=>{
+  const previous={_id:"line-2",productId:"product-1",qtyUnit:"PCS",quantity:10,cut:0,MTR:0,unitPrice:100,shortPcs:0};
+  const product={productName:"Fabric",stockUnit:"MTR",trackInventory:true};
+  const changedQuantity=getTrackedProductUnitError({...previous,quantity:12},product,previous);
+  const changedRate=getTrackedProductUnitError({...previous,unitPrice:125},product,previous);
+  const changedShortQuantity=getTrackedProductUnitError({...previous,shortPcs:1},product,previous);
+  assert.equal(changedQuantity.status,400);
+  assert.equal(changedRate.status,400);
+  assert.equal(changedShortQuantity.status,400);
+});

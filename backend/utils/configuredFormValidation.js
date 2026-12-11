@@ -482,7 +482,7 @@ const validateConfiguredFormValues=({
     }
     const previous=field.custom?existingCustom[field.key]:existing[field.key];
     const unchangedEmptyExistingValue=!validateAllValues
-      &&Boolean(existingValues)
+      &&Boolean(existingValues?._id||existingValues?.id)
       &&isEmpty(value)
       &&isEmpty(previous);
     if(state.visible&&state.required&&!state.disabled&&isEmpty(value)&&!unchangedEmptyExistingValue){

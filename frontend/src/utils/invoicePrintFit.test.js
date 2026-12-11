@@ -4,7 +4,7 @@ import { estimateInvoiceTextOverflow, getInvoiceMarginWarnings } from "./invoice
 
 test("text-fit warnings expose an actionable fix only when a safe font size is estimated", () => {
   const [warning] = estimateInvoiceTextOverflow([
-    { id: "customer-name", type: "text", text: "A very long customer name that needs multiple lines", x: 0, y: 0, w: 8, h: 2, fontSize: 14 }
+    { id: "customer-name", type: "text", text: "A very long customer name that needs multiple lines", x: 0, y: 0, w: 8, h: 8, fontSize: 14 }
   ]);
   assert.ok(warning);
   assert.equal(warning.fixAction, "fit-text");
@@ -28,4 +28,14 @@ test("unsupported paper and orientation are reported without unsafe automatic fi
   const warnings = getInvoiceMarginWarnings("A3", "sideways", {});
   assert.equal(warnings.find(warning => warning.id === "unsupported-paper-size").fixable, false);
   assert.equal(warnings.find(warning => warning.id === "unsupported-page-orientation").fixable, false);
+});
+
+test("text boxes too small to fit at the minimum font size do not offer an unsafe fix",()=>{
+  const [warning]=estimateInvoiceTextOverflow([
+    {id:"tiny-box",type:"text",text:"A very long customer name that needs multiple lines",x:0,y:0,w:8,h:2,fontSize:14}
+  ]);
+  assert.ok(warning);
+  assert.equal(warning.fixable,false);
+  assert.equal(warning.fixAction,undefined);
+  assert.equal(warning.suggestedFontSize,undefined);
 });

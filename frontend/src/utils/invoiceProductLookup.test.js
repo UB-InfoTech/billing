@@ -39,3 +39,10 @@ test("the lookup menu closes on an outside click and only fetches after two char
   assert.ok(picker.includes("needle.length<2"));
   assert.ok(picker.includes("window.setTimeout"));
 });
+
+test("product search shows feedback immediately and never leaves a permanent loading label",()=>{
+  assert.ok(picker.includes("setSearching(nextQuery.trim().length>=2)"));
+  assert.ok(picker.includes('value?"Selected product":"")'));
+  assert.ok(picker.includes("Saved product details are unavailable. Search and select the product again."));
+  assert.ok(picker.includes("setResults(null);\n        setSearching(false);"));
+});

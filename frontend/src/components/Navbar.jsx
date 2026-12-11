@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from "react";
+import React,{useEffect,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import {MODULE_CATALOG} from "../config/noCodeCatalog";
 import {NavLink,useLocation,useNavigate} from "react-router-dom";
@@ -21,6 +21,8 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
   const [userName,setUserName]=useState("");
   const [menuItems,setMenuItems]=useState(MENU_ITEMS);
   const [pageSearch,setPageSearch]=useState("");
+  const mobileToggleRef=useRef(null);
+  const sidebarRef=useRef(null);
 
   useEffect(()=>{
     try{
@@ -114,15 +116,49 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
 
   useEffect(()=>{
     if(!mobileOpen)return undefined;
+    const sidebar=sidebarRef.current;
+    if(!sidebar)return undefined;
     const previousOverflow=document.body.style.overflow;
+    const focusableSelector='a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+    const getFocusableElements=()=>Array.from(sidebar.querySelectorAll(focusableSelector)).filter(element=>
+      element.getClientRects().length>0&&element.getAttribute("aria-hidden")!=="true"
+    );
     document.body.style.overflow="hidden";
+    const initialFocus=getFocusableElements().find(element=>element.classList.contains("sidebar-mobile-close"))||getFocusableElements()[0];
+    if(initialFocus)initialFocus.focus();
+    else{
+      sidebar.setAttribute("tabindex","-1");
+      sidebar.focus();
+    }
     const handleKeyDown=event=>{
-      if(event.key==="Escape")setMobileOpen(false);
+      if(event.key==="Escape"){
+        event.preventDefault();
+        setMobileOpen(false);
+        return;
+      }
+      if(event.key!=="Tab")return;
+      const focusable=getFocusableElements();
+      if(!focusable.length){
+        event.preventDefault();
+        sidebar.focus();
+        return;
+      }
+      const first=focusable[0];
+      const last=focusable[focusable.length-1];
+      const active=document.activeElement;
+      if(event.shiftKey&&(active===first||!sidebar.contains(active))){
+        event.preventDefault();
+        last.focus();
+      }else if(!event.shiftKey&&(active===last||!sidebar.contains(active))){
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown",handleKeyDown);
     return()=>{
       document.body.style.overflow=previousOverflow;
       window.removeEventListener("keydown",handleKeyDown);
+      mobileToggleRef.current?.focus();
     };
   },[mobileOpen,setMobileOpen]);
 
@@ -143,6 +179,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
         <button
           type="button"
           className="sidebar-mobile-toggle"
+          ref={mobileToggleRef}
           onClick={()=>setMobileOpen(true)}
           aria-label="Open navigation"
           aria-expanded={mobileOpen}
@@ -163,7 +200,15 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
         <button type="button" className="sidebar-backdrop" onClick={closeMobile} aria-label="Close navigation"/>
       )}
 
-      <aside id="main-sidebar" className={"app-sidebar "+(collapsed?"is-collapsed ":"")+(mobileOpen?"is-mobile-open":"")}>
+      <aside
+        id="main-sidebar"
+        ref={sidebarRef}
+        role={mobileOpen?"dialog":undefined}
+        aria-modal={mobileOpen?"true":undefined}
+        aria-label={mobileOpen?"Main navigation":undefined}
+        tabIndex={mobileOpen?-1:undefined}
+        className={"app-sidebar "+(collapsed?"is-collapsed ":"")+(mobileOpen?"is-mobile-open":"")}
+      >
         <div className="sidebar-brand">
           <div className="sidebar-brand-mark"><i className="bi bi-grid-1x2-fill"/></div>
           <div className="sidebar-brand-text">
@@ -287,7 +332,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
         <NavLink to="/products" className={({isActive})=>"mobile-bottom-nav-link "+(isActive?"active":"")} onClick={closeMobile}>
           <i className="bi bi-box-seam" aria-hidden="true"/><span>Products</span>
         </NavLink>
-        <button type="button" className={"mobile-bottom-nav-link "+(isMoreActive?"active":"")} onClick={()=>setMobileOpen(true)} aria-expanded={mobileOpen}>
+        <button type="button" className={"mobile-bottom-nav-link "+(isMoreActive?"active":"")} onClick={()=>setMobileOpen(true)} aria-expanded={mobileOpen} aria-haspopup="dialog" aria-controls="main-sidebar">
           <i className="bi bi-grid" aria-hidden="true"/><span>More</span>
         </button>
       </nav>

@@ -8020,6 +8020,7 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 .invoice-item-summary-total{padding-left:14px;border-left:1px solid #dce5ef}
 .invoice-item-summary-total>strong{color:#1d65a4;font-size:17px}
 .invoice-item-summary-total>small{color:#75859a;font-size:10px;line-height:1.35}
+.invoice-item-summary-value>small{color:#75859a;font-size:10px;line-height:1.35;font-weight:500;overflow-wrap:anywhere}
 .invoice-create-body .invoice-item-section{min-width:0;margin-top:12px}
 .invoice-create-body .invoice-item-section-heading{margin-bottom:10px;color:#63758a;font-size:12px;font-weight:700}
 .invoice-create-body .card{border:1px solid #e0e7ef!important;border-radius:14px;box-shadow:0 2px 7px rgba(35,53,75,.025)!important}

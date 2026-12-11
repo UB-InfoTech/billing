@@ -31,6 +31,7 @@ const getInvoiceTotal = (order = {}) => {
         : 0;
 };
 import { useReactToPrint } from "react-to-print";
+import {formatInvoiceItemSummary} from "../utils/invoiceItemSummary";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 
 function Order2() {
@@ -2528,6 +2529,7 @@ const styles = {
                                                 <div className="card-body">
                                                     {subOrders.map((order,index)=>{
                                                         const itemValues={...order,...(order.customFields||{})};
+                                                        const lineSummary=formatInvoiceItemSummary(orderTotals.lines[index],order.unitPrice);
                                                         const itemFields=orderItemConfig.fields.filter(field=>getFieldState(field,itemValues).visible).sort((a,b)=>a.order-b.order);
                                                         const itemSections=groupFieldsBySection(itemFields);
                                                         const renderItemField=field=>(
@@ -2569,6 +2571,21 @@ const styles = {
                                                                         </div>
                                                                     </section>
                                                                 ))}
+                                                                <div className="invoice-item-line-summary" aria-label={`Calculated amount for item ${index+1}`}>
+                                                                    <div className="invoice-item-summary-value">
+                                                                        <span>Billable quantity</span>
+                                                                        <strong>{lineSummary.quantity}</strong>
+                                                                    </div>
+                                                                    <div className="invoice-item-summary-value">
+                                                                        <span>{lineSummary.rateLabel}</span>
+                                                                        <strong>{lineSummary.rate}</strong>
+                                                                    </div>
+                                                                    <div className="invoice-item-summary-value invoice-item-summary-total">
+                                                                        <span>Item total</span>
+                                                                        <strong>{lineSummary.amount}</strong>
+                                                                        {!lineSummary.isCalculated&&<small>Enter a quantity and rate to calculate.</small>}
+                                                                    </div>
+                                                                </div>
                                                             </div>
                                                         );
                                                     })}

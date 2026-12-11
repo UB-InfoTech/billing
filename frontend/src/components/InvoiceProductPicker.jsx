@@ -181,6 +181,7 @@ export default function InvoiceProductPicker({
           }}
           onChange={event=>{
             setQuery(event.target.value);
+            setResults(null);
             setActiveIndex(-1);
             setOpen(true);
             setSearchError("");

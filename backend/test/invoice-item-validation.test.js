@@ -1,5 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const orderRoute=fs.readFileSync(require.resolve("../routes/orderRoutes2"),"utf8");
 const {
  getInvoiceItemValidationError,
  assertValidInvoiceItemRows
@@ -50,4 +52,9 @@ test("invoice item validation reports the specific line and unit error",()=>{
   assert.match(error.message,/Item 1: Enter a quantity greater than zero/);
   return true;
  });
+});
+
+test("the invoice API validates normalized item rows on both creation and editing",()=>{
+ assert.ok(orderRoute.includes("assertValidInvoiceItemRows(body.subOrders)"));
+ assert.ok(orderRoute.includes("assertValidInvoiceItemRows(preparedItems)"));
 });

@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
+import {getInvoiceProductPickerKeyboardAction} from "../utils/invoiceProductPickerKeyboard.js";
 
 const normalize=value=>String(value??"").trim().toLocaleLowerCase();
 const productName=product=>String(product?.productName||"Unnamed product").trim();
@@ -120,39 +121,22 @@ export default function InvoiceProductPicker({
   };
 
   const keyDown=event=>{
-    if(event.key==="Escape"&&open){
-      event.preventDefault();
-      close();
-      return;
+    const action=getInvoiceProductPickerKeyboardAction({
+      key:event.key,
+      open,
+      activeIndex,
+      optionCount:options.length
+    });
+    if(!action)return;
+    event.preventDefault();
+    if(action.type==="close")close();
+    if(action.type==="open"){
+      setOpen(true);
+      setQuery("");
+      setActiveIndex(action.activeIndex);
     }
-    if(event.key==="ArrowDown"){
-      event.preventDefault();
-      if(!open){
-        setOpen(true);
-        setQuery("");
-        setActiveIndex(options.length?0:-1);
-        return;
-      }
-      setActiveIndex(current=>Math.min(options.length-1,current+1));
-      return;
-    }
-    if(event.key==="ArrowUp"){
-      event.preventDefault();
-      if(!open){
-        setOpen(true);
-        setQuery("");
-        setActiveIndex(options.length?options.length-1:-1);
-        return;
-      }
-      setActiveIndex(current=>current<=0?Math.max(0,options.length-1):current-1);
-      return;
-    }
-    if(event.key==="Enter"&&open){
-      if(activeIndex>=0&&options[activeIndex]){
-        event.preventDefault();
-        choose(options[activeIndex]);
-      }
-    }
+    if(action.type==="move")setActiveIndex(action.activeIndex);
+    if(action.type==="select")choose(options[action.index]);
   };
 
   const currentValue=open?query:(selected?productName(selected):(value?"Loading selected product…":""));

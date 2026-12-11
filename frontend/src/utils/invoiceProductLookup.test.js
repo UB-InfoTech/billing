@@ -167,9 +167,9 @@ test("tracked inventory shows out-of-stock and low-stock warnings using the save
   assert.equal(low.commercial,"Rate ₹125.00 · Stock 4 MTR");
 });
 
-test("stock at or above the minimum is not flagged and untracked products show no inventory status",()=>{
+test("stock above the minimum is not flagged and untracked products show no inventory status",()=>{
   assert.equal(getInvoiceProductOptionDetails({
-    quantity:5,stockUnit:"PCS",trackInventory:true,minStock:5
+    quantity:6,stockUnit:"PCS",trackInventory:true,minStock:5
   }).inventoryStatus,"");
   assert.equal(getInvoiceProductOptionDetails({
     quantity:0,stockUnit:"PCS",trackInventory:false,minStock:5

@@ -200,7 +200,7 @@ function Order2() {
             setCrmPrefillProductId("");
             return;
         }
-        const firstItem={...emptyOrderItem(),productId:product._id,orderName:product.productName||"",designNumber:product.designNo||"",unitPrice:Number(product.rate||0)};
+        const firstItem=applyInvoiceProductDefaults(emptyOrderItem(),product);
         setSubOrders([firstItem]);
         setFormData(previous=>({...previous,subOrders:[firstItem]}));
         setCrmPrefillProductId("");

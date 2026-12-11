@@ -57,6 +57,7 @@ test("invoice quantity, cut, metres, unit and short quantity fields are grouped 
   assert.ok(productAutoFill.some(mapping=>mapping.targetKey==="qtyUnit"&&mapping.sourceKey==="stockUnit"));
 });
 
-test("selected product unit remains an explicit inventory-aligned rule in the invoice form",()=>{
+test("selected product unit remains an explicit inventory-aligned rule in both invoice entry paths",()=>{
   assert.ok(orderPage.includes("applyInvoiceProductDefaults(next,record)"));
+  assert.ok(orderPage.includes("const firstItem=applyInvoiceProductDefaults(emptyOrderItem(),product)"));
 });

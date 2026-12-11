@@ -1518,11 +1518,11 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         const failed=image.broken;
         addWarning(warnings,{
           id:(failed?"broken":"incomplete")+"-invoice-background-"+pageNumber+"-"+imageIndex,
-          severity:"warning",
+          severity:failed?"warning":"error",
           title:failed?"The invoice background image could not be loaded":"The invoice background image is still loading",
           detail:failed
             ?"The imported invoice background is missing on page "+pageNumber+". Restore the image file or re-import the reference design before printing."
-            :"The imported invoice background has not finished loading on page "+pageNumber+". Reopen the preview and check it again before printing.",
+            :"The imported invoice background has not finished loading on page "+pageNumber+". Printing is paused until it finishes; wait and recheck the actual print preview.",
           pageNumber,
           blockId:"page-background"
         });
@@ -1921,11 +1921,11 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           const failed=image.broken;
           addWarning(warnings,{
             id:(failed?"broken-image-":"incomplete-image-")+pageNumber+"-"+block.id+"-"+imageIndex,
-            severity:"warning",
+            severity:failed?"warning":"error",
             title:failed?"An image could not be loaded":"An image is still loading",
             detail:failed
               ?(image.alt||blockName)+" is missing from page "+pageNumber+". Re-add the image or restore its source file."
-              :(image.alt||blockName)+" has not finished loading on page "+pageNumber+". Reopen the preview and check the image before printing.",
+              :(image.alt||blockName)+" has not finished loading on page "+pageNumber+". Printing is paused until it finishes; wait and recheck the actual print preview.",
             pageNumber,
             blockId:block.id,
             imageWidth:image.naturalWidth||0,

@@ -33,7 +33,7 @@ const getInvoiceTotal = (order = {}) => {
 };
 import { useReactToPrint } from "react-to-print";
 import {formatInvoiceItemSummary} from "../utils/invoiceItemSummary";
-import {getInvoiceItemValidationIssue} from "../utils/invoiceItemValidation";
+import {getInvoiceItemValidationIssue,isUnchangedExistingRequiredValue} from "../utils/invoiceItemValidation";
 import {createInvoiceItemRowKey,ensureInvoiceItemRowKeys,stripInvoiceItemRowKey} from "../utils/invoiceItemRowKeys.js";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 
@@ -734,15 +734,24 @@ function Order2() {
         // A rule can make an otherwise optional item field required at runtime,
         // so evaluate all non-calculated fields rather than filtering on the saved default.
         const requiredItemFields=orderItemConfig.fields.filter(field=>!field.formula);
-        const missingItem=subOrders.find(item=>requiredItemFields.some(field=>{
-            const state=getFieldState(field,{...item,...(item.customFields||{})});
-            return state.visible&&state.required&&!state.disabled&&String(configuredItemValue(item,field)??"").trim()==="";
-        }));
-        if(missingItem){
-            const missingField=requiredItemFields.find(field=>{
-                const state=getFieldState(field,{...missingItem,...(missingItem.customFields||{})});
-                return state.visible&&state.required&&!state.disabled&&String(configuredItemValue(missingItem,field)??"").trim()==="";
+        const savedItemsById=new Map((editingOrder?.subOrders||[]).filter(item=>item?._id).map(item=>[String(item._id),item]));
+        const getMissingRequiredItemField=item=>{
+            const existingItem=item?._id?savedItemsById.get(String(item._id)):null;
+            return requiredItemFields.find(field=>{
+                const state=getFieldState(field,{...item,...(item.customFields||{})});
+                const currentValue=configuredItemValue(item,field);
+                const previousValue=field.custom
+                    ?existingItem?.customFields?.[field.key]??existingItem?.[field.key]
+                    :existingItem?.[field.key];
+                const unchangedEmpty=isUnchangedExistingRequiredValue(currentValue,previousValue,Boolean(existingItem));
+                return state.visible&&state.required&&!state.disabled
+                    &&String(currentValue??"").trim()===""
+                    &&!unchangedEmpty;
             });
+        };
+        const missingItem=subOrders.find(item=>getMissingRequiredItemField(item));
+        if(missingItem){
+            const missingField=getMissingRequiredItemField(missingItem);
             setInvoiceFormError(`Please complete “${missingField?.label||"the item details"}” for the item before saving.`);
             focusInvoiceField(missingField?.key, subOrders.findIndex(item => item === missingItem));
             return;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {getInvoiceProductPickerKeyboardAction} from "./invoiceProductPickerKeyboard.js";
+import {getInvoiceProductPickerKeyboardAction,getInvoiceProductPickerMenuPlacement} from "./invoiceProductPickerKeyboard.js";
 
 test("ArrowDown and ArrowUp open the product list and activate a valid result",()=>{
   assert.deepEqual(getInvoiceProductPickerKeyboardAction({key:"ArrowDown",open:false,optionCount:3}),{type:"open",activeIndex:0});
@@ -27,13 +27,11 @@ test("Escape closes an open list and leaves closed lists alone",()=>{
 });
 
 test("the product menu opens upward when the input is near the viewport bottom",()=>{
- const {getInvoiceProductPickerMenuPlacement}=await import("./invoiceProductPickerKeyboard.js");
  assert.equal(getInvoiceProductPickerMenuPlacement({top:560,bottom:610,viewportHeight:640}),"up");
  assert.equal(getInvoiceProductPickerMenuPlacement({top:180,bottom:230,viewportHeight:640}),"down");
 });
 
 test("the product menu stays below when there is more room below than above",()=>{
- const {getInvoiceProductPickerMenuPlacement}=await import("./invoiceProductPickerKeyboard.js");
  assert.equal(getInvoiceProductPickerMenuPlacement({top:40,bottom:90,viewportHeight:640}),"down");
- assert.equal(getInvoiceProductPickerMenuPlacement({top:100,bottom:620,viewportHeight:640}),"down");
+ assert.equal(getInvoiceProductPickerMenuPlacement({top:10,bottom:620,viewportHeight:640}),"down");
 });

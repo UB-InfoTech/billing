@@ -1,4 +1,4 @@
-import React,{useEffect,useId,useMemo,useRef,useState} from "react";
+import React,{useCallback,useEffect,useId,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import ArithmeticInput from "./ArithmeticInput";
 import InvoiceProductPicker from "./InvoiceProductPicker";
@@ -58,9 +58,15 @@ export default function ConfiguredField({
     ),
     [selectedLookupValues,lookupRecords,lookupValueField]
   );
+  const searchProductRecords=useCallback(
+    query=>onLookupSearch
+      ?onLookupSearch(lookupResource,query,lookupSearchField)
+      :Promise.resolve([]),
+    [onLookupSearch,lookupResource,lookupSearchField]
+  );
 
   useEffect(()=>{
-    if(!lookupResource||lookupResource==="products"||!onLookupSearch||!missingSelectedIds.length)return;
+    if(!lookupResource||!onLookupSearch||!missingSelectedIds.length)return;
     onLookupSearch(lookupResource,"",lookupSearchField,missingSelectedIds).catch(()=>{});
   },[lookupResource,lookupSearchField,missingSelectedIds,onLookupSearch]);
 
@@ -184,7 +190,7 @@ export default function ConfiguredField({
           records={lookupRecords}
           valueField={lookupValueField}
           searchField={lookupSearchField}
-          onSearch={query=>onLookupSearch?.(lookupResource,query,lookupSearchField)}
+          onSearch={searchProductRecords}
           onSelect={record=>handleValue(record?.[lookupValueField]??"",record||null)}
           disabled={effectiveDisabled}
           readOnly={effectiveReadOnly}

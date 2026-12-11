@@ -51,6 +51,6 @@ test("product results flip upward when there is not enough room below the field"
   assert.ok(picker.includes("getInvoiceProductPickerMenuPlacement"));
   assert.ok(picker.includes('window.addEventListener("scroll",updatePlacement,true)'));
   assert.ok(picker.includes('menuPlacement==="up"?" is-open-up":""'));
-  const stylesheet=readFileSync(new URL("../../index.css",import.meta.url),"utf8");
+  const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
   assert.ok(stylesheet.includes(".invoice-product-picker-menu.is-open-up"));
 });

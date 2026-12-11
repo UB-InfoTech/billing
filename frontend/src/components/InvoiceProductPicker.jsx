@@ -241,12 +241,13 @@ export default function InvoiceProductPicker({
 
       {open&&(
         <div className={"invoice-product-picker-menu"+(menuPlacement==="up"?" is-open-up":"")}>
+          {searching&&(
+            <div className="invoice-product-picker-state" role="status" aria-live="polite">
+              <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Searching products…
+            </div>
+          )}
           <div id={id+"-list"} role="listbox" aria-label={label+" choices"}>
-            {searching?(
-              <div className="invoice-product-picker-state" role="status" aria-live="polite">
-                <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Searching products…
-              </div>
-            ):options.length?options.map((record,index)=>{
+            {!searching&&options.map((record,index)=>{
               const optionId=String(record?.[valueField]??"");
               const selectedOption=optionId===String(value??"");
               const details=productDetails(record);
@@ -275,14 +276,15 @@ export default function InvoiceProductPicker({
                   {selectedOption&&<i className="bi bi-check-circle-fill text-primary" aria-hidden="true"></i>}
                 </button>
               );
-            }):(
-              <div className="invoice-product-picker-state" role="status" aria-live="polite">
-                {query.trim().length===1?"Type one more character to search products."
-                  :query.trim().length>=2?"No matching product found. Try a product code, design number or barcode."
-                  :"Start typing to search, or choose a recently loaded product."}
-              </div>
-            )}
+            })}
           </div>
+          {!searching&&!options.length&&(
+            <div className="invoice-product-picker-state" role="status" aria-live="polite">
+              {query.trim().length===1?"Type one more character to search products."
+                :query.trim().length>=2?"No matching product found. Try a product code, design number or barcode."
+                :"Start typing to search, or choose a recently loaded product."}
+            </div>
+          )}
           {searchError&&<div className="invoice-product-picker-error" role="alert">{searchError}</div>}
         </div>
       )}

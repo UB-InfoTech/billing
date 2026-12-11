@@ -22,6 +22,7 @@ test("invoice item summary uses the same billable quantity and amount as invoice
     amount:"₹29,750.00",
     calculation:"10 PCS × 12 MTR = 120 MTR",
     deduction:"120 MTR − 1 MTR short = 119 MTR",
+    amountCalculation:"119 MTR × ₹250.00 = ₹29,750.00",
     isCalculated:true
   });
 });
@@ -40,6 +41,7 @@ test("invoice item amounts use Indian digit grouping and never display invalid n
     amount:"₹1,24,750.00",
     calculation:"1,000 PCS",
     deduction:"1,000 PCS − 2 PCS short = 998 PCS",
+    amountCalculation:"998 PCS × ₹125.00 = ₹1,24,750.00",
     isCalculated:true
   });
   assert.equal(formatInvoiceItemSummary({billableQty:Infinity,unit:"PCS",amount:NaN},"not a price").isCalculated,false);
@@ -49,6 +51,7 @@ test("zero quantity remains incomplete while a zero-priced non-empty line is sti
   const summary=formatInvoiceItemSummary({billableQty:0,unit:"PCS",amount:0},0);
   assert.equal(summary.quantity,"0 PCS");
   assert.equal(summary.amount,"₹0.00");
+  assert.equal(summary.amountCalculation,"");
   assert.equal(summary.isCalculated,false);
   assert.equal(formatInvoiceItemSummary({grossQuantity:5,billableQty:5,unit:"PCS",amount:0},0).isCalculated,true);
 });
@@ -58,6 +61,7 @@ test("each invoice item displays its billable quantity, rate and calculated line
   assert.ok(orderPage.includes("Billable quantity"));
   assert.ok(orderPage.includes("{lineSummary.rateLabel}"));
   assert.ok(orderPage.includes("{lineSummary.amount}"));
+  assert.ok(orderPage.includes("{lineSummary.amountCalculation}"));
   assert.ok(orderPage.includes("lineSummary.isCalculated"));
 });
 

@@ -102,3 +102,13 @@ export function getInvoiceItemValidationIssue(items=[],products=[],existingItems
   }
   return null;
 }
+
+const isEmptyRequiredValue=value=>value===null||value===undefined
+  ||(typeof value==="string"&&!value.trim())
+  ||(Array.isArray(value)&&value.length===0);
+
+export function isUnchangedExistingRequiredValue(currentValue,previousValue,hasExistingRecord=false){
+  return Boolean(hasExistingRecord)
+    &&isEmptyRequiredValue(currentValue)
+    &&isEmptyRequiredValue(previousValue);
+}

@@ -112,3 +112,19 @@ export function isUnchangedExistingRequiredValue(currentValue,previousValue,hasE
     &&isEmptyRequiredValue(currentValue)
     &&isEmptyRequiredValue(previousValue);
 }
+
+
+export function getInvoiceItemLiveIssue(item={},products=[],existingItems=[]){
+  const hasExistingItem=Boolean(item?._id);
+  const hasVisibleInput=[item?.orderName,item?.productId,item?.designNumber]
+    .some(value=>value!==null&&value!==undefined&&String(value).trim()!=="");
+  const hasNumericInput=["quantity","cut","MTR","unitPrice","shortPcs"]
+    .some(key=>{
+      const value=item?.[key];
+      if(value===null||value===undefined||String(value).trim()==="")return false;
+      const number=Number(value);
+      return !Number.isFinite(number)||number!==0;
+    });
+  if(!hasExistingItem&&!hasVisibleInput&&!hasNumericInput)return null;
+  return getInvoiceItemValidationIssue([item],products,existingItems);
+}

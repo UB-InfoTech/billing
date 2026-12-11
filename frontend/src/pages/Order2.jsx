@@ -472,8 +472,10 @@ function Order2() {
         if(record&&field?.dataSource?.resource==="products"){
             next.productId=record._id||null;
             next.orderName=record.productName||next.orderName;
-            if(record.rate!==undefined)next.unitPrice=record.rate;
-            if(record.designNo)next.designNumber=record.designNo;
+            next.unitPrice=record.rate??"";
+            next.designNumber=record.designNo||"";
+            const stockUnit=String(record.stockUnit||"PCS").toUpperCase();
+            next.qtyUnit=["PCS","MTR"].includes(stockUnit)?stockUnit:"PCS";
         }
 
         next=applyFormulas(orderItemConfig.fields,next);

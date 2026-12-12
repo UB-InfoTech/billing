@@ -55,6 +55,7 @@ export function buildClientCollectionReminder(item,dueAt,now=new Date()){
  const amount=safeAmount(item.due).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
  return {
   type:"follow_up",
+  relatedOrderId:String(item.orderId),
   subject:("Collect payment for "+reference).slice(0,160),
   description:"Outstanding balance: ₹"+amount+". Follow up with the customer about the pending payment for "+reference+".",
   dueAt:dueDate.toISOString()

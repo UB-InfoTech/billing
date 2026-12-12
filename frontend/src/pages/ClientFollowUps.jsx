@@ -203,6 +203,7 @@ export default function ClientFollowUps(){
     <div className="client-followup-actions">
      {phone&&<a className="btn btn-sm btn-light border client-followup-contact" href={"tel:"+phone.telephone} aria-label={"Call "+relatedName} title="Call"><i className="bi bi-telephone"></i></a>}
      {phone&&<a className="btn btn-sm btn-light border client-followup-contact" href={"https://wa.me/"+phone.whatsapp} target="_blank" rel="noopener noreferrer" aria-label={"Message "+relatedName+" on WhatsApp"} title="WhatsApp"><i className="bi bi-whatsapp"></i></a>}
+     {item.relatedOrderId&&<button type="button" className="btn btn-sm btn-light border" onClick={()=>navigate("/orders?openInvoice="+encodeURIComponent(item.relatedOrderId))}><i className="bi bi-receipt me-1" aria-hidden="true"></i>Open invoice</button>}
      <button type="button" className="btn btn-sm btn-light border" disabled={savingId===String(item._id)} onClick={()=>openEdit(item)}>Edit</button>
      {item.status==="completed"
       ?<button type="button" className="btn btn-sm btn-light border" disabled={savingId===String(item._id)} onClick={()=>updateStatus(item,"open")}>Reopen</button>

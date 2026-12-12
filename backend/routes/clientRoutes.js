@@ -174,7 +174,7 @@ router.get("/follow-ups",auth,async(req,res)=>{
         {$match:base},
         {$project:{
           _id:1,type:1,subject:1,description:1,occurredAt:1,dueAt:1,status:1,
-          completedAt:1,createdAt:1,updatedAt:1,clientId:1,
+          completedAt:1,createdAt:1,updatedAt:1,clientId:1,relatedOrderId:1,
           dealId:{$literal:null},recordType:{$literal:"customer"}
         }},
         {$unionWith:{
@@ -224,7 +224,7 @@ router.get("/follow-ups",auth,async(req,res)=>{
       }
       const client=linkedClientMap.get(String(item.clientId));
       if(!client)return [];
-      return [{...item,clientId:String(item.clientId),client}];
+      return [{...item,clientId:String(item.clientId),relatedOrderId:item.relatedOrderId?String(item.relatedOrderId):"",client}];
     });
     const summary=Object.keys(clientSummary).reduce((result,key)=>{
       result[key]=clientSummary[key]+dealSummary[key];
@@ -646,9 +646,20 @@ router.post("/:id/activities",auth,async(req,res)=>{
    return res.status(400).json({message:"Enter a valid activity date."});
   }
   const isFollowUp=["task","follow_up"].includes(type);
+  let relatedOrderId=null;
+  if(req.body?.relatedOrderId){
+   if(!isFollowUp)return res.status(400).json({message:"Only a task or follow-up can be linked to an invoice."});
+   if(!mongoose.isValidObjectId(req.body.relatedOrderId))return res.status(400).json({message:"Choose a valid invoice."});
+   const linkedInvoice=await Order.findOne({
+    _id:req.body.relatedOrderId,clientId:client._id,createdBy:owner(req),
+    status:{$ne:"Cancelled"},dueAmount:{$gt:0}
+   }).select("_id");
+   if(!linkedInvoice)return res.status(404).json({message:"This unpaid invoice could not be found for the selected customer."});
+   relatedOrderId=linkedInvoice._id;
+  }
   const activity=await ClientActivity.create({
    clientId:client._id,createdBy:owner(req),type,subject,description,occurredAt,
-   dueAt:isFollowUp?dueAt:null,status:isFollowUp?"open":"completed"
+   dueAt:isFollowUp?dueAt:null,relatedOrderId,status:isFollowUp?"open":"completed"
   });
   return res.status(201).json(activity);
  }catch(error){return res.status(400).json({message:error.message||"Unable to save this activity."});}

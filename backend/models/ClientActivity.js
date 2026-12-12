@@ -2,6 +2,7 @@ const mongoose=require("mongoose");
 
 const clientActivitySchema=new mongoose.Schema({
   clientId:{type:mongoose.Schema.Types.ObjectId,ref:"Client",required:true,index:true},
+  relatedOrderId:{type:mongoose.Schema.Types.ObjectId,ref:"Order2",default:null,index:true},
   createdBy:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true,index:true},
   type:{type:String,enum:["note","call","email","meeting","follow_up","task","whatsapp","profile_update","other"],required:true},
   subject:{type:String,required:true,trim:true,maxlength:160},

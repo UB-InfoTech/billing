@@ -13,6 +13,8 @@ import {
 
 const panel=readFileSync(new URL("../components/ClientBillingPanel.jsx",import.meta.url),"utf8");
 const styles=readFileSync(new URL("../components/ClientBillingPanel.css",import.meta.url),"utf8");
+const followUps=readFileSync(new URL("../pages/ClientFollowUps.jsx",import.meta.url),"utf8");
+const customerTimeline=readFileSync(new URL("../components/ClientActivityPanel.jsx",import.meta.url),"utf8");
 
 const entries=[
  {type:"Invoice",orderNumber:"INV-100",amount:1200,paid:500,due:700,orderStatus:"Pending",date:"2026-12-01",paymentTerms:"Advance"},
@@ -161,6 +163,7 @@ test("collection reminder includes the invoice reference and exact outstanding a
  const reminder=buildClientCollectionReminder(item,"2026-12-13T10:00",new Date(2026,11,12,15,30));
  assert.deepEqual(reminder,{
   type:"follow_up",
+  relatedOrderId:"order-1",
   subject:"Collect payment for invoice INV-100",
   description:"Outstanding balance: ₹1,234.50. Follow up with the customer about the pending payment for invoice INV-100.",
   dueAt:new Date(2026,11,13,10,0).toISOString()
@@ -186,4 +189,11 @@ test("customer billing offers collection reminders and links saved tasks to the 
  assert.ok(panel.includes('navigate("/follow-ups")'));
  assert.ok(styles.includes(".client-billing-reminder-form"));
  assert.ok(styles.includes("@media(max-width:600px){.client-billing-reminder-form"));
+});
+
+test("collection reminder tasks retain an invoice link in Follow-ups and customer activity",()=>{
+ assert.ok(followUps.includes('item.relatedOrderId&&<button'));
+ assert.ok(followUps.includes('navigate("/orders?openInvoice="+encodeURIComponent(item.relatedOrderId))'));
+ assert.ok(customerTimeline.includes('navigate("/orders?openInvoice="+encodeURIComponent(activity.relatedOrderId))'));
+ assert.ok(customerTimeline.includes("Boolean(activity.relatedOrderId)"));
 });

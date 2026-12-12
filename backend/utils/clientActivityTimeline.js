@@ -22,7 +22,8 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
    status:entry.status||"",
    dueAt:validDate(entry.dueAt),
    canUpdateStatus:Boolean(entry.canUpdateStatus),
-   dealId:entry.dealId?String(entry.dealId):""
+   dealId:entry.dealId?String(entry.dealId):"",
+   relatedOrderId:entry.relatedOrderId?String(entry.relatedOrderId):"
   });
  };
  if(client?.createdAt)add({
@@ -34,7 +35,7 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
   id:"manual-"+String(activity._id),source:"manual",sourceId:activity._id,type:activity.type,
   category:activity.type==="profile_update"?"account":["task","follow_up"].includes(activity.type)?"follow_up":"interaction",
   title:activity.subject,description:activity.description,
-  occurredAt:activity.occurredAt||activity.createdAt,dueAt:activity.dueAt,
+  occurredAt:activity.occurredAt||activity.createdAt,dueAt:activity.dueAt,relatedOrderId:activity.relatedOrderId,
   status:activity.status,canUpdateStatus:["task","follow_up"].includes(activity.type)
  });
 

@@ -189,6 +189,10 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  };
 
  const openLinkedRecord=activity=>{
+  if(activity.relatedOrderId){
+   navigate("/orders?openInvoice="+encodeURIComponent(activity.relatedOrderId));
+   return;
+  }
   const id=encodeURIComponent(activity.sourceId||"");
   if(!id)return;
   if(activity.source==="invoice"||activity.source==="payment")navigate("/orders?openInvoice="+id);
@@ -295,7 +299,8 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
        const updateKey=String(activity.source)+":"+String(activity.sourceId||"");
        const isUpdating=updatingIds.includes(updateKey);
        const statusLabel=activity.status==="completed"?"Done":activity.status==="cancelled"?"Cancelled":"To do";
-       const linked=["invoice","payment","credit_note","calendar","expense","deal"].includes(activity.source)&&Boolean(activity.sourceId)
+       const linked=Boolean(activity.relatedOrderId)
+        ||["invoice","payment","credit_note","calendar","expense","deal"].includes(activity.source)&&Boolean(activity.sourceId)
         ||activity.source==="deal_activity"&&Boolean(activity.dealId);
        return (
         <article className="client-activity-entry" key={activity.id}>

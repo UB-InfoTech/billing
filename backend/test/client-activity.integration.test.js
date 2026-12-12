@@ -8,6 +8,7 @@ process.env.JWT_SECRET ||= "client-activity-integration-tests-only-secret";
 const app=require("../server");
 const Client=require("../models/Client");
 const ClientActivity=require("../models/ClientActivity");
+const Order=require("../models/Order2");
 const CalendarEvent=require("../models/Calendar");
 
 const mongoUri=process.env.MONGO_URI;
@@ -19,9 +20,11 @@ test("client activity APIs preserve business ownership and allow task completion
  let ownerId;
  let otherOwnerId;
  let clientId;
+ let otherClientId;
+ let invoiceId;
  try{
   await mongoose.connect(mongoUri,{serverSelectionTimeoutMS:10000});
-  await Promise.all([Client.init(),ClientActivity.init()]);
+  await Promise.all([Client.init(),ClientActivity.init(),Order.init()]);
   ownerId=new mongoose.Types.ObjectId();
   otherOwnerId=new mongoose.Types.ObjectId();
   const ownerToken=jwt.sign({user:{id:String(ownerId)}},process.env.JWT_SECRET);
@@ -33,6 +36,18 @@ test("client activity APIs preserve business ownership and allow task completion
    createdBy:ownerId
   });
   clientId=client._id;
+  const otherClient=await Client.create({
+   name:"Other Activity Integration "+suffix,
+   companyName:"Other Activity Integration Business "+suffix,
+   createdBy:ownerId
+  });
+  otherClientId=otherClient._id;
+  const invoice=await Order.create({
+   orderNumber:"INV-ACT-"+suffix,orderDate:new Date(),clientId,createdBy:ownerId,
+   status:"Pending",subOrders:[{quantity:1,unitPrice:100}],taxPercentage:0,discountRate:0
+  });
+  invoiceId=invoice._id;
+  assert.equal(invoice.dueAmount,100);
 
   server=app.listen(0,"127.0.0.1");
   await new Promise((resolve,reject)=>{
@@ -74,10 +89,11 @@ test("client activity APIs preserve business ownership and allow task completion
 
   const createTask=await request("/clients/"+clientId+"/activities",{
    method:"POST",
-   body:{type:"task",subject:"Send quotation",dueAt:"2026-12-01T10:00:00.000Z"}
+   body:{type:"task",subject:"Send quotation",dueAt:"2026-12-01T10:00:00.000Z",relatedOrderId:invoiceId}
   });
   assert.equal(createTask.response.status,201,JSON.stringify(createTask.payload));
   assert.equal(createTask.payload.status,"open");
+  assert.equal(String(createTask.payload.relatedOrderId),String(invoiceId));
 
   const rescheduledAt=new Date(Date.now()+3*60*60*1000).toISOString();
   const editTask=await request("/clients/"+clientId+"/activities/"+createTask.payload._id,{
@@ -96,7 +112,17 @@ test("client activity APIs preserve business ownership and allow task completion
   const followUpList=await request("/clients/follow-ups?status=open&bucket=all");
   assert.equal(followUpList.response.status,200,JSON.stringify(followUpList.payload));
   assert.ok(followUpList.payload.activities.some(item=>item.subject==="Send updated quotation"));
+  const linkedFollowUp=followUpList.payload.activities.find(item=>item.subject==="Send updated quotation");
+  assert.equal(String(linkedFollowUp.relatedOrderId),String(invoiceId));
   assert.ok(followUpList.payload.activities.some(item=>String(item.client?._id||item.clientId)===String(clientId)));
+  const wrongCustomerLink=await request("/clients/"+otherClientId+"/activities",{
+   method:"POST",body:{type:"follow_up",subject:"Wrong invoice link",relatedOrderId:invoiceId}
+  });
+  assert.equal(wrongCustomerLink.response.status,404);
+  const invalidInvoiceLink=await request("/clients/"+clientId+"/activities",{
+   method:"POST",body:{type:"follow_up",subject:"Invalid invoice link",relatedOrderId:"not-an-id"}
+  });
+  assert.equal(invalidInvoiceLink.response.status,400);
   assert.equal(followUpList.payload.summary.open,1);
   const hiddenFollowUps=await request("/clients/follow-ups?status=open",{token:otherToken});
   assert.equal(hiddenFollowUps.response.status,200);
@@ -118,6 +144,7 @@ test("client activity APIs preserve business ownership and allow task completion
   const task=list.payload.activities.find(item=>item.title==="Send updated quotation");
   assert.ok(task);
   assert.equal(task.canUpdateStatus,true);
+  assert.equal(task.relatedOrderId,String(invoiceId));
 
   const complete=await request("/clients/"+clientId+"/activities/"+createTask.payload._id,{
    method:"PATCH",body:{status:"completed"}
@@ -157,6 +184,7 @@ test("client activity APIs preserve business ownership and allow task completion
   if(server)await new Promise(resolve=>server.close(resolve));
   if(ownerId){
    await ClientActivity.deleteMany({createdBy:ownerId});
+   await Order.deleteMany({createdBy:ownerId});
    await CalendarEvent.deleteMany({createdBy:ownerId});
    await Client.deleteMany({createdBy:ownerId,name:/Activity Integration/});
   }

@@ -48,8 +48,13 @@ test("outstanding invoice detail shows the existing payment-term due date or ove
   assert.ok(orderPage.includes("date:viewingOrder?.orderDate||viewingOrder?.createdAt"));
   assert.ok(orderPage.includes("paymentTerms:viewingOrder?.paymentTerms"));
   assert.ok(orderPage.includes("getClientInvoiceDueStatus({"));
-  assert.ok(orderPage.includes('className={"invoice-workspace-due-hint "+(viewingInvoiceDueStatus.isOverdue?"is-overdue":"")}'));
+  assert.ok(orderPage.includes("viewingInvoiceDueStatus.isOverdue"));
+  assert.ok(orderPage.includes("viewingInvoiceDueStatus.isDueToday"));
+  assert.ok(orderPage.includes('"Due today"'));
+  assert.ok(orderPage.includes('"Overdue by "+viewingInvoiceDueStatus.daysOverdue'));
+  assert.ok(orderPage.includes('viewingInvoiceDueStatus.isDueToday?"is-due-today"'));
   assert.ok(stylesheet.includes(".invoice-workspace-due-hint.is-overdue{"));
+  assert.ok(stylesheet.includes(".invoice-workspace-due-hint.is-due-today{"));
 });
 
 test("payment history never shows a zero total while loading or after a failed request",()=>{

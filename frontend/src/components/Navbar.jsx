@@ -176,7 +176,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
 
   return(
     <>
-      <header className="mobile-appbar">
+      <header className="mobile-appbar" inert={mobileOpen} aria-hidden={mobileOpen}>
         <button
           type="button"
           className="sidebar-mobile-toggle"
@@ -320,7 +320,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
         </div>
       </aside>
 
-      <nav className="mobile-bottom-nav" aria-label="Quick navigation">
+      <nav className="mobile-bottom-nav" aria-label="Quick navigation" inert={mobileOpen} aria-hidden={mobileOpen}>
         <NavLink to="/dashboard" end className={({isActive})=>"mobile-bottom-nav-link "+(isActive?"active":"")} onClick={closeMobile}>
           <i className="bi bi-house-door" aria-hidden="true"/><span>Home</span>
         </NavLink>

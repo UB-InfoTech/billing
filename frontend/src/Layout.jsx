@@ -23,7 +23,7 @@ export default function Layout(){
         mobileOpen={mobileOpen}
         setMobileOpen={setMobileOpen}
       />
-      <main className="app-main">
+      <main className="app-main" inert={mobileOpen} aria-hidden={mobileOpen}>
         <div key={location.pathname} className="page-transition">
           <Outlet/>
         </div>

@@ -271,7 +271,12 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(text("invoice-details-label","INVOICE DETAILS",64.3,landscape?23.3:26.1,29,2,{
     fontSize:9.5,bold:true,color:preset.accent,letterSpacing:.3
   }));
-  const metaRows=isSplit?[
+  const metaRows=compact?[
+    ["invoice-no","invoice_no"],
+    ["invoice-date","invoice_date"],
+    ["due-date","due_date"],
+    ["payment-terms","payment_terms"]
+  ]:isSplit?[
     ["due-date","due_date"],
     ["payment-terms","payment_terms"],
     ["challan-no","challan_no"],
@@ -285,10 +290,15 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     ["eway-bill","eway_bill"]
   ];
   metaRows.forEach(([fieldId,fieldKey],index)=>{
-    const rowY=landscape?25.5+index*(isSplit?2.55:1.95):28.5+index*2.15;
-    blocks.push(field(fieldId,fieldKey,64.3,rowY,29,landscape?1.8:1.95,{
-      fontSize:landscape?10.0:10.5,color:preset.deep,bold:index===0
-    }));
+    const rowY=compact
+      ?28.5+index*3.15
+      :landscape?25.5+index*(isSplit?2.55:1.95):28.5+index*2.15;
+    const fieldOptions={
+      fontSize:compact?9.6:landscape?10.0:10.5,
+      color:preset.deep,bold:index===0,
+      ...(compact&&fieldKey==="payment_terms"?{label:"Terms"}:{})
+    };
+    blocks.push(field(fieldId,fieldKey,64.3,rowY,29,compact?2.4:landscape?1.8:1.95,fieldOptions));
   });
 
   const caption=preset.key==="embroidery-job-work"?"EMBROIDERY & JOB WORK DETAILS":
@@ -312,7 +322,12 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   const totalsPanelHeight=Math.max(10,footerHeight-3.6);
   const totalsTop=footerTop+.2;
   const totalsBlockTop=footerTop+.6;
-  const signatureTop=footerTop+footerHeight-2.35;
+  const signatureHeight=compact?2.3:1.9;
+  const signatureTop=footerTop+footerHeight-signatureHeight-.45;
+  const signatureX=compact?55:64;
+  const signatureWidth=compact?40:31;
+  const signatureRuleX=compact?63:70;
+  const signatureRuleWidth=compact?32:22;
   const termsHeight=Math.max(2.5,signatureTop-termsTop-1.8);
 
   blocks.push(field("amount-in-words","amount_words",5.5,wordsTop,54,3.7,{
@@ -331,9 +346,9 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     borderColor:preset.border,borderWidth:.5,borderRadius:preset.header==="minimal"?1:2
   }));
   blocks.push(totals("invoice-totals",64,totalsBlockTop,29,totalsPanelHeight-.7,preset,compact?10.8:landscape?11:11.2));
-  blocks.push(line("signature-rule",70,signatureTop-.7,22,preset.border));
-  blocks.push(field("signature","signature",64,signatureTop,31,1.9,{
-    fontSize:9.8,bold:true,align:"right",color:preset.deep,showLabel:false,fontFamily:brandFont
+  blocks.push(line("signature-rule",signatureRuleX,signatureTop-.7,signatureRuleWidth,preset.border));
+  blocks.push(field("signature","signature",signatureX,signatureTop,signatureWidth,signatureHeight,{
+    fontSize:compact?9.1:9.8,bold:true,align:"right",color:preset.deep,showLabel:false,fontFamily:brandFont
   }));
 
   return {

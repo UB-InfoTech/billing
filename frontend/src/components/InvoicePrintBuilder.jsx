@@ -272,7 +272,7 @@ function renderTemplateThumbnail(preset){
   );
 }
 
-export default function InvoicePrintBuilder({design,onChange,onSave,onClose,saving=false,saveError=""}){
+export default function InvoicePrintBuilder({design,onChange,onSave,onClose,backButtonRef,saving=false,saveError=""}){
   const [localDesign,setLocalDesign]=useState(()=>design&&Array.isArray(design.templates)&&design.templates.length?design:makeInitialDesign());
   const [selectedBlockId,setSelectedBlockId]=useState("business-name");
   const [selectedBlockIds,setSelectedBlockIds]=useState(["business-name"]);
@@ -2623,7 +2623,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       <div className="invoice-builder-app">
         <header className="invoice-builder-topbar">
           <div className="invoice-builder-brand">
-            <button type="button" className="btn btn-light border" onClick={onClose} disabled={saving||uploading} title={saving?"Wait for the invoice design to finish saving":uploading?"Wait for the design to finish importing":"Return to invoice settings"}><i className="bi bi-arrow-left me-1"></i>Back</button>
+            <button ref={backButtonRef} type="button" className="btn btn-light border" onClick={onClose} disabled={saving||uploading} title={saving?"Wait for the invoice design to finish saving":uploading?"Wait for the design to finish importing":"Return to invoice settings"}><i className="bi bi-arrow-left me-1"></i>Back</button>
             <div><strong>Invoice design builder</strong><small>Import a design, position invoice details, then check the print preview</small></div>
           </div>
           <div className="invoice-builder-top-actions">

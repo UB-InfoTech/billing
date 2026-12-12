@@ -157,6 +157,9 @@ export default function Settings(){
   const [invoiceBuilderOpen,setInvoiceBuilderOpen]=useState(false);
   const [invoiceDiscardPending,setInvoiceDiscardPending]=useState(false);
   const invoiceSavedDesignRef=React.useRef(null);
+  const invoiceDiscardDialogRef=React.useRef(null);
+  const invoiceBuilderBackButtonRef=React.useRef(null);
+  const invoiceDiscardWasPendingRef=React.useRef(false);
   const [invoiceDragKey,setInvoiceDragKey]=useState(null);
   const [reportConfig,setReportConfig]=useState(null);
   const [reportLoading,setReportLoading]=useState(true);
@@ -419,6 +422,45 @@ export default function Settings(){
     window.addEventListener("beforeunload",warnBeforeLeaving);
     return ()=>window.removeEventListener("beforeunload",warnBeforeLeaving);
   },[invoiceBuilderOpen,invoiceConfig?.design]);
+
+  useEffect(()=>{
+    if(invoiceDiscardPending){
+      const dialog=invoiceDiscardDialogRef.current;
+      dialog?.querySelector("[data-invoice-discard-initial-focus]")?.focus();
+      invoiceDiscardWasPendingRef.current=true;
+      const handleDialogKeyDown=event=>{
+        if(event.key==="Escape"){
+          event.preventDefault();
+          event.stopPropagation();
+          setInvoiceDiscardPending(false);
+          return;
+        }
+        if(event.key!=="Tab"||!dialog)return;
+        const focusable=Array.from(dialog.querySelectorAll(
+          'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+        ));
+        if(!focusable.length)return;
+        const first=focusable[0];
+        const last=focusable[focusable.length-1];
+        if(!dialog.contains(document.activeElement)){
+          event.preventDefault();
+          first.focus();
+        }else if(event.shiftKey&&document.activeElement===first){
+          event.preventDefault();
+          last.focus();
+        }else if(!event.shiftKey&&document.activeElement===last){
+          event.preventDefault();
+          first.focus();
+        }
+      };
+      window.addEventListener("keydown",handleDialogKeyDown);
+      return ()=>window.removeEventListener("keydown",handleDialogKeyDown);
+    }
+    if(invoiceDiscardWasPendingRef.current&&invoiceBuilderOpen){
+      invoiceBuilderBackButtonRef.current?.focus();
+    }
+    invoiceDiscardWasPendingRef.current=false;
+  },[invoiceDiscardPending,invoiceBuilderOpen]);
 
 
   const moveInvoiceColumn=(source,target)=>{
@@ -1278,6 +1320,7 @@ export default function Settings(){
         }>
           <InvoicePrintBuilder
             design={invoiceConfig.design}
+            backButtonRef={invoiceBuilderBackButtonRef}
             saving={invoiceSaving}
             saveError={invoiceError}
             onChange={design=>setInvoiceConfig(previous=>({...previous,design}))}
@@ -1302,7 +1345,7 @@ export default function Settings(){
       )}
 
        {invoiceDiscardPending&&(
-         <div className="modal d-block" role="alertdialog" aria-modal="true"
+         <div ref={invoiceDiscardDialogRef} className="modal d-block" role="alertdialog" aria-modal="true"
            aria-labelledby="invoice-builder-discard-title"
            aria-describedby="invoice-builder-discard-description"
            style={{zIndex:1800,background:"rgba(15,23,42,.56)"}}
@@ -1320,7 +1363,7 @@ export default function Settings(){
                  </p>
                </div>
                <div className="modal-footer border-0 pt-0">
-                 <button type="button" className="btn btn-light border" onClick={()=>setInvoiceDiscardPending(false)}>Keep editing</button>
+                 <button type="button" className="btn btn-light border" data-invoice-discard-initial-focus="true" onClick={()=>setInvoiceDiscardPending(false)}>Keep editing</button>
                  <button type="button" className="btn btn-danger" onClick={discardInvoiceBuilderChanges}>Discard changes</button>
                </div>
              </div>

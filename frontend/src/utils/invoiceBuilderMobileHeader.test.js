@@ -102,3 +102,16 @@ test("the invoice designer freezes editing during every save and import and anno
   assert.ok(styles.includes(".invoice-builder-busy-shield{"));
   assert.ok(styles.includes("position:fixed;inset:0;z-index:1085;"));
 });
+test("global keyboard shortcuts cannot mutate invoice design during save or any import",()=>{
+  const start=builder.indexOf("const handleShortcut=event=>{");
+  const end=builder.indexOf('window.addEventListener("keydown",handleShortcut)',start);
+  const handler=builder.slice(start,end);
+  assert.ok(handler.includes("const busy=shortcuts.saving||shortcuts.uploading||shortcuts.htmlImporting||shortcuts.elementImageLoading;"));
+  assert.ok(handler.includes("if(!busy)shortcuts.save();"));
+  assert.ok(handler.includes("if(busy)return;"));
+  assert.ok(handler.indexOf("if(busy)return;")<handler.indexOf('if(action==="undo")'));
+  assert.ok(handler.indexOf("if(busy)return;")<handler.indexOf('if(action==="redo")'));
+  assert.ok(handler.indexOf("if(busy)return;")<handler.indexOf('if(action==="duplicate")'));
+  assert.ok(handler.indexOf("if(busy)return;")<handler.indexOf('if(action==="delete")'));
+  assert.ok(builder.includes("htmlImporting,\n    elementImageLoading"));
+});

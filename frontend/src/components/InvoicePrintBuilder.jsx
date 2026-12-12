@@ -1161,6 +1161,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       if(event.target.closest("input,textarea,select,[contenteditable=true]"))return;
       const shortcuts=shortcutActionsRef.current;
       if(!shortcuts)return;
+      const busy=shortcuts.saving||shortcuts.uploading||shortcuts.htmlImporting||shortcuts.elementImageLoading;
       const action=getInvoiceBuilderShortcutAction(event,{
         snapToGrid:shortcuts.snapToGrid,
         snapGridStep:shortcuts.snapGridStep
@@ -1168,9 +1169,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       if(!action)return;
       if(action==="save"){
         event.preventDefault();
-        if(!shortcuts.saving&&!shortcuts.uploading)shortcuts.save();
+        if(!busy)shortcuts.save();
         return;
       }
+      if(busy)return;
       if(action==="undo"){
         event.preventDefault();
         shortcuts.undo();
@@ -2571,7 +2573,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     nudgeSelectedBlocks,
     save:()=>onSave?.({...localDesign,enabled:true}),
     saving,
-    uploading
+    uploading,
+    htmlImporting,
+    elementImageLoading
   };
 
   const renderMobileNudgeControls=()=>selectedBlockId&&(

@@ -104,6 +104,20 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.equal(editTask.payload.description,"Include the revised delivery terms.");
   assert.equal(new Date(editTask.payload.dueAt).toISOString(),rescheduledAt);
 
+  const manualFollowUp=await request("/clients/"+clientId+"/activities",{
+   method:"POST",body:{
+    type:"follow_up",subject:"Manually managed invoice follow-up",
+    dueAt:new Date(Date.now()+6*60*60*1000).toISOString(),relatedOrderId:invoiceId
+   }
+  });
+  assert.equal(manualFollowUp.response.status,201,JSON.stringify(manualFollowUp.payload));
+  const completeManualFollowUp=await request("/clients/"+clientId+"/activities/"+manualFollowUp.payload._id,{
+   method:"PATCH",body:{status:"completed"}
+  });
+  assert.equal(completeManualFollowUp.response.status,200,JSON.stringify(completeManualFollowUp.payload));
+  assert.equal(completeManualFollowUp.payload.status,"completed");
+  assert.equal(completeManualFollowUp.payload.completionReason,null);
+
   const createCollectionReminder=await request("/clients/"+clientId+"/activities",{
    method:"POST",body:{
     type:"follow_up",subject:"Collect payment for invoice "+invoice.orderNumber,
@@ -200,6 +214,13 @@ test("client activity APIs preserve business ownership and allow task completion
   const manualTaskAfterPaymentReversal=reopenedAfterPaymentReversal.payload.activities.find(item=>String(item._id)===String(createTask.payload._id));
   assert.ok(manualTaskAfterPaymentReversal,"ordinary customer tasks must remain open and user-managed");
   assert.equal(manualTaskAfterPaymentReversal.status,"open");
+  assert.equal(reopenedAfterPaymentReversal.payload.activities.some(item=>String(item._id)===String(manualFollowUp.payload._id)),false,
+    "a staff-completed follow-up must not be reopened by payment reconciliation");
+  const completedAfterPaymentReversal=await request("/clients/follow-ups?status=completed&bucket=all");
+  const preservedManualFollowUp=completedAfterPaymentReversal.payload.activities.find(item=>String(item._id)===String(manualFollowUp.payload._id));
+  assert.ok(preservedManualFollowUp,"the manually completed follow-up should stay in completed work");
+  assert.equal(preservedManualFollowUp.status,"completed");
+  assert.equal(preservedManualFollowUp.completionReason,null);
   const billingAfterPaymentReversal=await request("/clients/"+clientId+"/transactions");
   const reversedInvoiceRow=billingAfterPaymentReversal.payload.find(item=>item.type==="Invoice"&&String(item.orderId)===String(invoiceId));
   assert.equal(String(reversedInvoiceRow.collectionReminder._id),String(createCollectionReminder.payload._id));

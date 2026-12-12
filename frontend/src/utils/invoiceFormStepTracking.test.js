@@ -110,3 +110,9 @@ test("mobile invoice item actions meet the 44-pixel touch target without relying
   assert.ok(orderPage.includes('aria-label={`Remove item ${index+1}`}'));
   assert.ok(orderPage.includes("<i className=\"bi bi-plus-lg me-1\"></i>Add item"));
 });
+
+test("calculated item totals are announced when quantities or rates change",()=>{
+  assert.ok(orderPage.includes('className="invoice-item-summary-value invoice-item-summary-total" role="status" aria-live="polite" aria-atomic="true"'));
+  assert.ok(orderPage.includes("<strong>{lineSummary.amount}</strong>"));
+  assert.ok(orderPage.includes("lineSummary.amountCalculation"));
+});

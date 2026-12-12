@@ -2974,7 +2974,7 @@ const styles = {
                                                                         <span>{lineSummary.rateLabel}</span>
                                                                         <strong>{lineSummary.rate}</strong>
                                                                     </div>
-                                                                    <div className="invoice-item-summary-value invoice-item-summary-total">
+                                                                    <div className="invoice-item-summary-value invoice-item-summary-total" role="status" aria-live="polite" aria-atomic="true">
                                                                         <span>Item total</span>
                                                                         <strong>{lineSummary.amount}</strong>
                                                                         {lineSummary.amountCalculation&&<small>{lineSummary.amountCalculation}</small>}

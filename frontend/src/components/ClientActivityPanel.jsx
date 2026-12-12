@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {createRequestVersionTracker} from "../utils/requestVersion";
 import {createInFlightRequestGate} from "../utils/inFlightRequestGate";
+import {getFollowUpDueState} from "../utils/followUpDueState";
 import {useNavigate} from "react-router-dom";
 import axios from "axios";
 import "./ClientActivityPanel.css";
@@ -306,6 +307,8 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
        const isUpdating=updatingIds.includes(updateKey);
        const statusLabel=activity.status==="completed"?"Done":activity.status==="cancelled"?"Cancelled":"To do";
        const completionLabel=AUTO_COMPLETION_LABELS[activity.completionReason]||"Automatically completed";
+       const activityDueState=getFollowUpDueState(activity);
+       const activityDuePrefix=activityDueState==="overdue"?"Overdue · ":activityDueState==="today"?"Due today · ":"Due ";
        const linked=Boolean(activity.relatedOrderId)
         ||["invoice","payment","credit_note","calendar","expense","deal"].includes(activity.source)&&Boolean(activity.sourceId)
         ||activity.source==="deal_activity"&&Boolean(activity.dealId);
@@ -322,7 +325,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
           <div className="client-activity-entry-foot">
            {activity.reference&&<span><i className="bi bi-hash"></i>{activity.reference}</span>}
            {activity.amount!==null&&activity.amount!==undefined&&<strong>{money(activity.amount)}</strong>}
-           {activity.dueAt&&<span className={isOpen?"is-due":""}><i className="bi bi-calendar2-check"></i>{isOpen?"Due ":"Due "}{dateTime(activity.dueAt)}</span>}
+           {activity.dueAt&&<span className={activityDueState==="overdue"?"is-overdue":activityDueState==="today"?"is-due-today":isOpen?"is-due":""}><i className="bi bi-calendar2-check"></i>{activityDuePrefix}{dateTime(activity.dueAt)}</span>}
            {activity.linkedInvoice&&(
             <span className={"client-activity-invoice-balance "+(activity.linkedInvoice.status==="Cancelled"?"is-cancelled":Number(activity.linkedInvoice.dueAmount||0)>0?"is-due":"is-paid")}>
              <i className="bi bi-receipt" aria-hidden="true"></i>

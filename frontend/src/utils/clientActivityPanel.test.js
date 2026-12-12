@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 
 const panel=readFileSync(new URL("../components/ClientActivityPanel.jsx",import.meta.url),"utf8");
 const styles=readFileSync(new URL("../components/ClientActivityPanel.css",import.meta.url),"utf8");
+const followUps=readFileSync(new URL("../pages/ClientFollowUps.jsx",import.meta.url),"utf8");
 
 test("customer activity shows the current balance beside a linked invoice follow-up",()=>{
   assert.ok(panel.includes("activity.linkedInvoice"));
@@ -18,4 +19,14 @@ test("linked invoice balance states remain visually distinct and readable on mob
   assert.ok(styles.includes(".client-activity-invoice-balance.is-paid{"));
   assert.ok(styles.includes(".client-activity-invoice-balance.is-cancelled{"));
   assert.ok(styles.includes("overflow-wrap:anywhere"));
+});
+
+test("customer activity uses the same overdue and due-today states as the Follow-ups page",()=>{
+  assert.ok(panel.includes("getFollowUpDueState(activity)"));
+  assert.ok(panel.includes('activityDueState==="overdue"?"Overdue · "'));
+  assert.ok(panel.includes('activityDueState==="today"?"Due today · "'));
+  assert.ok(panel.includes('activityDueState==="overdue"?"is-overdue"'));
+  assert.ok(followUps.includes("const dueState=getFollowUpDueState;"));
+  assert.ok(styles.includes(".client-activity-entry-foot .is-overdue{"));
+  assert.ok(styles.includes(".client-activity-entry-foot .is-due-today{"));
 });

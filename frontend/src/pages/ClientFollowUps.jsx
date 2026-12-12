@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useMemo,useState} from "react";
 import axios from "axios";
 import {useNavigate} from "react-router-dom";
 import BusinessPageHeader from "../components/BusinessPageHeader";
+import {getFollowUpDueState} from "../utils/followUpDueState";
 import "./ClientFollowUps.css";
 
 const API=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
@@ -26,15 +27,7 @@ const todayRange=()=>{
  const end=new Date(start);end.setDate(end.getDate()+1);
  return {todayStart:start.toISOString(),tomorrowStart:end.toISOString()};
 };
-const dueState=item=>{
- if(item.status==="completed")return "completed";
- if(!item.dueAt)return "no-date";
- const due=new Date(item.dueAt),now=new Date();
- const tomorrow=new Date(now);tomorrow.setHours(0,0,0,0);tomorrow.setDate(tomorrow.getDate()+1);
- if(due<now)return "overdue";
- if(due<tomorrow)return "today";
- return "upcoming";
-};
+const dueState=getFollowUpDueState;
 const formatDue=value=>{
  if(!value)return "No due date";
  const date=new Date(value);

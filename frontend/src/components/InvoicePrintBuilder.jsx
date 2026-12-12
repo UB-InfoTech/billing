@@ -1165,6 +1165,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         snapGridStep:shortcuts.snapGridStep
       });
       if(!action)return;
+      if(action==="save"){
+        event.preventDefault();
+        if(!shortcuts.saving&&!shortcuts.uploading)shortcuts.save();
+        return;
+      }
       if(action==="undo"){
         event.preventDefault();
         shortcuts.undo();
@@ -2549,7 +2554,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     duplicateSelectedBlock,
     removeSelectedBlocks,
     removeBlock,
-    nudgeSelectedBlocks
+    nudgeSelectedBlocks,
+    save:()=>onSave?.({...localDesign,enabled:true}),
+    saving,
+    uploading
   };
 
   const renderMobileNudgeControls=()=>selectedBlockId&&(
@@ -3015,6 +3023,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                 <div className="invoice-builder-shortcut-guide-panel">
                   <span><kbd>← ↑ → ↓</kbd> Move selected elements</span>
                   <span><kbd>Shift</kbd> + arrow Move farther</span>
+                  <span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>S</kbd> Save &amp; use this design</span>
                   <span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>D</kbd> Copy one element</span>
                   <span><kbd>Delete</kbd> Remove selection</span>
                   <span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd> Undo · <kbd>Shift</kbd> + <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd> Redo</span>

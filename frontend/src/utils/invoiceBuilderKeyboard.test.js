@@ -2,6 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {getInvoiceBuilderShortcutAction} from "./invoiceBuilderKeyboard.js";
 
+test("save keyboard shortcut supports Windows and Mac without hijacking Save As",()=>{
+  assert.equal(getInvoiceBuilderShortcutAction({key:"s",ctrlKey:true}),"save");
+  assert.equal(getInvoiceBuilderShortcutAction({key:"S",metaKey:true}),"save");
+  assert.equal(getInvoiceBuilderShortcutAction({key:"s",ctrlKey:true,shiftKey:true}),null);
+  assert.equal(getInvoiceBuilderShortcutAction({key:"s",ctrlKey:true,altKey:true}),null);
+});
+
 test("undo and redo keyboard shortcuts support Windows and Mac modifiers",()=>{
   assert.equal(getInvoiceBuilderShortcutAction({key:"z",ctrlKey:true}),"undo");
   assert.equal(getInvoiceBuilderShortcutAction({key:"z",metaKey:true}),"undo");

@@ -3,6 +3,7 @@ function getInvoiceBuilderShortcutAction(event,{snapToGrid=false,snapGridStep=2}
   const key=String(event.key||"").toLowerCase();
   const hasModifier=Boolean(event.ctrlKey||event.metaKey);
   if(hasModifier){
+    if(key==="s"&&!event.shiftKey)return "save";
     if(key==="z")return event.shiftKey?"redo":"undo";
     if(key==="y")return "redo";
     if(key==="d")return "duplicate";

@@ -2308,10 +2308,12 @@ const styles = {
                                                         ))}
                                                     </div>
                                                 )}
-                                                <div className="invoice-workspace-payment-total">
-                                                    <span>Total in payment history</span>
-                                                    <strong>{formatInvoiceWorkspaceMoney(invoiceDetailSummary.paymentEntryTotal)}</strong>
-                                                </div>
+                                                {!invoiceDetailPaymentsLoading&&!invoiceDetailPaymentsError&&(
+                                                    <div className="invoice-workspace-payment-total">
+                                                        <span>Total in payment history</span>
+                                                        <strong>{formatInvoiceWorkspaceMoney(invoiceDetailSummary.paymentEntryTotal)}</strong>
+                                                    </div>
+                                                )}
                                                 <button type="button" className="btn btn-primary w-100 mt-3" onClick={()=>handlePaymentEdit(viewingOrder)} disabled={viewingOrder.status==="Cancelled"||viewingInvoiceDue<=0}>
                                                     <i className="bi bi-plus-lg me-2"></i>Record a payment
                                                 </button>

@@ -50,3 +50,12 @@ test("outstanding invoice detail shows the existing payment-term due date or ove
   assert.ok(orderPage.includes('className={"invoice-workspace-due-hint "+(viewingInvoiceDueStatus.isOverdue?"is-overdue":"")}'));
   assert.ok(stylesheet.includes(".invoice-workspace-due-hint.is-overdue{"));
 });
+
+test("payment history never shows a zero total while loading or after a failed request",()=>{
+  const totalGuard=orderPage.indexOf("!invoiceDetailPaymentsLoading&&!invoiceDetailPaymentsError&&(");
+  const totalBlock=orderPage.indexOf('className="invoice-workspace-payment-total"',totalGuard);
+  assert.ok(totalGuard>=0&&totalBlock>totalGuard);
+  assert.ok(orderPage.includes("invoiceDetailPaymentsError&&("));
+  assert.ok(orderPage.includes("Try again"));
+  assert.ok(orderPage.includes("formatInvoiceWorkspaceMoney(invoiceDetailSummary.paymentEntryTotal)"));
+});

@@ -1426,3 +1426,15 @@ svg {
     min-height:44px;
   }
 }
+
+@media(max-width:767.98px){
+  .dynamic-table-mobile-selection label{
+    min-height:44px;
+  }
+  .dynamic-table-mobile-selection input{
+    width:20px;
+    height:20px;
+    min-width:20px;
+    min-height:20px;
+  }
+}

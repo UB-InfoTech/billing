@@ -21,3 +21,12 @@ test("mobile row-selection checkboxes have a record-specific accessible name",()
   assert.ok(table.includes('aria-label={`Select'));
   assert.ok(table.includes("`row ${index+1}`"));
 });
+
+test("mobile select-all control keeps a comfortable label hit area and checkbox size",()=>{
+  const mobileSelection=responsiveStyles.slice(responsiveStyles.lastIndexOf("@media(max-width:767.98px)"));
+  assert.ok(mobileSelection.includes(".dynamic-table-mobile-selection label{"));
+  assert.ok(mobileSelection.includes("min-height:44px;"));
+  assert.ok(mobileSelection.includes(".dynamic-table-mobile-selection input{"));
+  assert.ok(mobileSelection.includes("width:20px;"));
+  assert.ok(mobileSelection.includes("height:20px;"));
+});

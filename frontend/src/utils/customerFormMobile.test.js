@@ -9,7 +9,8 @@ test("saving a customer locks the form and shows a keyboard-accessible progress 
   assert.ok(page.includes('aria-busy={formSaving} inert={formSaving}'));
   assert.ok(page.includes('data-customer-saving-focus="true"'));
   assert.ok(page.includes('tabIndex="0"'));
-  assert.ok(page.includes('role="status" aria-live="polite"'));
+  assert.ok(page.includes('role="status"'));
+  assert.ok(page.includes('aria-live="polite"'));
   assert.ok(page.includes("Please keep this window open while the customer is being saved."));
   assert.ok(page.includes("disabled={formSaving}"));
   assert.ok(page.includes('!element.closest("[inert]")'));

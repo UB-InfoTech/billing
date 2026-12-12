@@ -114,7 +114,7 @@
 .client-activity-task-state.is-open{color:#a85b19}
 .client-activity-task-state.is-complete{color:#16804b}
 .client-activity-task-state.is-cancelled{color:#8793a2}
-.client-activity-invoice-balance{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:4px 7px;border-radius:6px;font-size:10px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.client-activity-invoice-balance{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-width:0;flex-wrap:wrap;padding:4px 7px;border-radius:6px;font-size:10px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
 .client-activity-invoice-balance.is-due{background:#fff6e8;color:#9a5b12}
 .client-activity-invoice-balance.is-overdue{background:#fff0ef;color:#b33c36}
 .client-activity-invoice-balance.is-paid{background:#edf8f1;color:#28764c}

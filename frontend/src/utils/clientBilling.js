@@ -65,22 +65,24 @@ export function buildClientCollectionReminder(item,dueAt,now=new Date()){
 
 export function getClientInvoiceDueStatus(item,now=new Date()){
  if(item?.type!=="Invoice"||item.orderStatus==="Cancelled"||safeAmount(item.due)<=0){
-  return {dueDate:null,isOverdue:false,daysOverdue:0};
+  return {dueDate:null,isOverdue:false,isDueToday:false,daysOverdue:0,daysUntilDue:0};
  }
  const invoiceDate=validDate(item.date);
  const currentDate=validDate(now);
  const rawTerms=String(item.paymentTerms??"30");
  const days=rawTerms==="Advance"?0:Number(rawTerms);
  if(!invoiceDate||!currentDate||!Number.isInteger(days)||days<0||days>3650){
-  return {dueDate:null,isOverdue:false,daysOverdue:0};
+  return {dueDate:null,isOverdue:false,isDueToday:false,daysOverdue:0,daysUntilDue:0};
  }
  const dueDate=new Date(invoiceDate);
  dueDate.setHours(0,0,0,0);
  dueDate.setDate(dueDate.getDate()+days);
  const today=new Date(currentDate);
  today.setHours(0,0,0,0);
- const daysOverdue=Math.max(0,Math.floor((localDayNumber(today)-localDayNumber(dueDate))/86400000));
- return {dueDate,isOverdue:daysOverdue>0,daysOverdue};
+ const dayDifference=Math.floor((localDayNumber(today)-localDayNumber(dueDate))/86400000);
+ const daysOverdue=Math.max(0,dayDifference);
+ const daysUntilDue=Math.max(0,-dayDifference);
+ return {dueDate,isOverdue:daysOverdue>0,isDueToday:dayDifference===0,daysOverdue,daysUntilDue};
 }
 
 export function getClientBillingSummary(transactions=[],client={},now=new Date()){

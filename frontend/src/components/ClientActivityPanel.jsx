@@ -67,6 +67,10 @@ const dateTime=value=>{
  const date=value?new Date(value):null;
  return date&&!Number.isNaN(date.getTime())?date.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"Date not available";
 };
+const calendarDate=value=>{
+ const date=value?new Date(value):null;
+ return date&&!Number.isNaN(date.getTime())?date.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"";
+};
 const localDateTimeValue=value=>{
  if(!value)return "";
  const date=new Date(value);
@@ -317,6 +321,14 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
         due:activity.linkedInvoice.dueAmount,
         orderStatus:activity.linkedInvoice.status
        }):null;
+       const linkedInvoiceDueAmount=money(activity.linkedInvoice?.dueAmount);
+       const linkedInvoiceDueDescription=linkedInvoiceDueStatus?.dueDate
+        ?linkedInvoiceDueStatus.isOverdue
+         ?"Overdue by "+linkedInvoiceDueStatus.daysOverdue+" "+(linkedInvoiceDueStatus.daysOverdue===1?"day":"days")+" · "+linkedInvoiceDueAmount+" · Due "+calendarDate(linkedInvoiceDueStatus.dueDate)
+         :linkedInvoiceDueStatus.isDueToday
+          ?"Due today · "+linkedInvoiceDueAmount
+          :linkedInvoiceDueAmount+" due · "+calendarDate(linkedInvoiceDueStatus.dueDate)
+        :linkedInvoiceDueAmount+" due";
        const linked=Boolean(activity.relatedOrderId)
         ||["invoice","payment","credit_note","calendar","expense","deal"].includes(activity.source)&&Boolean(activity.sourceId)
         ||activity.source==="deal_activity"&&Boolean(activity.dealId);
@@ -335,12 +347,15 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
            {activity.amount!==null&&activity.amount!==undefined&&<strong>{money(activity.amount)}</strong>}
            {activity.dueAt&&<span className={activityDueState==="overdue"?"is-overdue":activityDueState==="today"?"is-due-today":isOpen?"is-due":""}><i className="bi bi-calendar2-check"></i>{activityDuePrefix}{dateTime(activity.dueAt)}</span>}
            {activity.linkedInvoice&&(
-            <span className={"client-activity-invoice-balance "+(activity.linkedInvoice.status==="Cancelled"?"is-cancelled":Number(activity.linkedInvoice.dueAmount||0)>0?linkedInvoiceDueStatus?.isOverdue?"is-overdue":"is-due":"is-paid")}>
+            <span
+             className={"client-activity-invoice-balance "+(activity.linkedInvoice.status==="Cancelled"?"is-cancelled":Number(activity.linkedInvoice.dueAmount||0)>0?linkedInvoiceDueStatus?.isOverdue?"is-overdue":"is-due":"is-paid")}
+             aria-label={(activity.linkedInvoice.orderNumber||"Invoice")+", "+(activity.linkedInvoice.status==="Cancelled"?"Cancelled":Number(activity.linkedInvoice.dueAmount||0)>0?linkedInvoiceDueDescription:"Paid")}
+            >
              <i className="bi bi-receipt" aria-hidden="true"></i>
              {activity.linkedInvoice.orderNumber||"Invoice"} · {activity.linkedInvoice.status==="Cancelled"
               ?"Cancelled"
               :Number(activity.linkedInvoice.dueAmount||0)>0
-               ?money(activity.linkedInvoice.dueAmount)+(linkedInvoiceDueStatus?.isOverdue?" due · Overdue":" due")
+               ?linkedInvoiceDueDescription
                :"Paid"}
             </span>
            )}

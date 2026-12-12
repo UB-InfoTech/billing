@@ -10,7 +10,10 @@ const followUps=readFileSync(new URL("../pages/ClientFollowUps.jsx",import.meta.
 test("customer activity shows the current balance beside a linked invoice follow-up",()=>{
   assert.ok(panel.includes("activity.linkedInvoice"));
   assert.ok(panel.includes("activity.linkedInvoice.orderNumber"));
-  assert.ok(panel.includes('money(activity.linkedInvoice.dueAmount)+(linkedInvoiceDueStatus?.isOverdue?" due · Overdue":" due")'));
+  assert.ok(panel.includes("linkedInvoiceDueDescription"));
+  assert.ok(panel.includes('Overdue by "+linkedInvoiceDueStatus.daysOverdue'));
+  assert.ok(panel.includes('Due today · "+linkedInvoiceDueAmount'));
+  assert.ok(panel.includes('calendarDate(linkedInvoiceDueStatus.dueDate)'));
   assert.ok(panel.includes('activity.linkedInvoice.status==="Cancelled"'));
   assert.ok(panel.includes('activity.relatedOrderId?"Open invoice":"Open record"'));
 });
@@ -41,5 +44,7 @@ test("linked invoice overdue badges use the configured payment terms",()=>{
     orderStatus:"Pending"
   },new Date(2026,11,12,12,0,0,0));
   assert.equal(status.isOverdue,true);
+  assert.equal(status.daysOverdue,11);
   assert.ok(panel.includes("linkedInvoiceDueStatus?.isOverdue"));
+  assert.ok(panel.includes("aria-label="));
 });

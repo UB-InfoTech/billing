@@ -95,7 +95,9 @@ test("invoice due date is calculated from the invoice date and configured paymen
  assert.equal(thirtyDay.dueDate.getMonth(),11);
  assert.equal(thirtyDay.dueDate.getDate(),1);
  assert.equal(thirtyDay.isOverdue,true);
+ assert.equal(thirtyDay.isDueToday,false);
  assert.equal(thirtyDay.daysOverdue,11);
+ assert.equal(thirtyDay.daysUntilDue,0);
 });
 
 test("advance payment terms are due on invoice date but not overdue on that same day",()=>{
@@ -103,8 +105,21 @@ test("advance payment terms are due on invoice date but not overdue on that same
   type:"Invoice",date:new Date(2026,11,12,9),paymentTerms:"Advance",due:100
  },new Date(2026,11,12,23,59));
  assert.equal(status.isOverdue,false);
+ assert.equal(status.isDueToday,true);
  assert.equal(status.daysOverdue,0);
+ assert.equal(status.daysUntilDue,0);
  assert.equal(status.dueDate.getDate(),12);
+});
+
+test("future invoice due dates report the remaining whole calendar days",()=>{
+ const status=getClientInvoiceDueStatus({
+  type:"Invoice",date:new Date(2026,11,1),paymentTerms:"30",due:100
+ },new Date(2026,11,12,23,59));
+ assert.equal(status.isOverdue,false);
+ assert.equal(status.isDueToday,false);
+ assert.equal(status.daysOverdue,0);
+ assert.equal(status.daysUntilDue,19);
+ assert.equal(status.dueDate.getDate(),31);
 });
 
 test("paid and cancelled invoices are never marked overdue",()=>{

@@ -19,9 +19,14 @@ test("a first-time invoice design becomes a recoverable parent draft before the 
   assert.ok(handlerStart>=0&&handlerEnd>handlerStart);
   assert.ok(storeDraft>=0&&startRequest>storeDraft,
     "the complete draft must be retained before awaiting the server");
-  assert.ok(handler.includes('setInvoiceError(saveError.response?.data?.message||"Unable to save the invoice design.");'));
-  assert.ok(!handler.includes("setInvoiceBuilderOpen(false);"),
+  const catchStart=handler.indexOf("}catch(saveError){");
+  const catchEnd=handler.indexOf("}finally",catchStart);
+  const failureHandler=handler.slice(catchStart,catchEnd);
+  assert.ok(failureHandler.includes('setInvoiceError(saveError.response?.data?.message||"Unable to save the invoice design.");'));
+  assert.ok(!failureHandler.includes("setInvoiceBuilderOpen(false);"),
     "a failed save must leave the designer open for recovery");
+  assert.ok(handler.includes("setInvoiceBuilderOpen(false);"),
+    "a successful save should still close the designer");
 });
 
 test("a generated first-time design is retained as an enabled independent draft",()=>{

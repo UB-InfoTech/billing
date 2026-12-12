@@ -81,7 +81,8 @@ export default function InvoiceProductPicker({
       const visualViewport=window.visualViewport;
       const viewportHeight=Math.max(0,Number(visualViewport?.height)||window.innerHeight||0);
       const viewportOffsetTop=Number(visualViewport?.offsetTop)||0;
-      const maxHeight=Math.max(120,Math.min(350,Math.floor(viewportHeight*0.48)));
+      const menuLimit=window.innerWidth<=767?320:350;
+      const maxHeight=Math.max(120,Math.min(menuLimit,Math.floor(viewportHeight*0.48)));
       setMenuMaxHeight(maxHeight);
       setMenuPlacement(getInvoiceProductPickerMenuPlacement({
         top:bounds.top-viewportOffsetTop,

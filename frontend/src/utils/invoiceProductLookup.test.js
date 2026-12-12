@@ -5,6 +5,7 @@ import {getInvoiceProductOptionDetails} from "./invoiceProductOptionDetails.js";
 import {getInvoiceProductPickerOptions} from "./invoiceProductPickerOptions.js";
 
 const picker=readFileSync(new URL("../components/InvoiceProductPicker.jsx",import.meta.url),"utf8");
+const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
 const configuredField=readFileSync(new URL("../components/ConfiguredField.jsx",import.meta.url),"utf8");
 const productLookupRoute=readFileSync(new URL("../../../backend/routes/noCodeDataRoutes.js",import.meta.url),"utf8");
 const formConfigurator=readFileSync(new URL("../components/FormConfigurator.jsx",import.meta.url),"utf8");
@@ -101,10 +102,11 @@ test("loading and empty-state messages are siblings of the listbox, not listbox 
   assert.ok(picker.indexOf("!searching&&!options.length")>listboxClose);
 });
 
-test("desktop and mobile product menu height limits match the placement calculation",()=>{
-  const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
-  assert.ok(stylesheet.includes("max-height:min(350px,48vh)"));
-  assert.ok(stylesheet.includes("max-height:min(320px,48vh)"));
+test("desktop and mobile product menu height limits follow the measured visible viewport",()=>{
+  assert.ok(stylesheet.includes("max-height:var(--invoice-product-picker-max-height,min(350px,48vh))"));
+  assert.ok(stylesheet.includes("max-height:var(--invoice-product-picker-max-height,min(320px,48vh))"));
+  assert.ok(picker.includes("const menuLimit=window.innerWidth<=767?320:350;"));
+  assert.ok(picker.includes("const maxHeight=Math.max(120,Math.min(menuLimit,Math.floor(viewportHeight*0.48)));"));
 });
 
 test("the selected product stays at the top even when alphabetical results exceed the visible limit",()=>{

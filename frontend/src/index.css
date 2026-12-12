@@ -8234,7 +8234,7 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 .invoice-product-picker-selected-hint{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px;color:#718197;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
 .invoice-product-picker-selected-hint .bi-check-circle-fill{color:#27845b}
 @media(max-width:767.98px){
- .invoice-product-picker-menu{max-height:min(320px,48vh)}
+ .invoice-product-picker-menu{max-height:var(--invoice-product-picker-max-height,min(320px,48vh))}
  .invoice-product-picker-option{padding:12px}
  .invoice-product-picker-copy small{white-space:normal}
 }

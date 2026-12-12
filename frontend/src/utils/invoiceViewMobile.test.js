@@ -30,3 +30,10 @@ test("mobile invoice detail keeps payments and customer activity in the same wor
   assert.ok(orderPage.includes('id="invoice-workspace-activity"'));
   assert.ok(orderPage.includes("<ClientActivityPanel"));
 });
+
+test("the invoice detail outstanding balance uses warning styling only while a balance remains",()=>{
+  assert.ok(orderPage.includes('className={"invoice-workspace-metric "+(viewingInvoiceDue>0?"is-outstanding":"is-received")}'));
+  assert.ok(orderPage.includes("<span>Outstanding amount</span>"));
+  assert.ok(stylesheet.includes(".invoice-workspace-metric.is-outstanding>strong{color:#a95e22}"));
+  assert.ok(stylesheet.includes(".invoice-workspace-metric.is-received>strong{color:#168154}"));
+});

@@ -2110,7 +2110,7 @@ const styles = {
                                             <strong>{formatInvoiceWorkspaceMoney(viewingInvoicePaid)}</strong>
                                             <small>{viewingPaymentProgress.toFixed(0)+"% of the invoice total"}</small>
                                         </div>
-                                        <div className="invoice-workspace-metric is-outstanding">
+                                        <div className={"invoice-workspace-metric "+(viewingInvoiceDue>0?"is-outstanding":"is-received")}>
                                             <span>Outstanding amount</span>
                                             <strong>{formatInvoiceWorkspaceMoney(viewingInvoiceDue)}</strong>
                                             <small><span className="invoice-workspace-payment-status">{viewingPaymentStatus}</span></small>

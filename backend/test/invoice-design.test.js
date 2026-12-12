@@ -339,6 +339,33 @@ test("professional invoice design library contains distinct ready-to-use layouts
   assert.equal(createBlankInvoiceDesignTemplate("blank").blocks.length,0);
 });
 
+test("every ready-made invoice template fits its own sample content and uses its full item-table width",async()=>{
+  const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  const {getInvoiceTemplatePreviewData}=await import("../../frontend/src/utils/invoiceTemplatePreviewData.js");
+  const {estimateInvoiceTextOverflow}=await import("../../frontend/src/utils/invoicePrintFit.js");
+
+  assert.equal(INVOICE_DESIGN_PRESETS.length,15);
+  for(const preset of INVOICE_DESIGN_PRESETS){
+    const template=createInvoiceDesignTemplate("audit-"+preset.key,preset.key);
+    const preview=getInvoiceTemplatePreviewData(preset.key);
+    const itemTable=template.blocks.find(block=>block.type==="items_table"&&block.visible!==false);
+    assert.ok(itemTable,preset.name+" must contain a visible item table");
+
+    const visibleColumns=itemTable.columns.filter(column=>column.visible!==false);
+    const visibleWidth=visibleColumns.reduce((sum,column)=>sum+Number(column.width||0),0);
+    assert.ok(Math.abs(visibleWidth-100)<=0.1,
+      preset.name+" visible item columns should fill exactly 100% (received "+visibleWidth+"%)");
+
+    const textWarnings=estimateInvoiceTextOverflow(template.blocks,preview.fields,{
+      pageSize:template.pageSize,
+      orientation:template.orientation,
+      printMargins:template.printMargins
+    });
+    assert.deepEqual(textWarnings,[],
+      preset.name+" should fit its own preview text without any field or heading overflow");
+  }
+});
+
 test("invoice backgrounds must match their declared file signatures",()=>{
   assert.equal(hasInvoiceBackgroundSignature(Buffer.from("%PDF-1.7"),"application/pdf"),true);
   assert.equal(hasInvoiceBackgroundSignature(Buffer.from("%PDX-1.7"),"application/pdf"),false);

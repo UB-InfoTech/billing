@@ -33,3 +33,14 @@ test("opening the mobile drawer makes the entire background interface inert",()=
   assert.ok(navbar.includes('<nav className="mobile-bottom-nav" aria-label="Quick navigation" inert={mobileOpen} aria-hidden={mobileOpen}>'));
   assert.ok(navbar.includes('role={mobileOpen?"dialog":undefined}'));
 });
+
+test("short mobile landscape screens compact fixed navigation without removing safe-area space",()=>{
+  const styles=readFileSync(new URL("../responsive.css",import.meta.url),"utf8");
+  const compact=styles.slice(styles.lastIndexOf("/* Give short landscape screens"));
+  assert.ok(compact.includes("@media (max-width: 991.98px) and (max-height: 540px)"));
+  assert.ok(compact.includes("height: calc(50px + env(safe-area-inset-top));"));
+  assert.ok(compact.includes("padding-top: calc(58px + env(safe-area-inset-top)) !important;"));
+  assert.ok(compact.includes("padding-bottom: calc(58px + env(safe-area-inset-bottom)) !important;"));
+  assert.ok(compact.includes("min-height: calc(50px + env(safe-area-inset-bottom));"));
+  assert.ok(compact.includes("min-height: 38px;"));
+});

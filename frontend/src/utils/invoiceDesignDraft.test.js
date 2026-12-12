@@ -9,6 +9,48 @@ import {
   snapshotInvoiceDesign
 } from "./invoiceDesignDraft.js";
 
+test("invoice discard confirmation is announced as a labelled modal dialog",()=>{
+  const settings=readFileSync(new URL("../pages/Settings.jsx",import.meta.url),"utf8");
+  assert.ok(settings.includes('role="alertdialog" aria-modal="true"'));
+  assert.ok(settings.includes('aria-labelledby="invoice-builder-discard-title"'));
+  assert.ok(settings.includes('aria-describedby="invoice-builder-discard-description"'));
+  assert.ok(settings.includes("Leave the invoice designer?"));
+  assert.ok(settings.includes("Your invoice layout has changes that haven’t been saved."));
+});
+
+test("discard confirmation moves focus inside and traps forward and reverse keyboard navigation",()=>{
+  const settings=readFileSync(new URL("../pages/Settings.jsx",import.meta.url),"utf8");
+  const effectStart=settings.indexOf("if(invoiceDiscardPending){");
+  const effectEnd=settings.indexOf("if(invoiceDiscardWasPendingRef.current&&invoiceBuilderOpen){",effectStart);
+  const effect=settings.slice(effectStart,effectEnd);
+  assert.ok(effect.includes('querySelector("[data-invoice-discard-initial-focus]")?.focus();'));
+  assert.ok(effect.includes('if(event.key==="Escape"){'));
+  assert.ok(effect.includes("event.preventDefault();"));
+  assert.ok(effect.includes("setInvoiceDiscardPending(false);"));
+  assert.ok(effect.includes("event.key!==\"Tab\""));
+  assert.ok(effect.includes("event.shiftKey&&document.activeElement===first"));
+  assert.ok(effect.includes("!event.shiftKey&&document.activeElement===last"));
+  assert.ok(effect.includes("last.focus();"));
+  assert.ok(effect.includes("first.focus();"));
+});
+
+test("keeping editing restores focus to Back, while discarding does not focus a closed designer",()=>{
+  const settings=readFileSync(new URL("../pages/Settings.jsx",import.meta.url),"utf8");
+  assert.ok(settings.includes('if(invoiceDiscardWasPendingRef.current&&invoiceBuilderOpen){\n      invoiceBuilderBackButtonRef.current?.focus();'));
+  const keepEditing=settings.slice(
+    settings.indexOf('data-invoice-discard-initial-focus="true"'),
+    settings.indexOf('data-invoice-discard-initial-focus="true"')+260
+  );
+  assert.ok(keepEditing.includes("setInvoiceDiscardPending(false)"));
+  assert.ok(!keepEditing.includes("setInvoiceBuilderOpen(false)"));
+  const discardStart=settings.indexOf("const discardInvoiceBuilderChanges=()=>{");
+  const discardEnd=settings.indexOf("\n  };",discardStart);
+  const discardHandler=settings.slice(discardStart,discardEnd);
+  assert.ok(discardHandler.includes("setInvoiceConfig(current=>restoreSavedInvoiceDesign"));
+  assert.ok(discardHandler.includes("setInvoiceDiscardPending(false);"));
+  assert.ok(discardHandler.includes("setInvoiceBuilderOpen(false);"));
+});
+
 test("a first-time invoice design becomes a recoverable parent draft before the save request",()=>{
   const settings=readFileSync(new URL("../pages/Settings.jsx",import.meta.url),"utf8");
   const handlerStart=settings.indexOf("onSave={async design=>{");

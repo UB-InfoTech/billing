@@ -24,7 +24,14 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
    dueAt:validDate(entry.dueAt),
    canUpdateStatus:Boolean(entry.canUpdateStatus),
    dealId:entry.dealId?String(entry.dealId):"",
-   relatedOrderId:entry.relatedOrderId?String(entry.relatedOrderId):""
+   relatedOrderId:entry.relatedOrderId?String(entry.relatedOrderId):"",
+   linkedInvoice:entry.linkedInvoice?{
+    _id:String(entry.linkedInvoice._id||""),
+    orderNumber:String(entry.linkedInvoice.orderNumber||""),
+    status:String(entry.linkedInvoice.status||""),
+    paymentStatus:String(entry.linkedInvoice.paymentStatus||""),
+    dueAmount:Math.max(0,round2(entry.linkedInvoice.dueAmount))
+   }:null
   });
  };
  if(client?.createdAt)add({
@@ -32,14 +39,25 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
   type:"client_created",category:"account",title:"Customer added",
   description:"This customer was added to your records.",occurredAt:client.createdAt
  });
- for(const activity of manualActivities)add({
-  id:"manual-"+String(activity._id),source:"manual",sourceId:activity._id,type:activity.type,
-  category:activity.type==="profile_update"?"account":["task","follow_up"].includes(activity.type)?"follow_up":"interaction",
-  title:activity.subject,description:activity.description,
-  occurredAt:activity.occurredAt||activity.createdAt,dueAt:activity.dueAt,relatedOrderId:activity.relatedOrderId,
-  status:activity.status,completionReason:activity.completionReason,
-  canUpdateStatus:["task","follow_up"].includes(activity.type)
- });
+ const orderById=new Map(orders.map(order=>[String(order._id),order]));
+ for(const activity of manualActivities){
+  const linkedOrder=activity.relatedOrderId?orderById.get(String(activity.relatedOrderId)):null;
+  add({
+   id:"manual-"+String(activity._id),source:"manual",sourceId:activity._id,type:activity.type,
+   category:activity.type==="profile_update"?"account":["task","follow_up"].includes(activity.type)?"follow_up":"interaction",
+   title:activity.subject,description:activity.description,
+   occurredAt:activity.occurredAt||activity.createdAt,dueAt:activity.dueAt,relatedOrderId:activity.relatedOrderId,
+   linkedInvoice:linkedOrder?{
+    _id:linkedOrder._id,
+    orderNumber:linkedOrder.orderNumber,
+    status:linkedOrder.status,
+    paymentStatus:linkedOrder.paymentStatus,
+    dueAmount:linkedOrder.dueAmount
+   }:null,
+   status:activity.status,completionReason:activity.completionReason,
+   canUpdateStatus:["task","follow_up"].includes(activity.type)
+  });
+ }
 
  for(const order of orders){
   const number=String(order.orderNumber||"Invoice");

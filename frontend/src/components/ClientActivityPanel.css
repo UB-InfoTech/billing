@@ -112,6 +112,10 @@
 .client-activity-task-state.is-open{color:#a85b19}
 .client-activity-task-state.is-complete{color:#16804b}
 .client-activity-task-state.is-cancelled{color:#8793a2}
+.client-activity-invoice-balance{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:4px 7px;border-radius:6px;font-size:10px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.client-activity-invoice-balance.is-due{background:#fff6e8;color:#9a5b12}
+.client-activity-invoice-balance.is-paid{background:#edf8f1;color:#28764c}
+.client-activity-invoice-balance.is-cancelled{background:#f1f3f6;color:#778393}
 .client-activity-load-more{display:block;width:100%;max-width:900px;margin:4px auto 0;padding:10px;border:1px solid #e4eaf1;border-radius:8px;background:#fff;color:#45617f;font-size:12px;font-weight:650}
 @media(max-width:900px){
  .client-profile-header{grid-template-columns:1fr auto;gap:10px}

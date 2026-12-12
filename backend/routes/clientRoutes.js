@@ -649,7 +649,7 @@ router.get("/:id/activities",auth,async(req,res)=>{
     {clientId:client._id},
     {"financialHistory.previous.clientId":client._id},
     {"financialHistory.next.clientId":client._id}
-   ]}).select("orderNumber orderDate createdAt updatedAt clientId statusHistory payments paymentHistory financialHistory totalAmount roundOffFinalRevenue")
+   ]}).select("orderNumber orderDate createdAt updatedAt clientId status paymentStatus dueAmount statusHistory payments paymentHistory financialHistory totalAmount roundOffFinalRevenue")
      .sort({updatedAt:-1,createdAt:-1}).limit(sourceLimit).lean(),
    Expense.find({clientId:client._id,createdBy:owner(req)}).select("title description category amount date createdAt orderId")
      .sort({date:-1,createdAt:-1}).limit(sourceLimit).lean(),

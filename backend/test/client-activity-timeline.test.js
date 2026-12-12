@@ -38,6 +38,41 @@ test("keeps task completion and due dates in the activity timeline",()=>{
  assert.equal(new Date(task.dueAt).toISOString(),"2026-02-02T09:00:00.000Z");
 });
 
+test("linked customer follow-ups include the latest invoice balance and payment status",()=>{
+ const result=buildClientActivityTimeline({
+  client,
+  manualActivities:[{
+   _id:"follow-up-linked-invoice",type:"follow_up",subject:"Collect payment",
+   occurredAt:"2026-04-01T09:00:00.000Z",dueAt:"2026-04-02T09:00:00.000Z",
+   status:"open",relatedOrderId:"order-linked"
+  }],
+  orders:[{
+   _id:"order-linked",orderNumber:"INV-LIVE-01",status:"Pending",
+   paymentStatus:"Partial",dueAmount:375.5
+  }]
+ });
+ const activity=result.activities.find(item=>item.sourceId==="follow-up-linked-invoice");
+ assert.ok(activity);
+ assert.equal(activity.relatedOrderId,"order-linked");
+ assert.deepEqual(activity.linkedInvoice,{
+  _id:"order-linked",orderNumber:"INV-LIVE-01",status:"Pending",
+  paymentStatus:"Partial",dueAmount:375.5
+ });
+});
+
+test("an unresolvable linked invoice does not expose stale invoice details",()=>{
+ const result=buildClientActivityTimeline({
+  client,
+  manualActivities:[{
+   _id:"follow-up-missing-invoice",type:"follow_up",subject:"Check payment",
+   occurredAt:"2026-04-01T09:00:00.000Z",relatedOrderId:"deleted-order"
+  }],
+  orders:[]
+ });
+ const activity=result.activities.find(item=>item.sourceId==="follow-up-missing-invoice");
+ assert.equal(activity.linkedInvoice,null);
+});
+
 test("respects activity feed limits and reports more history",()=>{
  const result=buildClientActivityTimeline({
   client:{_id:"c1",createdAt:"2026-01-01"},

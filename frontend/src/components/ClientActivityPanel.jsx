@@ -323,6 +323,16 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
            {activity.reference&&<span><i className="bi bi-hash"></i>{activity.reference}</span>}
            {activity.amount!==null&&activity.amount!==undefined&&<strong>{money(activity.amount)}</strong>}
            {activity.dueAt&&<span className={isOpen?"is-due":""}><i className="bi bi-calendar2-check"></i>{isOpen?"Due ":"Due "}{dateTime(activity.dueAt)}</span>}
+           {activity.linkedInvoice&&(
+            <span className={"client-activity-invoice-balance "+(activity.linkedInvoice.status==="Cancelled"?"is-cancelled":Number(activity.linkedInvoice.dueAmount||0)>0?"is-due":"is-paid")}>
+             <i className="bi bi-receipt" aria-hidden="true"></i>
+             {activity.linkedInvoice.orderNumber||"Invoice"} · {activity.linkedInvoice.status==="Cancelled"
+              ?"Cancelled"
+              :Number(activity.linkedInvoice.dueAmount||0)>0
+               ?money(activity.linkedInvoice.dueAmount)+" due"
+               :"Paid"}
+            </span>
+           )}
            {activity.status&&!activity.canUpdateStatus&&<span className="client-activity-status">{activity.status}</span>}
            {linked&&<button type="button" className="client-activity-open-record" onClick={()=>openLinkedRecord(activity)}>{activity.relatedOrderId?"Open invoice":"Open record"} <i className="bi bi-arrow-up-right"></i></button>}
           </div>

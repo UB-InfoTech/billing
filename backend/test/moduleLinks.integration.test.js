@@ -140,6 +140,17 @@ test("linked module records remain owner-scoped and appear in customer/product v
    "The returned receipt payment should be present in the saved invoice history."
   );
 
+  const receiptPath="/order/"+orderId+"/payments/"+paymentResult.payload.payment._id+"/invoice";
+  const receipt=await request(receiptPath);
+  assert.equal(receipt.response.status,200,JSON.stringify(receipt.payload));
+  assert.match(receipt.response.headers.get("content-type")||"",/text\/html/i);
+  assert.match(receipt.payload,/PAYMENT RECEIPT/);
+  assert.match(receipt.payload,/Receipt No\. RCPT-[A-F0-9]{8}/);
+  assert.ok(receipt.payload.includes("Linked business "+suffix),"The receipt should identify the customer on the invoice.");
+  assert.ok(receipt.payload.includes("₹ 10.25"),"The receipt should show the received amount with currency.");
+  const hiddenReceipt=await request(receiptPath,otherToken);
+  assert.equal(hiddenReceipt.response.status,404,"A different business account must not open this receipt.");
+
   const usage=await request("/products/"+productId+"/usage");
   assert.equal(usage.response.status,200,JSON.stringify(usage.payload));
   assert.equal(usage.payload.totalInvoices,1);

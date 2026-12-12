@@ -1579,12 +1579,23 @@ router.get("/:orderId/payments/:paymentId/invoice",auth,async(req,res)=>{
     const balanceAfter=Math.max(0,round2(previousDue-paymentAmount));
     const receiptDate=paymentDate.toLocaleString("en-IN");
     const invoiceDate=new Date(order.orderDate||new Date()).toLocaleDateString("en-IN");
+    const receiptNumber="RCPT-"+String(payment._id).slice(-8).toUpperCase();
+    const companyAddress=[
+      profile.companyAddress,
+      profile.addressLine2,
+      [profile.city,profile.district,profile.state,profile.pinCode,profile.country].filter(Boolean).join(", ")
+    ].filter(Boolean).join(", ");
+    const companyTaxIds=[
+      profile.gstin?"GSTIN: "+profile.gstin:"",
+      profile.pan?"PAN: "+profile.pan:""
+    ].filter(Boolean).join(" • ");
+    const companyLogoUrl=getPublicOrganizationLogoUrl(profile.logoUrl,userId(req));
 
     const template=fs.readFileSync(path.join(__dirname,"../public/reciptTable.html"),"utf8");
     const replacements={
       VorderNumber:order.orderNumber||"N/A",
       VorderName:order.companyName||"N/A",
-      VpaymentId:String(payment._id),
+      VpaymentId:receiptNumber,
       VreceiptCreatedDate:receiptDate,
       VreceiptPaymentMode:payment.method||"N/A",
       VreceiptPaymentReference:payment.amountReference||"N/A",
@@ -1595,19 +1606,20 @@ router.get("/:orderId/payments/:paymentId/invoice",auth,async(req,res)=>{
       VclintPhoneNumber:client?.phone||client?.phoneNumber||"N/A",
       VclintGstNumber:order.gstNumber||client?.gstNumber||"N/A",
       VclintChallanNumber:order.challanNumber||"N/A",
-      VamountReceived:paymentAmount.toFixed(2),
-      VorderFinalRevenue:invoiceTotal.toFixed(2),
-      VpreviousDue:previousDue.toFixed(2),
-      VbalanceAfterPayment:balanceAfter.toFixed(2),
+      VamountReceived:"₹ "+paymentAmount.toFixed(2),
+      VorderFinalRevenue:"₹ "+invoiceTotal.toFixed(2),
+      VpreviousDue:"₹ "+previousDue.toFixed(2),
+      VbalanceAfterPayment:"₹ "+balanceAfter.toFixed(2),
       VcreditHistoryWarning:creditHistoryWarning,
       VtodayDate:paymentDate.toLocaleDateString("en-IN"),
       VcreatedAt:invoiceDate,
       VcompanyTitle:profile.headerTitle||"",
       VcompanyName:profile.companyName||"Company",
-      VcompanyAddress:profile.companyAddress||"",
+      VcompanyAddress:companyAddress,
       VcompanyPhone:[profile.phoneNumber1,profile.phoneNumber2].filter(Boolean).join(" / ")||"",
-      VcompanyGstin:profile.gstin||"",
-      VcompanyPan:profile.pan||"",
+      VcompanyTaxIds:companyTaxIds,
+      VcompanyEmail:profile.emailAddress||"",
+      VcompanyWebsite:profile.website||"",
       VbankName:profile.bankName||"",
       VaccountNo:profile.accountNo||"",
       VbranchName:profile.branchName||"",
@@ -1615,7 +1627,12 @@ router.get("/:orderId/payments/:paymentId/invoice",auth,async(req,res)=>{
       VamountInWords:numberToWords(paymentAmount)
     };
 
-    let html=template;
+    // The logo helper returns only an owner-bound local upload path. Escape
+    // it before placing the fixed image element into the receipt template.
+    const logoMarkup=companyLogoUrl
+      ?'<img class="company-logo" src="'+invoiceEscape(companyLogoUrl)+'" alt="'+invoiceEscape(profile.companyName||"Company")+' logo">'
+      :"";
+    let html=template.replaceAll("VcompanyLogo",logoMarkup);
     for(const [key,value] of Object.entries(replacements)){
       html=html.replaceAll(key,invoiceEscape(value));
     }

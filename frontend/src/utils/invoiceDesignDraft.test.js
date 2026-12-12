@@ -62,10 +62,11 @@ test("keeping editing restores focus to Back, while discarding does not focus a 
   assert.ok(discardHandler.includes("setInvoiceDiscardPending(false);"));
   assert.ok(discardHandler.includes("setInvoiceBuilderOpen(false);"));
 
-  const closeEffectStart=settings.indexOf("useEffect(()=>{\\n    if(invoiceBuilderOpen){");
-  const closeEffectEnd=settings.indexOf("},[invoiceBuilderOpen]);",closeEffectStart);
+  const closeEffectAnchor=settings.indexOf("if(invoiceBuilderOpen){");
+  const closeEffectStart=settings.lastIndexOf("useEffect(()=>{",closeEffectAnchor);
+  const closeEffectEnd=settings.indexOf("},[invoiceBuilderOpen]);",closeEffectAnchor);
   const closeEffect=settings.slice(closeEffectStart,closeEffectEnd);
-  assert.ok(closeEffectStart>=0&&closeEffectEnd>closeEffectStart);
+  assert.ok(closeEffectAnchor>=0&&closeEffectStart>=0&&closeEffectEnd>closeEffectStart);
   assert.ok(closeEffect.includes("if(invoiceBuilderWasOpenRef.current){"));
   assert.ok(closeEffect.includes("invoiceBuilderWasOpenRef.current=false;"));
   assert.ok(closeEffect.includes("invoiceBuilderLaunchButtonRef.current?.focus();"),

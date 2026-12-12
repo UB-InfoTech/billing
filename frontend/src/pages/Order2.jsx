@@ -36,6 +36,7 @@ import {formatInvoiceItemSummary} from "../utils/invoiceItemSummary";
 import {getInvoiceItemValidationIssue,getInvoiceItemLiveIssue,isUnchangedExistingRequiredValue} from "../utils/invoiceItemValidation";
 import {createInvoiceItemRowKey,ensureInvoiceItemRowKeys,stripInvoiceItemRowKey} from "../utils/invoiceItemRowKeys.js";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
+import {buildInvoiceReviewSummary} from "../utils/invoiceReviewSummary.js";
 
 function Order2() {
     const navigate=useNavigate();
@@ -691,6 +692,25 @@ function Order2() {
         formData.creditAppliedAmount,
         editingOrder?.paidAmount,
         editingOrder?.creditAppliedAmount,
+    ]);
+
+    const invoiceReviewCustomer = useMemo(
+        () => clients.find(client => String(client?._id || "") === String(formData.clientId || "")) || null,
+        [clients, formData.clientId]
+    );
+    const invoiceReviewSummary = useMemo(() => buildInvoiceReviewSummary({
+        customer: invoiceReviewCustomer,
+        payments: formData.payments ?? editingOrder?.payments,
+        paidAmount: orderTotals.paid,
+        creditAppliedAmount: orderTotals.creditApplied,
+        dueAmount: orderTotals.due,
+    }), [
+        invoiceReviewCustomer,
+        formData.payments,
+        editingOrder?.payments,
+        orderTotals.paid,
+        orderTotals.creditApplied,
+        orderTotals.due,
     ]);
 
     const focusInvoiceField = (fieldKey, itemIndex = null) => {
@@ -2632,25 +2652,97 @@ const styles = {
                                         </div>
                                     </div>
 
-                                    <div id="invoice-step-review" className="card border-0 shadow-sm mt-3">
+                                    <div id="invoice-step-review" className="card border-0 shadow-sm mt-3 invoice-review-card">
                                         <div className="card-body p-4">
-                                            <div className="row g-3 align-items-center">
-                                                <div className="col-md-7">
-                                                    <div className="fw-bold text-dark mb-1">Step 3: Review invoice</div>
-                                                    <div className="small text-muted">Check the subtotal, discount, tax, amount paid and amount due before saving.</div>
+                                            <div className="invoice-review-heading">
+                                                <div>
+                                                    <span className="invoice-review-eyebrow">Step 3 of 3</span>
+                                                    <h6>Review invoice</h6>
+                                                    <p>Confirm the final amount, payments already received and the customer's account position.</p>
                                                 </div>
-                                                <div className="col-md-5">
-                                                    <div className="d-flex justify-content-between small mb-1"><span className="text-muted">Items Subtotal</span><strong>₹{orderTotals.subtotal.toFixed(2)}</strong></div>
-                                                    <div className="d-flex justify-content-between small mb-1"><span className="text-muted">Discount</span><strong className="text-danger">- ₹{orderTotals.discount.toFixed(2)}</strong></div>
-                                                    <div className="d-flex justify-content-between small mb-1"><span className="text-muted">Tax</span><strong>₹{orderTotals.tax.toFixed(2)}</strong></div>
-                                                    <div className="d-flex justify-content-between small mb-2"><span className="text-muted">Round Off</span><strong>₹{orderTotals.roundOff.toFixed(2)}</strong></div>
-                                                    <div className="d-flex justify-content-between align-items-center border-top pt-2">
-                                                        <span className="fw-bold">Invoice total</span>
-                                                        <span className="fs-4 fw-bold text-primary">₹{orderTotals.grandTotal.toFixed(2)}</span>
+                                                <div className="invoice-review-grand-total">
+                                                    <span>Final invoice total</span>
+                                                    <strong>{formatInvoiceWorkspaceMoney(orderTotals.grandTotal)}</strong>
+                                                </div>
+                                            </div>
+                                            <div className="invoice-review-grid">
+                                                <section className="invoice-review-breakdown" aria-label="Invoice amount breakdown">
+                                                    <div className="invoice-review-section-title">Invoice breakdown</div>
+                                                    <div className="invoice-review-breakdown-row"><span>Items subtotal</span><strong>{formatInvoiceWorkspaceMoney(orderTotals.subtotal)}</strong></div>
+                                                    <div className="invoice-review-breakdown-row"><span>Discount</span><strong className="is-negative">− {formatInvoiceWorkspaceMoney(orderTotals.discount)}</strong></div>
+                                                    <div className="invoice-review-breakdown-row"><span>Tax</span><strong>{formatInvoiceWorkspaceMoney(orderTotals.tax)}</strong></div>
+                                                    <div className="invoice-review-breakdown-row"><span>Round off</span><strong>{formatInvoiceWorkspaceMoney(orderTotals.roundOff)}</strong></div>
+                                                    <div className="invoice-review-breakdown-total"><span>Amount payable</span><strong>{formatInvoiceWorkspaceMoney(orderTotals.grandTotal)}</strong></div>
+                                                </section>
+                                                <section className="invoice-review-settlement" aria-label="Payment and customer account summary">
+                                                    <div className="invoice-review-section-title">Payments and balance</div>
+                                                    <div className="invoice-review-settlement-stats">
+                                                        <div>
+                                                            <span>Paid so far</span>
+                                                            <strong className="is-paid">{formatInvoiceWorkspaceMoney(orderTotals.paid)}</strong>
+                                                        </div>
+                                                        <div>
+                                                            <span>Credit applied to this invoice</span>
+                                                            <strong>{formatInvoiceWorkspaceMoney(orderTotals.creditApplied)}</strong>
+                                                        </div>
+                                                        <div className={orderTotals.due>0?"is-due":"is-settled"}>
+                                                            <span>Balance due</span>
+                                                            <strong>{formatInvoiceWorkspaceMoney(orderTotals.due)}</strong>
+                                                        </div>
                                                     </div>
-                                                    <div className="d-flex justify-content-between mt-2"><span className="text-muted">Paid</span><strong className="text-success">₹{orderTotals.paid.toFixed(2)}</strong></div>
-                                                    <div className="d-flex justify-content-between"><span className="text-muted">Current due</span><strong className="text-danger">₹{orderTotals.due.toFixed(2)}</strong></div>
-                                                </div>
+                                                    <div className="invoice-review-subsection">
+                                                        <div className="invoice-review-subsection-heading">
+                                                            <strong>Payment records</strong>
+                                                            <span>{invoiceReviewSummary.paymentEntryCount} {invoiceReviewSummary.paymentEntryCount===1?"entry":"entries"}</span>
+                                                        </div>
+                                                        {invoiceReviewSummary.paymentEntries.length>0?(
+                                                            <div className="invoice-review-payment-list">
+                                                                {invoiceReviewSummary.paymentEntries.map(payment=>(
+                                                                    <div className="invoice-review-payment-row" key={payment.id}>
+                                                                        <div>
+                                                                            <strong>{payment.method}</strong>
+                                                                            <span>{formatInvoiceWorkspaceDate(payment.date)}</span>
+                                                                            {payment.reference&&<small>Ref: {payment.reference}</small>}
+                                                                        </div>
+                                                                        <strong>{formatInvoiceWorkspaceMoney(payment.amount)}</strong>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        ):orderTotals.paid>0?(
+                                                            <p className="invoice-review-empty-copy">A payment total is saved for this invoice, but its individual entries are not available in this review.</p>
+                                                        ):(
+                                                            <p className="invoice-review-empty-copy">No payment has been recorded yet. You can record one after saving the invoice.</p>
+                                                        )}
+                                                        {invoiceReviewSummary.paymentAmountsMatch===false&&(
+                                                            <div className="invoice-review-payment-warning" role="note">
+                                                                The listed payment entries total {formatInvoiceWorkspaceMoney(invoiceReviewSummary.paymentEntryTotal)}, which differs from the paid amount shown above. Check the payment history before saving changes.
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div className="invoice-review-subsection invoice-review-account">
+                                                        <div className="invoice-review-subsection-heading">
+                                                            <strong>Customer account</strong>
+                                                            <span>{invoiceReviewCustomer?(invoiceReviewCustomer.companyName||invoiceReviewCustomer.name||"Selected customer"):"No customer selected"}</span>
+                                                        </div>
+                                                        {invoiceReviewCustomer?(
+                                                            <>
+                                                                <div className="invoice-review-account-values">
+                                                                    <div>
+                                                                        <span>Outstanding across customer invoices</span>
+                                                                        <strong>{invoiceReviewSummary.customerOutstandingBalance===null?"Not available":formatInvoiceWorkspaceMoney(invoiceReviewSummary.customerOutstandingBalance)}</strong>
+                                                                    </div>
+                                                                    <div>
+                                                                        <span>Credit available in customer account</span>
+                                                                        <strong className="is-credit">{invoiceReviewSummary.customerCreditBalance===null?"Not available":formatInvoiceWorkspaceMoney(invoiceReviewSummary.customerCreditBalance)}</strong>
+                                                                    </div>
+                                                                </div>
+                                                                <p className="invoice-review-account-note">Customer account balances are shown separately from this invoice's balance due.</p>
+                                                            </>
+                                                        ):(
+                                                            <p className="invoice-review-empty-copy">Choose a customer in Invoice details to see their saved outstanding balance and available credit.</p>
+                                                        )}
+                                                    </div>
+                                                </section>
                                             </div>
                                         </div>
                                     </div>

@@ -8270,3 +8270,66 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
   line-height:1.45;
 }
 .invoice-item-line-validation>i{flex:0 0 auto;margin-top:1px}
+
+
+/* Invoice review: keep this invoice's settlement separate from the customer's wider account. */
+.invoice-review-card{border:1px solid #dfe7f0!important;border-radius:15px!important;background:#fff;overflow:hidden}
+.invoice-review-card>.card-body{padding:clamp(15px,2.1vw,26px)!important}
+.invoice-review-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding-bottom:18px;border-bottom:1px solid #e8edf3}
+.invoice-review-heading>div:first-child{min-width:0}
+.invoice-review-eyebrow{display:block;margin-bottom:5px;color:#52789d;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+.invoice-review-heading h6{margin:0 0 5px;color:#21354b;font-size:17px;font-weight:750}
+.invoice-review-heading p{margin:0;color:#718197;font-size:12px;line-height:1.5}
+.invoice-review-grand-total{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;gap:4px;padding:10px 14px;border:1px solid #d9e7f5;border-radius:11px;background:#f2f7fc}
+.invoice-review-grand-total span{color:#5e7187;font-size:11px;font-weight:650}
+.invoice-review-grand-total strong{color:#1d609c;font-size:23px;font-weight:800;font-variant-numeric:tabular-nums}
+.invoice-review-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:20px;padding-top:18px}
+.invoice-review-breakdown,.invoice-review-settlement{min-width:0}
+.invoice-review-section-title{margin-bottom:11px;color:#33475d;font-size:13px;font-weight:750}
+.invoice-review-breakdown-row,.invoice-review-breakdown-total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #eff2f6;font-size:12px}
+.invoice-review-breakdown-row>span{color:#697b90}
+.invoice-review-breakdown-row>strong{color:#33475d;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.invoice-review-breakdown-row>strong.is-negative{color:#ad4c4c}
+.invoice-review-breakdown-total{margin-top:5px;padding:11px 0 0;border-top:1px solid #dce5ef;border-bottom:0;color:#263a50;font-weight:750}
+.invoice-review-breakdown-total strong{font-size:14px;font-variant-numeric:tabular-nums}
+.invoice-review-settlement-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.invoice-review-settlement-stats>div{display:flex;flex-direction:column;justify-content:space-between;min-width:0;min-height:72px;gap:7px;padding:10px;border:1px solid #e2e9f1;border-radius:10px;background:#f8fafc}
+.invoice-review-settlement-stats span{color:#6c7e91;font-size:10px;font-weight:650;line-height:1.35}
+.invoice-review-settlement-stats strong{color:#30485f;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.invoice-review-settlement-stats strong.is-paid{color:#23805a}
+.invoice-review-settlement-stats>div.is-due{border-color:#f0d9d4;background:#fff8f6}
+.invoice-review-settlement-stats>div.is-due strong{color:#b34335}
+.invoice-review-settlement-stats>div.is-settled{border-color:#d2e9dc;background:#f5fbf7}
+.invoice-review-settlement-stats>div.is-settled strong{color:#23805a}
+.invoice-review-subsection{margin-top:15px;padding-top:13px;border-top:1px solid #e9eef4}
+.invoice-review-subsection-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.invoice-review-subsection-heading strong{color:#344a60;font-size:12px;font-weight:750}
+.invoice-review-subsection-heading>span{max-width:65%;overflow:hidden;color:#75869a;font-size:10px;text-align:right;text-overflow:ellipsis;white-space:nowrap}
+.invoice-review-payment-list{display:flex;flex-direction:column;gap:0}
+.invoice-review-payment-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #f0f3f6}
+.invoice-review-payment-row:last-child{border-bottom:0}
+.invoice-review-payment-row>div{display:flex;flex:1 1 auto;flex-direction:column;min-width:0;gap:2px}
+.invoice-review-payment-row>div strong{color:#33485d;font-size:11px;font-weight:750}
+.invoice-review-payment-row>div span,.invoice-review-payment-row>div small{color:#75869a;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.invoice-review-payment-row>strong{flex:0 0 auto;color:#2b455e;font-size:12px;font-weight:750;font-variant-numeric:tabular-nums}
+.invoice-review-empty-copy{margin:0;color:#718197;font-size:11px;line-height:1.5}
+.invoice-review-payment-warning{margin-top:9px;padding:9px 10px;border:1px solid #f0d8a8;border-radius:8px;background:#fffaf0;color:#805800;font-size:11px;line-height:1.45}
+.invoice-review-account-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.invoice-review-account-values>div{display:flex;flex-direction:column;min-width:0;gap:5px;padding:10px;border:1px solid #e2e9f1;border-radius:9px;background:#fbfcfe}
+.invoice-review-account-values span{color:#718197;font-size:10px;line-height:1.35}
+.invoice-review-account-values strong{color:#344a60;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.invoice-review-account-values strong.is-credit{color:#24734f}
+.invoice-review-account-note{margin:8px 0 0;color:#7b899a;font-size:10px;line-height:1.4}
+@media(max-width:767.98px){
+ .invoice-review-heading{align-items:stretch;flex-direction:column}
+ .invoice-review-grand-total{align-items:flex-start}
+ .invoice-review-grand-total strong{font-size:21px}
+ .invoice-review-grid{grid-template-columns:minmax(0,1fr);gap:18px}
+ .invoice-review-settlement-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .invoice-review-account-values{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:390px){
+ .invoice-review-settlement-stats{grid-template-columns:minmax(0,1fr)}
+ .invoice-review-settlement-stats>div{min-height:0}
+ .invoice-review-account-values{grid-template-columns:minmax(0,1fr)}
+}

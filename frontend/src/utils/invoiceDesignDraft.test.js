@@ -9,6 +9,18 @@ import {
   snapshotInvoiceDesign
 } from "./invoiceDesignDraft.js";
 
+test("opening the invoice designer moves focus into it and closing returns focus to its launcher",()=>{
+  const settings=readFileSync(new URL("../pages/Settings.jsx",import.meta.url),"utf8");
+  const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+  assert.ok(settings.includes("const invoiceBuilderLaunchButtonRef=React.useRef(null);"));
+  assert.ok(settings.includes("ref={invoiceBuilderLaunchButtonRef}"));
+  assert.ok(settings.includes("disabled={invoiceLoading||invoiceSaving||!invoiceConfig}"));
+  assert.ok(builder.includes("backButtonRef?.current?.focus();"));
+  assert.ok(settings.includes("invoiceBuilderWasOpenRef.current=true;"));
+  assert.ok(settings.includes("invoiceBuilderWasOpenRef.current=false;"));
+  assert.ok(settings.includes("invoiceBuilderLaunchButtonRef.current?.focus();"));
+});
+
 test("invoice discard confirmation is announced as a labelled modal dialog",()=>{
   const settings=readFileSync(new URL("../pages/Settings.jsx",import.meta.url),"utf8");
   assert.ok(settings.includes('role="alertdialog" aria-modal="true"'));

@@ -306,6 +306,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const [error,setError]=useState("");
 
   useEffect(()=>{
+    backButtonRef?.current?.focus();
+  },[backButtonRef]);
+
+  useEffect(()=>{
     if(!uploading&&!htmlImporting&&!elementImageLoading&&!saving)return undefined;
     const preventLeaving=event=>{
       event.preventDefault();

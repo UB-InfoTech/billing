@@ -159,6 +159,8 @@ export default function Settings(){
   const invoiceSavedDesignRef=React.useRef(null);
   const invoiceDiscardDialogRef=React.useRef(null);
   const invoiceBuilderBackButtonRef=React.useRef(null);
+  const invoiceBuilderLaunchButtonRef=React.useRef(null);
+  const invoiceBuilderWasOpenRef=React.useRef(false);
   const invoiceDiscardWasPendingRef=React.useRef(false);
   const [invoiceDragKey,setInvoiceDragKey]=useState(null);
   const [reportConfig,setReportConfig]=useState(null);
@@ -422,6 +424,17 @@ export default function Settings(){
     window.addEventListener("beforeunload",warnBeforeLeaving);
     return ()=>window.removeEventListener("beforeunload",warnBeforeLeaving);
   },[invoiceBuilderOpen,invoiceConfig?.design]);
+
+  useEffect(()=>{
+    if(invoiceBuilderOpen){
+      invoiceBuilderWasOpenRef.current=true;
+      return;
+    }
+    if(invoiceBuilderWasOpenRef.current){
+      invoiceBuilderWasOpenRef.current=false;
+      invoiceBuilderLaunchButtonRef.current?.focus();
+    }
+  },[invoiceBuilderOpen]);
 
   useEffect(()=>{
     if(invoiceDiscardPending){
@@ -1023,7 +1036,7 @@ export default function Settings(){
                 <div className="settings-section-heading">
                   <div><h2>Invoice & print</h2><p>Change what appears on printed invoices without editing templates or code.</p></div>
                   <div className="d-flex flex-wrap gap-2">
-                    <button type="button" className="btn btn-light border" onClick={()=>{setInvoiceError("");setInvoiceBuilderOpen(true);}} disabled={invoiceLoading||!invoiceConfig}><i className="bi bi-layout-wtf me-1"></i>Open visual builder</button>
+                    <button ref={invoiceBuilderLaunchButtonRef} type="button" className="btn btn-light border" onClick={()=>{setInvoiceError("");setInvoiceBuilderOpen(true);}} disabled={invoiceLoading||invoiceSaving||!invoiceConfig} aria-haspopup="dialog"><i className="bi bi-layout-wtf me-1"></i>Open visual builder</button>
                     <button type="button" className="btn btn-light border" onClick={resetInvoiceConfig} disabled={invoiceSaving}>Reset</button>
                     <button type="button" className="btn btn-primary" onClick={saveInvoiceConfig} disabled={invoiceSaving||invoiceLoading}>{invoiceSaving?"Saving...":"Save invoice settings"}</button>
                   </div>

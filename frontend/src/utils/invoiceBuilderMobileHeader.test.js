@@ -74,6 +74,11 @@ test("mobile actual print preview header and footer clear the notch and home-ind
   assert.ok(mobileShell.includes("padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px));"));
 });
 
+test("opening the invoice designer focuses its Back button after the lazy screen mounts",()=>{
+  assert.ok(builder.includes("backButtonRef?.current?.focus();"));
+  assert.ok(builder.includes("},[backButtonRef]);"));
+});
+
 test("the invoice builder cannot leave while PDF, HTML or embedded-image imports are running",()=>{
   assert.ok(builder.includes("disabled={saving||uploading||htmlImporting||elementImageLoading}"));
   assert.ok(builder.includes("Wait for HTML conversion to finish"));

@@ -73,9 +73,9 @@ test("a late invoice lookup cannot reopen the detail view after the user closes 
   const loaderStart=orderPage.indexOf("const crmInvoiceOpenRef=useRef");
   const loaderEnd=orderPage.indexOf("},[searchParams,setSearchParams,linkone]);",loaderStart);
   const loader=orderPage.slice(loaderStart,loaderEnd);
-  const closeStart=loader.indexOf("const closeInvoiceDetails=()=>{");
-  const closeEnd=loader.indexOf("},[]);",closeStart);
-  const closeHandler=loader.slice(closeStart,closeEnd);
+  const closeStart=orderPage.indexOf("const closeInvoiceDetails=useCallback(");
+  const closeEnd=orderPage.indexOf("},[]);",closeStart);
+  const closeHandler=orderPage.slice(closeStart,closeEnd);
   assert.ok(closeHandler.includes("crmInvoiceOpenRequestRef.current+=1;"));
   assert.ok(closeHandler.includes('crmInvoiceOpenRef.current="";'));
   assert.ok(closeHandler.includes("setViewingOrder(null);"));

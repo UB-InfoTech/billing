@@ -13,6 +13,7 @@ import {
   workflowActionFieldsFor
 } from "../config/noCodeCatalog";
 import {useSoftwareConfiguration} from "../hooks/useSoftwareConfiguration";
+import {hasUnsavedInvoiceDesignChanges,restoreSavedInvoiceDesign,snapshotInvoiceDesign} from "../utils/invoiceDesignDraft";
 const InvoicePrintBuilder=lazy(()=>import("../components/InvoicePrintBuilder"));
 
 const apiBase=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
@@ -154,6 +155,8 @@ export default function Settings(){
   const [invoiceSaving,setInvoiceSaving]=useState(false);
   const [invoiceError,setInvoiceError]=useState("");
   const [invoiceBuilderOpen,setInvoiceBuilderOpen]=useState(false);
+  const [invoiceDiscardPending,setInvoiceDiscardPending]=useState(false);
+  const invoiceSavedDesignRef=React.useRef(null);
   const [invoiceDragKey,setInvoiceDragKey]=useState(null);
   const [reportConfig,setReportConfig]=useState(null);
   const [reportLoading,setReportLoading]=useState(true);
@@ -236,7 +239,9 @@ export default function Settings(){
       setInvoiceLoading(true);
       setInvoiceError("");
       const response=await axios.get(apiBase+"/api/invoice-config",auth());
-      setInvoiceConfig(response.data||null);
+      const loadedConfig=response.data||null;
+      invoiceSavedDesignRef.current=snapshotInvoiceDesign(loadedConfig?.design);
+      setInvoiceConfig(loadedConfig);
     }catch(loadError){
       setInvoiceError(loadError.response?.data?.message||"Unable to load invoice settings.");
     }finally{setInvoiceLoading(false);}
@@ -363,7 +368,9 @@ export default function Settings(){
       setInvoiceSaving(true);
       setInvoiceError("");
       const response=await axios.put(apiBase+"/api/invoice-config",invoiceConfig,auth());
-      setInvoiceConfig(response.data||invoiceConfig);
+      const savedConfig=response.data||invoiceConfig;
+      invoiceSavedDesignRef.current=snapshotInvoiceDesign(savedConfig?.design);
+      setInvoiceConfig(savedConfig);
       return true;
     }catch(saveError){
       setInvoiceError(saveError.response?.data?.message||"Unable to save invoice settings.");
@@ -376,11 +383,39 @@ export default function Settings(){
       setInvoiceSaving(true);
       setInvoiceError("");
       const response=await axios.post(apiBase+"/api/invoice-config/reset",{},auth());
-      setInvoiceConfig(response.data||null);
+      const resetConfig=response.data||null;
+      invoiceSavedDesignRef.current=snapshotInvoiceDesign(resetConfig?.design);
+      setInvoiceConfig(resetConfig);
     }catch(resetError){
       setInvoiceError(resetError.response?.data?.message||"Unable to reset invoice settings.");
     }finally{setInvoiceSaving(false);}
   };
+
+  const closeInvoiceBuilder=()=>{
+    if(hasUnsavedInvoiceDesignChanges(invoiceSavedDesignRef.current,invoiceConfig?.design)){
+      setInvoiceDiscardPending(true);
+      return;
+    }
+    setInvoiceBuilderOpen(false);
+  };
+
+  const discardInvoiceBuilderChanges=()=>{
+    setInvoiceConfig(current=>restoreSavedInvoiceDesign(current,invoiceSavedDesignRef.current));
+    setInvoiceDiscardPending(false);
+    setInvoiceBuilderOpen(false);
+  };
+
+  useEffect(()=>{
+    if(!invoiceBuilderOpen||!invoiceConfig)return;
+    if(!hasUnsavedInvoiceDesignChanges(invoiceSavedDesignRef.current,invoiceConfig.design))return;
+    const warnBeforeLeaving=event=>{
+      event.preventDefault();
+      event.returnValue="";
+    };
+    window.addEventListener("beforeunload",warnBeforeLeaving);
+    return ()=>window.removeEventListener("beforeunload",warnBeforeLeaving);
+  },[invoiceBuilderOpen,invoiceConfig?.design]);
+
 
   const moveInvoiceColumn=(source,target)=>{
     if(!source||!target||source===target)return;
@@ -1248,16 +1283,46 @@ export default function Settings(){
                 setInvoiceError("");
                 const nextConfig={...invoiceConfig,design:{...design,enabled:true}};
                 const response=await axios.put(apiBase+"/api/invoice-config",nextConfig,auth());
-                setInvoiceConfig(response.data||nextConfig);
+                const savedConfig=response.data||nextConfig;
+                invoiceSavedDesignRef.current=snapshotInvoiceDesign(savedConfig?.design);
+                setInvoiceConfig(savedConfig);
+                setInvoiceDiscardPending(false);
                 setInvoiceBuilderOpen(false);
               }catch(saveError){
                 setInvoiceError(saveError.response?.data?.message||"Unable to save the invoice design.");
               }finally{setInvoiceSaving(false);}
             }}
-            onClose={()=>setInvoiceBuilderOpen(false)}
+            onClose={closeInvoiceBuilder}
           />
         </Suspense>
       )}
+
+       {invoiceDiscardPending&&(
+         <div className="modal d-block" role="alertdialog" aria-modal="true"
+           aria-labelledby="invoice-builder-discard-title"
+           aria-describedby="invoice-builder-discard-description"
+           style={{zIndex:1800,background:"rgba(15,23,42,.56)"}}
+         >
+           <div className="modal-dialog modal-dialog-centered">
+             <div className="modal-content border-0 shadow-lg">
+               <div className="modal-header border-0 pb-0">
+                 <span className="small fw-semibold text-warning"><i className="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"/>Unsaved changes</span>
+                 <button type="button" className="btn-close" aria-label="Keep editing" onClick={()=>setInvoiceDiscardPending(false)}/>
+               </div>
+               <div className="modal-body pt-2">
+                 <h2 className="h5 mb-2" id="invoice-builder-discard-title">Leave the invoice designer?</h2>
+                 <p className="text-secondary mb-0" id="invoice-builder-discard-description">
+                   Your invoice layout has changes that haven’t been saved. Keep editing to save them, or discard them and return to the last saved design.
+                 </p>
+               </div>
+               <div className="modal-footer border-0 pt-0">
+                 <button type="button" className="btn btn-light border" onClick={()=>setInvoiceDiscardPending(false)}>Keep editing</button>
+                 <button type="button" className="btn btn-danger" onClick={discardInvoiceBuilderChanges}>Discard changes</button>
+               </div>
+             </div>
+           </div>
+         </div>
+       )}
     </div>
   );
 }

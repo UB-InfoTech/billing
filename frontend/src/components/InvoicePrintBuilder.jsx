@@ -302,6 +302,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [showAllDesignWarnings,setShowAllDesignWarnings]=useState(false);
   const [uploading,setUploading]=useState(false);
   const [error,setError]=useState("");
+
+  useEffect(()=>{
+    if(!uploading)return undefined;
+    const preventLeaving=event=>{
+      event.preventDefault();
+      event.returnValue="";
+    };
+    window.addEventListener("beforeunload",preventLeaving);
+    return ()=>window.removeEventListener("beforeunload",preventLeaving);
+  },[uploading]);
   const [message,setMessage]=useState("");
   const [placementField,setPlacementField]=useState("company_name");
   const [placingField,setPlacingField]=useState(false);

@@ -80,3 +80,8 @@ test("the invoice builder cannot leave while a background file is being uploaded
   assert.ok(builder.includes("setUploading(true);"));
   assert.ok(builder.includes("setUploading(false);"));
 });
+test("refreshing or closing the browser during a background import prompts before abandoning it",()=>{
+  assert.ok(builder.includes("if(!uploading)return undefined;"));
+  assert.ok(builder.includes("window.addEventListener(\"beforeunload\",preventLeaving);"));
+  assert.ok(builder.includes("return ()=>window.removeEventListener(\"beforeunload\",preventLeaving);"));
+});

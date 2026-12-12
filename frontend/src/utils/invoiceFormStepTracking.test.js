@@ -83,3 +83,18 @@ test("saving an invoice keeps the progress shield as the only keyboard focus tar
   assert.ok(orderPage.includes("if(!orderSubmitting)closeInvoiceForm();"));
   assert.ok(orderPage.includes('disabled={orderSubmitting}>Cancel</button>'));
 });
+
+test("the invoice form compacts sticky controls in short phone viewports without hiding fields or save actions",()=>{
+  const compactStyles=stylesheet.slice(stylesheet.lastIndexOf("/* Keep the invoice form usable when the phone keyboard"));
+  assert.ok(compactStyles.includes("@media(max-width:767.98px) and (max-height:560px)"));
+  assert.ok(compactStyles.includes("scroll-padding-top:58px;"));
+  assert.ok(compactStyles.includes("scroll-padding-bottom:172px;"));
+  assert.ok(compactStyles.includes(".invoice-mobile-step-nav button{"));
+  assert.ok(compactStyles.includes("min-height:36px;"));
+  assert.ok(compactStyles.includes(".invoice-create-body .invoice-save-footer{"));
+  assert.ok(compactStyles.includes("env(safe-area-inset-bottom, 0px)"));
+  assert.ok(compactStyles.includes(".invoice-save-footer .btn{min-height:38px}"));
+  assert.ok(compactStyles.includes(".invoice-create-header #invoice-modal-title+.small.text-secondary{display:none}"));
+  assert.ok(orderPage.includes("Save invoice changes"));
+  assert.ok(orderPage.includes("Save invoice"));
+});

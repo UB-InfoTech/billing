@@ -51,3 +51,13 @@
 @media(max-width:900px){.client-billing-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.client-billing-summary>div:nth-child(2){border-right:0}.client-billing-summary>div:nth-child(-n+2){border-bottom:1px solid #edf0f4}}
 @media(max-width:600px){.client-billing-heading{align-items:flex-start;padding:15px;flex-direction:column}.client-billing-summary>div{padding:11px 10px}.client-billing-summary strong{font-size:13px}.client-billing-toolbar{padding:12px 14px}.client-billing-filters{gap:5px}.client-billing-filters button{padding:6px 8px}.client-billing-search-row{padding:0 14px 12px}.client-billing-list{padding:0 14px}.client-billing-row{grid-template-columns:30px minmax(0,1fr);gap:9px}.client-billing-icon{width:30px;height:30px}.client-billing-amount{grid-column:2;align-items:flex-start;flex-direction:row;justify-content:space-between;gap:8px}
 .client-billing-actions{justify-content:flex-start;gap:12px}}
+
+.client-billing-reminder-form{grid-column:1/-1;display:grid;grid-template-columns:minmax(180px,1fr) auto;align-items:end;gap:10px 14px;margin:2px 0 4px 46px;padding:13px;border:1px solid #d9e6f3;border-radius:10px;background:#f8fbff}
+.client-billing-reminder-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.client-billing-reminder-field label{color:#51667d;font-size:11px;font-weight:700}
+.client-billing-reminder-field input{min-width:0;min-height:37px;font-size:12px}
+.client-billing-reminder-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.client-billing-reminder-actions .btn{min-height:36px;font-size:11px;font-weight:650}
+.client-billing-reminder-form>p{grid-column:1/-1;margin:0;color:#7b8b9c;font-size:10px;line-height:1.5}
+.client-billing-reminder-form>.alert{grid-column:1/-1;font-size:11px}
+@media(max-width:600px){.client-billing-reminder-form{grid-template-columns:minmax(0,1fr);margin-left:0;padding:11px}.client-billing-reminder-actions{justify-content:flex-start}.client-billing-reminder-form>p,.client-billing-reminder-form>.alert{grid-column:1}}

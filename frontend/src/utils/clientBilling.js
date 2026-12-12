@@ -22,6 +22,45 @@ const validDate=value=>{
 
 const localDayNumber=date=>Date.UTC(date.getFullYear(),date.getMonth(),date.getDate());
 
+const toLocalDateTimeInput=value=>{
+ const date=validDate(value);
+ if(!date)return "";
+ const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);
+ return local.toISOString().slice(0,16);
+};
+
+export function getClientCollectionReminderMinAt(now=new Date()){
+ const date=validDate(now);
+ if(!date)return "";
+ date.setSeconds(0,0);
+ date.setMinutes(date.getMinutes()+1);
+ return toLocalDateTimeInput(date);
+}
+
+export function getDefaultClientCollectionReminderAt(now=new Date()){
+ const date=validDate(now);
+ if(!date)return "";
+ date.setDate(date.getDate()+1);
+ date.setHours(10,0,0,0);
+ return toLocalDateTimeInput(date);
+}
+
+export function buildClientCollectionReminder(item,dueAt,now=new Date()){
+ if(item?.type!=="Invoice"||item.orderStatus==="Cancelled"||safeAmount(item.due)<=0||!item.orderId)return null;
+ const dueDate=validDate(dueAt);
+ const currentDate=validDate(now);
+ if(!dueDate||!currentDate||dueDate<=currentDate)return null;
+ const invoiceNumber=String(item.orderNumber||"").trim();
+ const reference=invoiceNumber?"invoice "+invoiceNumber:"this invoice";
+ const amount=safeAmount(item.due).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+ return {
+  type:"follow_up",
+  subject:("Collect payment for "+reference).slice(0,160),
+  description:"Outstanding balance: ₹"+amount+". Follow up with the customer about the pending payment for "+reference+".",
+  dueAt:dueDate.toISOString()
+ };
+}
+
 export function getClientInvoiceDueStatus(item,now=new Date()){
  if(item?.type!=="Invoice"||item.orderStatus==="Cancelled"||safeAmount(item.due)<=0){
   return {dueDate:null,isOverdue:false,daysOverdue:0};

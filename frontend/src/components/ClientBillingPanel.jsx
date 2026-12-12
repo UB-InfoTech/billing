@@ -4,7 +4,7 @@ import {createInFlightRequestGate} from "../utils/inFlightRequestGate";
 import axios from "axios";
 import {useNavigate} from "react-router-dom";
 import "./ClientBillingPanel.css";
-import {filterClientBillingTransactions,getClientBillingFilterCounts,getClientBillingSummary,getClientInvoiceDueStatus} from "../utils/clientBilling";
+import {filterClientBillingTransactions,getClientBillingFilterCounts,getClientBillingSummary,getClientInvoiceDueStatus,buildClientCollectionReminder,getClientCollectionReminderMinAt,getDefaultClientCollectionReminderAt} from "../utils/clientBilling";
 
 const FILTERS=[{key:"all",label:"All"},{key:"Invoice",label:"Invoices"},{key:"overdue",label:"Overdue"},{key:"Payment",label:"Payments"},{key:"Credit Note",label:"Credit notes"}];
 const money=value=>"₹"+Number(value||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -22,6 +22,13 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
  const [error,setError]=useState("");
  const [receiptError,setReceiptError]=useState("");
  const [receiptLoadingIds,setReceiptLoadingIds]=useState([]);
+ const [collectionReminderInvoiceId,setCollectionReminderInvoiceId]=useState("");
+ const [collectionReminderDueAt,setCollectionReminderDueAt]=useState("");
+ const [collectionReminderSaving,setCollectionReminderSaving]=useState(false);
+ const [collectionReminderError,setCollectionReminderError]=useState("");
+ const [collectionReminderSuccess,setCollectionReminderSuccess]=useState("");
+ const collectionReminderRequestsRef=useRef(null);
+ if(!collectionReminderRequestsRef.current)collectionReminderRequestsRef.current=createInFlightRequestGate();
  const receiptRequestsRef=useRef(null);
  if(!receiptRequestsRef.current)receiptRequestsRef.current=createInFlightRequestGate();
  const requestTrackerRef=useRef(null);
@@ -60,6 +67,49 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
  const openRecord=item=>{
   if(item.type==="Credit Note"&&item.creditNoteId)navigate("/credit-notes?openCreditNote="+encodeURIComponent(item.creditNoteId));
   else if(item.orderId)navigate("/orders?openInvoice="+encodeURIComponent(item.orderId));
+ };
+
+ const toggleCollectionReminder=item=>{
+  const invoiceId=String(item.orderId||"");
+  if(collectionReminderInvoiceId===invoiceId){
+   setCollectionReminderInvoiceId("");
+   setCollectionReminderError("");
+   return;
+  }
+  setCollectionReminderInvoiceId(invoiceId);
+  setCollectionReminderDueAt(getDefaultClientCollectionReminderAt());
+  setCollectionReminderError("");
+  setCollectionReminderSuccess("");
+ };
+
+ const createCollectionReminder=async(event,item)=>{
+  event.preventDefault();
+  const reminder=buildClientCollectionReminder(item,collectionReminderDueAt);
+  if(!reminder){
+   setCollectionReminderError("Choose a future date and time for this unpaid invoice.");
+   return;
+  }
+  const invoiceId=String(item.orderId);
+  if(!collectionReminderRequestsRef.current.begin(invoiceId))return;
+  setCollectionReminderSaving(true);
+  setCollectionReminderError("");
+  try{
+   await axios.post(
+    apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities",
+    reminder,
+    {headers:{"x-auth-token":localStorage.getItem("token")||""}}
+   );
+   if(mountedRef.current){
+    setCollectionReminderInvoiceId("");
+    setCollectionReminderDueAt("");
+    setCollectionReminderSuccess("A collection reminder for "+(item.orderNumber||"this invoice")+" was added to Follow-ups.");
+   }
+  }catch(reminderError){
+   if(mountedRef.current)setCollectionReminderError(reminderError.response?.data?.message||"The collection reminder could not be saved. Please try again.");
+  }finally{
+   collectionReminderRequestsRef.current.complete(invoiceId);
+   if(mountedRef.current)setCollectionReminderSaving(false);
+  }
  };
 
  const printReceipt=async item=>{
@@ -123,6 +173,10 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
    </div>
    {error&&<div className="alert alert-warning py-2 mx-3 mt-3 mb-0" role="alert">{error}</div>}
    {receiptError&&<div className="alert alert-warning py-2 mx-3 mt-3 mb-0" role="alert">{receiptError}</div>}
+   {collectionReminderSuccess&&<div className="alert alert-success py-2 mx-3 mt-3 mb-0 d-flex align-items-center justify-content-between gap-2" role="status">
+    <span>{collectionReminderSuccess} No message has been sent to the customer.</span>
+    <button type="button" className="btn btn-sm btn-light border flex-shrink-0" onClick={()=>navigate("/follow-ups")}>View follow-ups</button>
+   </div>}
    <div className="client-billing-toolbar">
     <div className="client-billing-filters" role="group" aria-label="Filter billing history">
      {FILTERS.map(item=><button type="button" key={item.key} className={filter===item.key?"is-active":""} aria-pressed={filter===item.key} onClick={()=>setFilter(item.key)}><span>{item.label}</span><span className="client-billing-filter-count">{filterCounts[item.key]}</span></button>)}
@@ -171,6 +225,11 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
           <strong>{money(amount)}</strong>
           <div className="client-billing-actions">
            {canOpen&&<button type="button" onClick={()=>openRecord(item)}>Open <i className="bi bi-arrow-up-right"></i></button>}
+           {item.type==="Invoice"&&item.orderStatus!=="Cancelled"&&Number(item.due||0)>0&&item.orderId&&(
+            <button type="button" onClick={()=>toggleCollectionReminder(item)} disabled={collectionReminderSaving}>
+             <i className="bi bi-bell" aria-hidden="true"></i>{collectionReminderInvoiceId===String(item.orderId)?"Close":"Add reminder"}
+            </button>
+           )}
            {item.type==="Payment"&&item.orderId&&item.paymentId&&(
             <button type="button" onClick={()=>printReceipt(item)} disabled={receiptLoadingIds.includes(receiptKey)} aria-label={"Print receipt for "+(item.orderNumber||"payment")}>
              {receiptLoadingIds.includes(receiptKey)
@@ -180,6 +239,22 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
            )}
           </div>
          </div>
+         {item.type==="Invoice"&&item.orderStatus!=="Cancelled"&&Number(item.due||0)>0&&collectionReminderInvoiceId===String(item.orderId)&&(
+          <form className="client-billing-reminder-form" onSubmit={event=>createCollectionReminder(event,item)}>
+           <div className="client-billing-reminder-field">
+            <label htmlFor={"client-billing-reminder-"+String(item.orderId)}>Remind me on</label>
+            <input id={"client-billing-reminder-"+String(item.orderId)} type="datetime-local" className="form-control" value={collectionReminderDueAt} onChange={event=>setCollectionReminderDueAt(event.target.value)} min={getClientCollectionReminderMinAt()} required disabled={collectionReminderSaving}/>
+           </div>
+           <div className="client-billing-reminder-actions">
+            <button type="submit" className="btn btn-sm btn-primary" disabled={collectionReminderSaving||!collectionReminderDueAt}>
+             {collectionReminderSaving?<><span className="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Saving</>:<><i className="bi bi-bell me-1" aria-hidden="true"></i>Save reminder</>}
+            </button>
+            <button type="button" className="btn btn-sm btn-light border" onClick={()=>{setCollectionReminderInvoiceId("");setCollectionReminderError("");}} disabled={collectionReminderSaving}>Cancel</button>
+           </div>
+           <p>This creates a task in your Follow-ups list. It does not send an SMS, email or WhatsApp message.</p>
+           {collectionReminderError&&<div className="alert alert-warning py-2 mb-0" role="alert">{collectionReminderError}</div>}
+          </form>
+         )}
         </article>
        );
       })}

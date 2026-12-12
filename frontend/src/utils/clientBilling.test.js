@@ -5,7 +5,10 @@ import {
  filterClientBillingTransactions,
  getClientBillingFilterCounts,
  getClientBillingSummary,
- getClientInvoiceDueStatus
+ getClientInvoiceDueStatus,
+ buildClientCollectionReminder,
+ getClientCollectionReminderMinAt,
+ getDefaultClientCollectionReminderAt
 } from "./clientBilling.js";
 
 const panel=readFileSync(new URL("../components/ClientBillingPanel.jsx",import.meta.url),"utf8");
@@ -143,4 +146,44 @@ test("customer billing panel exposes an overdue filter and due dates beside invo
  assert.ok(panel.includes("client-billing-overdue"));
  assert.ok(panel.includes('const dueDateLabel=item.type==="Invoice"'));
  assert.ok(styles.includes(".client-billing-overdue"));
+});
+
+test("default collection reminder is scheduled for tomorrow at 10 AM local time",()=>{
+ assert.equal(getDefaultClientCollectionReminderAt(new Date(2026,11,12,15,30)),"2026-12-13T10:00");
+});
+
+test("minimum collection reminder time is rounded up to the next minute",()=>{
+ assert.equal(getClientCollectionReminderMinAt(new Date(2026,11,12,15,30,20)),"2026-12-12T15:31");
+});
+
+test("collection reminder includes the invoice reference and exact outstanding amount",()=>{
+ const item={type:"Invoice",orderId:"order-1",orderNumber:"INV-100",due:1234.5,orderStatus:"Pending"};
+ const reminder=buildClientCollectionReminder(item,"2026-12-13T10:00",new Date(2026,11,12,15,30));
+ assert.deepEqual(reminder,{
+  type:"follow_up",
+  subject:"Collect payment for invoice INV-100",
+  description:"Outstanding balance: ₹1,234.50. Follow up with the customer about the pending payment for invoice INV-100.",
+  dueAt:new Date(2026,11,13,10,0).toISOString()
+ });
+});
+
+test("collection reminders cannot be created for paid, cancelled, unrelated or past-due records",()=>{
+ const now=new Date(2026,11,12,15,30);
+ const dueAt="2026-12-13T10:00";
+ assert.equal(buildClientCollectionReminder({type:"Invoice",orderId:"1",due:0},dueAt,now),null);
+ assert.equal(buildClientCollectionReminder({type:"Invoice",orderId:"1",due:100,orderStatus:"Cancelled"},dueAt,now),null);
+ assert.equal(buildClientCollectionReminder({type:"Payment",orderId:"1",due:100},dueAt,now),null);
+ assert.equal(buildClientCollectionReminder({type:"Invoice",orderId:"1",due:100},"2026-12-12T15:00",now),null);
+ assert.equal(buildClientCollectionReminder({type:"Invoice",orderNumber:"INV-1",due:100},dueAt,now),null);
+ assert.equal(buildClientCollectionReminder({type:"Invoice",orderId:"1",due:100},"not-a-date",now),null);
+});
+
+test("customer billing offers collection reminders and links saved tasks to the existing follow-up list",()=>{
+ assert.ok(panel.includes('apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities"'));
+ assert.ok(panel.includes('type:"follow_up"'));
+ assert.ok(panel.includes("Save reminder"));
+ assert.ok(panel.includes("No message has been sent to the customer."));
+ assert.ok(panel.includes('navigate("/follow-ups")'));
+ assert.ok(styles.includes(".client-billing-reminder-form"));
+ assert.ok(styles.includes("@media(max-width:600px){.client-billing-reminder-form"));
 });

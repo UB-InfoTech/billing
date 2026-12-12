@@ -29,7 +29,7 @@ test("payment receipt supports the verified organization logo and complete profi
 test("payment receipt layout adapts to phone width and remains A4 printable",()=>{
   assert.ok(template.includes("@page{size:A4;margin:10mm}"));
   assert.ok(template.includes("@media(max-width:640px)"));
-  assert.ok(template.includes(".balance{grid-template-columns:minmax(0,1fr)}"));
+  assert.ok(template.includes(".balance{grid-template-columns:minmax(0,1fr);gap:8px}"));
   assert.ok(template.includes("@media print"));
   assert.ok(template.includes("break-inside:avoid"));
 });

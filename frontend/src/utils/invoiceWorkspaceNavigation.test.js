@@ -59,6 +59,29 @@ test("invoice workspace exposes payment editing and removal even after the invoi
   assert.ok(orderPage.includes("setInvoiceDetailPayments([]);"));
 });
 
+test("opening an invoice from CRM can reopen the same invoice after closing it",()=>{
+  assert.ok(orderPage.includes("const crmInvoiceOpenRequestRef=useRef(0);"));
+  assert.ok(orderPage.includes('if(!invoiceId||crmInvoiceOpenRef.current===invoiceId)return;'));
+  assert.ok(orderPage.includes('crmInvoiceOpenRef.current="";'));
+  assert.ok(orderPage.includes("crmInvoiceOpenRequestRef.current+=1;"));
+  assert.ok(orderPage.includes("if(requestId!==crmInvoiceOpenRequestRef.current)return;"));
+  assert.equal(orderPage.split("onClick={closeInvoiceDetails}").length-1,2);
+  assert.ok(orderPage.includes("handleEdit(viewingOrder);closeInvoiceDetails();"));
+});
+
+test("a late invoice lookup cannot reopen the detail view after the user closes it",()=>{
+  const loaderStart=orderPage.indexOf("const crmInvoiceOpenRef=useRef");
+  const loaderEnd=orderPage.indexOf("},[searchParams,setSearchParams,linkone]);",loaderStart);
+  const loader=orderPage.slice(loaderStart,loaderEnd);
+  const closeStart=loader.indexOf("const closeInvoiceDetails=()=>{");
+  const closeEnd=loader.indexOf("\n    };",closeStart);
+  const closeHandler=loader.slice(closeStart,closeEnd);
+  assert.ok(closeHandler.includes("crmInvoiceOpenRequestRef.current+=1;"));
+  assert.ok(closeHandler.includes('crmInvoiceOpenRef.current="";'));
+  assert.ok(closeHandler.includes("setViewingOrder(null);"));
+  assert.ok(loader.includes("if(requestId!==crmInvoiceOpenRequestRef.current)return;"));
+});
+
 test("invoice detail flags payment-history differences against the saved paid amount",()=>{
   assert.ok(orderPage.includes("invoiceDetailSummary.paymentAmountsMatch===false"));
   assert.ok(orderPage.includes("invoiceDetailSummary.paymentEntryTotal"));

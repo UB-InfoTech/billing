@@ -389,18 +389,33 @@ function Order2() {
 
 
     const crmInvoiceOpenRef=useRef("");
+    const crmInvoiceOpenRequestRef=useRef(0);
+    const closeInvoiceDetails=()=>{
+        crmInvoiceOpenRequestRef.current+=1;
+        crmInvoiceOpenRef.current="";
+        setViewingOrder(null);
+    };
     useEffect(()=>{
         const invoiceId=searchParams.get("openInvoice");
         if(!invoiceId||crmInvoiceOpenRef.current===invoiceId)return;
         crmInvoiceOpenRef.current=invoiceId;
+        const requestId=++crmInvoiceOpenRequestRef.current;
         const params=new URLSearchParams(searchParams);
         params.delete("openInvoice");
         setSearchParams(params,{replace:true});
         axios.get(linkone+"/api/order/orders/"+encodeURIComponent(invoiceId),authConfig())
             .then(response=>{
-                if(response.data?.order)setViewingOrder(response.data.order);
+                if(requestId!==crmInvoiceOpenRequestRef.current)return;
+                if(response.data?.order){
+                    setViewingOrder(response.data.order);
+                }else{
+                    crmInvoiceOpenRef.current="";
+                    setOrdersError("The linked invoice could not be opened. Please try again.");
+                }
             })
             .catch(error=>{
+                if(requestId!==crmInvoiceOpenRequestRef.current)return;
+                crmInvoiceOpenRef.current="";
                 setOrdersError(error.response?.data?.message||"The linked invoice could not be opened.");
             });
     },[searchParams,setSearchParams,linkone]);
@@ -2119,10 +2134,10 @@ const styles = {
                                             {viewingClientId&&<button type="button" onClick={()=>navigate("/clients?openClient="+encodeURIComponent(viewingClientId))}><i className="bi bi-person me-2" aria-hidden="true"></i>Open customer</button>}
                                             <button type="button" onClick={()=>navigate("/credit-notes?originalOrderId="+encodeURIComponent(viewingOrder._id))}><i className="bi bi-arrow-return-left me-2" aria-hidden="true"></i>Create Credit Note</button>
                                             <button type="button" onClick={()=>navigate("/add-expense?"+new URLSearchParams({orderId:String(viewingOrder._id),...(viewingClientId?{clientId:String(viewingClientId)}:{})}).toString())}><i className="bi bi-wallet2 me-2" aria-hidden="true"></i>Add expense</button>
-                                            <button type="button" onClick={()=>{handleEdit(viewingOrder);setViewingOrder(null);}}><i className="bi bi-pencil me-2" aria-hidden="true"></i>Edit invoice</button>
+                                            <button type="button" onClick={()=>{handleEdit(viewingOrder);closeInvoiceDetails();}}><i className="bi bi-pencil me-2" aria-hidden="true"></i>Edit invoice</button>
                                         </div>
                                     </details>
-                                    <button type="button" className="invoice-view-close" aria-label="Close invoice details" onClick={()=>setViewingOrder(null)}>
+                                    <button type="button" className="invoice-view-close" aria-label="Close invoice details" onClick={closeInvoiceDetails}>
                                         <i className="bi bi-x-lg" aria-hidden="true"></i>
                                     </button>
                                 </div>
@@ -2568,7 +2583,7 @@ const styles = {
                             </div>
                             <div className="modal-footer invoice-view-footer">
                                 <span className="small text-secondary">Amounts shown are the saved invoice and payment records.</span>
-                                <button type="button" className="btn btn-light border" onClick={()=>setViewingOrder(null)}>Close</button>
+                                <button type="button" className="btn btn-light border" onClick={closeInvoiceDetails}>Close</button>
                                 <button type="button" className="btn btn-primary" onClick={()=>printInvoice(viewingOrder)}><i className="bi bi-printer me-2"></i>Print invoice</button>
                             </div>
                         </div>

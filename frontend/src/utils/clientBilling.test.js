@@ -163,6 +163,7 @@ test("collection reminder includes the invoice reference and exact outstanding a
  const reminder=buildClientCollectionReminder(item,"2026-12-13T10:00",new Date(2026,11,12,15,30));
  assert.deepEqual(reminder,{
   type:"follow_up",
+  automationKey:"invoice_collection_reminder",
   relatedOrderId:"order-1",
   subject:"Collect payment for invoice INV-100",
   description:"Outstanding balance: ₹1,234.50. Follow up with the customer about the pending payment for invoice INV-100.",
@@ -193,6 +194,8 @@ test("customer billing offers collection reminders and links saved tasks to the 
 
 test("collection reminder tasks retain an invoice link in Follow-ups and customer activity",()=>{
  assert.ok(followUps.includes('item.relatedOrderId&&<button'));
+ assert.ok(followUps.includes("item.completionReason"));
+ assert.ok(followUps.includes("Auto-completed"));
  assert.ok(followUps.includes('navigate("/orders?openInvoice="+encodeURIComponent(item.relatedOrderId))'));
  assert.ok(customerTimeline.includes('navigate("/orders?openInvoice="+encodeURIComponent(activity.relatedOrderId))'));
  assert.ok(customerTimeline.includes("Boolean(activity.relatedOrderId)"));

@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Client = require("../models/Client");
 const Order = require("../models/Order2");
+const ClientActivity = require("../models/ClientActivity");
 const CreditNote = require("../models/CreditNote");
 const { resolveClientCreditBalance, buildClientCreditBalanceSyncFilter } = require("./clientCreditBalance");
 const { recordFinancialRecoveryIssue } = require("./financialRecovery");
@@ -42,6 +43,59 @@ function getInvoiceRevenue(order = {}) {
   return Number.isFinite(finalRevenue) && finalRevenue > 0
     ? Math.round(finalRevenue)
     : 0;
+}
+
+async function syncInvoiceCollectionFollowUps(clientId, createdBy) {
+  if(!mongoose.isValidObjectId(clientId)||!mongoose.isValidObjectId(createdBy)){
+    return {matchedCount:0,modifiedCount:0};
+  }
+  const clientObjectId=new mongoose.Types.ObjectId(clientId);
+  const ownerObjectId=new mongoose.Types.ObjectId(createdBy);
+  const reminderFilter={
+    clientId:clientObjectId,createdBy:ownerObjectId,type:"follow_up",
+    automationKey:"invoice_collection_reminder",status:"open",
+    relatedOrderId:{$type:"objectId"}
+  };
+  const linkedOrderIds=await ClientActivity.distinct("relatedOrderId",reminderFilter);
+  if(!linkedOrderIds.length)return {matchedCount:0,modifiedCount:0};
+  const orders=await Order.find({
+    _id:{$in:linkedOrderIds},clientId:clientObjectId,createdBy:ownerObjectId
+  }).select("_id status dueAmount").lean();
+  const orderMap=new Map(orders.map(order=>[String(order._id),order]));
+  const idsByReason=new Map();
+  for(const orderId of linkedOrderIds){
+    const order=orderMap.get(String(orderId));
+    const reason=!order
+      ?"invoice_unavailable"
+      :order.status==="Cancelled"
+        ?"invoice_cancelled"
+        :Number(order.dueAmount??0)<=0
+          ?"invoice_paid"
+          :null;
+    if(!reason)continue;
+    if(!idsByReason.has(reason))idsByReason.set(reason,[]);
+    idsByReason.get(reason).push(orderId);
+  }
+  let matchedCount=0;
+  let modifiedCount=0;
+  const completedAt=new Date();
+  for(const [completionReason,orderIds] of idsByReason){
+    const result=await ClientActivity.updateMany({
+      ...reminderFilter,relatedOrderId:{$in:orderIds}
+    },{$set:{status:"completed",completedAt,completionReason}});
+    matchedCount+=Number(result.matchedCount||0);
+    modifiedCount+=Number(result.modifiedCount||0);
+  }
+  return {matchedCount,modifiedCount};
+}
+
+async function syncInvoiceCollectionFollowUpsSafely(clientId,createdBy,context="a saved financial transaction"){
+  try{
+    return await syncInvoiceCollectionFollowUps(clientId,createdBy);
+  }catch(error){
+    console.error("Invoice collection follow-up refresh failed after "+context+".",error);
+    return null;
+  }
 }
 
 async function syncClientData(clientId, createdBy, attempt = 0) {
@@ -160,7 +214,16 @@ async function syncClientDataSafely(clientId, context = "a saved financial trans
       }
       return null;
     }
+  } finally {
+    await syncInvoiceCollectionFollowUpsSafely(clientId,ownerId,context);
   }
 }
 
-module.exports={syncClientData,syncClientDataSafely,getInvoiceRevenue,buildClientSummaryLookupFilter};
+module.exports={
+  syncClientData,
+  syncClientDataSafely,
+  syncInvoiceCollectionFollowUps,
+  syncInvoiceCollectionFollowUpsSafely,
+  getInvoiceRevenue,
+  buildClientSummaryLookupFilter
+};

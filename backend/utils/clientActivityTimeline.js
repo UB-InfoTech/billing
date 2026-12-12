@@ -20,6 +20,7 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
    reference:String(entry.reference||""),
    amount:entry.amount===null||entry.amount===undefined||entry.amount===""?null:Number(entry.amount),
    status:entry.status||"",
+   completionReason:entry.completionReason||"",
    dueAt:validDate(entry.dueAt),
    canUpdateStatus:Boolean(entry.canUpdateStatus),
    dealId:entry.dealId?String(entry.dealId):"",
@@ -36,7 +37,8 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
   category:activity.type==="profile_update"?"account":["task","follow_up"].includes(activity.type)?"follow_up":"interaction",
   title:activity.subject,description:activity.description,
   occurredAt:activity.occurredAt||activity.createdAt,dueAt:activity.dueAt,relatedOrderId:activity.relatedOrderId,
-  status:activity.status,canUpdateStatus:["task","follow_up"].includes(activity.type)
+  status:activity.status,completionReason:activity.completionReason,
+  canUpdateStatus:["task","follow_up"].includes(activity.type)
  });
 
  for(const order of orders){

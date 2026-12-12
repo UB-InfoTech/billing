@@ -12,7 +12,7 @@ const Expense=require("../models/Expense");
 const CalendarEvent=require("../models/Calendar");
 const {buildClientCreditBalanceMutation}=require("../utils/clientCreditBalance");
 const {assertClientIdentity,hasClientIdentity}=require("../utils/clientIdentity");
-const {getInvoiceRevenue}=require("../utils/syncClientData");
+const {getInvoiceRevenue,syncInvoiceCollectionFollowUpsSafely}=require("../utils/syncClientData");
 const {buildCustomerStatement}=require("../utils/customerStatement");
 const {parseStatementDate}=require("../utils/statementDate");
 const auth=require("../middleware/auth");
@@ -174,7 +174,7 @@ router.get("/follow-ups",auth,async(req,res)=>{
         {$match:base},
         {$project:{
           _id:1,type:1,subject:1,description:1,occurredAt:1,dueAt:1,status:1,
-          completedAt:1,createdAt:1,updatedAt:1,clientId:1,relatedOrderId:1,
+          completedAt:1,completionReason:1,createdAt:1,updatedAt:1,clientId:1,relatedOrderId:1,
           dealId:{$literal:null},recordType:{$literal:"customer"}
         }},
         {$unionWith:{
@@ -648,6 +648,8 @@ router.get("/:id/activities",auth,async(req,res)=>{
 });
 
 router.post("/:id/activities",auth,async(req,res)=>{
+ let automationKey=null;
+ let duplicateFilter=null;
  try{
   if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({message:"Invalid client ID."});
   const client=await Client.findOne({_id:req.params.id,createdBy:owner(req)}).select("_id");
@@ -676,12 +678,40 @@ router.post("/:id/activities",auth,async(req,res)=>{
    if(!linkedInvoice)return res.status(404).json({message:"This unpaid invoice could not be found for the selected customer."});
    relatedOrderId=linkedInvoice._id;
   }
+  if(req.body?.automationKey!==undefined){
+   if(req.body.automationKey!=="invoice_collection_reminder"||type!=="follow_up"||!relatedOrderId){
+    return res.status(400).json({message:"This reminder must be linked to an unpaid invoice."});
+   }
+   automationKey="invoice_collection_reminder";
+   duplicateFilter={
+    clientId:client._id,createdBy:owner(req),type:"follow_up",
+    automationKey,status:"open",relatedOrderId
+   };
+   const existing=await ClientActivity.findOne(duplicateFilter).lean();
+   if(existing)return res.status(200).json({...existing,alreadyExists:true});
+  }
   const activity=await ClientActivity.create({
    clientId:client._id,createdBy:owner(req),type,subject,description,occurredAt,
-   dueAt:isFollowUp?dueAt:null,relatedOrderId,status:isFollowUp?"open":"completed"
+   dueAt:isFollowUp?dueAt:null,relatedOrderId,status:isFollowUp?"open":"completed",
+   automationKey,completionReason:null
   });
+  if(automationKey){
+   await syncInvoiceCollectionFollowUpsSafely(client._id,owner(req),"collection reminder creation");
+   const refreshed=await ClientActivity.findById(activity._id).lean();
+   return res.status(201).json(refreshed||activity);
+  }
   return res.status(201).json(activity);
- }catch(error){return res.status(400).json({message:error.message||"Unable to save this activity."});}
+ }catch(error){
+  if(error?.code===11000&&duplicateFilter){
+   try{
+    const existing=await ClientActivity.findOne(duplicateFilter).lean();
+    if(existing)return res.status(200).json({...existing,alreadyExists:true});
+   }catch(lookupError){
+    console.error("Existing collection reminder lookup failed:",lookupError);
+   }
+  }
+  return res.status(400).json({message:error.message||"Unable to save this activity."});
+ }
 });
 
 router.patch("/:id/activities/:activityId",auth,async(req,res)=>{
@@ -726,8 +756,34 @@ router.patch("/:id/activities/:activityId",auth,async(req,res)=>{
   if(has("status")){
    const status=String(body.status||"");
    if(!["open","completed","cancelled"].includes(status))return res.status(400).json({message:"Choose a valid follow-up status."});
+   if(status==="open"&&activity.automationKey==="invoice_collection_reminder"&&activity.relatedOrderId){
+    const linkedInvoice=await Order.findOne({
+     _id:activity.relatedOrderId,clientId:activity.clientId,createdBy:owner(req)
+    }).select("status dueAmount").lean();
+    const resolutionReason=!linkedInvoice
+     ?"invoice_unavailable"
+     :linkedInvoice.status==="Cancelled"
+      ?"invoice_cancelled"
+      :Number(linkedInvoice.dueAmount??0)<=0
+       ?"invoice_paid"
+       :null;
+    if(resolutionReason){
+     activity.status="completed";
+     activity.completedAt=activity.completedAt||new Date();
+     activity.completionReason=resolutionReason;
+     await activity.save();
+     return res.status(409).json({
+      message:"This collection reminder is already complete because its invoice is settled or no longer active.",
+      activity
+     });
+    }
+   }
+   const previousStatus=activity.status;
    activity.status=status;
-   activity.completedAt=status==="completed"?new Date():null;
+   activity.completedAt=status==="completed"
+    ?(previousStatus==="completed"&&activity.completedAt?activity.completedAt:new Date())
+    :null;
+   if(status!=="completed"||previousStatus!=="completed")activity.completionReason=null;
    changed=true;
   }
   if(!changed)return res.status(400).json({message:"Make a change before saving this follow-up."});

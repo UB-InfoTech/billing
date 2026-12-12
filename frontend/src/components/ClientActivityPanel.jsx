@@ -5,6 +5,12 @@ import {useNavigate} from "react-router-dom";
 import axios from "axios";
 import "./ClientActivityPanel.css";
 
+const AUTO_COMPLETION_LABELS={
+ invoice_paid:"Invoice fully paid · completed automatically",
+ invoice_cancelled:"Invoice cancelled · completed automatically",
+ invoice_unavailable:"Invoice no longer linked · completed automatically"
+};
+
 const ACTIVITY_TYPES=[
  {value:"note",label:"Note",icon:"bi-sticky"},
  {value:"call",label:"Call",icon:"bi-telephone"},
@@ -299,6 +305,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
        const updateKey=String(activity.source)+":"+String(activity.sourceId||"");
        const isUpdating=updatingIds.includes(updateKey);
        const statusLabel=activity.status==="completed"?"Done":activity.status==="cancelled"?"Cancelled":"To do";
+       const completionLabel=AUTO_COMPLETION_LABELS[activity.completionReason]||"Automatically completed";
        const linked=Boolean(activity.relatedOrderId)
         ||["invoice","payment","credit_note","calendar","expense","deal"].includes(activity.source)&&Boolean(activity.sourceId)
         ||activity.source==="deal_activity"&&Boolean(activity.dealId);
@@ -321,10 +328,12 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
           </div>
           {activity.canUpdateStatus&&(
            <div className="client-activity-task-actions">
-            <span className={"client-activity-task-state "+(isOpen?"is-open":activity.status==="completed"?"is-complete":"is-cancelled")}>{statusLabel}</span>
-            {isOpen
+            <span className={"client-activity-task-state "+(isOpen?"is-open":activity.status==="completed"?"is-complete":"is-cancelled")}>
+             {activity.completionReason?completionLabel:statusLabel}
+            </span>
+            {!activity.completionReason&&(isOpen
              ?<button type="button" className="btn btn-sm btn-outline-success" disabled={isUpdating} onClick={()=>updateFollowUp(activity,"completed")}>{isUpdating?"Saving...":"Mark done"}</button>
-             :<button type="button" className="btn btn-sm btn-light border" disabled={isUpdating} onClick={()=>updateFollowUp(activity,"open")}>Reopen</button>}
+             :<button type="button" className="btn btn-sm btn-light border" disabled={isUpdating} onClick={()=>updateFollowUp(activity,"open")}>Reopen</button>)}
            </div>
           )}
          </div>

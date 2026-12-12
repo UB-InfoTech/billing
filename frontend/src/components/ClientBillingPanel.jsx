@@ -94,7 +94,7 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
   setCollectionReminderSaving(true);
   setCollectionReminderError("");
   try{
-   await axios.post(
+   const response=await axios.post(
     apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities",
     reminder,
     {headers:{"x-auth-token":localStorage.getItem("token")||""}}
@@ -102,7 +102,9 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
    if(mountedRef.current){
     setCollectionReminderInvoiceId("");
     setCollectionReminderDueAt("");
-    setCollectionReminderSuccess("A collection reminder for "+(item.orderNumber||"this invoice")+" was added to Follow-ups.");
+    setCollectionReminderSuccess(response.data?.alreadyExists
+     ?"A collection reminder for "+(item.orderNumber||"this invoice")+" is already in Follow-ups."
+     :"A collection reminder for "+(item.orderNumber||"this invoice")+" was added to Follow-ups.");
    }
   }catch(reminderError){
    if(mountedRef.current)setCollectionReminderError(reminderError.response?.data?.message||"The collection reminder could not be saved. Please try again.");

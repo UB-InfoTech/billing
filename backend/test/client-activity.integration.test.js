@@ -104,6 +104,26 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.equal(editTask.payload.description,"Include the revised delivery terms.");
   assert.equal(new Date(editTask.payload.dueAt).toISOString(),rescheduledAt);
 
+  const createCollectionReminder=await request("/clients/"+clientId+"/activities",{
+   method:"POST",body:{
+    type:"follow_up",subject:"Collect payment for invoice "+invoice.orderNumber,
+    dueAt:new Date(Date.now()+4*60*60*1000).toISOString(),
+    relatedOrderId:invoiceId,automationKey:"invoice_collection_reminder"
+   }
+  });
+  assert.equal(createCollectionReminder.response.status,201,JSON.stringify(createCollectionReminder.payload));
+  assert.equal(createCollectionReminder.payload.automationKey,"invoice_collection_reminder");
+  const duplicateReminder=await request("/clients/"+clientId+"/activities",{
+   method:"POST",body:{
+    type:"follow_up",subject:"Duplicate collection reminder",
+    dueAt:new Date(Date.now()+5*60*60*1000).toISOString(),
+    relatedOrderId:invoiceId,automationKey:"invoice_collection_reminder"
+   }
+  });
+  assert.equal(duplicateReminder.response.status,200,JSON.stringify(duplicateReminder.payload));
+  assert.equal(duplicateReminder.payload.alreadyExists,true);
+  assert.equal(String(duplicateReminder.payload._id),String(createCollectionReminder.payload._id));
+
   const updateProfile=await request("/clients/"+clientId,{
    method:"PATCH",body:{notes:"Prefers WhatsApp contact."}
   });
@@ -119,14 +139,37 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.equal(linkedFollowUp.linkedInvoice.paymentStatus,"Unpaid");
   assert.ok(followUpList.payload.activities.some(item=>String(item.client?._id||item.clientId)===String(clientId)));
 
-  const settleInvoice=await Order.findById(invoiceId);
-  settleInvoice.payments.push({amount:100,paymentDate:new Date(),method:"Cash"});
-  await settleInvoice.save();
+  const partialPayment=await request("/order/orders/"+invoiceId+"/pay",{
+   method:"POST",body:{amount:40,method:"Cash",amountReference:"ACT-PART-"+suffix,paymentDate:new Date().toISOString()}
+  });
+  assert.equal(partialPayment.response.status,200,JSON.stringify(partialPayment.payload));
+  const partiallyPaidFollowUps=await request("/clients/follow-ups?status=open&bucket=all");
+  assert.equal(partiallyPaidFollowUps.response.status,200,JSON.stringify(partiallyPaidFollowUps.payload));
+  const partialReminder=partiallyPaidFollowUps.payload.activities.find(item=>String(item._id)===String(createCollectionReminder.payload._id));
+  assert.ok(partialReminder);
+  assert.equal(partialReminder.linkedInvoice.dueAmount,60);
+  assert.equal(partialReminder.linkedInvoice.paymentStatus,"Partial");
+
+  const finalPayment=await request("/order/orders/"+invoiceId+"/pay",{
+   method:"POST",body:{amount:60,method:"Cash",amountReference:"ACT-FULL-"+suffix,paymentDate:new Date().toISOString()}
+  });
+  assert.equal(finalPayment.response.status,200,JSON.stringify(finalPayment.payload));
   const refreshedFollowUps=await request("/clients/follow-ups?status=open&bucket=all");
   assert.equal(refreshedFollowUps.response.status,200,JSON.stringify(refreshedFollowUps.payload));
-  const refreshedLinkedFollowUp=refreshedFollowUps.payload.activities.find(item=>item.subject==="Send updated quotation");
+  assert.equal(refreshedFollowUps.payload.activities.some(item=>String(item._id)===String(createCollectionReminder.payload._id)),false);
+  const completedFollowUps=await request("/clients/follow-ups?status=completed&bucket=all");
+  assert.equal(completedFollowUps.response.status,200,JSON.stringify(completedFollowUps.payload));
+  const refreshedLinkedFollowUp=completedFollowUps.payload.activities.find(item=>String(item._id)===String(createCollectionReminder.payload._id));
+  assert.ok(refreshedLinkedFollowUp);
   assert.equal(refreshedLinkedFollowUp.linkedInvoice.dueAmount,0);
   assert.equal(refreshedLinkedFollowUp.linkedInvoice.paymentStatus,"Paid");
+  assert.equal(refreshedLinkedFollowUp.completionReason,"invoice_paid");
+
+  const reopenSettledReminder=await request("/clients/"+clientId+"/activities/"+createCollectionReminder.payload._id,{
+   method:"PATCH",body:{status:"open"}
+  });
+  assert.equal(reopenSettledReminder.response.status,409,JSON.stringify(reopenSettledReminder.payload));
+  assert.equal(reopenSettledReminder.payload.activity.completionReason,"invoice_paid");
   const wrongCustomerLink=await request("/clients/"+otherClientId+"/activities",{
    method:"POST",body:{type:"follow_up",subject:"Wrong invoice link",relatedOrderId:invoiceId}
   });
@@ -135,7 +178,7 @@ test("client activity APIs preserve business ownership and allow task completion
    method:"POST",body:{type:"follow_up",subject:"Invalid invoice link",relatedOrderId:"not-an-id"}
   });
   assert.equal(invalidInvoiceLink.response.status,400);
-  assert.equal(followUpList.payload.summary.open,1);
+  assert.equal(followUpList.payload.summary.open,2);
   const hiddenFollowUps=await request("/clients/follow-ups?status=open",{token:otherToken});
   assert.equal(hiddenFollowUps.response.status,200);
   assert.equal(hiddenFollowUps.payload.activities.length,0);
@@ -164,6 +207,34 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.equal(complete.response.status,200,JSON.stringify(complete.payload));
   assert.equal(complete.payload.status,"completed");
   assert.ok(complete.payload.completedAt);
+  const reopenManualTask=await request("/clients/"+clientId+"/activities/"+createTask.payload._id,{
+   method:"PATCH",body:{status:"open"}
+  });
+  assert.equal(reopenManualTask.response.status,200,JSON.stringify(reopenManualTask.payload));
+  assert.equal(reopenManualTask.payload.status,"open");
+  assert.equal(reopenManualTask.payload.completionReason,null);
+
+  const cancelledInvoice=await Order.create({
+   orderNumber:"INV-CANCEL-"+suffix,orderDate:new Date(),clientId,createdBy:ownerId,
+   status:"Pending",subOrders:[{quantity:1,unitPrice:75}],taxPercentage:0,discountRate:0
+  });
+  const cancelledReminder=await request("/clients/"+clientId+"/activities",{
+   method:"POST",body:{
+    type:"follow_up",subject:"Collect payment for cancelled invoice",
+    dueAt:new Date(Date.now()+4*60*60*1000).toISOString(),
+    relatedOrderId:cancelledInvoice._id,automationKey:"invoice_collection_reminder"
+   }
+  });
+  assert.equal(cancelledReminder.response.status,201,JSON.stringify(cancelledReminder.payload));
+  const cancelInvoice=await request("/order/orders/"+cancelledInvoice._id+"/upd",{
+   method:"PATCH",body:{status:"Cancelled"}
+  });
+  assert.equal(cancelInvoice.response.status,200,JSON.stringify(cancelInvoice.payload));
+  const completedAfterCancellation=await request("/clients/follow-ups?status=completed&bucket=all");
+  const cancelledReminderResult=completedAfterCancellation.payload.activities.find(item=>String(item._id)===String(cancelledReminder.payload._id));
+  assert.ok(cancelledReminderResult);
+  assert.equal(cancelledReminderResult.completionReason,"invoice_cancelled");
+  assert.equal(cancelledReminderResult.linkedInvoice.status,"Cancelled");
 
   const hiddenNoteDelete=await request("/clients/"+clientId+"/activities/"+createNote.payload._id,{
    method:"DELETE",token:otherToken

@@ -7,6 +7,11 @@ import "./ClientFollowUps.css";
 const API=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
 const auth=()=>({headers:{"x-auth-token":localStorage.getItem("token")||""}});
 const EMPTY_SUMMARY={open:0,overdue:0,dueToday:0,upcoming:0,noDate:0,completed:0};
+const AUTO_COMPLETION_LABELS={
+ invoice_paid:"Invoice fully paid. This collection reminder was completed automatically.",
+ invoice_cancelled:"Invoice cancelled. This collection reminder was completed automatically.",
+ invoice_unavailable:"Invoice is no longer linked to this customer. This reminder was completed automatically."
+};
 const FILTERS=[
  {key:"my_day",label:"My day",status:"open",bucket:"my_day"},
  {key:"all",label:"All open",status:"open",bucket:"all"},
@@ -208,6 +213,7 @@ export default function ClientFollowUps(){
        </strong>
       </div>
      )}
+     {item.completionReason&&<small className="client-followup-resolution-note">{AUTO_COMPLETION_LABELS[item.completionReason]||"This reminder was completed automatically."}</small>}
      <div className="client-followup-row-meta">
       <span className={"client-followup-due "+state}><i className="bi bi-calendar3"></i>{state==="overdue"?"Overdue · ":state==="today"?"Due today · ":state==="completed"?"Completed · ":""}{formatDue(item.dueAt)}</span>
       <span>Added {item.createdAt?new Date(item.createdAt).toLocaleDateString("en-IN"):"—"}</span>
@@ -218,9 +224,11 @@ export default function ClientFollowUps(){
      {phone&&<a className="btn btn-sm btn-light border client-followup-contact" href={"https://wa.me/"+phone.whatsapp} target="_blank" rel="noopener noreferrer" aria-label={"Message "+relatedName+" on WhatsApp"} title="WhatsApp"><i className="bi bi-whatsapp"></i></a>}
      {item.relatedOrderId&&<button type="button" className="btn btn-sm btn-light border" onClick={()=>navigate("/orders?openInvoice="+encodeURIComponent(item.relatedOrderId))}><i className="bi bi-receipt me-1" aria-hidden="true"></i>Open invoice</button>}
      <button type="button" className="btn btn-sm btn-light border" disabled={savingId===String(item._id)} onClick={()=>openEdit(item)}>Edit</button>
-     {item.status==="completed"
-      ?<button type="button" className="btn btn-sm btn-light border" disabled={savingId===String(item._id)} onClick={()=>updateStatus(item,"open")}>Reopen</button>
-      :<button type="button" className="btn btn-sm btn-outline-success" disabled={savingId===String(item._id)} onClick={()=>updateStatus(item,"completed")}>{savingId===String(item._id)?"Saving...":"Mark done"}</button>}
+     {item.completionReason
+      ?<span className="client-followup-auto-completed"><i className="bi bi-check-circle-fill" aria-hidden="true"></i>Auto-completed</span>
+      :item.status==="completed"
+       ?<button type="button" className="btn btn-sm btn-light border" disabled={savingId===String(item._id)} onClick={()=>updateStatus(item,"open")}>Reopen</button>
+       :<button type="button" className="btn btn-sm btn-outline-success" disabled={savingId===String(item._id)} onClick={()=>updateStatus(item,"completed")}>{savingId===String(item._id)?"Saving...":"Mark done"}</button>}
     </div>
    </article>
   );

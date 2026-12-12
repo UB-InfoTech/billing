@@ -1112,12 +1112,16 @@ export default function DynamicTable({
                 <tr key={getRowKey(row,index)} className={rowClassName?.(row,index)||""}>
                   {selectable&&(
                     <td className="dynamic-table-select-cell" data-label="Select">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(String(getRowKey(row,index)))}
-                        onChange={()=>onToggleRow?.(String(getRowKey(row,index)))}
-                        aria-label="Select row"
-                      />
+                      <label className="dynamic-table-mobile-row-select">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(String(getRowKey(row,index)))}
+                          onChange={()=>onToggleRow?.(String(getRowKey(row,index)))}
+                          aria-label={`Select ${mobilePrimaryColumnKey
+                            ?displayValue(getValue(row,mobilePrimaryColumnKey))||`row ${index+1}`
+                            :`row ${index+1}`}`}
+                        />
+                      </label>
                     </td>
                   )}
                   {visibleColumns.map(column=>(

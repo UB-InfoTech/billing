@@ -1402,3 +1402,27 @@ svg {
     min-height:44px;
   }
 }
+
+/* Make the complete mobile row-selection hit area comfortable to tap. */
+@media(max-width:767.98px){
+  .dynamic-table-mobile-cards .dynamic-table-mobile-row-select{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:44px;
+    height:44px;
+    min-width:44px;
+    margin:0;
+    cursor:pointer;
+  }
+  .dynamic-table-mobile-cards .dynamic-table-mobile-row-select input{
+    width:20px;
+    height:20px;
+    min-width:20px;
+    min-height:20px;
+    margin:0;
+  }
+  .dynamic-table-mobile-cards .dynamic-table-select-cell{
+    min-height:44px;
+  }
+}

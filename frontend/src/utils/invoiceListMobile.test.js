@@ -17,5 +17,5 @@ test("mobile invoice cards make outstanding and settled balances easy to disting
 test("the invoice list keeps compact mobile cards with invoice number as the primary heading",()=>{
   assert.ok(orderPage.includes('mobileCardView'));
   assert.ok(orderPage.includes('mobilePrimaryColumnKey="orderNumber"'));
-  assert.ok(orderPage.includes('className="invoice-mobile-due-value'));
+  assert.ok(orderPage.includes('className={"invoice-mobile-due-value "'));
 });

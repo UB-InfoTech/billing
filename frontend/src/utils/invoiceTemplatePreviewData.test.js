@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {INVOICE_DESIGN_PRESETS} from "./invoiceTemplateLibrary.js";
+import {getInvoiceTemplatePreviewData} from "./invoiceTemplatePreviewData.js";
+
+function amount(value){
+  const source=String(value??"");
+  const digits=source.replace(/[^0-9.]/g,"");
+  const parsed=Number(digits);
+  if(!Number.isFinite(parsed))throw new Error("Invalid sample amount: "+source);
+  return /[-−]/.test(source)?-parsed:parsed;
+}
+
+function assertMoney(actual,expected,description,tolerance=0.01){
+  assert.ok(
+    Math.abs(actual-expected)<=tolerance,
+    description+" (expected "+expected.toFixed(2)+", received "+actual.toFixed(2)+")"
+  );
+}
+
+test("every ready-to-use invoice template has matching sample rows and subtotal",()=>{
+  assert.equal(INVOICE_DESIGN_PRESETS.length,15);
+  for(const preset of INVOICE_DESIGN_PRESETS){
+    const preview=getInvoiceTemplatePreviewData(preset.key);
+    assert.ok(preview.fields.invoice_no,preset.name+" needs a sample invoice number");
+    assert.ok(preview.fields.customer_name,preset.name+" needs a sample customer");
+    assert.ok(preview.items.length>0,preset.name+" needs sample items");
+    const rowAmount=preview.items.reduce((sum,row)=>sum+amount(row.amount),0);
+    assertMoney(rowAmount,amount(preview.totals.subtotal),preset.name+" item amounts must add up to the subtotal");
+  }
+});
+
+test("discount, taxable value and final total reconcile for every ready-to-use design",()=>{
+  for(const preset of INVOICE_DESIGN_PRESETS){
+    const preview=getInvoiceTemplatePreviewData(preset.key);
+    const totals=preview.totals;
+    const subtotal=amount(totals.subtotal);
+    const discount=amount(totals.discount);
+    const taxable=amount(totals.taxable_value);
+    const tax=amount(totals.cgst)+amount(totals.sgst)+amount(totals.igst)+amount(totals.cess);
+    const roundOff=amount(totals.round_off);
+    const grandTotal=amount(totals.grand_total);
+    const paid=amount(totals.amount_paid);
+    const due=amount(totals.balance_due);
+
+    assertMoney(subtotal+discount,taxable,preset.name+" discount must reconcile to taxable value");
+    assertMoney(taxable+tax+roundOff,grandTotal,preset.name+" taxes and round-off must reconcile to the invoice total");
+    assertMoney(paid+due,grandTotal,preset.name+" amount paid and balance due must reconcile to the invoice total");
+
+    if(preset.columns.some(column=>column.key==="taxable"&&column.visible!==false)){
+      const displayedTaxable=preview.items.reduce((sum,row)=>sum+amount(row.taxable),0);
+      assertMoney(displayedTaxable,taxable,preset.name+" displayed taxable rows must add up to taxable value",Math.max(0.5,preview.items.length*0.5));
+    }
+  }
+});
+
+test("industry-specific templates have unique names and stable keys",()=>{
+  const keys=new Set();
+  const names=new Set();
+  for(const preset of INVOICE_DESIGN_PRESETS){
+    assert.ok(preset.key&&preset.name&&preset.category&&preset.description);
+    assert.equal(keys.has(preset.key),false,"Duplicate template key: "+preset.key);
+    assert.equal(names.has(preset.name),false,"Duplicate template name: "+preset.name);
+    keys.add(preset.key);
+    names.add(preset.name);
+  }
+});

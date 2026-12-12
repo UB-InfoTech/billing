@@ -156,8 +156,8 @@ const PROFILES={
  "modern-business":{
   fields:{company_name:"Your Business Name",company_address:"Business District · Surat, Gujarat",customer_name:"Customer Company",customer_address:"Corporate Office · Ahmedabad",invoice_no:"INV-001",challan_no:"CH-001",amount_words:"Eleven thousand two hundred ten only"},
   items:[
-   {description:"Product or service",hsnCode:"8471",quantity:"4",qtyUnit:"PCS",unitPrice:"₹ 2,000",amount:"₹ 8,000",taxable:"₹ 8,000"},
-   {description:"Additional support",hsnCode:"9983",quantity:"2",qtyUnit:"HRS",unitPrice:"₹ 1,000",amount:"₹ 2,000",taxable:"₹ 2,000"}
+   {description:"Product or service",hsnCode:"8471",quantity:"4",qtyUnit:"PCS",unitPrice:"₹ 2,000",amount:"₹ 8,000",taxable:"₹ 7,600"},
+   {description:"Additional support",hsnCode:"9983",quantity:"2",qtyUnit:"HRS",unitPrice:"₹ 1,000",amount:"₹ 2,000",taxable:"₹ 1,900"}
   ]
  },
  "executive-minimal":{

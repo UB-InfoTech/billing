@@ -1163,14 +1163,80 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const printMargins=pageSpec.printMargins||{};
   const marginAuditEnabled=["top","right","bottom","left"].some(key=>printMargins[key]!==undefined);
   const firstPage=pages[0];
+  const hasDeclaration=value=>value!==null&&value!==undefined&&value!=="";
+  const pageLabel=(page,index)=>Number(page?.pageNumber)||index+1;
   const declaredPageCounts=pages
     .map(page=>page?.expectedPageCount)
-    .filter(value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value)))
+    .filter(value=>hasDeclaration(value)&&Number.isFinite(Number(value)))
     .map(Number);
   const declaredItemCounts=pages
     .map(page=>page?.expectedInvoiceItemCount)
-    .filter(value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value)))
+    .filter(value=>hasDeclaration(value)&&Number.isFinite(Number(value)))
     .map(Number);
+  const missingDeclaredPageCounts=pages
+    .map((page,index)=>({pageNumber:pageLabel(page,index),value:page?.expectedPageCount}))
+    .filter(item=>!hasDeclaration(item.value)||!Number.isFinite(Number(item.value)))
+    .map(item=>item.pageNumber);
+  if(declaredPageCounts.length&&missingDeclaredPageCounts.length){
+    addWarning(warnings,{
+      id:"missing-declared-page-counts",
+      severity:"error",
+      title:"Some invoice pages do not declare the planned page count",
+      detail:"Pages "+missingDeclaredPageCounts.join(", ")+
+        " are missing a valid total-page value while other pages declare one. Recheck the page breaks before printing.",
+      affectedPages:missingDeclaredPageCounts
+    });
+  }
+  const missingDeclaredItemCounts=pages
+    .map((page,index)=>({pageNumber:pageLabel(page,index),value:page?.expectedInvoiceItemCount}))
+    .filter(item=>!hasDeclaration(item.value)||!Number.isFinite(Number(item.value)))
+    .map(item=>item.pageNumber);
+  if(declaredItemCounts.length&&missingDeclaredItemCounts.length){
+    addWarning(warnings,{
+      id:"missing-declared-invoice-item-counts",
+      severity:"error",
+      title:"Some invoice pages do not declare the invoice item total",
+      detail:"Pages "+missingDeclaredItemCounts.join(", ")+
+        " are missing a valid invoice-wide item total while other pages declare one. Recheck the item table and page breaks before printing.",
+      affectedPages:missingDeclaredItemCounts
+    });
+  }
+  const declaredPageItemCounts=pages
+    .map((page,index)=>({pageNumber:pageLabel(page,index),value:page?.itemCount}))
+    .filter(item=>hasDeclaration(item.value)&&Number.isFinite(Number(item.value)));
+  const missingPageItemCounts=pages
+    .map((page,index)=>({pageNumber:pageLabel(page,index),value:page?.itemCount}))
+    .filter(item=>!hasDeclaration(item.value)||!Number.isFinite(Number(item.value)))
+    .map(item=>item.pageNumber);
+  if(declaredPageItemCounts.length&&missingPageItemCounts.length){
+    addWarning(warnings,{
+      id:"missing-page-item-counts",
+      severity:"error",
+      title:"Some pages are missing their item-row allocation",
+      detail:"Pages "+missingPageItemCounts.join(", ")+
+        " do not declare how many item rows belong on that page. The complete invoice total alone cannot verify the page distribution.",
+      affectedPages:missingPageItemCounts
+    });
+  }
+  const pagesWithItemRange=pages.map((page,index)=>({
+    pageNumber:pageLabel(page,index),
+    hasFirst:hasDeclaration(page?.firstItemNumber),
+    hasLast:hasDeclaration(page?.lastItemNumber)
+  }));
+  const anyDeclaredItemRange=pagesWithItemRange.some(item=>item.hasFirst||item.hasLast);
+  const missingPageItemRanges=pagesWithItemRange
+    .filter(item=>!item.hasFirst||!item.hasLast)
+    .map(item=>item.pageNumber);
+  if(anyDeclaredItemRange&&missingPageItemRanges.length){
+    addWarning(warnings,{
+      id:"missing-page-item-ranges",
+      severity:"error",
+      title:"Some pages are missing their item-number range",
+      detail:"Pages "+missingPageItemRanges.join(", ")+
+        " do not declare both the first and last item numbers. Verify each page's item sequence before printing.",
+      affectedPages:missingPageItemRanges
+    });
+  }
   const expectedPageCount=declaredPageCounts.length?declaredPageCounts[0]:null;
   const expectedInvoiceItemCount=declaredItemCounts.length?declaredItemCounts[0]:null;
   const renderedItemRows=pages.flatMap(page=>

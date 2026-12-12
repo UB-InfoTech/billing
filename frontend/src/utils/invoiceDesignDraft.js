@@ -2,6 +2,11 @@ export function snapshotInvoiceDesign(design){
   return design==null?null:JSON.parse(JSON.stringify(design));
 }
 
+export function getInvoiceBuilderCloseAction(savedDesign,draftDesign,isSaving=false){
+  if(isSaving)return "wait";
+  return hasUnsavedInvoiceDesignChanges(savedDesign,draftDesign)?"confirm":"close";
+}
+
 export function hasUnsavedInvoiceDesignChanges(savedDesign,draftDesign){
   return JSON.stringify(savedDesign??null)!==JSON.stringify(draftDesign??null);
 }

@@ -13,7 +13,7 @@ import {
   workflowActionFieldsFor
 } from "../config/noCodeCatalog";
 import {useSoftwareConfiguration} from "../hooks/useSoftwareConfiguration";
-import {hasUnsavedInvoiceDesignChanges,restoreSavedInvoiceDesign,snapshotInvoiceDesign} from "../utils/invoiceDesignDraft";
+import {getInvoiceBuilderCloseAction,hasUnsavedInvoiceDesignChanges,restoreSavedInvoiceDesign,snapshotInvoiceDesign} from "../utils/invoiceDesignDraft";
 const InvoicePrintBuilder=lazy(()=>import("../components/InvoicePrintBuilder"));
 
 const apiBase=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
@@ -392,7 +392,11 @@ export default function Settings(){
   };
 
   const closeInvoiceBuilder=()=>{
-    if(hasUnsavedInvoiceDesignChanges(invoiceSavedDesignRef.current,invoiceConfig?.design)){
+    const action=getInvoiceBuilderCloseAction(
+      invoiceSavedDesignRef.current,invoiceConfig?.design,invoiceSaving
+    );
+    if(action==="wait")return;
+    if(action==="confirm"){
       setInvoiceDiscardPending(true);
       return;
     }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  getInvoiceBuilderCloseAction,
   hasUnsavedInvoiceDesignChanges,
   restoreSavedInvoiceDesign,
   snapshotInvoiceDesign
@@ -13,6 +14,19 @@ test("saved invoice designs are captured as independent snapshots",()=>{
   assert.equal(snapshot.blocks[0].style.fontSize,12);
   assert.notEqual(snapshot,original);
   assert.notEqual(snapshot.blocks,original.blocks);
+});
+
+test("the invoice designer cannot close or discard while a save is in progress",()=>{
+  const saved={blocks:[{id:"company",x:10}]};
+  const dirty={blocks:[{id:"company",x:20}]};
+  assert.equal(getInvoiceBuilderCloseAction(saved,dirty,true),"wait");
+  assert.equal(getInvoiceBuilderCloseAction(saved,saved,true),"wait");
+});
+
+test("a dirty design asks for discard confirmation and a clean design closes",()=>{
+  const saved={blocks:[{id:"company",x:10}]};
+  assert.equal(getInvoiceBuilderCloseAction(saved,{blocks:[{id:"company",x:20}]}),"confirm");
+  assert.equal(getInvoiceBuilderCloseAction(saved,JSON.parse(JSON.stringify(saved))),"close");
 });
 
 test("an unchanged saved invoice design does not trigger a warning",()=>{

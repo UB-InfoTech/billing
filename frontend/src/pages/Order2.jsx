@@ -246,6 +246,10 @@ function Order2() {
     const [editPayment, setEditPayment] = useState(null);
     const [newPayment, setNewPayment] = useState(()=>emptyPaymentRecord());
     const [paymentSubmitting,setPaymentSubmitting]=useState(false);
+    const paymentSubmittingRef=useRef(false);
+    paymentSubmittingRef.current=paymentSubmitting;
+    const paymentDialogRef=useRef(null);
+    const paymentDialogReturnFocusRef=useRef(null);
     const [paymentFeedback,setPaymentFeedback]=useState(null);
     const [recentPaymentReceipt,setRecentPaymentReceipt]=useState(null);
     const [paymentsLoading,setPaymentsLoading]=useState(false);
@@ -986,6 +990,10 @@ function Order2() {
     };
 
     const handlePaymentEdit = (order) => {
+        const activeElement=document.activeElement;
+        paymentDialogReturnFocusRef.current=activeElement&&typeof activeElement.focus==="function"
+            ?activeElement
+            :null;
         setEditingOrder(order);
         setFormData(order);
         setEditPayment(null);
@@ -1048,6 +1056,57 @@ function Order2() {
     useEffect(()=>{
         if(showPaymentModal)fetchPayments();
     },[showPaymentModal,fetchPayments]);
+
+    const closePaymentManager=useCallback(()=>{
+        if(paymentSubmittingRef.current)return;
+        setShowPaymentModal(false);
+        setPaymentFeedback(null);
+        setRecentPaymentReceipt(null);
+    },[]);
+
+    useEffect(()=>{
+        if(!showPaymentModal){
+            const returnTarget=paymentDialogReturnFocusRef.current;
+            if(returnTarget?.isConnected)returnTarget.focus();
+            paymentDialogReturnFocusRef.current=null;
+            return undefined;
+        }
+        const dialog=paymentDialogRef.current;
+        if(!dialog)return undefined;
+        const initialFocus=dialog.querySelector("[data-payment-modal-initial-focus]");
+        (initialFocus||dialog).focus();
+        const handlePaymentModalKeyDown=event=>{
+            if(event.key==="Escape"){
+                event.preventDefault();
+                event.stopPropagation();
+                if(!paymentSubmittingRef.current)closePaymentManager();
+                return;
+            }
+            if(event.key!=="Tab")return;
+            const focusable=Array.from(dialog.querySelectorAll(
+                'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex]:not([tabindex="-1"])'
+            )).filter(element=>element.getClientRects().length>0&&element.getAttribute("aria-hidden")!=="true");
+            if(!focusable.length){
+                event.preventDefault();
+                dialog.focus();
+                return;
+            }
+            const first=focusable[0];
+            const last=focusable[focusable.length-1];
+            if(!dialog.contains(document.activeElement)){
+                event.preventDefault();
+                first.focus();
+            }else if(event.shiftKey&&document.activeElement===first){
+                event.preventDefault();
+                last.focus();
+            }else if(!event.shiftKey&&document.activeElement===last){
+                event.preventDefault();
+                first.focus();
+            }
+        };
+        window.addEventListener("keydown",handlePaymentModalKeyDown);
+        return ()=>window.removeEventListener("keydown",handlePaymentModalKeyDown);
+    },[showPaymentModal,closePaymentManager]);
 
 
 
@@ -3140,7 +3199,7 @@ const styles = {
 
             {
                 showPaymentModal && (
-                    <div className="modal fade show d-block orders-fullscreen-backdrop payments-fullscreen" tabIndex="-1" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title">
+                    <div ref={paymentDialogRef} className="modal fade show d-block orders-fullscreen-backdrop payments-fullscreen" tabIndex="-1" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title">
                         <div className="modal-dialog orders-fullscreen-dialog">
                             <div className="modal-content orders-fullscreen-content">
                                 <div className="modal-header">
@@ -3151,7 +3210,7 @@ const styles = {
                                             {editingOrder?.orderNumber ? ` · Invoice ${editingOrder.orderNumber}` : ""}
                                         </div>
                                     </div>
-                                    <button type="button" className="btn-close" onClick={() => {if(!paymentSubmitting){setShowPaymentModal(false);setPaymentFeedback(null);setRecentPaymentReceipt(null);}}} aria-label="Close payment manager" disabled={paymentSubmitting}></button>
+                                    <button type="button" className="btn-close" data-payment-modal-initial-focus="true" onClick={closePaymentManager} aria-label="Close payment manager" disabled={paymentSubmitting}></button>
                                 </div>
                                 <div className="modal-body orders-fullscreen-body">
 

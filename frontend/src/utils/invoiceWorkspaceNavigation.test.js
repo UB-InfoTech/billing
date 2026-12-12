@@ -154,3 +154,22 @@ test("opening invoice details from the list records the trigger, while deep link
   assert.ok(orderPage.includes("invoiceViewReturnFocusRef.current=null;"));
   assert.ok(orderPage.includes("invoiceViewShouldRestoreFocusRef.current=false;"));
 });
+
+test("payment manager traps keyboard focus and Escape closes only when no payment is saving",()=>{
+  assert.ok(orderPage.includes("ref={paymentDialogRef}"));
+  assert.ok(orderPage.includes('data-payment-modal-initial-focus="true"'));
+  assert.ok(orderPage.includes('if(event.key==="Escape"){'));
+  assert.ok(orderPage.includes("if(!paymentSubmittingRef.current)closePaymentManager();"));
+  assert.ok(orderPage.includes('if(event.key!=="Tab")return;'));
+  assert.ok(orderPage.includes("event.shiftKey&&document.activeElement===first"));
+  assert.ok(orderPage.includes("!event.shiftKey&&document.activeElement===last"));
+  assert.ok(orderPage.includes("window.addEventListener(\"keydown\",handlePaymentModalKeyDown);"));
+  assert.ok(orderPage.includes("window.removeEventListener(\"keydown\",handlePaymentModalKeyDown)"));
+});
+
+test("payment manager restores focus to its opener and keeps the parent invoice dialog inactive while open",()=>{
+  assert.ok(orderPage.includes("paymentDialogReturnFocusRef.current=activeElement"));
+  assert.ok(orderPage.includes("if(returnTarget?.isConnected)returnTarget.focus();"));
+  assert.ok(orderPage.includes("if(showPaymentModal||showModal)return undefined;"));
+  assert.ok(orderPage.includes("const paymentSubmittingRef=useRef(false);"));
+});

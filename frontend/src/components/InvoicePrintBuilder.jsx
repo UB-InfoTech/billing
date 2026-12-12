@@ -1879,6 +1879,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       setError("This image could not be read.");
       setElementImageLoading(false);
     };
+    reader.onabort=()=>{
+      setError("Image reading was interrupted. Choose the image again.");
+      setElementImageLoading(false);
+    };
     try{
       reader.readAsDataURL(file);
     }catch(readError){

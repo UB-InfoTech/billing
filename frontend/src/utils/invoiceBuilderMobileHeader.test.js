@@ -120,3 +120,14 @@ test("global keyboard shortcuts cannot mutate invoice design during save or any 
   assert.ok(handler.indexOf("if(busy)return;")<handler.indexOf('if(action==="delete")'));
   assert.ok(builder.includes("htmlImporting,\n    elementImageLoading"));
 });
+test("an aborted embedded-image read releases the busy state and allows retry",()=>{
+  const start=builder.indexOf("const handleElementImageUpload=file=>{");
+  const end=builder.indexOf("const handleUpload=async file=>",start);
+  const handler=builder.slice(start,end);
+  assert.ok(handler.includes("reader.onabort=()=>{"));
+  assert.ok(handler.includes('setError("Image reading was interrupted. Choose the image again.");'));
+  assert.ok(handler.includes("reader.onabort=()=>{\n      setError("));
+  assert.ok(handler.includes("setElementImageLoading(false);"));
+  assert.ok(handler.includes("if(elementImageRef.current)elementImageRef.current.value=\"\";"),
+    "the file input should be cleared so the same image can be selected again");
+});

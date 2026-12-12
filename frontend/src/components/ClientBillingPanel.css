@@ -15,6 +15,8 @@
 .client-billing-filter-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:rgba(78,99,123,.1);color:#61748a;font-size:10px;font-weight:750}
 .client-billing-filters button.is-active{border-color:#c8dbf3;background:#edf5ff;color:#205ca6}
 .client-billing-filters button.is-active .client-billing-filter-count{background:#dcecff;color:#205ca6}
+.client-billing-overdue{display:inline-flex;align-items:center;padding:3px 7px;border:1px solid #f0d0cc;border-radius:999px;background:#fff5f3;color:#a43f34;font-size:9px;font-weight:800;letter-spacing:0;text-transform:none}
+.client-billing-due-date{color:#78899b!important;font-size:10px!important}
 .client-billing-toolbar>span{color:#8391a2;font-size:11px}
 .client-billing-search-row{padding:0 20px 13px;border-bottom:1px solid #edf0f4}
 .client-billing-search{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:0 11px;border:1px solid #dfe6ee;border-radius:9px;background:#fff;color:#7b8a9a}
@@ -47,5 +49,5 @@
 .client-billing-empty p{max-width:390px;margin:6px 0 0;color:#7a899a;font-size:12px;line-height:1.55}
 .client-billing-empty .btn{min-height:34px}
 @media(max-width:900px){.client-billing-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.client-billing-summary>div:nth-child(2){border-right:0}.client-billing-summary>div:nth-child(-n+2){border-bottom:1px solid #edf0f4}}
-@media(max-width:600px){.client-billing-heading{align-items:flex-start;padding:15px;flex-direction:column}.client-billing-summary>div{padding:11px 10px}.client-billing-summary strong{font-size:13px}.client-billing-toolbar{padding:12px 14px}.client-billing-search-row{padding:0 14px 12px}.client-billing-list{padding:0 14px}.client-billing-row{grid-template-columns:30px minmax(0,1fr);gap:9px}.client-billing-icon{width:30px;height:30px}.client-billing-amount{grid-column:2;align-items:flex-start;flex-direction:row;justify-content:space-between;gap:8px}
+@media(max-width:600px){.client-billing-heading{align-items:flex-start;padding:15px;flex-direction:column}.client-billing-summary>div{padding:11px 10px}.client-billing-summary strong{font-size:13px}.client-billing-toolbar{padding:12px 14px}.client-billing-filters{gap:5px}.client-billing-filters button{padding:6px 8px}.client-billing-search-row{padding:0 14px 12px}.client-billing-list{padding:0 14px}.client-billing-row{grid-template-columns:30px minmax(0,1fr);gap:9px}.client-billing-icon{width:30px;height:30px}.client-billing-amount{grid-column:2;align-items:flex-start;flex-direction:row;justify-content:space-between;gap:8px}
 .client-billing-actions{justify-content:flex-start;gap:12px}}

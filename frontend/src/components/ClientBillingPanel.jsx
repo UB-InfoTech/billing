@@ -4,9 +4,9 @@ import {createInFlightRequestGate} from "../utils/inFlightRequestGate";
 import axios from "axios";
 import {useNavigate} from "react-router-dom";
 import "./ClientBillingPanel.css";
-import {filterClientBillingTransactions,getClientBillingFilterCounts,getClientBillingSummary} from "../utils/clientBilling";
+import {filterClientBillingTransactions,getClientBillingFilterCounts,getClientBillingSummary,getClientInvoiceDueStatus} from "../utils/clientBilling";
 
-const FILTERS=[{key:"all",label:"All"},{key:"Invoice",label:"Invoices"},{key:"Payment",label:"Payments"},{key:"Credit Note",label:"Credit notes"}];
+const FILTERS=[{key:"all",label:"All"},{key:"Invoice",label:"Invoices"},{key:"overdue",label:"Overdue"},{key:"Payment",label:"Payments"},{key:"Credit Note",label:"Credit notes"}];
 const money=value=>"₹"+Number(value||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const formatDate=value=>{
  const date=value?new Date(value):null;
@@ -116,9 +116,9 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
     <button type="button" className="btn btn-light border" onClick={load} disabled={loading}><i className="bi bi-arrow-clockwise me-1"></i>Refresh</button>
    </header>
    <div className="client-billing-summary" aria-label="Customer billing totals">
-    <div><span>Open invoices</span><strong>{summary.invoiceCount.toLocaleString("en-IN")}</strong><small>{summary.outstandingInvoiceCount.toLocaleString("en-IN")} with a balance</small></div>
+    <div><span>Active invoices</span><strong>{summary.invoiceCount.toLocaleString("en-IN")}</strong><small>{summary.outstandingInvoiceCount.toLocaleString("en-IN")} with a balance</small></div>
     <div><span>Payments received</span><strong>{money(summary.received)}</strong><small>{summary.paymentCount.toLocaleString("en-IN")} payment entries</small></div>
-    <div><span>Outstanding balance</span><strong>{money(summary.outstanding)}</strong><small>Across open invoices</small></div>
+    <div><span>Outstanding balance</span><strong>{money(summary.outstanding)}</strong><small>{money(summary.overdueAmount)} overdue across {summary.overdueInvoiceCount.toLocaleString("en-IN")} invoices</small></div>
     <div><span>Available customer credit</span><strong>{money(summary.availableCredit)}</strong><small>{summary.activeCreditNoteCount.toLocaleString("en-IN")} active credit notes</small></div>
    </div>
    {error&&<div className="alert alert-warning py-2 mx-3 mt-3 mb-0" role="alert">{error}</div>}
@@ -148,10 +148,14 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
        const reference=item.type==="Invoice"?item.orderNumber:item.type==="Credit Note"?item.creditNoteNumber:(item.orderNumber||"Payment");
        const date=item.date||item.paymentDate||item.creditNoteDate;
        const detail=item.type==="Invoice"
-        ?"Paid "+money(item.paid)+" · Due "+money(item.due)
+        ?"Paid "+money(item.paid)+" · Balance "+money(item.due)
         :item.type==="Payment"
          ?[item.method,item.reference].filter(Boolean).join(" · ")||"Payment received"
          :[item.status,item.orderNumber].filter(Boolean).join(" · ")||"Credit note";
+       const dueStatus=getClientInvoiceDueStatus(item);
+       const dueDateLabel=item.type==="Invoice"&&Number(item.due||0)>0&&dueStatus.dueDate
+        ?"Due "+formatDate(dueStatus.dueDate)
+        :"";
        const amount=Number(item.amount||0);
        const canOpen=Boolean(item.orderId||item.creditNoteId);
        const receiptKey=String(item.orderId||"")+":"+String(item.paymentId||"");
@@ -159,8 +163,9 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
         <article className="client-billing-row" key={String(item.type)+"-"+String(item.paymentId||item.creditNoteId||item.orderId||index)+"-"+index}>
          <span className={"client-billing-icon "+(item.type==="Payment"?"is-payment":item.type==="Credit Note"?"is-credit":"")}><i className={"bi "+(item.type==="Payment"?"bi-cash-coin":item.type==="Credit Note"?"bi-file-earmark-minus":"bi-receipt")}></i></span>
          <div className="client-billing-copy">
-          <div className="client-billing-meta"><span>{item.type}</span><time>{formatDate(date)}</time></div>
+          <div className="client-billing-meta"><span>{item.type}</span><time>{formatDate(date)}</time>{dueStatus.isOverdue&&<span className="client-billing-overdue">{dueStatus.daysOverdue}d overdue</span>}</div>
           <strong>{reference||item.type}</strong><small>{detail}</small>
+          {dueDateLabel&&<small className="client-billing-due-date">{dueDateLabel}</small>}
          </div>
          <div className="client-billing-amount">
           <strong>{money(amount)}</strong>

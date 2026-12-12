@@ -4,7 +4,8 @@ import {readFileSync} from "node:fs";
 import {
  filterClientBillingTransactions,
  getClientBillingFilterCounts,
- getClientBillingSummary
+ getClientBillingSummary,
+ getClientInvoiceDueStatus
 } from "./clientBilling.js";
 
 const panel=readFileSync(new URL("../components/ClientBillingPanel.jsx",import.meta.url),"utf8");
@@ -28,6 +29,8 @@ test("customer billing summary excludes cancelled invoices from outstanding tota
   outstanding:700,
   outstandingInvoiceCount:1,
   availableCredit:250,
+  overdueAmount:700,
+  overdueInvoiceCount:1,
   activeCreditNoteCount:1
  });
 });
@@ -46,7 +49,7 @@ test("customer billing totals safely handle missing and invalid values",()=>{
 
 test("billing filters return accurate record counts",()=>{
  assert.deepEqual(getClientBillingFilterCounts(entries),{
-  all:6,Invoice:3,Payment:1,"Credit Note":2
+  all:6,Invoice:3,Payment:1,"Credit Note":2,overdue:1
  });
 });
 
@@ -76,4 +79,68 @@ test("customer billing search and summary remain responsive",()=>{
  assert.ok(styles.includes(".client-billing-search-row"));
  assert.ok(styles.includes("@media(max-width:900px){.client-billing-summary{grid-template-columns:repeat(2,minmax(0,1fr))}"));
  assert.ok(styles.includes("@media(max-width:600px)"));
+});
+
+test("invoice due date is calculated from the invoice date and configured payment terms",()=>{
+ const now=new Date(2026,11,12,12);
+ const thirtyDay=getClientInvoiceDueStatus({
+  type:"Invoice",date:new Date(2026,10,1),paymentTerms:"30",due:100
+ },now);
+ assert.equal(thirtyDay.dueDate.getFullYear(),2026);
+ assert.equal(thirtyDay.dueDate.getMonth(),11);
+ assert.equal(thirtyDay.dueDate.getDate(),1);
+ assert.equal(thirtyDay.isOverdue,true);
+ assert.equal(thirtyDay.daysOverdue,11);
+});
+
+test("advance payment terms are due on invoice date but not overdue on that same day",()=>{
+ const status=getClientInvoiceDueStatus({
+  type:"Invoice",date:new Date(2026,11,12,9),paymentTerms:"Advance",due:100
+ },new Date(2026,11,12,23,59));
+ assert.equal(status.isOverdue,false);
+ assert.equal(status.daysOverdue,0);
+ assert.equal(status.dueDate.getDate(),12);
+});
+
+test("paid and cancelled invoices are never marked overdue",()=>{
+ const now=new Date(2026,11,12);
+ assert.equal(getClientInvoiceDueStatus({
+  type:"Invoice",date:new Date(2026,10,1),paymentTerms:"30",due:0
+ },now).isOverdue,false);
+ assert.equal(getClientInvoiceDueStatus({
+  type:"Invoice",date:new Date(2026,10,1),paymentTerms:"30",due:100,orderStatus:"Cancelled"
+ },now).isOverdue,false);
+});
+
+test("due today and future invoices are not overdue",()=>{
+ const now=new Date(2026,11,12,17);
+ const dueToday=getClientInvoiceDueStatus({
+  type:"Invoice",date:new Date(2026,10,12,8),paymentTerms:"30",due:100
+ },now);
+ const dueLater=getClientInvoiceDueStatus({
+  type:"Invoice",date:new Date(2026,11,1),paymentTerms:"30",due:100
+ },now);
+ assert.equal(dueToday.isOverdue,false);
+ assert.equal(dueLater.isOverdue,false);
+});
+
+test("overdue filter returns only unpaid overdue invoices, oldest due date first",()=>{
+ const records=[
+  {type:"Invoice",orderNumber:"INV-NEW",date:"2026-11-20",paymentTerms:"30",due:40},
+  {type:"Invoice",orderNumber:"INV-OLD",date:"2026-10-01",paymentTerms:"30",due:60},
+  {type:"Payment",orderNumber:"INV-OLD",amount:10,date:"2026-12-01"},
+  {type:"Invoice",orderNumber:"INV-PAID",date:"2026-10-01",paymentTerms:"30",due:0}
+ ];
+ const overdue=filterClientBillingTransactions(records,{
+  filter:"overdue",now:new Date(2026,11,12,12)
+ });
+ assert.deepEqual(overdue.map(item=>item.orderNumber),["INV-OLD","INV-NEW"]);
+});
+
+test("customer billing panel exposes an overdue filter and due dates beside invoice records",()=>{
+ assert.ok(panel.includes('key:"overdue",label:"Overdue"'));
+ assert.ok(panel.includes("getClientInvoiceDueStatus(item)"));
+ assert.ok(panel.includes("client-billing-overdue"));
+ assert.ok(panel.includes("Due "+formatDate(dueStatus.dueDate)"));
+ assert.ok(styles.includes(".client-billing-overdue"));
 });

@@ -1372,3 +1372,12 @@ svg {
   top:calc(8px + var(--mobile-safe-top));color:#fff;
   outline:3px solid #9bc8ef;outline-offset:2px;
 }
+
+
+@media(max-width:767.98px){
+  .dynamic-table-mobile-cards .invoice-mobile-due-value{
+    display:inline-block;font-size:14px;font-weight:850;font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+  }
+  .dynamic-table-mobile-cards .invoice-mobile-due-value.is-outstanding{color:#a65a09}
+  .dynamic-table-mobile-cards .invoice-mobile-due-value.is-settled{color:#218356}
+}

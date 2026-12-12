@@ -1956,7 +1956,11 @@ const styles = {
                             {key:"unitPrice",label:"Unit Price",visible:false,render:order=>(order.subOrders||[]).length?((order.subOrders||[]).reduce((sum,item)=>sum+(Number(item.unitPrice)||0),0)/(order.subOrders||[]).length).toFixed(2):"0.00"},
                             {key:"roundOffFinalRevenue",label:"Invoice total",render:order=>`₹${getInvoiceTotal(order).toFixed(2)}`},
                             {key:"paidAmount",label:"Paid Amount",render:order=>`₹${Number(order.paidAmount||0).toFixed(2)}`},
-                            {key:"dueAmount",label:"Due Amount",render:order=>`₹${Number(order.dueAmount||0).toFixed(2)}`},
+                            {key:"dueAmount",label:"Due Amount",render:order=>{
+                                const rawDue=Number(order.dueAmount||0);
+                                const due=Number.isFinite(rawDue)?Math.max(0,rawDue):0;
+                                return <strong className={"invoice-mobile-due-value "+(due>0?"is-outstanding":"is-settled")}>₹{due.toFixed(2)}</strong>;
+                            }},
                         ]}
                         onSort={handleSort}
                         sortKey={sortKey}

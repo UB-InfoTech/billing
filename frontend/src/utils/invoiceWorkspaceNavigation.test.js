@@ -173,3 +173,16 @@ test("payment manager restores focus to its opener and keeps the parent invoice 
   assert.ok(orderPage.includes("if(showPaymentModal||showModal)return undefined;"));
   assert.ok(orderPage.includes("const paymentSubmittingRef=useRef(false);"));
 });
+test("full-screen payment dialogs respect mobile notch, home-indicator and landscape side safe areas",()=>{
+  const mobileSafeArea=stylesheet.slice(stylesheet.indexOf("/* Keep full-screen Order and payment dialogs"));
+  assert.ok(mobileSafeArea.includes("@media(max-width:767.98px)"));
+  assert.ok(stylesheet.includes(".orders-fullscreen-backdrop {"));
+  assert.ok(stylesheet.includes("height:100dvh;"),
+    "the shared dialog geometry should continue to use the dynamic viewport");
+  for(const area of ["top","right","bottom","left"]){
+    assert.ok(mobileSafeArea.includes("env(safe-area-inset-"+area+", 0px)"),
+      "missing "+area+" safe-area padding");
+  }
+  assert.ok(mobileSafeArea.includes(".orders-fullscreen-content > .modal-header"));
+  assert.ok(mobileSafeArea.includes(".orders-fullscreen-body"));
+});

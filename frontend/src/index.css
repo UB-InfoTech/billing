@@ -5246,6 +5246,20 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
   }
 }
 
+/* Keep full-screen Order and payment dialogs clear of phone cut-outs. */
+@media(max-width:767.98px){
+  .orders-fullscreen-content > .modal-header{
+    padding-top:calc(12px + env(safe-area-inset-top, 0px))!important;
+    padding-right:calc(14px + env(safe-area-inset-right, 0px))!important;
+    padding-left:calc(14px + env(safe-area-inset-left, 0px))!important;
+  }
+  .orders-fullscreen-body{
+    padding-right:calc(12px + env(safe-area-inset-right, 0px))!important;
+    padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px))!important;
+    padding-left:calc(12px + env(safe-area-inset-left, 0px))!important;
+  }
+}
+
 /* Printing stays A4; screen entry forms are deliberately not paper simulations. */
 @media print {
   @page { size: A4; margin: 0; }

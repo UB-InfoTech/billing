@@ -289,6 +289,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
   const [touchMoveMode,setTouchMoveMode]=useState(false);
   const [multiSelectMode,setMultiSelectMode]=useState(false);
   const [mobilePanel,setMobilePanel]=useState("design");
+  const switchMobilePanel=panel=>{
+    setTouchMoveMode(false);
+    setMultiSelectMode(false);
+    setMobilePanel(panel);
+  };
   const [canvasScale,setCanvasScale]=useState(1);
   const [canvasFitScale,setCanvasFitScale]=useState(1);
   const [canvasZoom,setCanvasZoom]=useState(1);
@@ -1318,7 +1323,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         ?Array.from(canvas.querySelectorAll("[data-invoice-block-id]"))
           .find(node=>node.dataset.invoiceBlockId===selectedBlock.id)
         :null;
-      const finish=()=>{if(returnToEdit)setMobilePanel("settings");};
+      const finish=()=>{if(returnToEdit)switchMobilePanel("settings");};
       if(!canvasHeight||!element){
         setMessage("The page could not be measured. Open the Page tab and try again.");
         finish();
@@ -1344,7 +1349,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
       finish();
     };
     if(returnToEdit){
-      setMobilePanel("design");
+      switchMobilePanel("design");
       window.requestAnimationFrame(()=>window.requestAnimationFrame(measureAndFit));
       return;
     }
@@ -1510,7 +1515,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     }
     updateActive({blocks:type==="shape"?[newBlock,...activeTemplate.blocks]:[...activeTemplate.blocks,newBlock]});
     selectSingleBlock(id);
-    setMobilePanel("design");
+    switchMobilePanel("design");
   };
   const findOpenPalettePosition=(width,height)=>{
     const occupied=activeTemplate.blocks.filter(block=>block.visible!==false);
@@ -1536,7 +1541,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     const type=fieldKey==="items"?"items_table":fieldKey==="totals"?"totals":fieldKey==="logo"?"logo":"field";
     const dimensions=type==="items_table"?{w:88,h:22}:type==="totals"?{w:32,h:15}:type==="logo"?{w:15,h:12}:{w:30,h:5};
     addBlock(type,fieldKey,findOpenPalettePosition(dimensions.w,dimensions.h),dimensions);
-    setMobilePanel("design");
+    switchMobilePanel("design");
   };
 
   const applySmartLayout=({repositionExisting=false}={})=>{
@@ -2132,7 +2137,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
     setSelectedBlockId(selectedIds[0]||"");
     setPlacementField(plan.additions[0]?.fieldKey||plan.restorations[0]?.fieldKey||"company_name");
     setPlacingField(false);
-    setMobilePanel("design");
+    switchMobilePanel("design");
     setOcrError("");
     const addedCount=created.length;
     const restoredCount=restoredIds.length;
@@ -2632,9 +2637,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         {message&&<div className="alert alert-info m-3 mb-0">{message}<button type="button" className="btn-close float-end" aria-label="Dismiss" onClick={()=>setMessage("")}/></div>}
         <div className={"invoice-builder-workspace mobile-panel-"+mobilePanel+(touchMoveMode?" is-touch-move-mode":"")}>
           <nav className="invoice-builder-mobile-tabs" aria-label="Invoice editor panels">
-            <button type="button" className={mobilePanel==="fields"?"is-active":""} aria-pressed={mobilePanel==="fields"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("fields");}}><i className="bi bi-plus-square me-1"/>Add</button>
-            <button type="button" className={mobilePanel==="design"?"is-active":""} aria-pressed={mobilePanel==="design"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("design");}}><i className="bi bi-file-earmark me-1"/>Page</button>
-            <button type="button" className={mobilePanel==="settings"?"is-active":""} aria-pressed={mobilePanel==="settings"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}}><i className="bi bi-sliders me-1"/>Edit</button>
+            <button type="button" className={mobilePanel==="fields"?"is-active":""} aria-pressed={mobilePanel==="fields"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);switchMobilePanel("fields");}}><i className="bi bi-plus-square me-1"/>Add</button>
+            <button type="button" className={mobilePanel==="design"?"is-active":""} aria-pressed={mobilePanel==="design"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);switchMobilePanel("design");}}><i className="bi bi-file-earmark me-1"/>Page</button>
+            <button type="button" className={mobilePanel==="settings"?"is-active":""} aria-pressed={mobilePanel==="settings"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);switchMobilePanel("settings");}}><i className="bi bi-sliders me-1"/>Edit</button>
           </nav>
           <aside className="invoice-builder-sidebar invoice-builder-fields">
             <div className="invoice-builder-panel-heading">
@@ -2856,7 +2861,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                             ctrlKey:event.ctrlKey,
                             metaKey:event.metaKey
                           });
-                          if(isMobileEditor&&selectionMode!=="toggle")setMobilePanel("settings");
+                          if(isMobileEditor&&selectionMode!=="toggle")switchMobilePanel("settings");
                           if(selectionMode==="toggle"){
                             toggleBlockOrGroupSelection(block.id);
                           }else{
@@ -2885,7 +2890,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                             }}
                             onPointerDown={event=>event.stopPropagation()}
                           >
-                            <button type="button" onClick={()=>setMobilePanel("settings")} title="Edit this element" aria-label="Edit this element">
+                            <button type="button" onClick={()=>switchMobilePanel("settings")} title="Edit this element" aria-label="Edit this element">
                               <i className="bi bi-pencil-square" aria-hidden="true"/> <span>Edit</span>
                             </button>
                             <button type="button" onClick={duplicateSelectedBlock} title="Make a copy of this element" aria-label="Duplicate this element">
@@ -3014,7 +3019,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
               {multiSelectMode&&selectedBlocks.length>0&&<button
                 type="button"
                 className="invoice-builder-touch-selection-finish"
-                onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}}
+                onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);switchMobilePanel("settings");}}
                 aria-label={"Finish selecting and edit "+selectedBlocks.length+" selected elements"}
                 title="Finish selecting and open actions for these elements"
               >
@@ -3033,7 +3038,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
                 <button type="button" onClick={()=>{setCanvasZoomMode("fit");setCanvasZoom(Math.max(0.25,Math.min(2.5,canvasFitScale/canvasScale)));}} title="Fit the full page into the available width">Fit width</button>
                 <button type="button" onClick={()=>{setCanvasZoomMode("readable");setCanvasZoom(1);}} title="Use the readable editing size">Readable</button>
               </div>
-              {selectedBlock&&<button type="button" className="invoice-builder-mobile-edit-link" onClick={()=>setMobilePanel("settings")}>Edit selected</button>}
+              {selectedBlock&&<button type="button" className="invoice-builder-mobile-edit-link" onClick={()=>switchMobilePanel("settings")}>Edit selected</button>}
               <span className="invoice-builder-pagination-hint">Long invoices continue automatically. Headings repeat and totals move to the final page.</span>
               {activeTemplate.background?.url&&<button type="button" className="btn btn-sm btn-light border" onClick={()=>updateActive({background:{...activeTemplate.background,visible:activeTemplate.background.visible===false}})}>{activeTemplate.background.visible===false?"Show reference":"Hide reference"}</button>}
             </div>

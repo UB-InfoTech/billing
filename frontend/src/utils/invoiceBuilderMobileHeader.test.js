@@ -37,15 +37,20 @@ test("mobile layout review scrolls within a bounded area instead of displacing t
   assert.ok(reviewRule.includes("overscroll-behavior:contain;"));
 });
 
-test("switching between mobile Add, Page and Edit panels clears temporary canvas interaction modes",()=>{
+test("every mobile panel transition uses one shared reset for temporary canvas modes",()=>{
+  assert.ok(builder.includes("const switchMobilePanel=panel=>{"));
+  assert.ok(builder.includes("setTouchMoveMode(false);"));
+  assert.ok(builder.includes("setMultiSelectMode(false);"));
+  assert.ok(builder.includes("setMobilePanel(panel);"));
+  assert.equal(builder.split("setMobilePanel(").length-1,1,
+    "All panel changes should use the shared reset helper");
   for(const panel of ["fields","design","settings"]){
-    assert.ok(builder.includes('aria-pressed={mobilePanel==="'+panel+'"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("'+panel+'");}}'),
-      "Switching to "+panel+" must leave touch-move and multi-select mode");
+    assert.ok(builder.includes('onClick={()=>switchMobilePanel("'+panel+'")}'),
+      "The "+panel+" tab should use the shared panel transition");
   }
-  const finishButton=builder.indexOf('className="invoice-builder-touch-selection-finish"');
-  assert.ok(finishButton>=0);
-  assert.ok(builder.indexOf('onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}}',finishButton)>finishButton);
-  assert.ok(builder.indexOf('aria-label={"Finish selecting',finishButton)>finishButton);
+  assert.ok(builder.includes('onClick={()=>switchMobilePanel("settings")}'),
+    "Edit shortcuts should use the shared panel transition");
+  assert.ok(builder.includes('aria-label={"Finish selecting'));
 });
 
 test("mobile editor panel tabs keep a visible keyboard focus indicator",()=>{

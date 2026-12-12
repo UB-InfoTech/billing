@@ -96,6 +96,6 @@ test("invoice review includes payment details and account balances without chang
 });
 
 test("invoice review uses a single-column layout on small screens", () => {
-  assert.match(stylesheet, /\.invoice-review-grid\{grid-template-columns:minmax\(0,1fr\) minmax\(0,1\.12fr\)/);
+  assert.match(stylesheet, /\.invoice-review-grid\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1\.12fr\)/);
   assert.match(stylesheet, /@media\(max-width:767\.98px\)[\s\S]*?\.invoice-review-grid\{grid-template-columns:minmax\(0,1fr\)/);
 });

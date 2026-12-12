@@ -19,3 +19,13 @@ test("the invoice list keeps compact mobile cards with invoice number as the pri
   assert.ok(orderPage.includes('mobilePrimaryColumnKey="orderNumber"'));
   assert.ok(orderPage.includes('className={"invoice-mobile-due-value "'));
 });
+
+test("mobile invoice cards keep status and row actions at the 44-pixel touch target",()=>{
+  const mobileControls=responsiveStyles.slice(responsiveStyles.lastIndexOf("/* Keep invoice status and actions easy to use"));
+  assert.ok(mobileControls.includes('td[data-label="Status"] .form-select{'));
+  assert.ok(mobileControls.includes("min-height:44px;"));
+  assert.ok(mobileControls.includes(".dynamic-table-actions-cell .invoice-row-actions>.btn{"));
+  assert.ok(mobileControls.includes(".invoice-row-more>summary{"));
+  assert.ok(mobileControls.includes("width:44px;"));
+  assert.ok(mobileControls.includes(".invoice-row-more-menu button{"));
+});

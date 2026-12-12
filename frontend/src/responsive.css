@@ -1381,3 +1381,24 @@ svg {
   .dynamic-table-mobile-cards .invoice-mobile-due-value.is-outstanding{color:#a65a09}
   .dynamic-table-mobile-cards .invoice-mobile-due-value.is-settled{color:#218356}
 }
+
+/* Keep invoice status and actions easy to use on mobile invoice cards. */
+@media(max-width:767.98px){
+  .dynamic-table-mobile-cards td[data-label="Status"] .form-select{
+    min-height:44px;
+    padding-top:8px;
+    padding-bottom:8px;
+    font-size:14px;
+  }
+  .dynamic-table-mobile-cards .dynamic-table-actions-cell .invoice-row-actions>.btn{
+    min-height:44px;
+    padding:8px 10px;
+  }
+  .dynamic-table-mobile-cards .invoice-row-more>summary{
+    width:44px;
+    height:44px;
+  }
+  .dynamic-table-mobile-cards .invoice-row-more-menu button{
+    min-height:44px;
+  }
+}

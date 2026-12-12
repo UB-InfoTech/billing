@@ -5,6 +5,17 @@ const safeAmount=value=>{
 
 const validDate=value=>{
  if(!value)return null;
+ if(typeof value==="string"){
+  const dateOnly=value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(dateOnly){
+   const date=new Date(Number(dateOnly[1]),Number(dateOnly[2])-1,Number(dateOnly[3]));
+   return date.getFullYear()===Number(dateOnly[1])
+    &&date.getMonth()===Number(dateOnly[2])-1
+    &&date.getDate()===Number(dateOnly[3])
+      ?date
+      :null;
+  }
+ }
  const date=new Date(value);
  return Number.isNaN(date.getTime())?null:date;
 };

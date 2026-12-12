@@ -12,7 +12,7 @@ const panel=readFileSync(new URL("../components/ClientBillingPanel.jsx",import.m
 const styles=readFileSync(new URL("../components/ClientBillingPanel.css",import.meta.url),"utf8");
 
 const entries=[
- {type:"Invoice",orderNumber:"INV-100",amount:1200,paid:500,due:700,orderStatus:"Pending",date:"2026-12-01"},
+ {type:"Invoice",orderNumber:"INV-100",amount:1200,paid:500,due:700,orderStatus:"Pending",date:"2026-12-01",paymentTerms:"Advance"},
  {type:"Invoice",orderNumber:"INV-099",amount:300,paid:300,due:0,orderStatus:"Completed",date:"2026-11-25"},
  {type:"Invoice",orderNumber:"INV-098",amount:900,paid:0,due:900,orderStatus:"Cancelled",date:"2026-11-20"},
  {type:"Payment",orderNumber:"INV-100",amount:500,method:"UPI",reference:"UPI-ABC-99",date:"2026-12-02"},
@@ -21,7 +21,7 @@ const entries=[
 ];
 
 test("customer billing summary excludes cancelled invoices from outstanding totals",()=>{
- const summary=getClientBillingSummary(entries,{creditBalance:250});
+ const summary=getClientBillingSummary(entries,{creditBalance:250},new Date(2026,11,12,12));
  assert.deepEqual(summary,{
   invoiceCount:2,
   paymentCount:1,
@@ -48,7 +48,7 @@ test("customer billing totals safely handle missing and invalid values",()=>{
 });
 
 test("billing filters return accurate record counts",()=>{
- assert.deepEqual(getClientBillingFilterCounts(entries),{
+ assert.deepEqual(getClientBillingFilterCounts(entries,new Date(2026,11,12,12)),{
   all:6,Invoice:3,Payment:1,"Credit Note":2,overdue:1
  });
 });
@@ -141,6 +141,6 @@ test("customer billing panel exposes an overdue filter and due dates beside invo
  assert.ok(panel.includes('key:"overdue",label:"Overdue"'));
  assert.ok(panel.includes("getClientInvoiceDueStatus(item)"));
  assert.ok(panel.includes("client-billing-overdue"));
- assert.ok(panel.includes("Due "+formatDate(dueStatus.dueDate)"));
+ assert.ok(panel.includes('const dueDateLabel=item.type==="Invoice"'));
  assert.ok(styles.includes(".client-billing-overdue"));
 });

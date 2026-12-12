@@ -7,12 +7,15 @@ const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
 
 test("a pending invoice save locks the complete form and shows a separate progress message",()=>{
   assert.ok(orderPage.includes('aria-busy={orderSubmitting} inert={orderSubmitting}'));
-  const modalContent=orderPage.indexOf('className="modal-content invoice-create-modal border-0"');
+  const modalRoot=orderPage.indexOf('ref={modalRef} className="modal show d-block invoice-modal-backdrop"');
+  const modalContent=orderPage.indexOf('className="modal-content invoice-create-modal border-0"',modalRoot);
   const headerClose=orderPage.indexOf('aria-label="Close invoice form"',modalContent);
-  const cancel=orderPage.indexOf('className="btn btn-light border" onClick={()=>{setShowModal(false);setInvoiceFormError("");}}',modalContent);
-  const shield=orderPage.indexOf('className="invoice-submission-shield" role="status" aria-live="polite"');
-  assert.ok(modalContent>=0&&headerClose>modalContent&&cancel>modalContent);
-  assert.ok(shield>cancel,"the progress layer must remain outside the inert dialog content");
+  const cancel=orderPage.indexOf('className="btn btn-light border" onClick={closeInvoiceForm} disabled={orderSubmitting}>Cancel</button>',modalContent);
+  const shield=orderPage.indexOf('className="invoice-submission-shield" data-invoice-saving-focus="true" tabIndex="0" role="status" aria-live="polite"');
+  assert.ok(modalRoot>=0&&modalContent>modalRoot&&headerClose>modalContent&&cancel>modalContent);
+  assert.ok(shield>cancel,"the progress layer must remain outside the inert content but inside the focus scope");
+  assert.ok(orderPage.includes('aria-busy={orderSubmitting} inert={orderSubmitting}'));
+  assert.ok(orderPage.includes("if(orderSubmitting&&savingTarget){"));
   assert.ok(orderPage.includes("Saving invoice"));
   assert.ok(orderPage.includes("Please keep this window open while your invoice is being saved."));
   assert.ok(stylesheet.includes(".invoice-submission-shield{"));

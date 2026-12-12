@@ -271,12 +271,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(text("invoice-details-label","INVOICE DETAILS",64.3,landscape?23.3:26.1,29,2,{
     fontSize:9.5,bold:true,color:preset.accent,letterSpacing:.3
   }));
-  const metaRows=compact?[
-    ["invoice-no","invoice_no"],
-    ["invoice-date","invoice_date"],
-    ["due-date","due_date"],
-    ["payment-terms","payment_terms"]
-  ]:isSplit?[
+  const metaRows=isSplit?[
     ["due-date","due_date"],
     ["payment-terms","payment_terms"],
     ["challan-no","challan_no"],
@@ -290,15 +285,12 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     ["eway-bill","eway_bill"]
   ];
   metaRows.forEach(([fieldId,fieldKey],index)=>{
-    const rowY=compact
-      ?28.5+index*3.15
-      :landscape?25.5+index*(isSplit?2.55:1.95):28.5+index*2.15;
+    const rowY=landscape?25.5+index*(isSplit?2.55:1.95):28.5+index*2.15;
     const fieldOptions={
-      fontSize:compact?9.6:landscape?10.0:10.5,
-      color:preset.deep,bold:index===0,
-      ...(compact&&fieldKey==="payment_terms"?{label:"Terms"}:{})
+      fontSize:compact?8.6:landscape?10.0:10.5,
+      color:preset.deep,bold:index===0
     };
-    blocks.push(field(fieldId,fieldKey,64.3,rowY,29,compact?2.4:landscape?1.8:1.95,fieldOptions));
+    blocks.push(field(fieldId,fieldKey,64.3,rowY,29,landscape?1.8:1.95,fieldOptions));
   });
 
   const caption=preset.key==="embroidery-job-work"?"EMBROIDERY & JOB WORK DETAILS":

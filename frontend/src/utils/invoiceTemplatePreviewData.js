@@ -15,7 +15,7 @@ const DEFAULT_FIELDS={
  due_date:"25 Nov 2026",
  challan_no:"CH-001",
  payment_terms:"Net 7 days",
- eway_bill:"E-Way Bill · 2410 1234 5678",
+ eway_bill:"2410 1234 5678",
  amount_words:"Eleven thousand two hundred ten only",
  bank_details:"Sample Bank · A/c 123456 · IFSC BANK0001",
  terms:"Thank you for your business. Please contact us with any questions.",
@@ -50,7 +50,7 @@ const DEFAULT_TOTALS={
 
 const PROFILES={
  "textile-wholesale":{
-  fields:{company_name:"Your Textile House",company_address:"Ring Road · Surat, Gujarat",customer_name:"Shree Fabric Traders",customer_address:"Market Yard · Ahmedabad",invoice_no:"TX-240",challan_no:"CH-TX-24",eway_bill:"E-Way Bill · 2410 2400 0188",amount_words:"Ninety-seven thousand five hundred eighty-one only"},
+  fields:{company_name:"Your Textile House",company_address:"Ring Road · Surat, Gujarat",customer_name:"Shree Fabric Traders",customer_address:"Market Yard · Ahmedabad",invoice_no:"TX-240",challan_no:"CH-TX-24",eway_bill:"2410 2400 0188",amount_words:"Ninety-seven thousand five hundred eighty-one only"},
   items:[
    {designNumber:"TX-240",description:"Premium cotton fabric",hsnCode:"5208",quantity:"24",qtyUnit:"PCS",cut:"5.5",MTR:"132",shortPcs:"2",unitPrice:"₹ 450",amount:"₹ 59,400",discount:"5%",taxable:"₹ 56,430"},
    {designNumber:"TX-318",description:"Printed satin fabric",hsnCode:"5407",quantity:"18",qtyUnit:"PCS",cut:"4.8",MTR:"86.4",shortPcs:"0",unitPrice:"₹ 320",amount:"₹ 27,648",discount:"5%",taxable:"₹ 26,266"}
@@ -98,7 +98,7 @@ const PROFILES={
   totals:{subtotal:"₹ 1,28,000.00",discount:"− ₹ 20,000.00",taxable_value:"₹ 1,08,000.00",cgst:"₹ 4,860.00",sgst:"₹ 4,860.00",grand_total:"₹ 1,17,720.00",amount_paid:"₹ 50,000.00",balance_due:"₹ 67,720.00"}
  },
  "electronics-distribution":{
-  fields:{company_name:"Your Electronics Supply",company_address:"Udhna · Surat, Gujarat",customer_name:"Metro Digital Retail",customer_address:"Adajan · Surat",invoice_no:"EL-320",challan_no:"DN-320",eway_bill:"E-Way Bill · 2410 3200 0019",amount_words:"Seventy-two thousand five hundred twenty only"},
+  fields:{company_name:"Your Electronics Supply",company_address:"Udhna · Surat, Gujarat",customer_name:"Metro Digital Retail",customer_address:"Adajan · Surat",invoice_no:"EL-320",challan_no:"DN-320",eway_bill:"2410 3200 0019",amount_words:"Seventy-two thousand five hundred twenty only"},
   items:[
    {description:"LED display · 32 inch",hsnCode:"8528",quantity:"8",qtyUnit:"PCS",unitPrice:"₹ 6,500",amount:"₹ 52,000",discount:"3%",taxable:"₹ 50,440"},
    {description:"Bluetooth speaker",hsnCode:"8518",quantity:"10",qtyUnit:"PCS",unitPrice:"₹ 1,800",amount:"₹ 18,000",discount:"3%",taxable:"₹ 17,460"}
@@ -106,7 +106,7 @@ const PROFILES={
   totals:{subtotal:"₹ 70,000.00",discount:"− ₹ 2,100.00",taxable_value:"₹ 67,900.00",cgst:"₹ 6,111.00",sgst:"₹ 6,111.00",grand_total:"₹ 80,122.00",amount_paid:"₹ 40,000.00",balance_due:"₹ 40,122.00"}
  },
  "pharma-distribution":{
-  fields:{company_name:"Your Medical Supply",company_address:"Ring Road · Surat, Gujarat",customer_name:"City Care Pharmacy",customer_address:"Varachha · Surat",invoice_no:"PH-014",challan_no:"PH-DN-014",eway_bill:"E-Way Bill · 2410 1400 0076",amount_words:"Twenty-six thousand five hundred sixty only"},
+  fields:{company_name:"Your Medical Supply",company_address:"Ring Road · Surat, Gujarat",customer_name:"City Care Pharmacy",customer_address:"Varachha · Surat",invoice_no:"PH-014",challan_no:"PH-DN-014",eway_bill:"2410 1400 0076",amount_words:"Twenty-six thousand five hundred sixty only"},
   items:[
    {description:"Vitamin tablets · pack of 10",hsnCode:"3004",quantity:"40",qtyUnit:"BOX",unitPrice:"₹ 320",amount:"₹ 12,800",discount:"2%",taxable:"₹ 12,544"},
    {description:"Cough syrup · 100 ml",hsnCode:"3004",quantity:"60",qtyUnit:"BTL",unitPrice:"₹ 210",amount:"₹ 12,600",discount:"2%",taxable:"₹ 12,348"}
@@ -114,7 +114,7 @@ const PROFILES={
   totals:{subtotal:"₹ 25,400.00",discount:"− ₹ 508.00",taxable_value:"₹ 24,892.00",cgst:"₹ 746.76",sgst:"₹ 746.76",grand_total:"₹ 26,385.52",amount_paid:"₹ 15,000.00",balance_due:"₹ 11,385.52"}
  },
  "building-materials":{
-  fields:{company_name:"Your Building Supply",company_address:"Sachin GIDC · Surat, Gujarat",customer_name:"Sunrise Construction",customer_address:"Piplod · Surat",invoice_no:"BM-090",challan_no:"DC-090",eway_bill:"E-Way Bill · 2410 0900 0021",amount_words:"Forty-eight thousand six hundred only"},
+  fields:{company_name:"Your Building Supply",company_address:"Sachin GIDC · Surat, Gujarat",customer_name:"Sunrise Construction",customer_address:"Piplod · Surat",invoice_no:"BM-090",challan_no:"DC-090",eway_bill:"2410 0900 0021",amount_words:"Forty-eight thousand six hundred only"},
   items:[
    {description:"Cement · 50 kg bags",hsnCode:"2523",quantity:"100",qtyUnit:"BAG",unitPrice:"₹ 360",amount:"₹ 36,000",taxable:"₹ 36,000"},
    {description:"Steel angle · 6 metre",hsnCode:"7216",quantity:"20",qtyUnit:"PCS",unitPrice:"₹ 350",amount:"₹ 7,000",taxable:"₹ 7,000"}
@@ -130,7 +130,7 @@ const PROFILES={
   totals:{subtotal:"₹ 18,000.00",discount:"₹ 0.00",taxable_value:"₹ 18,000.00",cgst:"₹ 1,620.00",sgst:"₹ 1,620.00",grand_total:"₹ 21,240.00",amount_paid:"₹ 10,000.00",balance_due:"₹ 11,240.00"}
  },
  "transport-logistics":{
-  fields:{company_name:"Your Logistics Company",company_address:"Hazira Road · Surat, Gujarat",customer_name:"Western Trade Movers",customer_address:"Pandesara · Surat",invoice_no:"LG-208",challan_no:"LR-208",eway_bill:"E-Way Bill · 2410 2080 0031",amount_words:"Thirty-one thousand eight hundred only"},
+  fields:{company_name:"Your Logistics Company",company_address:"Hazira Road · Surat, Gujarat",customer_name:"Western Trade Movers",customer_address:"Pandesara · Surat",invoice_no:"LG-208",challan_no:"LR-208",eway_bill:"2410 2080 0031",amount_words:"Thirty-one thousand eight hundred only"},
   items:[
    {description:"Local freight · textile goods",hsnCode:"9965",quantity:"12",qtyUnit:"PKG",unitPrice:"₹ 1,500",amount:"₹ 18,000",taxable:"₹ 18,000"},
    {description:"Handling & loading charges",hsnCode:"9967",quantity:"1",qtyUnit:"JOB",unitPrice:"₹ 9,000",amount:"₹ 9,000",taxable:"₹ 9,000"}
@@ -146,7 +146,7 @@ const PROFILES={
   totals:{subtotal:"₹ 55,200.00",discount:"₹ 0.00",taxable_value:"₹ 55,200.00",cgst:"₹ 2,484.00",sgst:"₹ 2,484.00",grand_total:"₹ 60,168.00",amount_paid:"₹ 30,000.00",balance_due:"₹ 30,168.00"}
  },
  "gst-wholesale":{
-  fields:{company_name:"Your Wholesale Business",company_address:"Market Yard · Surat, Gujarat",customer_name:"Prime Trade Stores",customer_address:"Gandhidham · Gujarat",invoice_no:"GST-108",challan_no:"DN-108",eway_bill:"E-Way Bill · 2410 1080 0038",amount_words:"Forty-two thousand four hundred eighty only"},
+  fields:{company_name:"Your Wholesale Business",company_address:"Market Yard · Surat, Gujarat",customer_name:"Prime Trade Stores",customer_address:"Gandhidham · Gujarat",invoice_no:"GST-108",challan_no:"DN-108",eway_bill:"2410 1080 0038",amount_words:"Forty-two thousand four hundred eighty only"},
   items:[
    {description:"Product consignment · assorted",hsnCode:"6109",quantity:"30",qtyUnit:"PCS",unitPrice:"₹ 800",amount:"₹ 24,000",taxable:"₹ 24,000"},
    {description:"Bulk supplies · standard pack",hsnCode:"6307",quantity:"20",qtyUnit:"PCS",unitPrice:"₹ 600",amount:"₹ 12,000",taxable:"₹ 12,000"}

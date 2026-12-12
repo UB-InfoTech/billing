@@ -10,7 +10,7 @@ const followUps=readFileSync(new URL("../pages/ClientFollowUps.jsx",import.meta.
 test("customer activity shows the current balance beside a linked invoice follow-up",()=>{
   assert.ok(panel.includes("activity.linkedInvoice"));
   assert.ok(panel.includes("activity.linkedInvoice.orderNumber"));
-  assert.ok(panel.includes('money(activity.linkedInvoice.dueAmount)+" due"'));
+  assert.ok(panel.includes('money(activity.linkedInvoice.dueAmount)+(linkedInvoiceDueStatus?.isOverdue?" due · Overdue":" due")'));
   assert.ok(panel.includes('activity.linkedInvoice.status==="Cancelled"'));
   assert.ok(panel.includes('activity.relatedOrderId?"Open invoice":"Open record"'));
 });

@@ -47,8 +47,8 @@ test("linked customer follow-ups include the latest invoice balance and payment 
    status:"open",relatedOrderId:"order-linked"
   }],
   orders:[{
-   _id:"order-linked",orderNumber:"INV-LIVE-01",status:"Pending",
-   paymentStatus:"Partial",dueAmount:375.5
+   _id:"order-linked",orderNumber:"INV-LIVE-01",orderDate:"2026-03-01T00:00:00.000Z",
+   status:"Pending",paymentStatus:"Partial",dueAmount:375.5
   }]
  });
  const activity=result.activities.find(item=>item.sourceId==="follow-up-linked-invoice");

@@ -8554,3 +8554,40 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 .invoice-submission-shield>div>span:last-child{display:flex;flex-direction:column;gap:4px;min-width:0}
 .invoice-submission-shield strong{color:#26394f;font-size:13px;font-weight:800}
 .invoice-submission-shield small{color:#718197;font-size:11px;line-height:1.45}
+
+
+/* Invoice detail workspace: keep toolbar, content and footer inside phone safe areas. */
+@media(max-width:767.98px){
+  .invoice-view-backdrop{
+    height:100vh;
+    height:100dvh;
+  }
+  .invoice-view-dialog{
+    height:100vh;
+    height:100dvh;
+    min-height:100vh;
+    min-height:100dvh;
+    max-height:100vh;
+    max-height:100dvh;
+  }
+  .invoice-view-modal{
+    height:100vh;
+    height:100dvh;
+    max-height:100vh;
+    max-height:100dvh;
+  }
+  .invoice-view-toolbar{
+    padding-top:calc(14px + env(safe-area-inset-top, 0px))!important;
+    padding-right:calc(15px + env(safe-area-inset-right, 0px))!important;
+    padding-left:calc(15px + env(safe-area-inset-left, 0px))!important;
+  }
+  .invoice-view-body{
+    padding-right:calc(12px + env(safe-area-inset-right, 0px))!important;
+    padding-left:calc(12px + env(safe-area-inset-left, 0px))!important;
+  }
+  .invoice-view-footer{
+    padding-right:calc(12px + env(safe-area-inset-right, 0px))!important;
+    padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px))!important;
+    padding-left:calc(12px + env(safe-area-inset-left, 0px))!important;
+  }
+}

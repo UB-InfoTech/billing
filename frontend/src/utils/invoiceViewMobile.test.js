@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+
+const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
+const orderPage=readFileSync(new URL("../pages/Order2.jsx",import.meta.url),"utf8");
+
+test("invoice detail remains a full-height mobile workspace with scrollable content",()=>{
+  const mobileStyles=stylesheet.slice(stylesheet.lastIndexOf("/* Invoice detail workspace: keep toolbar"));
+  assert.ok(mobileStyles.includes(".invoice-view-backdrop{"));
+  assert.ok(mobileStyles.includes(".invoice-view-dialog{"));
+  assert.ok(mobileStyles.includes(".invoice-view-modal{"));
+  assert.ok(mobileStyles.includes("height:100vh;\n    height:100dvh;"));
+  assert.ok(stylesheet.includes(".customer-view-body,\n  .invoice-view-body {\n    flex: 1 1 auto !important;"));
+  assert.ok(stylesheet.includes("overflow-y: auto !important;"));
+});
+
+test("invoice detail toolbar and footer clear device cut-outs and home-indicator areas",()=>{
+  const mobileStyles=stylesheet.slice(stylesheet.lastIndexOf("/* Invoice detail workspace: keep toolbar"));
+  assert.ok(mobileStyles.includes("env(safe-area-inset-top, 0px)"));
+  assert.ok(mobileStyles.includes("env(safe-area-inset-left, 0px)"));
+  assert.ok(mobileStyles.includes("env(safe-area-inset-right, 0px)"));
+  assert.ok(mobileStyles.includes("env(safe-area-inset-bottom, 0px)"));
+  assert.ok(mobileStyles.includes(".invoice-view-footer{"));
+});
+
+test("mobile invoice detail keeps payments and customer activity in the same workspace",()=>{
+  assert.ok(orderPage.includes('className="modal-body invoice-view-body invoice-workspace-body"'));
+  assert.ok(orderPage.includes("Payment history"));
+  assert.ok(orderPage.includes('id="invoice-workspace-activity"'));
+  assert.ok(orderPage.includes("<ClientActivityPanel"));
+});

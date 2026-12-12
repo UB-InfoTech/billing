@@ -1,11 +1,40 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {
+  buildInvoiceDesignDraft,
   getInvoiceBuilderCloseAction,
   hasUnsavedInvoiceDesignChanges,
   restoreSavedInvoiceDesign,
   snapshotInvoiceDesign
 } from "./invoiceDesignDraft.js";
+
+test("a first-time invoice design becomes a recoverable parent draft before the save request",()=>{
+  const settings=readFileSync(new URL("../pages/Settings.jsx",import.meta.url),"utf8");
+  const handlerStart=settings.indexOf("onSave={async design=>{");
+  const handlerEnd=settings.indexOf("onClose={closeInvoiceBuilder}",handlerStart);
+  const handler=settings.slice(handlerStart,handlerEnd);
+  const storeDraft=handler.indexOf("setInvoiceConfig(nextConfig);");
+  const startRequest=handler.indexOf('axios.put(apiBase+"/api/invoice-config",nextConfig,auth())');
+  assert.ok(handlerStart>=0&&handlerEnd>handlerStart);
+  assert.ok(storeDraft>=0&&startRequest>storeDraft,
+    "the complete draft must be retained before awaiting the server");
+  assert.ok(handler.includes('setInvoiceError(saveError.response?.data?.message||"Unable to save the invoice design.");'));
+  assert.ok(!handler.includes("setInvoiceBuilderOpen(false);"),
+    "a failed save must leave the designer open for recovery");
+});
+
+test("a generated first-time design is retained as an enabled independent draft",()=>{
+  const source={pageSize:"A4",design:null,invoiceTitle:"Tax Invoice"};
+  const design={templates:[{id:"starter",blocks:[{id:"business",x:10}]}]};
+  const draft=buildInvoiceDesignDraft(source,design);
+  assert.equal(draft.pageSize,"A4");
+  assert.equal(draft.invoiceTitle,"Tax Invoice");
+  assert.equal(draft.design.enabled,true);
+  assert.notEqual(draft.design,design);
+  assert.notEqual(draft.design.templates,design.templates);
+  assert.equal(source.design,null);
+});
 
 test("saved invoice designs are captured as independent snapshots",()=>{
   const original={blocks:[{id:"company",style:{fontSize:12}}]};

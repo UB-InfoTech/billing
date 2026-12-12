@@ -304,14 +304,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const [error,setError]=useState("");
 
   useEffect(()=>{
-    if(!uploading)return undefined;
+    if(!uploading&&!saving)return undefined;
     const preventLeaving=event=>{
       event.preventDefault();
       event.returnValue="";
     };
     window.addEventListener("beforeunload",preventLeaving);
     return ()=>window.removeEventListener("beforeunload",preventLeaving);
-  },[uploading]);
+  },[uploading,saving]);
   const [message,setMessage]=useState("");
   const [placementField,setPlacementField]=useState("company_name");
   const [placingField,setPlacingField]=useState(false);

@@ -13,7 +13,7 @@ import {
   workflowActionFieldsFor
 } from "../config/noCodeCatalog";
 import {useSoftwareConfiguration} from "../hooks/useSoftwareConfiguration";
-import {getInvoiceBuilderCloseAction,hasUnsavedInvoiceDesignChanges,restoreSavedInvoiceDesign,snapshotInvoiceDesign} from "../utils/invoiceDesignDraft";
+import {buildInvoiceDesignDraft,getInvoiceBuilderCloseAction,hasUnsavedInvoiceDesignChanges,restoreSavedInvoiceDesign,snapshotInvoiceDesign} from "../utils/invoiceDesignDraft";
 const InvoicePrintBuilder=lazy(()=>import("../components/InvoicePrintBuilder"));
 
 const apiBase=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
@@ -1328,7 +1328,8 @@ export default function Settings(){
               try{
                 setInvoiceSaving(true);
                 setInvoiceError("");
-                const nextConfig={...invoiceConfig,design:{...design,enabled:true}};
+                const nextConfig=buildInvoiceDesignDraft(invoiceConfig,design);
+                setInvoiceConfig(nextConfig);
                 const response=await axios.put(apiBase+"/api/invoice-config",nextConfig,auth());
                 const savedConfig=response.data||nextConfig;
                 invoiceSavedDesignRef.current=snapshotInvoiceDesign(savedConfig?.design);

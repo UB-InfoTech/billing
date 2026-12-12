@@ -6,6 +6,7 @@ import {getClientInvoiceDueStatus} from "./clientBilling.js";
 const panel=readFileSync(new URL("../components/ClientActivityPanel.jsx",import.meta.url),"utf8");
 const styles=readFileSync(new URL("../components/ClientActivityPanel.css",import.meta.url),"utf8");
 const followUps=readFileSync(new URL("../pages/ClientFollowUps.jsx",import.meta.url),"utf8");
+const followUpStyles=readFileSync(new URL("../pages/ClientFollowUps.css",import.meta.url),"utf8");
 
 test("customer activity shows the current balance beside a linked invoice follow-up",()=>{
   assert.ok(panel.includes("activity.linkedInvoice"));
@@ -33,6 +34,17 @@ test("customer activity uses the same overdue and due-today states as the Follow
   assert.ok(followUps.includes("const dueState=getFollowUpDueState;"));
   assert.ok(styles.includes(".client-activity-entry-foot .is-overdue{"));
   assert.ok(styles.includes(".client-activity-entry-foot .is-due-today{"));
+});
+
+test("the global Follow-ups page distinguishes reminder due time from the invoice payment deadline",()=>{
+  assert.ok(followUps.includes('import {getClientInvoiceDueStatus} from "../utils/clientBilling";'));
+  assert.ok(followUps.includes("item.linkedInvoice.date"));
+  assert.ok(followUps.includes("item.linkedInvoice.paymentTerms"));
+  assert.ok(followUps.includes('Overdue by "+linkedInvoiceDueDays'));
+  assert.ok(followUps.includes('Invoice due today · Balance "+money(item.linkedInvoice.dueAmount)'));
+  assert.ok(followUps.includes('Balance "+money(item.linkedInvoice.dueAmount)+" · Due "+formatInvoiceDueDate'));
+  assert.ok(followUpStyles.includes(".client-followup-invoice-state .is-overdue{"));
+  assert.ok(followUpStyles.includes(".client-followup-invoice-state .is-due-today{"));
 });
 
 test("linked invoice overdue badges use the configured payment terms",()=>{

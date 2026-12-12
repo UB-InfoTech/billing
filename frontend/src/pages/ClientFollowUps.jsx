@@ -3,6 +3,7 @@ import axios from "axios";
 import {useNavigate} from "react-router-dom";
 import BusinessPageHeader from "../components/BusinessPageHeader";
 import {getFollowUpDueState} from "../utils/followUpDueState";
+import {getClientInvoiceDueStatus} from "../utils/clientBilling";
 import "./ClientFollowUps.css";
 
 const API=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
@@ -32,6 +33,10 @@ const formatDue=value=>{
  if(!value)return "No due date";
  const date=new Date(value);
  return Number.isNaN(date.getTime())?"Date not set":date.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
+};
+const formatInvoiceDueDate=value=>{
+ const date=value?new Date(value):null;
+ return date&&!Number.isNaN(date.getTime())?date.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"";
 };
 const money=value=>"₹"+Number(value||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const toDateTimeLocal=value=>{
@@ -185,6 +190,34 @@ export default function ClientFollowUps(){
   const relatedName=isDeal?(deal.title||"Sales opportunity"):(customer.companyName||customer.name||"Customer");
   const relatedDetail=isDeal?(deal.contactName||customer.companyName||customer.name||"Prospect"):(customer.phone||"");
   const phone=contactNumbers(customer.phone||(isDeal?deal.contactPhone:"")||"");
+  const linkedInvoiceDueStatus=item.linkedInvoice?getClientInvoiceDueStatus({
+   type:"Invoice",
+   date:item.linkedInvoice.date,
+   paymentTerms:item.linkedInvoice.paymentTerms,
+   due:item.linkedInvoice.dueAmount,
+   orderStatus:item.linkedInvoice.status
+  }):null;
+  const linkedInvoiceDueDays=Number(linkedInvoiceDueStatus?.daysOverdue||0);
+  const linkedInvoiceBalanceLabel=item.linkedInvoice?.status==="Cancelled"
+   ?"Invoice cancelled"
+   :Number(item.linkedInvoice?.dueAmount||0)<=0
+    ?"Invoice fully paid"
+    :linkedInvoiceDueStatus?.isOverdue
+     ?"Overdue by "+linkedInvoiceDueDays+" "+(linkedInvoiceDueDays===1?"day":"days")+" · Balance "+money(item.linkedInvoice.dueAmount)+" · Due "+formatInvoiceDueDate(linkedInvoiceDueStatus.dueDate)
+     :linkedInvoiceDueStatus?.isDueToday
+      ?"Invoice due today · Balance "+money(item.linkedInvoice.dueAmount)
+      :linkedInvoiceDueStatus?.dueDate
+       ?"Balance "+money(item.linkedInvoice.dueAmount)+" · Due "+formatInvoiceDueDate(linkedInvoiceDueStatus.dueDate)
+       :"Current balance "+money(item.linkedInvoice.dueAmount);
+  const linkedInvoiceBalanceClass=item.linkedInvoice?.status==="Cancelled"
+   ?"is-cancelled"
+   :Number(item.linkedInvoice?.dueAmount||0)<=0
+    ?"is-settled"
+    :linkedInvoiceDueStatus?.isOverdue
+     ?"is-overdue"
+     :linkedInvoiceDueStatus?.isDueToday
+      ?"is-due-today"
+      :"is-open";
   return (
    <article className={"client-followup-row "+(state==="overdue"?"is-overdue":"")} key={item.recordType+":"+item._id}>
     <div className={"client-followup-marker "+state}><i className={item.type==="task"?"bi bi-check2-square":"bi bi-bell"}></i></div>
@@ -197,12 +230,8 @@ export default function ClientFollowUps(){
      {item.linkedInvoice&&(
       <div className="client-followup-invoice-state">
        <span><i className="bi bi-receipt" aria-hidden="true"></i> {item.linkedInvoice.orderNumber||"Linked invoice"}</span>
-       <strong className={item.linkedInvoice.status==="Cancelled"?"is-cancelled":Number(item.linkedInvoice.dueAmount||0)>0?"is-open":"is-settled"}>
-        {item.linkedInvoice.status==="Cancelled"
-         ?"Invoice cancelled"
-         :Number(item.linkedInvoice.dueAmount||0)>0
-          ?"Current balance "+money(item.linkedInvoice.dueAmount)
-          :"Invoice fully paid"}
+       <strong className={linkedInvoiceBalanceClass} aria-label={(item.linkedInvoice.orderNumber||"Linked invoice")+", "+linkedInvoiceBalanceLabel}>
+        {linkedInvoiceBalanceLabel}
        </strong>
       </div>
      )}

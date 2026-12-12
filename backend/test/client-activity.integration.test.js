@@ -156,6 +156,8 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.equal(linkedFollowUp.linkedInvoice.orderNumber,invoice.orderNumber);
   assert.equal(linkedFollowUp.linkedInvoice.dueAmount,100);
   assert.equal(linkedFollowUp.linkedInvoice.paymentStatus,"Unpaid");
+  assert.ok(linkedFollowUp.linkedInvoice.date);
+  assert.equal(linkedFollowUp.linkedInvoice.paymentTerms,String(invoice.paymentTerms||"30"));
   assert.ok(followUpList.payload.activities.some(item=>String(item.client?._id||item.clientId)===String(clientId)));
 
   const partialPayment=await request("/order/orders/"+invoiceId+"/pay",{

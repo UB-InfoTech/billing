@@ -108,5 +108,7 @@
 .client-followup-invoice-state>span{display:inline-flex;align-items:center;gap:5px;font-weight:700}
 .client-followup-invoice-state strong{font-size:10px;font-weight:750}
 .client-followup-invoice-state .is-open{color:#9a611a}
+.client-followup-invoice-state .is-due-today{color:#9a611a}
+.client-followup-invoice-state .is-overdue{color:#b33c36}
 .client-followup-invoice-state .is-settled{color:#28784f}
 .client-followup-invoice-state .is-cancelled{color:#a43f34}

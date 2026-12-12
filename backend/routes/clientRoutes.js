@@ -209,7 +209,7 @@ router.get("/follow-ups",auth,async(req,res)=>{
         .select("title contactName contactPhone contactEmail clientId stageKey status")
         .populate("clientId","companyName name phone email").lean(),
       Order.find({createdBy:owner(req),_id:{$in:linkedOrderIds}})
-        .select("_id orderNumber status paymentStatus dueAmount").lean()
+        .select("_id orderNumber orderDate createdAt paymentTerms status paymentStatus dueAmount").lean()
     ]);
     const linkedClientMap=new Map(linkedClients.map(client=>[String(client._id),client]));
     const linkedDealMap=new Map(linkedDeals.map(deal=>[String(deal._id),deal]));
@@ -240,7 +240,9 @@ router.get("/follow-ups",auth,async(req,res)=>{
           orderNumber:linkedInvoice.orderNumber||"",
           status:linkedInvoice.status||"",
           paymentStatus:linkedInvoice.paymentStatus||"",
-          dueAmount:Number(linkedInvoice.dueAmount||0)
+          dueAmount:Number(linkedInvoice.dueAmount||0),
+          date:linkedInvoice.orderDate||linkedInvoice.createdAt||null,
+          paymentTerms:String(linkedInvoice.paymentTerms||"30")
         }:null,
         client
       }];

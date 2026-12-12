@@ -975,6 +975,7 @@ function Order2() {
         const requestId=++invoiceDetailPaymentsRequestRef.current;
         setInvoiceDetailPaymentsLoading(true);
         setInvoiceDetailPaymentsError("");
+        setInvoiceDetailPayments([]);
         try{
             const response=await axios.get(
                 linkone+"/api/order/orders/"+encodeURIComponent(invoiceId)+"/payments",
@@ -2331,7 +2332,12 @@ const styles = {
                                                 <button type="button" className="btn btn-primary w-100 mt-3" onClick={()=>handlePaymentEdit(viewingOrder)} disabled={viewingOrder.status==="Cancelled"||viewingInvoiceDue<=0}>
                                                     <i className="bi bi-plus-lg me-2"></i>Record a payment
                                                 </button>
-                                                {viewingOrder.status==="Cancelled"&&<small className="d-block text-secondary mt-2">Cancelled invoices cannot receive payments.</small>}
+                                                {!invoiceDetailPaymentsLoading&&!invoiceDetailPaymentsError&&invoiceDetailPayments.length>0&&(
+                                                    <button type="button" className="btn btn-light border w-100 mt-2" onClick={()=>handlePaymentEdit(viewingOrder)}>
+                                                        <i className="bi bi-pencil-square me-2" aria-hidden="true"></i>Manage payments
+                                                    </button>
+                                                )}
+                                                {viewingOrder.status==="Cancelled"&&<small className="d-block text-secondary mt-2">Cancelled invoices cannot receive payments. Existing payment records can still be reviewed.</small>}
                                                 {viewingInvoiceDue<=0&&viewingOrder.status!=="Cancelled"&&<small className="d-block text-secondary mt-2">This invoice has no outstanding amount.</small>}
                                             </section>
 

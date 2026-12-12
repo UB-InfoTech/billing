@@ -50,6 +50,15 @@ test("invoice due summary distinguishes due today from future and overdue invoic
   assert.ok(stylesheet.includes(".invoice-workspace-due-hint.is-due-today{"));
 });
 
+test("invoice workspace exposes payment editing and removal even after the invoice is fully paid",()=>{
+  assert.ok(orderPage.includes("!invoiceDetailPaymentsLoading&&!invoiceDetailPaymentsError&&invoiceDetailPayments.length>0"));
+  assert.ok(orderPage.includes('onClick={()=>handlePaymentEdit(viewingOrder)}'));
+  assert.ok(orderPage.includes("Manage payments"));
+  assert.ok(orderPage.includes('title="Edit payment"'));
+  assert.ok(orderPage.includes('title="Delete payment"'));
+  assert.ok(orderPage.includes("setInvoiceDetailPayments([]);"));
+});
+
 test("invoice detail flags payment-history differences against the saved paid amount",()=>{
   assert.ok(orderPage.includes("invoiceDetailSummary.paymentAmountsMatch===false"));
   assert.ok(orderPage.includes("invoiceDetailSummary.paymentEntryTotal"));

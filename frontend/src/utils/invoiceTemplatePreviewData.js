@@ -58,7 +58,7 @@ const PROFILES={
   totals:{subtotal:"₹ 87,048.00",discount:"− ₹ 4,352.40",taxable_value:"₹ 82,695.60",cgst:"₹ 7,442.60",sgst:"₹ 7,442.60",round_off:"₹ 0.20",grand_total:"₹ 97,581.00",amount_paid:"₹ 50,000.00",balance_due:"₹ 47,581.00"}
  },
  "garment-workshop":{
-  fields:{company_name:"Your Garment Studio",company_address:"Udhna Industrial Estate · Surat",customer_name:"Aarav Apparel Works",invoice_no:"GW-121",challan_no:"JOB-121",amount_words:"Forty-two thousand four hundred only"},
+  fields:{company_name:"Your Garment Studio",company_address:"Udhna Industrial Estate · Surat",customer_name:"Aarav Apparel Works",invoice_no:"GW-121",challan_no:"JOB-121",amount_words:"Fifty thousand thirty-two only"},
   items:[
    {designNumber:"ST-121",description:"Kurti stitching & finishing",hsnCode:"9988",quantity:"80",qtyUnit:"PCS",unitPrice:"₹ 280",amount:"₹ 22,400",taxable:"₹ 22,400"},
    {designNumber:"EM-042",description:"Embroidery work",hsnCode:"9988",quantity:"40",qtyUnit:"PCS",unitPrice:"₹ 500",amount:"₹ 20,000",taxable:"₹ 20,000"}
@@ -66,7 +66,7 @@ const PROFILES={
   totals:{subtotal:"₹ 42,400.00",discount:"₹ 0.00",taxable_value:"₹ 42,400.00",cgst:"₹ 3,816.00",sgst:"₹ 3,816.00",grand_total:"₹ 50,032.00",amount_paid:"₹ 20,000.00",balance_due:"₹ 30,032.00"}
  },
  "embroidery-job-work":{
-  fields:{company_name:"Your Embroidery Studio",company_address:"Mota Varachha · Surat, Gujarat",customer_name:"Shree Garment House",invoice_no:"EM-018",challan_no:"JOB-018",amount_words:"Thirty-six thousand eight hundred only"},
+  fields:{company_name:"Your Embroidery Studio",company_address:"Mota Varachha · Surat, Gujarat",customer_name:"Shree Garment House",invoice_no:"EM-018",challan_no:"JOB-018",amount_words:"Forty thousand three hundred fifty-six only"},
   items:[
    {designNumber:"EM-018",description:"Zari embroidery · floral",hsnCode:"5810",quantity:"60",qtyUnit:"PCS",cut:"5.5",MTR:"330",unitPrice:"₹ 420",amount:"₹ 25,200",taxable:"₹ 25,200"},
    {designNumber:"EM-025",description:"Thread work · border",hsnCode:"5810",quantity:"30",qtyUnit:"PCS",cut:"4.2",MTR:"126",unitPrice:"₹ 300",amount:"₹ 9,000",taxable:"₹ 9,000"}
@@ -74,7 +74,7 @@ const PROFILES={
   totals:{subtotal:"₹ 34,200.00",discount:"₹ 0.00",taxable_value:"₹ 34,200.00",cgst:"₹ 3,078.00",sgst:"₹ 3,078.00",grand_total:"₹ 40,356.00",amount_paid:"₹ 15,000.00",balance_due:"₹ 25,356.00"}
  },
  "retail-counter":{
-  fields:{company_name:"Your Retail Store",company_address:"Main Market · Surat",customer_name:"Walk-in Customer",customer_address:"Retail counter sale",customer_phone:"",customer_gstin:"",invoice_title:"RETAIL BILL",invoice_no:"RC-084",invoice_date:"29 Nov 2026",due_date:"29 Nov 2026",payment_terms:"Paid at counter",amount_words:"Five thousand five hundred forty-six only"},
+  fields:{company_name:"Your Retail Store",company_address:"Main Market · Surat",customer_name:"Walk-in Customer",customer_address:"Retail counter sale",customer_phone:"",customer_gstin:"",invoice_title:"RETAIL BILL",invoice_no:"RC-084",invoice_date:"29 Nov 2026",due_date:"29 Nov 2026",payment_terms:"Paid at counter",amount_words:"Five thousand nine hundred only"},
   items:[
    {description:"Cotton kurti",quantity:"2",qtyUnit:"PCS",unitPrice:"₹ 1,250",amount:"₹ 2,500",taxable:"₹ 2,500"},
    {description:"Printed dupatta",quantity:"3",qtyUnit:"PCS",unitPrice:"₹ 850",amount:"₹ 2,550",taxable:"₹ 2,550"}
@@ -90,7 +90,7 @@ const PROFILES={
   totals:{subtotal:"₹ 7,500.00",discount:"− ₹ 500.00",taxable_value:"₹ 7,000.00",cgst:"₹ 630.00",sgst:"₹ 630.00",grand_total:"₹ 8,260.00",amount_paid:"₹ 4,000.00",balance_due:"₹ 4,260.00"}
  },
  "jewellery-premium":{
-  fields:{company_name:"Your Jewellery House",company_address:"Zaveri Bazaar · Surat",customer_name:"Valued Customer",invoice_no:"JW-022",challan_no:"ORD-022",amount_words:"One lakh eighteen thousand only"},
+  fields:{company_name:"Your Jewellery House",company_address:"Zaveri Bazaar · Surat",customer_name:"Valued Customer",invoice_no:"JW-022",challan_no:"ORD-022",amount_words:"One lakh seventeen thousand seven hundred twenty only"},
   items:[
    {designNumber:"JW-022",description:"Gold pendant · 22K",hsnCode:"7113",quantity:"1",qtyUnit:"PCS",unitPrice:"₹ 72,000",amount:"₹ 72,000",taxable:"₹ 72,000"},
    {designNumber:"JW-031",description:"Silver chain · classic",hsnCode:"7113",quantity:"2",qtyUnit:"PCS",unitPrice:"₹ 28,000",amount:"₹ 56,000",taxable:"₹ 56,000"}
@@ -98,7 +98,7 @@ const PROFILES={
   totals:{subtotal:"₹ 1,28,000.00",discount:"− ₹ 20,000.00",taxable_value:"₹ 1,08,000.00",cgst:"₹ 4,860.00",sgst:"₹ 4,860.00",grand_total:"₹ 1,17,720.00",amount_paid:"₹ 50,000.00",balance_due:"₹ 67,720.00"}
  },
  "electronics-distribution":{
-  fields:{company_name:"Your Electronics Supply",company_address:"Udhna · Surat, Gujarat",customer_name:"Metro Digital Retail",customer_address:"Adajan · Surat",invoice_no:"EL-320",challan_no:"DN-320",eway_bill:"2410 3200 0019",amount_words:"Seventy-two thousand five hundred twenty only"},
+  fields:{company_name:"Your Electronics Supply",company_address:"Udhna · Surat, Gujarat",customer_name:"Metro Digital Retail",customer_address:"Adajan · Surat",invoice_no:"EL-320",challan_no:"DN-320",eway_bill:"2410 3200 0019",amount_words:"Eighty thousand one hundred twenty-two only"},
   items:[
    {description:"LED display · 32 inch",hsnCode:"8528",quantity:"8",qtyUnit:"PCS",unitPrice:"₹ 6,500",amount:"₹ 52,000",discount:"3%",taxable:"₹ 50,440"},
    {description:"Bluetooth speaker",hsnCode:"8518",quantity:"10",qtyUnit:"PCS",unitPrice:"₹ 1,800",amount:"₹ 18,000",discount:"3%",taxable:"₹ 17,460"}
@@ -106,7 +106,7 @@ const PROFILES={
   totals:{subtotal:"₹ 70,000.00",discount:"− ₹ 2,100.00",taxable_value:"₹ 67,900.00",cgst:"₹ 6,111.00",sgst:"₹ 6,111.00",grand_total:"₹ 80,122.00",amount_paid:"₹ 40,000.00",balance_due:"₹ 40,122.00"}
  },
  "pharma-distribution":{
-  fields:{company_name:"Your Medical Supply",company_address:"Ring Road · Surat, Gujarat",customer_name:"City Care Pharmacy",customer_address:"Varachha · Surat",invoice_no:"PH-014",challan_no:"PH-DN-014",eway_bill:"2410 1400 0076",amount_words:"Twenty-six thousand five hundred sixty only"},
+  fields:{company_name:"Your Medical Supply",company_address:"Ring Road · Surat, Gujarat",customer_name:"City Care Pharmacy",customer_address:"Varachha · Surat",invoice_no:"PH-014",challan_no:"PH-DN-014",eway_bill:"2410 1400 0076",amount_words:"Twenty-six thousand three hundred eighty-five and fifty-two paise only"},
   items:[
    {description:"Vitamin tablets · pack of 10",hsnCode:"3004",quantity:"40",qtyUnit:"BOX",unitPrice:"₹ 320",amount:"₹ 12,800",discount:"2%",taxable:"₹ 12,544"},
    {description:"Cough syrup · 100 ml",hsnCode:"3004",quantity:"60",qtyUnit:"BTL",unitPrice:"₹ 210",amount:"₹ 12,600",discount:"2%",taxable:"₹ 12,348"}
@@ -114,7 +114,7 @@ const PROFILES={
   totals:{subtotal:"₹ 25,400.00",discount:"− ₹ 508.00",taxable_value:"₹ 24,892.00",cgst:"₹ 746.76",sgst:"₹ 746.76",grand_total:"₹ 26,385.52",amount_paid:"₹ 15,000.00",balance_due:"₹ 11,385.52"}
  },
  "building-materials":{
-  fields:{company_name:"Your Building Supply",company_address:"Sachin GIDC · Surat, Gujarat",customer_name:"Sunrise Construction",customer_address:"Piplod · Surat",invoice_no:"BM-090",challan_no:"DC-090",eway_bill:"2410 0900 0021",amount_words:"Forty-eight thousand six hundred only"},
+  fields:{company_name:"Your Building Supply",company_address:"Sachin GIDC · Surat, Gujarat",customer_name:"Sunrise Construction",customer_address:"Piplod · Surat",invoice_no:"BM-090",challan_no:"DC-090",eway_bill:"2410 0900 0021",amount_words:"Forty-eight thousand one hundred sixty only"},
   items:[
    {description:"Cement · 50 kg bags",hsnCode:"2523",quantity:"100",qtyUnit:"BAG",unitPrice:"₹ 360",amount:"₹ 36,000",taxable:"₹ 36,000"},
    {description:"Steel angle · 6 metre",hsnCode:"7216",quantity:"20",qtyUnit:"PCS",unitPrice:"₹ 350",amount:"₹ 7,000",taxable:"₹ 7,000"}
@@ -130,7 +130,7 @@ const PROFILES={
   totals:{subtotal:"₹ 18,000.00",discount:"₹ 0.00",taxable_value:"₹ 18,000.00",cgst:"₹ 1,620.00",sgst:"₹ 1,620.00",grand_total:"₹ 21,240.00",amount_paid:"₹ 10,000.00",balance_due:"₹ 11,240.00"}
  },
  "transport-logistics":{
-  fields:{company_name:"Your Logistics Company",company_address:"Hazira Road · Surat, Gujarat",customer_name:"Western Trade Movers",customer_address:"Pandesara · Surat",invoice_no:"LG-208",challan_no:"LR-208",eway_bill:"2410 2080 0031",amount_words:"Thirty-one thousand eight hundred only"},
+  fields:{company_name:"Your Logistics Company",company_address:"Hazira Road · Surat, Gujarat",customer_name:"Western Trade Movers",customer_address:"Pandesara · Surat",invoice_no:"LG-208",challan_no:"LR-208",eway_bill:"2410 2080 0031",amount_words:"Thirty-one thousand eight hundred sixty only"},
   items:[
    {description:"Local freight · textile goods",hsnCode:"9965",quantity:"12",qtyUnit:"PKG",unitPrice:"₹ 1,500",amount:"₹ 18,000",taxable:"₹ 18,000"},
    {description:"Handling & loading charges",hsnCode:"9967",quantity:"1",qtyUnit:"JOB",unitPrice:"₹ 9,000",amount:"₹ 9,000",taxable:"₹ 9,000"}
@@ -138,7 +138,7 @@ const PROFILES={
   totals:{subtotal:"₹ 27,000.00",discount:"₹ 0.00",taxable_value:"₹ 27,000.00",cgst:"₹ 2,430.00",sgst:"₹ 2,430.00",grand_total:"₹ 31,860.00",amount_paid:"₹ 15,000.00",balance_due:"₹ 16,860.00"}
  },
  "food-catering":{
-  fields:{company_name:"Your Catering Studio",company_address:"City Light · Surat, Gujarat",customer_name:"Celebration Events",customer_address:"Pal · Surat",invoice_no:"FC-052",challan_no:"EV-052",amount_words:"Fifty-six thousand six hundred forty only"},
+  fields:{company_name:"Your Catering Studio",company_address:"City Light · Surat, Gujarat",customer_name:"Celebration Events",customer_address:"Pal · Surat",invoice_no:"FC-052",challan_no:"EV-052",amount_words:"Sixty thousand one hundred sixty-eight only"},
   items:[
    {description:"Celebration meal package",quantity:"80",qtyUnit:"SERV",unitPrice:"₹ 450",amount:"₹ 36,000",taxable:"₹ 36,000"},
    {description:"Beverage service package",quantity:"80",qtyUnit:"SERV",unitPrice:"₹ 240",amount:"₹ 19,200",taxable:"₹ 19,200"}

@@ -1,7 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createRequire} from "node:module";
 import {INVOICE_DESIGN_PRESETS} from "./invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "./invoiceTemplatePreviewData.js";
+
+const require=createRequire(import.meta.url);
+const {numberToWords}=require("../../../backend/utils/numberToWords.js");
+
+function normalizeWords(value){
+  return String(value??"")
+    .replace(/Rupees?/gi," ")
+    .replace(/-/g," ")
+    .replace(/\s+/g," ")
+    .trim()
+    .toLowerCase();
+}
 
 function amount(value){
   const source=String(value??"");
@@ -17,6 +30,17 @@ function assertMoney(actual,expected,description,tolerance=0.01){
     description+" (expected "+expected.toFixed(2)+", received "+actual.toFixed(2)+")"
   );
 }
+
+test("the amount-in-words sample matches the actual invoice total for every design",()=>{
+  for(const preset of INVOICE_DESIGN_PRESETS){
+    const preview=getInvoiceTemplatePreviewData(preset.key);
+    const total=amount(preview.totals.grand_total);
+    const expected=normalizeWords(numberToWords(total));
+    const displayed=normalizeWords(preview.fields.amount_words);
+    assert.equal(displayed,expected,
+      preset.name+" amount-in-words text must match its printed invoice total");
+  }
+});
 
 test("every ready-to-use invoice template has matching sample rows and subtotal",()=>{
   assert.equal(INVOICE_DESIGN_PRESETS.length,15);

@@ -2637,9 +2637,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         {message&&<div className="alert alert-info m-3 mb-0">{message}<button type="button" className="btn-close float-end" aria-label="Dismiss" onClick={()=>setMessage("")}/></div>}
         <div className={"invoice-builder-workspace mobile-panel-"+mobilePanel+(touchMoveMode?" is-touch-move-mode":"")}>
           <nav className="invoice-builder-mobile-tabs" aria-label="Invoice editor panels">
-            <button type="button" className={mobilePanel==="fields"?"is-active":""} aria-pressed={mobilePanel==="fields"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);switchMobilePanel("fields");}}><i className="bi bi-plus-square me-1"/>Add</button>
-            <button type="button" className={mobilePanel==="design"?"is-active":""} aria-pressed={mobilePanel==="design"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);switchMobilePanel("design");}}><i className="bi bi-file-earmark me-1"/>Page</button>
-            <button type="button" className={mobilePanel==="settings"?"is-active":""} aria-pressed={mobilePanel==="settings"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);switchMobilePanel("settings");}}><i className="bi bi-sliders me-1"/>Edit</button>
+            <button type="button" className={mobilePanel==="fields"?"is-active":""} aria-pressed={mobilePanel==="fields"} onClick={()=>switchMobilePanel("fields")}><i className="bi bi-plus-square me-1"/>Add</button>
+            <button type="button" className={mobilePanel==="design"?"is-active":""} aria-pressed={mobilePanel==="design"} onClick={()=>switchMobilePanel("design")}><i className="bi bi-file-earmark me-1"/>Page</button>
+            <button type="button" className={mobilePanel==="settings"?"is-active":""} aria-pressed={mobilePanel==="settings"} onClick={()=>switchMobilePanel("settings")}><i className="bi bi-sliders me-1"/>Edit</button>
           </nav>
           <aside className="invoice-builder-sidebar invoice-builder-fields">
             <div className="invoice-builder-panel-heading">
@@ -3019,7 +3019,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
               {multiSelectMode&&selectedBlocks.length>0&&<button
                 type="button"
                 className="invoice-builder-touch-selection-finish"
-                onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);switchMobilePanel("settings");}}
+                onClick={()=>switchMobilePanel("settings")}
                 aria-label={"Finish selecting and edit "+selectedBlocks.length+" selected elements"}
                 title="Finish selecting and open actions for these elements"
               >

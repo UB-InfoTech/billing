@@ -59,10 +59,12 @@ test("mobile multi-select control is touch-sized and hidden outside the mobile e
 
 test("mobile multi-selection offers a direct handoff to edit the selected group",()=>{
   const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
-  const finishButton=builder.indexOf("invoice-builder-touch-selection-finish");
-  const selectionFinish=builder.indexOf("setMultiSelectMode(false);setMobilePanel(\"settings\");",finishButton);
+  const finishButton=builder.indexOf('className="invoice-builder-touch-selection-finish"');
+  const selectionFinish=builder.indexOf('onClick={()=>switchMobilePanel("settings")}',finishButton);
   assert.ok(finishButton>=0,"the mobile selection finish action should be available");
-  assert.ok(selectionFinish>finishButton,"finishing selection should open the edit panel and exit selection mode");
+  assert.ok(selectionFinish>finishButton,"finishing selection should open the edit panel through the shared mode reset");
+  assert.ok(builder.includes("const switchMobilePanel=panel=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel(panel);"),
+    "the shared panel transition must exit touch-move and multi-select mode");
   assert.ok(builder.includes("Edit {selectedBlocks.length} selected"),"the action should show how many elements are selected");
 });
 

@@ -2706,3 +2706,18 @@
     padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+
+/* Freeze every design control while the save request is in flight. */
+.invoice-builder-saving-shield{
+  position:fixed;inset:0;z-index:1085;display:flex;align-items:center;justify-content:center;
+  padding:20px;background:rgba(15,23,42,.34);backdrop-filter:blur(2px);
+}
+.invoice-builder-saving-shield>div{
+  display:flex;align-items:center;gap:13px;max-width:min(100%,390px);
+  padding:17px 20px;border:1px solid #dce4ed;border-radius:12px;
+  background:#fff;box-shadow:0 18px 55px rgba(15,23,42,.18);
+}
+.invoice-builder-saving-shield>div>span:last-child{display:flex;flex-direction:column;gap:4px;min-width:0}
+.invoice-builder-saving-shield strong{color:#26394f;font-size:13px;font-weight:800}
+.invoice-builder-saving-shield small{color:#718197;font-size:11px;line-height:1.45}

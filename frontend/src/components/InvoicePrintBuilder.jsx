@@ -2628,7 +2628,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
 
   return (
     <div className="invoice-builder-overlay" role="dialog" aria-modal="true" aria-label="Custom invoice print builder">
-      <div className="invoice-builder-app">
+      <div className="invoice-builder-app" aria-busy={saving} inert={saving}>
         <header className="invoice-builder-topbar">
           <div className="invoice-builder-brand">
             <button ref={backButtonRef} type="button" className="btn btn-light border" onClick={onClose} disabled={saving||uploading} title={saving?"Wait for the invoice design to finish saving":uploading?"Wait for the design to finish importing":"Return to invoice settings"}><i className="bi bi-arrow-left me-1"></i>Back</button>
@@ -4030,6 +4030,17 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                 <button type="button" className="btn btn-light border" onClick={closeCoordinatedPrintPreview}>Back to layout review</button>
               </div>
             </footer>
+          </div>
+        </div>
+      )}
+      {saving&&(
+        <div className="invoice-builder-saving-shield" role="status" aria-live="polite">
+          <div>
+            <span className="spinner-border text-primary" aria-hidden="true"/>
+            <span>
+              <strong>Saving invoice design</strong>
+              <small>Please keep this window open. Your changes are being saved.</small>
+            </span>
           </div>
         </div>
       )}

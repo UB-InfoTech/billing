@@ -86,3 +86,12 @@ test("refreshing or closing the browser during an import or save prompts before 
   assert.ok(builder.includes("return ()=>window.removeEventListener(\"beforeunload\",preventLeaving);"));
   assert.ok(builder.includes("},[uploading,saving]);"));
 });
+
+test("the invoice designer freezes editing while saving and presents an accessible progress state",()=>{
+  assert.ok(builder.includes('<div className="invoice-builder-app" aria-busy={saving} inert={saving}>'));
+  assert.ok(builder.includes('className="invoice-builder-saving-shield" role="status" aria-live="polite"'));
+  assert.ok(builder.includes("<strong>Saving invoice design</strong>"));
+  assert.ok(builder.includes("Your changes are being saved."));
+  assert.ok(styles.includes(".invoice-builder-saving-shield{"));
+  assert.ok(styles.includes("position:fixed;inset:0;z-index:1085;"));
+});

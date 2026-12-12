@@ -1237,13 +1237,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   useEffect(()=>{
     const handleShortcut=event=>{
       const builderOverlay=event.target?.closest?.(".invoice-builder-overlay");
-      if(!builderOverlay)return;
-      if(event.isComposing||event.altKey)return;
-      if(event.target.closest("input,textarea,select,[contenteditable=true]"))return;
-      const activeDialog=event.target.closest('[role="dialog"],[role="alertdialog"]');
-      if(activeDialog&&activeDialog!==builderOverlay)return;
       const shortcuts=shortcutActionsRef.current;
       if(!shortcuts)return;
+      const isActiveCanvasDrag=Boolean(shortcuts.isDragging);
+      if(!builderOverlay&&!(event.key==="Escape"&&isActiveCanvasDrag))return;
+      if(event.isComposing||event.altKey)return;
+      if(builderOverlay&&event.target.closest("input,textarea,select,[contenteditable=true]"))return;
+      const activeDialog=event.target?.closest?.('[role="dialog"],[role="alertdialog"]');
+      if(activeDialog&&activeDialog!==builderOverlay)return;
       const busy=shortcuts.saving||shortcuts.uploading||shortcuts.htmlImporting||shortcuts.elementImageLoading;
       const action=getInvoiceBuilderShortcutAction(event,{
         snapToGrid:shortcuts.snapToGrid,

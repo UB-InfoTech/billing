@@ -5,8 +5,11 @@ import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold,getInvoiceBlockS
 
 test("Escape cancels the active canvas pointer interaction and ignores nested dialogs",()=>{
   const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
-  assert.ok(builder.includes('const activeDialog=event.target.closest(\'[role="dialog"],[role="alertdialog"]\');'));
+  assert.ok(builder.includes("const activeDialog=event.target?.closest?."));
+  assert.ok(builder.includes('[role="dialog"],[role="alertdialog"]'));
   assert.ok(builder.includes("if(activeDialog&&activeDialog!==builderOverlay)return;"));
+  assert.ok(builder.includes("const isActiveCanvasDrag=Boolean(shortcuts.isDragging);"));
+  assert.ok(builder.includes('if(!builderOverlay&&!(event.key==="Escape"&&isActiveCanvasDrag))return;'));
   assert.ok(builder.includes("isDragging:shortcuts.isDragging"));
   assert.ok(builder.includes("isDragging:Boolean(draggingRef.current||marqueeRef.current)"));
   assert.ok(builder.includes("if(active)cancelBlockDrag({pointerId:active.pointerId});"));

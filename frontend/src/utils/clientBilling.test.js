@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {
+ filterClientBillingTransactions,
+ getClientBillingFilterCounts,
+ getClientBillingSummary
+} from "./clientBilling.js";
+
+const panel=readFileSync(new URL("../components/ClientBillingPanel.jsx",import.meta.url),"utf8");
+const styles=readFileSync(new URL("../components/ClientBillingPanel.css",import.meta.url),"utf8");
+
+const entries=[
+ {type:"Invoice",orderNumber:"INV-100",amount:1200,paid:500,due:700,orderStatus:"Pending",date:"2026-12-01"},
+ {type:"Invoice",orderNumber:"INV-099",amount:300,paid:300,due:0,orderStatus:"Completed",date:"2026-11-25"},
+ {type:"Invoice",orderNumber:"INV-098",amount:900,paid:0,due:900,orderStatus:"Cancelled",date:"2026-11-20"},
+ {type:"Payment",orderNumber:"INV-100",amount:500,method:"UPI",reference:"UPI-ABC-99",date:"2026-12-02"},
+ {type:"Credit Note",creditNoteNumber:"CN-12",amount:100,status:"Posted",date:"2026-12-03"},
+ {type:"Credit Note",creditNoteNumber:"CN-11",amount:50,status:"Cancelled",date:"2026-11-19"}
+];
+
+test("customer billing summary excludes cancelled invoices from outstanding totals",()=>{
+ const summary=getClientBillingSummary(entries,{creditBalance:250});
+ assert.deepEqual(summary,{
+  invoiceCount:2,
+  paymentCount:1,
+  received:500,
+  outstanding:700,
+  outstandingInvoiceCount:1,
+  availableCredit:250,
+  activeCreditNoteCount:1
+ });
+});
+
+test("customer billing totals safely handle missing and invalid values",()=>{
+ const summary=getClientBillingSummary([
+  {type:"Invoice",due:"not-a-number",orderStatus:"Pending"},
+  {type:"Payment",amount:undefined},
+  {type:"Invoice",due:75,orderStatus:"In Process"}
+ ],{creditBalance:null});
+ assert.equal(summary.outstanding,75);
+ assert.equal(summary.received,0);
+ assert.equal(summary.availableCredit,0);
+ assert.equal(summary.outstandingInvoiceCount,1);
+});
+
+test("billing filters return accurate record counts",()=>{
+ assert.deepEqual(getClientBillingFilterCounts(entries),{
+  all:6,Invoice:3,Payment:1,"Credit Note":2
+ });
+});
+
+test("billing search finds invoice numbers, references, methods and credit note numbers",()=>{
+ assert.equal(filterClientBillingTransactions(entries,{search:"inv-100"}).length,2);
+ assert.equal(filterClientBillingTransactions(entries,{filter:"Payment",search:"upi-abc"}).length,1);
+ assert.equal(filterClientBillingTransactions(entries,{filter:"Credit Note",search:"cn-12"}).length,1);
+ assert.equal(filterClientBillingTransactions(entries,{search:"missing"}).length,0);
+});
+
+test("billing search is trimmed, case-insensitive and keeps original order",()=>{
+ const result=filterClientBillingTransactions(entries,{search:"  uPi  "});
+ assert.equal(result.length,1);
+ assert.equal(result[0].reference,"UPI-ABC-99");
+});
+
+test("customer billing panel exposes account balances, search and accessible filters",()=>{
+ assert.ok(panel.includes("Outstanding balance"));
+ assert.ok(panel.includes("Available customer credit"));
+ assert.ok(panel.includes('type="search"'));
+ assert.ok(panel.includes('id="client-billing-search"'));
+ assert.ok(panel.includes("aria-pressed={filter===item.key}"));
+ assert.ok(panel.includes("Clear search and filters"));
+});
+
+test("customer billing search and summary remain responsive",()=>{
+ assert.ok(styles.includes(".client-billing-search-row"));
+ assert.ok(styles.includes("@media(max-width:900px){.client-billing-summary{grid-template-columns:repeat(2,minmax(0,1fr))}"));
+ assert.ok(styles.includes("@media(max-width:600px)"));
+});

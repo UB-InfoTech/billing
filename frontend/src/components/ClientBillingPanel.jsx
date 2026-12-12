@@ -4,6 +4,7 @@ import {createInFlightRequestGate} from "../utils/inFlightRequestGate";
 import axios from "axios";
 import {useNavigate} from "react-router-dom";
 import "./ClientBillingPanel.css";
+import {filterClientBillingTransactions,getClientBillingFilterCounts,getClientBillingSummary} from "../utils/clientBilling";
 
 const FILTERS=[{key:"all",label:"All"},{key:"Invoice",label:"Invoices"},{key:"Payment",label:"Payments"},{key:"Credit Note",label:"Credit notes"}];
 const money=value=>"₹"+Number(value||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -12,10 +13,11 @@ const formatDate=value=>{
  return date&&!Number.isNaN(date.getTime())?date.toLocaleDateString("en-IN",{dateStyle:"medium"}):"Date not available";
 };
 
-export default function ClientBillingPanel({clientId,apiBase}){
+export default function ClientBillingPanel({clientId,apiBase,client=null}){
  const navigate=useNavigate();
  const [transactions,setTransactions]=useState([]);
  const [filter,setFilter]=useState("all");
+ const [search,setSearch]=useState("");
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
  const [receiptError,setReceiptError]=useState("");
@@ -52,11 +54,9 @@ export default function ClientBillingPanel({clientId,apiBase}){
   };
  },[load]);
 
- const visible=useMemo(()=>filter==="all"?transactions:transactions.filter(item=>item.type===filter),[filter,transactions]);
- const invoices=transactions.filter(item=>item.type==="Invoice");
- const payments=transactions.filter(item=>item.type==="Payment");
- const credits=transactions.filter(item=>item.type==="Credit Note");
- const received=payments.reduce((sum,item)=>sum+Number(item.amount||0),0);
+ const visible=useMemo(()=>filterClientBillingTransactions(transactions,{filter,search}),[filter,search,transactions]);
+ const filterCounts=useMemo(()=>getClientBillingFilterCounts(transactions),[transactions]);
+ const summary=useMemo(()=>getClientBillingSummary(transactions,client),[transactions,client]);
  const openRecord=item=>{
   if(item.type==="Credit Note"&&item.creditNoteId)navigate("/credit-notes?openCreditNote="+encodeURIComponent(item.creditNoteId));
   else if(item.orderId)navigate("/orders?openInvoice="+encodeURIComponent(item.orderId));
@@ -115,21 +115,34 @@ export default function ClientBillingPanel({clientId,apiBase}){
     <div><h3>Bills & payments</h3><p>Invoices, money received and credit notes linked to this customer.</p></div>
     <button type="button" className="btn btn-light border" onClick={load} disabled={loading}><i className="bi bi-arrow-clockwise me-1"></i>Refresh</button>
    </header>
-   <div className="client-billing-summary">
-    <div><span>Invoices</span><strong>{invoices.length.toLocaleString("en-IN")}</strong></div>
-    <div><span>Payments received</span><strong>{money(received)}</strong></div>
-    <div><span>Credit notes</span><strong>{credits.length.toLocaleString("en-IN")}</strong></div>
+   <div className="client-billing-summary" aria-label="Customer billing totals">
+    <div><span>Open invoices</span><strong>{summary.invoiceCount.toLocaleString("en-IN")}</strong><small>{summary.outstandingInvoiceCount.toLocaleString("en-IN")} with a balance</small></div>
+    <div><span>Payments received</span><strong>{money(summary.received)}</strong><small>{summary.paymentCount.toLocaleString("en-IN")} payment entries</small></div>
+    <div><span>Outstanding balance</span><strong>{money(summary.outstanding)}</strong><small>Across open invoices</small></div>
+    <div><span>Available customer credit</span><strong>{money(summary.availableCredit)}</strong><small>{summary.activeCreditNoteCount.toLocaleString("en-IN")} active credit notes</small></div>
    </div>
    {error&&<div className="alert alert-warning py-2 mx-3 mt-3 mb-0" role="alert">{error}</div>}
    {receiptError&&<div className="alert alert-warning py-2 mx-3 mt-3 mb-0" role="alert">{receiptError}</div>}
    <div className="client-billing-toolbar">
     <div className="client-billing-filters" role="group" aria-label="Filter billing history">
-     {FILTERS.map(item=><button type="button" key={item.key} className={filter===item.key?"is-active":""} onClick={()=>setFilter(item.key)}>{item.label}</button>)}
+     {FILTERS.map(item=><button type="button" key={item.key} className={filter===item.key?"is-active":""} aria-pressed={filter===item.key} onClick={()=>setFilter(item.key)}><span>{item.label}</span><span className="client-billing-filter-count">{filterCounts[item.key]}</span></button>)}
     </div>
-    <span>{visible.length} record{visible.length===1?"":"s"}</span>
+    <span>{visible.length} result{visible.length===1?"":"s"}</span>
+   </div>
+   <div className="client-billing-search-row">
+    <label className="client-billing-search" htmlFor="client-billing-search">
+     <i className="bi bi-search" aria-hidden="true"></i>
+     <input id="client-billing-search" type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search invoice, payment reference or credit note" autoComplete="off"/>
+     {search&&<button type="button" aria-label="Clear billing search" onClick={()=>setSearch("")}><i className="bi bi-x-lg" aria-hidden="true"></i></button>}
+    </label>
    </div>
    {loading?<div className="client-billing-state"><span className="spinner-border spinner-border-sm me-2"></span>Loading billing history...</div>
-    :!visible.length?<div className="client-billing-empty"><span><i className="bi bi-receipt"></i></span><strong>No billing records in this view</strong><p>Invoices, payments and credit notes for this customer will appear here.</p></div>
+    :!visible.length?<div className="client-billing-empty">
+      <span><i className={transactions.length?"bi bi-search":"bi bi-receipt"}></i></span>
+      <strong>{transactions.length?"No matching billing records":"No billing records yet"}</strong>
+      <p>{transactions.length?"Try another search or clear the selected filter.":"Invoices, payments and credit notes for this customer will appear here."}</p>
+      {(search||filter!=="all")&&<button type="button" className="btn btn-sm btn-outline-secondary mt-2" onClick={()=>{setSearch("");setFilter("all");}}>Clear search and filters</button>}
+     </div>
     :<div className="client-billing-list">
       {visible.map((item,index)=>{
        const reference=item.type==="Invoice"?item.orderNumber:item.type==="Credit Note"?item.creditNoteNumber:(item.orderNumber||"Payment");

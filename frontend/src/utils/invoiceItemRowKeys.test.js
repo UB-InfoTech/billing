@@ -4,6 +4,22 @@ import {createInvoiceItemRowKey,ensureInvoiceItemRowKeys,stripInvoiceItemRowKey}
 import {readFileSync} from "node:fs";
 
 const orderPage=readFileSync(new URL("../pages/Order2.jsx",import.meta.url),"utf8");
+const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
+
+
+test("invoice line items can be reordered without touch drag and expose accessible boundary states",()=>{
+  assert.ok(orderPage.includes('className="order-config-item-reorder-controls" role="group"'));
+  assert.ok(orderPage.includes('disabled={orderSubmitting||index===0}'));
+  assert.ok(orderPage.includes('disabled={orderSubmitting||index===subOrders.length-1}'));
+  assert.ok(orderPage.includes("onClick={()=>moveSubOrder(index,index-1)}"));
+  assert.ok(orderPage.includes("onClick={()=>moveSubOrder(index,index+1)}"));
+  assert.ok(orderPage.includes('aria-label={`Move item ${index+1} up`}'));
+  assert.ok(orderPage.includes('aria-label={`Move item ${index+1} down`}'));
+  assert.ok(stylesheet.includes(".order-config-item-reorder-controls{"));
+  assert.ok(stylesheet.includes("@media(max-width:767.98px),(pointer:coarse){"));
+  assert.ok(stylesheet.includes(".order-config-item-drag-handle{display:none!important}"));
+  assert.ok(orderPage.includes("on larger screens, drag the grip to reorder items; on phones, use Move up and Move down."));
+});
 
 test("draft invoice items receive unique stable UI row keys",()=>{
   const first=createInvoiceItemRowKey();

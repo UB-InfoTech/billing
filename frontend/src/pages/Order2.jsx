@@ -2674,8 +2674,14 @@ const styles = {
                                                             <div key={order._clientRowKey||order._id||index} className={`order-config-item-row border rounded-3 bg-light p-3 mb-3 ${dropItemIndex===index&&draggedItemIndex!==index?"border-primary shadow-sm":""}`} onDragOver={event=>{if(draggedItemIndex!==null&&draggedItemIndex!==index){event.preventDefault();setDropItemIndex(index);}}} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget))setDropItemIndex(current=>current===index?null:current);}} onDrop={event=>handleSubOrderDrop(event,index)}>
                                                                 <div className="d-flex align-items-center justify-content-between mb-3">
                                                                     <div className="d-flex align-items-center gap-2">
-                                                                        <button type="button" className="btn btn-sm btn-light border" draggable onDragStart={event=>{event.dataTransfer?.setData("text/plain",String(index));if(event.dataTransfer)event.dataTransfer.effectAllowed="move";setDraggedItemIndex(index);setDropItemIndex(null);}} onDragEnd={()=>{setDraggedItemIndex(null);setDropItemIndex(null);}} title="Drag to change item order" aria-label={`Drag to move item ${index+1}`}><i className="bi bi-grip-vertical"></i></button>
+                                                                        <button type="button" className="btn btn-sm btn-light border order-config-item-drag-handle" draggable onDragStart={event=>{event.dataTransfer?.setData("text/plain",String(index));if(event.dataTransfer)event.dataTransfer.effectAllowed="move";setDraggedItemIndex(index);setDropItemIndex(null);}} onDragEnd={()=>{setDraggedItemIndex(null);setDropItemIndex(null);}} title="Drag to change item order" aria-label={`Drag to move item ${index+1}`}><i className="bi bi-grip-vertical"></i></button>
                                                                         <span className="fw-semibold">Item {index+1}</span>
+                                                                         {subOrders.length>1&&(
+                                                                             <div className="order-config-item-reorder-controls" role="group" aria-label={`Reorder item ${index+1}`}>
+                                                                                 <button type="button" className="btn btn-sm btn-light border" disabled={orderSubmitting||index===0} title="Move item up" aria-label={`Move item ${index+1} up`} onClick={()=>moveSubOrder(index,index-1)}><i className="bi bi-chevron-up" aria-hidden="true"></i></button>
+                                                                                 <button type="button" className="btn btn-sm btn-light border" disabled={orderSubmitting||index===subOrders.length-1} title="Move item down" aria-label={`Move item ${index+1} down`} onClick={()=>moveSubOrder(index,index+1)}><i className="bi bi-chevron-down" aria-hidden="true"></i></button>
+                                                                             </div>
+                                                                         )}
                                                                     </div>
                                                                     {subOrders.length>1&&(
                                                                         <button type="button" className="btn btn-sm btn-light border" onClick={()=>deleteSubOrder(index)} aria-label={`Remove item ${index+1}`}>
@@ -2720,7 +2726,7 @@ const styles = {
                                                     })}
                                                     <div className="small text-secondary">
                                                         <i className="bi bi-lightbulb me-1"></i>
-                                                        Choose a product, enter its quantity, and check the rate. Drag the grip beside an item number to change its position. Amounts and invoice totals update automatically.
+                                                        Choose a product, enter its quantity, and check the rate. On larger screens, drag the grip to reorder items; on phones, use Move up and Move down. Amounts and invoice totals update automatically.
                                                     </div>
                                                 </div>
                                             </section>

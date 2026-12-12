@@ -8505,3 +8505,16 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
   }
   .invoice-payment-receipt-ready-button{width:100%}
 }
+
+
+/* Reordering invoice lines must work without native HTML drag support. */
+.order-config-item-reorder-controls{
+  display:flex;align-items:center;gap:4px;flex:0 0 auto
+}
+.order-config-item-reorder-controls .btn{
+  display:grid;place-items:center;width:38px;height:38px;min-width:38px;padding:0;line-height:1
+}
+@media(max-width:767.98px),(pointer:coarse){
+  .order-config-item-drag-handle{display:none!important}
+  .order-config-item-reorder-controls .btn{width:40px;height:40px;min-width:40px}
+}

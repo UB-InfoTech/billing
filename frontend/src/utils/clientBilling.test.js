@@ -126,7 +126,7 @@ test("due today and future invoices are not overdue",()=>{
 
 test("overdue filter returns only unpaid overdue invoices, oldest due date first",()=>{
  const records=[
-  {type:"Invoice",orderNumber:"INV-NEW",date:"2026-11-20",paymentTerms:"30",due:40},
+  {type:"Invoice",orderNumber:"INV-NEW",date:"2026-11-01",paymentTerms:"30",due:40},
   {type:"Invoice",orderNumber:"INV-OLD",date:"2026-10-01",paymentTerms:"30",due:60},
   {type:"Payment",orderNumber:"INV-OLD",amount:10,date:"2026-12-01"},
   {type:"Invoice",orderNumber:"INV-PAID",date:"2026-10-01",paymentTerms:"30",due:0}

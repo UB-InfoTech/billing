@@ -63,3 +63,22 @@ test("the mobile navigation drawer closes when the viewport changes to desktop w
   assert.ok(navbar.includes("desktopMedia.addListener?.(handleBreakpointChange)"));
   assert.ok(navbar.includes("desktopMedia.removeListener?.(handleBreakpointChange)"));
 });
+
+
+test("choosing a new page moves focus to the main content landmark on mobile",()=>{
+  const layout=readFileSync(new URL("../Layout.jsx",import.meta.url),"utf8");
+  assert.ok(navbar.includes("const focusMainAfterNavigationRef=useRef(false);"));
+  assert.ok(navbar.includes("const closeMobileForNavigation=event=>{"));
+  assert.ok(navbar.includes("if(!samePage)focusMainAfterNavigationRef.current=true;"));
+  assert.ok(navbar.includes('document.getElementById("app-main-content")'));
+  assert.ok(navbar.includes("mainContent.focus({preventScroll:true})"));
+  assert.ok(navbar.includes("},[location.key]);"));
+  assert.ok(layout.includes('<main id="app-main-content" className="app-main" tabIndex={-1} aria-label="Main content"'));
+});
+
+test("drawer links and persistent mobile quick links use the page-change focus handoff",()=>{
+  assert.ok((navbar.match(/onClick=\{closeMobileForNavigation\}/g)||[]).length>=8);
+  assert.ok(navbar.includes('className="sidebar-backdrop" onClick={closeMobile} aria-label="Close navigation"'));
+  assert.ok(navbar.includes('className="sidebar-mobile-close btn btn-sm" onClick={closeMobile} aria-label="Close navigation"'));
+  assert.ok(navbar.includes('focusMainAfterNavigationRef.current=true;\n    navigate("/orders?action=new");'));
+});

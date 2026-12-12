@@ -23,6 +23,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
   const [pageSearch,setPageSearch]=useState("");
   const mobileToggleRef=useRef(null);
   const sidebarRef=useRef(null);
+  const focusMainAfterNavigationRef=useRef(false);
 
   useEffect(()=>{
     try{
@@ -103,6 +104,13 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
     setMobileOpen(false);
     setPageSearch("");
   };
+  const closeMobileForNavigation=event=>{
+    const samePage=event?.currentTarget?.pathname===location.pathname&&
+      event?.currentTarget?.search===location.search&&
+      event?.currentTarget?.hash===location.hash;
+    if(!samePage)focusMainAfterNavigationRef.current=true;
+    closeMobile();
+  };
   const handleLogout=()=>{
     localStorage.removeItem("token");
     localStorage.removeItem("user");
@@ -110,6 +118,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
     closeMobile();
   };
   const createInvoice=()=>{
+    focusMainAfterNavigationRef.current=true;
     navigate("/orders?action=new");
     closeMobile();
   };
@@ -172,6 +181,15 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
   },[location.pathname,setMobileOpen]);
 
   useEffect(()=>{
+    if(!focusMainAfterNavigationRef.current)return;
+    focusMainAfterNavigationRef.current=false;
+    const mainContent=document.getElementById("app-main-content");
+    if(mainContent&&mainContent.getClientRects().length>0){
+      mainContent.focus({preventScroll:true});
+    }
+  },[location.key]);
+
+  useEffect(()=>{
     if(typeof window.matchMedia!=="function")return undefined;
     const desktopMedia=window.matchMedia("(min-width: 992px)");
     const handleBreakpointChange=event=>{
@@ -207,7 +225,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
         >
           <i className="bi bi-list" aria-hidden="true"/>
         </button>
-        <NavLink to="/dashboard" className="mobile-appbar-brand" onClick={closeMobile}>
+        <NavLink to="/dashboard" className="mobile-appbar-brand" onClick={closeMobileForNavigation}>
           <span className="mobile-appbar-mark"><i className="bi bi-grid-1x2-fill"/></span>
           <span><strong>Billing</strong><small>Business workspace</small></span>
         </NavLink>
@@ -264,7 +282,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
                   key={item.key}
                   to={item.route}
                   end={item.key==="dashboard"}
-                  onClick={closeMobile}
+                  onClick={closeMobileForNavigation}
                   title={item.label}
                   aria-label={item.label}
                   className={({isActive})=>"sidebar-nav-link "+(isActive||(item.key==="dashboard"&&location.pathname==="/")?"active":"")}
@@ -298,7 +316,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
                           key={item.key}
                           to={item.route}
                           end={item.key==="dashboard"}
-                          onClick={closeMobile}
+                          onClick={closeMobileForNavigation}
                           title={item.label}
                           className={({isActive})=>"sidebar-nav-link "+(isActive||(item.key==="dashboard"&&location.pathname==="/")?"active":"")}
                         >
@@ -321,7 +339,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
         </div>
 
         <div className="sidebar-footer">
-          <NavLink to="/settings?section=navigation" className="sidebar-customize-link" onClick={closeMobile} title="Customize your menu">
+          <NavLink to="/settings?section=navigation" className="sidebar-customize-link" onClick={closeMobileForNavigation} title="Customize your menu">
             <i className="bi bi-sliders2" aria-hidden="true"/>
             <span>Customize menu</span>
           </NavLink>
@@ -340,16 +358,16 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
       </aside>
 
       <nav className="mobile-bottom-nav" aria-label="Quick navigation" inert={mobileOpen} aria-hidden={mobileOpen}>
-        <NavLink to="/dashboard" end className={({isActive})=>"mobile-bottom-nav-link "+(isActive?"active":"")} onClick={closeMobile}>
+        <NavLink to="/dashboard" end className={({isActive})=>"mobile-bottom-nav-link "+(isActive?"active":"")} onClick={closeMobileForNavigation}>
           <i className="bi bi-house-door" aria-hidden="true"/><span>Home</span>
         </NavLink>
-        <NavLink to="/orders" className={({isActive})=>"mobile-bottom-nav-link "+(isActive?"active":"")} onClick={closeMobile}>
+        <NavLink to="/orders" className={({isActive})=>"mobile-bottom-nav-link "+(isActive?"active":"")} onClick={closeMobileForNavigation}>
           <i className="bi bi-receipt" aria-hidden="true"/><span>Invoices</span>
         </NavLink>
-        <NavLink to="/clients" className={({isActive})=>"mobile-bottom-nav-link "+(isActive?"active":"")} onClick={closeMobile}>
+        <NavLink to="/clients" className={({isActive})=>"mobile-bottom-nav-link "+(isActive?"active":"")} onClick={closeMobileForNavigation}>
           <i className="bi bi-people" aria-hidden="true"/><span>Customers</span>
         </NavLink>
-        <NavLink to="/products" className={({isActive})=>"mobile-bottom-nav-link "+(isActive?"active":"")} onClick={closeMobile}>
+        <NavLink to="/products" className={({isActive})=>"mobile-bottom-nav-link "+(isActive?"active":"")} onClick={closeMobileForNavigation}>
           <i className="bi bi-box-seam" aria-hidden="true"/><span>Products</span>
         </NavLink>
         <button type="button" className={"mobile-bottom-nav-link "+(isMoreActive?"active":"")} onClick={()=>setMobileOpen(true)} aria-expanded={mobileOpen} aria-haspopup="dialog" aria-controls="main-sidebar">

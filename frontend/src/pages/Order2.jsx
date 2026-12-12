@@ -1693,7 +1693,7 @@ const styles = {
     const paidAmountValue=Number(viewingOrder?.paidAmount||0);
     const viewingInvoicePaid=Number.isFinite(paidAmountValue)?Math.max(0,paidAmountValue):0;
     const dueAmountValue=Number(viewingOrder?.dueAmount||0);
-    const viewingInvoiceDue=Number.isFinite(dueAmountValue)?dueAmountValue:0;
+    const viewingInvoiceDue=Number.isFinite(dueAmountValue)?Math.max(0,dueAmountValue):0;
     const viewingPaymentProgress=viewingInvoiceTotal>0
         ?Math.min(100,Math.max(0,(viewingInvoicePaid/viewingInvoiceTotal)*100))
         :0;

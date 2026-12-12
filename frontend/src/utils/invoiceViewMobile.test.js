@@ -37,3 +37,7 @@ test("the invoice detail outstanding balance uses warning styling only while a b
   assert.ok(stylesheet.includes(".invoice-workspace-metric.is-outstanding>strong{color:#a95e22}"));
   assert.ok(stylesheet.includes(".invoice-workspace-metric.is-received>strong{color:#168154}"));
 });
+
+test("the detail workspace never presents a negative or non-finite outstanding balance",()=>{
+  assert.ok(orderPage.includes("const viewingInvoiceDue=Number.isFinite(dueAmountValue)?Math.max(0,dueAmountValue):0;"));
+});

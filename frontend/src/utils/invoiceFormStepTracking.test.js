@@ -41,3 +41,18 @@ test("mobile step shortcuts leave room for the sticky navigation when scrolling 
   assert.match(stylesheet,/invoice-create-body #invoice-step-details,[\s\S]*?scroll-margin-top:76px/);
   assert.match(orderPage,/invoiceModalBodyRef\.current\?\.querySelector\("#invoice-step-"\+step\)/);
 });
+
+test("the invoice modal uses the dynamic phone viewport with a legacy height fallback",()=>{
+  const mobileStyles=stylesheet.slice(stylesheet.indexOf("/* Keep the invoice form clear of device cut-outs"));
+  assert.ok(mobileStyles.includes(".invoice-modal-backdrop{height:100vh;height:100dvh}"));
+  assert.ok(mobileStyles.includes("height:100vh;height:100dvh;min-height:100vh;min-height:100dvh"));
+});
+
+test("invoice header, form body and sticky save actions respect device safe areas",()=>{
+  const mobileStyles=stylesheet.slice(stylesheet.indexOf("/* Keep the invoice form clear of device cut-outs"));
+  assert.ok(mobileStyles.includes("env(safe-area-inset-top, 0px)"));
+  assert.ok(mobileStyles.includes("env(safe-area-inset-left, 0px)"));
+  assert.ok(mobileStyles.includes("env(safe-area-inset-right, 0px)"));
+  assert.ok(mobileStyles.includes("env(safe-area-inset-bottom, 0px)"));
+  assert.ok(mobileStyles.includes(".invoice-create-body .invoice-save-footer{"));
+});

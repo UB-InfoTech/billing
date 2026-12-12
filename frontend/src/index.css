@@ -8141,6 +8141,26 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
   .invoice-customer-create-actions{align-items:stretch;flex-direction:column}
   .invoice-customer-create-actions .btn{width:100%}
 }
+
+/* Keep the invoice form clear of device cut-outs and home indicators. */
+@media(max-width:767.98px){
+  .invoice-modal-backdrop{height:100vh;height:100dvh}
+  .invoice-a4-dialog,.invoice-create-modal{
+    height:100vh;height:100dvh;min-height:100vh;min-height:100dvh
+  }
+  .invoice-create-header{
+    padding-top:calc(14px + env(safe-area-inset-top, 0px))!important;
+    padding-right:calc(14px + env(safe-area-inset-right, 0px))!important;
+    padding-left:calc(14px + env(safe-area-inset-left, 0px))!important
+  }
+  .invoice-create-body{
+    padding-right:calc(12px + env(safe-area-inset-right, 0px))!important;
+    padding-left:calc(12px + env(safe-area-inset-left, 0px))!important
+  }
+  .invoice-create-body .invoice-save-footer{
+    padding:12px calc(12px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px))
+  }
+}
 @media(prefers-reduced-motion:reduce){.invoice-customer-picker-menu,.invoice-customer-create-panel{animation:none}}
 
 

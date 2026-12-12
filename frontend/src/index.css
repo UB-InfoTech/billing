@@ -8648,3 +8648,31 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
   .invoice-save-footer>.small{font-size:10px;line-height:1.25}
   .invoice-save-footer .btn{min-height:38px}
 }
+
+/* Give invoice-list actions comfortable, consistent touch targets on phones. */
+@media(max-width:767.98px){
+  .invoice-row-actions{
+    min-width:0!important;
+    flex-wrap:wrap!important;
+    justify-content:flex-start;
+    gap:6px;
+  }
+  .invoice-row-actions>.btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-height:44px;
+    padding:8px 10px;
+  }
+  .invoice-row-more>summary{
+    width:44px;
+    height:44px;
+  }
+  .invoice-row-more-menu button{
+    min-height:44px;
+  }
+  .invoice-row-more>summary:focus-visible{
+    outline:3px solid #2563eb;
+    outline-offset:2px;
+  }
+}

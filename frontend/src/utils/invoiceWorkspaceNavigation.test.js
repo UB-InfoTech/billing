@@ -186,3 +186,16 @@ test("full-screen payment dialogs respect mobile notch, home-indicator and lands
   assert.ok(mobileSafeArea.includes(".orders-fullscreen-content > .modal-header"));
   assert.ok(mobileSafeArea.includes(".orders-fullscreen-body"));
 });
+
+
+test("invoice list actions and overflow menu meet phone touch targets",()=>{
+  const mobileActions=stylesheet.slice(stylesheet.lastIndexOf("/* Give invoice-list actions comfortable"));
+  assert.ok(mobileActions.includes("@media(max-width:767.98px)"));
+  assert.ok(mobileActions.includes(".invoice-row-actions>.btn{"));
+  assert.ok(mobileActions.includes("min-height:44px;"));
+  assert.ok(mobileActions.includes(".invoice-row-more>summary{"));
+  assert.ok(mobileActions.includes("width:44px;"));
+  assert.ok(mobileActions.includes("height:44px;"));
+  assert.ok(mobileActions.includes(".invoice-row-more-menu button{"));
+  assert.ok(mobileActions.includes("outline:3px solid #2563eb;"));
+});

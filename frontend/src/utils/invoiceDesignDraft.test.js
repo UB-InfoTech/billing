@@ -61,6 +61,15 @@ test("keeping editing restores focus to Back, while discarding does not focus a 
   assert.ok(discardHandler.includes("setInvoiceConfig(current=>restoreSavedInvoiceDesign"));
   assert.ok(discardHandler.includes("setInvoiceDiscardPending(false);"));
   assert.ok(discardHandler.includes("setInvoiceBuilderOpen(false);"));
+
+  const closeEffectStart=settings.indexOf("useEffect(()=>{\\n    if(invoiceBuilderOpen){");
+  const closeEffectEnd=settings.indexOf("},[invoiceBuilderOpen]);",closeEffectStart);
+  const closeEffect=settings.slice(closeEffectStart,closeEffectEnd);
+  assert.ok(closeEffectStart>=0&&closeEffectEnd>closeEffectStart);
+  assert.ok(closeEffect.includes("if(invoiceBuilderWasOpenRef.current){"));
+  assert.ok(closeEffect.includes("invoiceBuilderWasOpenRef.current=false;"));
+  assert.ok(closeEffect.includes("invoiceBuilderLaunchButtonRef.current?.focus();"),
+    "Discard must return focus to the button that opened the designer, not to a removed control");
 });
 
 test("a first-time invoice design becomes a recoverable parent draft before the save request",()=>{

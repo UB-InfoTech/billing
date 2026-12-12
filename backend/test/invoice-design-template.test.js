@@ -501,6 +501,20 @@ test("closing-only invoice page is clearly labelled as the invoice summary and h
   assert.match(html,/data-page-closing-only="true"/);
   assert.match(html,/INVOICE SUMMARY/);
   assert.match(html,new RegExp('Page '+closingPage.pageNumber+' of '+closingPage.totalPages));
+
+  const renderedSheets=Array.from(html.matchAll(/<div class="design-sheet[^"]*"([^>]*)>/g))
+    .map(match=>match[1]);
+  assert.equal(renderedSheets.length,pages.length,"every physical page must render a measured page wrapper");
+  const readSheetAttribute=(attributes,name)=>attributes.match(new RegExp(name+'="([^"]*)"'))?.[1]??null;
+  renderedSheets.forEach((attributes,index)=>{
+    const page=pages[index];
+    assert.equal(readSheetAttribute(attributes,"data-page-number"),String(page.pageNumber));
+    assert.equal(readSheetAttribute(attributes,"data-page-total-pages"),String(pages.length));
+    assert.equal(readSheetAttribute(attributes,"data-invoice-total-items"),String(items.length));
+    assert.equal(readSheetAttribute(attributes,"data-page-item-count"),String(page.rows.length));
+    assert.equal(readSheetAttribute(attributes,"data-page-first-item"),String(Number(page.firstItemNumber)||0));
+    assert.equal(readSheetAttribute(attributes,"data-page-last-item"),String(Number(page.lastItemNumber)||0));
+  });
   const closingPageMarkup=html.split('<div class="design-sheet').pop()||"";
   assert.ok(closingPageMarkup.includes('data-block-type="totals"'));
   assert.ok(!closingPageMarkup.includes('data-block-type="items_table"'));

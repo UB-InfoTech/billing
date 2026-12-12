@@ -11,6 +11,7 @@ test("invoice detail has same-screen shortcuts for all key business sections",()
     "invoice-workspace-metrics",
     "invoice-workspace-invoice",
     "invoice-workspace-payments",
+    "invoice-workspace-account",
     "invoice-workspace-reminders",
     "invoice-workspace-financial-history",
     "invoice-workspace-activity"
@@ -30,4 +31,28 @@ test("invoice section shortcuts remain sticky and touch-scrollable on small scre
 
 test("invoice jump targets have room below the sticky navigation",()=>{
   assert.ok(stylesheet.includes('scroll-margin-top:70px'));
+});
+
+test("saved invoice details separate customer credit from payments and show current account balances",()=>{
+  assert.ok(orderPage.includes("const invoiceDetailSummary=useMemo"));
+  assert.ok(orderPage.includes("Credit applied to this invoice"));
+  assert.ok(orderPage.includes("Outstanding across customer invoices"));
+  assert.ok(orderPage.includes("Credit available in customer account"));
+  assert.ok(orderPage.includes("invoiceDetailSummary.creditAppliedAmount"));
+});
+
+test("invoice detail flags payment-history differences against the saved paid amount",()=>{
+  assert.ok(orderPage.includes("invoiceDetailSummary.paymentAmountsMatch===false"));
+  assert.ok(orderPage.includes("invoiceDetailSummary.paymentEntryTotal"));
+  assert.ok(orderPage.includes("invoiceDetailSummary.paidAmount"));
+});
+
+test("customer account balances refresh after invoice and payment changes",()=>{
+  assert.equal((orderPage.match(/await Promise\\.all\\(\\[fetchOrders\\(\\),fetchClients\\(\\)\\]\\);/g)||[]).length,5);
+});
+
+test("invoice summary metrics adapt to desktop, tablet and narrow mobile widths",()=>{
+  assert.match(stylesheet,/\\.invoice-workspace-metrics\\{[\\s\\S]*?grid-template-columns:repeat\\(4,minmax\\(0,1fr\\)\\)/);
+  assert.match(stylesheet,/@media\\(max-width:900px\\)[\\s\\S]*?\\.invoice-workspace-metrics\\{grid-template-columns:repeat\\(2,minmax\\(0,1fr\\)\\)/);
+  assert.ok(stylesheet.includes(".invoice-workspace-account-values"));
 });

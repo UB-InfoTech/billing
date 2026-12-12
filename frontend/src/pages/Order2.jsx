@@ -871,7 +871,7 @@ function Order2() {
                 });
             }
             setOrdersMessage(wasEditing?"Invoice updated successfully.":"Invoice created successfully.");
-            await fetchOrders();
+            await Promise.all([fetchOrders(),fetchClients()]);
         } catch (error) {
             setInvoiceFormError(error.response?.data?.message || error.message || "We could not save this invoice. Check the details and try again.");
         } finally {
@@ -1136,7 +1136,7 @@ function Order2() {
             setInvoiceFinancialRefreshKey(current=>current+1);
             setInvoiceActivityRefreshKey(current=>current+1);
             setNewPayment(emptyPaymentRecord());
-            await fetchOrders();
+            await Promise.all([fetchOrders(),fetchClients()]);
             setPaymentFeedback(historyLoaded
                 ? {type:"success",message:"Payment recorded successfully."}
                 : {type:"warning",message:"Payment was recorded successfully, but payment history could not refresh. Use Refresh history to check the latest list."});
@@ -1182,7 +1182,7 @@ function Order2() {
             setInvoiceFinancialRefreshKey(current=>current+1);
             setInvoiceActivityRefreshKey(current=>current+1);
             setEditPayment(null);
-            await fetchOrders();
+            await Promise.all([fetchOrders(),fetchClients()]);
             setPaymentFeedback(historyLoaded
                 ? {type:"success",message:"Payment updated successfully."}
                 : {type:"warning",message:"Payment changes were saved, but payment history could not refresh. Use Refresh history to check the latest list."});
@@ -1218,7 +1218,7 @@ function Order2() {
             if(viewingOrder&&String(viewingOrder._id)===String(updatedOrder?._id))setViewingOrder(updatedOrder);
             setInvoiceFinancialRefreshKey(current=>current+1);
             setInvoiceActivityRefreshKey(current=>current+1);
-            await fetchOrders();
+            await Promise.all([fetchOrders(),fetchClients()]);
             setPaymentFeedback(historyLoaded
                 ? {type:"success",message:"Payment deleted and invoice balances recalculated."}
                 : {type:"warning",message:"Payment was deleted and balances recalculated, but history could not refresh. Use Refresh history to check the latest list."});
@@ -1242,7 +1242,7 @@ function Order2() {
                 authConfig()
             );
             setOrdersMessage("Invoice deleted successfully.");
-            await fetchOrders();
+            await Promise.all([fetchOrders(),fetchClients()]);
         } catch (error) {
             setOrdersMessage(
                 error.response?.data?.message ||
@@ -1673,6 +1673,19 @@ const styles = {
         :0;
     const viewingPaymentStatus=viewingOrder?.paymentStatus
         ||(viewingInvoiceDue<=0?"Paid":viewingInvoicePaid>0?"Partly paid":"Unpaid");
+    const invoiceDetailSummary=useMemo(()=>buildInvoiceReviewSummary({
+        customer:viewingClient,
+        payments:invoiceDetailPayments,
+        paidAmount:viewingInvoicePaid,
+        creditAppliedAmount:viewingOrder?.creditAppliedAmount,
+        dueAmount:viewingInvoiceDue
+    }),[
+        viewingClient,
+        invoiceDetailPayments,
+        viewingInvoicePaid,
+        viewingOrder?.creditAppliedAmount,
+        viewingInvoiceDue
+    ]);
     const formatInvoiceWorkspaceMoney=value=>{
         const amount=Number(value||0);
         return "₹"+(Number.isFinite(amount)?amount:0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -2078,12 +2091,18 @@ const styles = {
                                             <strong>{formatInvoiceWorkspaceMoney(viewingInvoiceDue)}</strong>
                                             <small><span className="invoice-workspace-payment-status">{viewingPaymentStatus}</span></small>
                                         </div>
+                                        <div className="invoice-workspace-metric is-credit">
+                                            <span>Credit applied to this invoice</span>
+                                            <strong>{formatInvoiceWorkspaceMoney(invoiceDetailSummary.creditAppliedAmount)}</strong>
+                                            <small>Applied from customer account</small>
+                                        </div>
                                     </section>
 
                                     <nav className="invoice-workspace-jump-nav" aria-label="Invoice sections">
                                         <a href="#invoice-workspace-metrics">Summary</a>
                                         <a href="#invoice-workspace-invoice">Invoice</a>
                                         <a href="#invoice-workspace-payments">Payments</a>
+                                        <a href="#invoice-workspace-account">Customer account</a>
                                         <a href="#invoice-workspace-reminders">Reminders</a>
                                         <a href="#invoice-workspace-financial-history">Financial history</a>
                                         <a href="#invoice-workspace-activity">Customer activity</a>
@@ -2213,6 +2232,16 @@ const styles = {
                                                         <button type="button" className="btn btn-sm btn-outline-secondary mt-2" onClick={()=>loadInvoiceDetailPayments(viewingOrder._id)}>Try again</button>
                                                     </div>
                                                 )}
+                                                {!invoiceDetailPaymentsLoading&&!invoiceDetailPaymentsError&&invoiceDetailSummary.paymentAmountsMatch===false&&(
+                                                    <div className="invoice-workspace-payment-warning" role="alert">
+                                                        <strong>Payment history and the saved paid amount differ.</strong>
+                                                        <span>
+                                                            Payment entries total {formatInvoiceWorkspaceMoney(invoiceDetailSummary.paymentEntryTotal)}, while the invoice records {formatInvoiceWorkspaceMoney(invoiceDetailSummary.paidAmount)} received.
+                                                            Difference: {formatInvoiceWorkspaceMoney(Math.abs(invoiceDetailSummary.paymentEntryTotal-invoiceDetailSummary.paidAmount))}.
+                                                            Review Financial history before making a manual adjustment.
+                                                        </span>
+                                                    </div>
+                                                )}
                                                 {invoiceDetailPaymentsLoading?(
                                                     <div className="invoice-workspace-payment-state"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading payments…</div>
                                                 ):invoiceDetailPaymentsError?null:!invoiceDetailPayments.length?(
@@ -2239,13 +2268,48 @@ const styles = {
                                                 )}
                                                 <div className="invoice-workspace-payment-total">
                                                     <span>Total in payment history</span>
-                                                    <strong>{formatInvoiceWorkspaceMoney(invoiceDetailPayments.reduce((sum,payment)=>sum+Number(payment.amount||0),0))}</strong>
+                                                    <strong>{formatInvoiceWorkspaceMoney(invoiceDetailSummary.paymentEntryTotal)}</strong>
                                                 </div>
                                                 <button type="button" className="btn btn-primary w-100 mt-3" onClick={()=>handlePaymentEdit(viewingOrder)} disabled={viewingOrder.status==="Cancelled"||viewingInvoiceDue<=0}>
                                                     <i className="bi bi-plus-lg me-2"></i>Record a payment
                                                 </button>
                                                 {viewingOrder.status==="Cancelled"&&<small className="d-block text-secondary mt-2">Cancelled invoices cannot receive payments.</small>}
                                                 {viewingInvoiceDue<=0&&viewingOrder.status!=="Cancelled"&&<small className="d-block text-secondary mt-2">This invoice has no outstanding amount.</small>}
+                                            </section>
+
+                                            <section id="invoice-workspace-account" className="invoice-workspace-card invoice-workspace-account" aria-labelledby="invoice-workspace-account-title">
+                                                <div className="invoice-workspace-card-heading">
+                                                    <div>
+                                                        <h6 id="invoice-workspace-account-title">Customer account</h6>
+                                                        <p>Current balances across this customer's invoices.</p>
+                                                    </div>
+                                                    {viewingClientId&&(
+                                                        <button type="button" className="btn btn-sm btn-light border" onClick={()=>navigate("/clients?openClient="+encodeURIComponent(viewingClientId))}>
+                                                            <i className="bi bi-person me-1" aria-hidden="true"></i>Open account
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                {viewingClient?(
+                                                    <>
+                                                        <div className="invoice-workspace-account-customer">{viewingClient.companyName||viewingClient.name||"Customer"}</div>
+                                                        <div className="invoice-workspace-account-values">
+                                                            <div>
+                                                                <span>Outstanding across customer invoices</span>
+                                                                <strong>{invoiceDetailSummary.customerOutstandingBalance===null?"Not available":formatInvoiceWorkspaceMoney(invoiceDetailSummary.customerOutstandingBalance)}</strong>
+                                                            </div>
+                                                            <div>
+                                                                <span>Credit available in customer account</span>
+                                                                <strong className="is-credit">{invoiceDetailSummary.customerCreditBalance===null?"Not available":formatInvoiceWorkspaceMoney(invoiceDetailSummary.customerCreditBalance)}</strong>
+                                                            </div>
+                                                        </div>
+                                                        <p className="invoice-workspace-account-note">Customer account balances are separate from this invoice's outstanding amount and the credit applied above.</p>
+                                                    </>
+                                                ):(
+                                                    <div className="invoice-workspace-no-customer">
+                                                        <strong>Customer account details are not available</strong>
+                                                        <span>Link this invoice to a customer record to see their account balances.</span>
+                                                    </div>
+                                                )}
                                             </section>
 
                                             <section id="invoice-workspace-reminders" className="invoice-workspace-card invoice-workspace-reminders" aria-labelledby="invoice-workspace-reminder-title">

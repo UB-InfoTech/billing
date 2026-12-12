@@ -7162,7 +7162,7 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 .invoice-workspace *{box-sizing:border-box;min-width:0}
 .invoice-workspace-metrics{
   display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-columns:repeat(4,minmax(0,1fr));
   gap:14px;
   margin:0 0 18px;
 }
@@ -7188,6 +7188,8 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 }
 .invoice-workspace-metric.is-received:after{background:#239568}
 .invoice-workspace-metric.is-outstanding:after{background:#d58a38}
+.invoice-workspace-metric.is-credit:after{background:#5c88bf}
+.invoice-workspace-metric.is-credit>strong{color:#275f9b}
 .invoice-workspace-metric>span{
   color:#718096;
   font-size:11px;
@@ -7392,6 +7394,62 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
   line-height:1.5;
 }
 .invoice-workspace-card-heading .btn{flex:none}
+.invoice-workspace-payment-warning{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:11px 12px;
+  margin:0 0 13px;
+  border:1px solid #f0dfba;
+  border-radius:10px;
+  background:#fffaf0;
+  color:#77551d;
+  font-size:11px;
+  line-height:1.5;
+}
+.invoice-workspace-payment-warning strong{font-size:11px;font-weight:800}
+.invoice-workspace-account-customer{
+  margin:-2px 0 12px;
+  color:#344b64;
+  font-size:12px;
+  font-weight:800;
+  overflow-wrap:anywhere;
+}
+.invoice-workspace-account-values{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.invoice-workspace-account-values>div{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  min-width:0;
+  padding:12px;
+  border:1px solid #e8edf3;
+  border-radius:10px;
+  background:#f9fbfd;
+}
+.invoice-workspace-account-values span{
+  color:#738297;
+  font-size:10px;
+  font-weight:700;
+  line-height:1.45;
+}
+.invoice-workspace-account-values strong{
+  color:#344b63;
+  font-size:16px;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.invoice-workspace-account-values strong.is-credit{color:#245f99}
+.invoice-workspace-account-note{
+  margin:11px 0 0;
+  color:#8794a3;
+  font-size:10px;
+  line-height:1.5;
+}
 .invoice-workspace-progress{
   margin:0 0 13px;
   padding:12px 13px;
@@ -7731,6 +7789,7 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
   .invoice-workspace-ledger-row{grid-template-columns:minmax(0,1fr) minmax(260px,.95fr);gap:10px}
 }
 @media(max-width:900px){
+  .invoice-workspace-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   .invoice-workspace-grid{grid-template-columns:minmax(0,1fr)}
   .invoice-workspace-sidebar{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
   .invoice-workspace-sidebar .invoice-workspace-reminders{grid-column:1/-1}
@@ -7793,6 +7852,7 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 }
 @media(max-width:430px){
   .invoice-workspace-metrics{grid-template-columns:minmax(0,1fr);gap:7px}
+  .invoice-workspace-account-values{grid-template-columns:minmax(0,1fr)}
   .invoice-workspace-metric{
     display:grid;
     grid-template-columns:minmax(0,1fr) auto;

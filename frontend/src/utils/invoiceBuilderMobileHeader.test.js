@@ -37,11 +37,17 @@ test("mobile layout review scrolls within a bounded area instead of displacing t
   assert.ok(reviewRule.includes("overscroll-behavior:contain;"));
 });
 
-test("leaving the mobile Page panel clears active touch-move and multi-select modes",()=>{
-  assert.ok(builder.includes('aria-pressed={mobilePanel==="fields"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("fields");}}'));
-  assert.ok(builder.includes('aria-pressed={mobilePanel==="settings"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}}'));
+test("switching between mobile Add, Page and Edit panels clears temporary canvas interaction modes",()=>{
+  for(const panel of ["fields","design","settings"]){
+    assert.ok(builder.includes('aria-pressed={mobilePanel==="'+panel+'"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("'+panel+'");}}'),
+      "Switching to "+panel+" must leave touch-move and multi-select mode");
+  }
   const finishButton=builder.indexOf('className="invoice-builder-touch-selection-finish"');
   assert.ok(finishButton>=0);
   assert.ok(builder.indexOf('onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}}',finishButton)>finishButton);
   assert.ok(builder.indexOf('aria-label={"Finish selecting',finishButton)>finishButton);
+});
+
+test("mobile editor panel tabs keep a visible keyboard focus indicator",()=>{
+  assert.ok(styles.includes(".invoice-builder-mobile-tabs button:focus-visible{outline:3px solid #2563eb;outline-offset:2px}"));
 });

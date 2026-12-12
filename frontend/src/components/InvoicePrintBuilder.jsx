@@ -2633,7 +2633,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,savi
         <div className={"invoice-builder-workspace mobile-panel-"+mobilePanel+(touchMoveMode?" is-touch-move-mode":"")}>
           <nav className="invoice-builder-mobile-tabs" aria-label="Invoice editor panels">
             <button type="button" className={mobilePanel==="fields"?"is-active":""} aria-pressed={mobilePanel==="fields"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("fields");}}><i className="bi bi-plus-square me-1"/>Add</button>
-            <button type="button" className={mobilePanel==="design"?"is-active":""} aria-pressed={mobilePanel==="design"} onClick={()=>setMobilePanel("design")}><i className="bi bi-file-earmark me-1"/>Page</button>
+            <button type="button" className={mobilePanel==="design"?"is-active":""} aria-pressed={mobilePanel==="design"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("design");}}><i className="bi bi-file-earmark me-1"/>Page</button>
             <button type="button" className={mobilePanel==="settings"?"is-active":""} aria-pressed={mobilePanel==="settings"} onClick={()=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel("settings");}}><i className="bi bi-sliders me-1"/>Edit</button>
           </nav>
           <aside className="invoice-builder-sidebar invoice-builder-fields">

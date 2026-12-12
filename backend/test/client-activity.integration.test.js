@@ -123,6 +123,11 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.equal(duplicateReminder.response.status,200,JSON.stringify(duplicateReminder.payload));
   assert.equal(duplicateReminder.payload.alreadyExists,true);
   assert.equal(String(duplicateReminder.payload._id),String(createCollectionReminder.payload._id));
+  const billingWithReminder=await request("/clients/"+clientId+"/transactions");
+  assert.equal(billingWithReminder.response.status,200,JSON.stringify(billingWithReminder.payload));
+  const invoiceBillingRow=billingWithReminder.payload.find(item=>item.type==="Invoice"&&String(item.orderId)===String(invoiceId));
+  assert.ok(invoiceBillingRow);
+  assert.equal(String(invoiceBillingRow.collectionReminder._id),String(createCollectionReminder.payload._id));
 
   const updateProfile=await request("/clients/"+clientId,{
    method:"PATCH",body:{notes:"Prefers WhatsApp contact."}
@@ -149,6 +154,10 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.ok(partialReminder);
   assert.equal(partialReminder.linkedInvoice.dueAmount,60);
   assert.equal(partialReminder.linkedInvoice.paymentStatus,"Partial");
+  const billingAfterPartialPayment=await request("/clients/"+clientId+"/transactions");
+  assert.equal(billingAfterPartialPayment.response.status,200,JSON.stringify(billingAfterPartialPayment.payload));
+  const partiallyPaidInvoiceRow=billingAfterPartialPayment.payload.find(item=>item.type==="Invoice"&&String(item.orderId)===String(invoiceId));
+  assert.equal(String(partiallyPaidInvoiceRow.collectionReminder._id),String(createCollectionReminder.payload._id));
 
   const finalPayment=await request("/order/orders/"+invoiceId+"/pay",{
    method:"POST",body:{amount:60,method:"Cash",amountReference:"ACT-FULL-"+suffix,paymentDate:new Date().toISOString()}
@@ -164,6 +173,11 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.equal(refreshedLinkedFollowUp.linkedInvoice.dueAmount,0);
   assert.equal(refreshedLinkedFollowUp.linkedInvoice.paymentStatus,"Paid");
   assert.equal(refreshedLinkedFollowUp.completionReason,"invoice_paid");
+  const billingAfterSettlement=await request("/clients/"+clientId+"/transactions");
+  assert.equal(billingAfterSettlement.response.status,200,JSON.stringify(billingAfterSettlement.payload));
+  const settledInvoiceBillingRow=billingAfterSettlement.payload.find(item=>item.type==="Invoice"&&String(item.orderId)===String(invoiceId));
+  assert.ok(settledInvoiceBillingRow);
+  assert.equal(settledInvoiceBillingRow.collectionReminder,null);
 
   const reopenSettledReminder=await request("/clients/"+clientId+"/activities/"+createCollectionReminder.payload._id,{
    method:"PATCH",body:{status:"open"}

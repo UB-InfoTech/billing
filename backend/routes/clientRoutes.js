@@ -570,17 +570,46 @@ router.get("/:id/transactions",auth,async(req,res)=>{
     if(!client)return res.status(404).json({message:"Client not found"});
     const orders=await Order.find({clientId:client._id,createdBy:owner(req)}).sort({orderDate:-1}).lean();
     const orderIds=orders.map(order=>order._id);
-    const creditNotes=await CreditNote.find({
-      createdBy:owner(req),
-      $or:[
-        {clientId:client._id},
-        {originalOrderId:{$in:orderIds}}
-      ]
-    }).sort({creditNoteDate:-1,createdAt:-1}).lean();
+    const [creditNotes,openCollectionReminders]=await Promise.all([
+      CreditNote.find({
+        createdBy:owner(req),
+        $or:[
+          {clientId:client._id},
+          {originalOrderId:{$in:orderIds}}
+        ]
+      }).sort({creditNoteDate:-1,createdAt:-1}).lean(),
+      ClientActivity.find({
+        createdBy:owner(req),clientId:client._id,type:"follow_up",
+        automationKey:"invoice_collection_reminder",status:"open",
+        relatedOrderId:{$in:orderIds}
+      }).select("_id relatedOrderId dueAt").lean()
+    ]);
+    const orderById=new Map(orders.map(order=>[String(order._id),order]));
+    const collectionReminderByOrderId=new Map();
+    for(const reminder of openCollectionReminders){
+      const linkedOrder=orderById.get(String(reminder.relatedOrderId));
+      if(linkedOrder&&linkedOrder.status!=="Cancelled"&&Number(linkedOrder.dueAmount||0)>0){
+        collectionReminderByOrderId.set(String(reminder.relatedOrderId),{
+          _id:reminder._id,dueAt:reminder.dueAt
+        });
+      }
+    }
 
     const transactions=[];
     for(const order of orders){
-      transactions.push({type:"Invoice",orderId:order._id,orderNumber:order.orderNumber,date:order.orderDate||order.createdAt,amount:getInvoiceRevenue(order),paid:Number(order.paidAmount||0),due:Number(order.dueAmount||0),status:order.paymentStatus,orderStatus:order.status,paymentTerms:order.paymentTerms||"30"});
+      transactions.push({
+        type:"Invoice",
+        orderId:order._id,
+        orderNumber:order.orderNumber,
+        date:order.orderDate||order.createdAt,
+        amount:getInvoiceRevenue(order),
+        paid:Number(order.paidAmount||0),
+        due:Number(order.dueAmount||0),
+        status:order.paymentStatus,
+        orderStatus:order.status,
+        paymentTerms:order.paymentTerms||"30",
+        collectionReminder:collectionReminderByOrderId.get(String(order._id))||null
+      });
       for(const payment of order.payments||[])transactions.push({type:"Payment",orderId:order._id,orderNumber:order.orderNumber,paymentId:payment._id,date:payment.paymentDate||payment.createdAt,amount:Number(payment.amount||0),method:payment.method,reference:payment.amountReference});
     }
     for(const creditNote of creditNotes){

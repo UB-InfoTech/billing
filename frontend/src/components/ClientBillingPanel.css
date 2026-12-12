@@ -17,6 +17,7 @@
 .client-billing-filters button.is-active .client-billing-filter-count{background:#dcecff;color:#205ca6}
 .client-billing-overdue{display:inline-flex;align-items:center;padding:3px 7px;border:1px solid #f0d0cc;border-radius:999px;background:#fff5f3;color:#a43f34;font-size:9px;font-weight:800;letter-spacing:0;text-transform:none}
 .client-billing-due-date{color:#78899b!important;font-size:10px!important}
+.client-billing-reminder-status{display:inline-flex;align-items:center;gap:5px;color:#28784f;font-size:10px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
 .client-billing-toolbar>span{color:#8391a2;font-size:11px}
 .client-billing-search-row{padding:0 20px 13px;border-bottom:1px solid #edf0f4}
 .client-billing-search{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:0 11px;border:1px solid #dfe6ee;border-radius:9px;background:#fff;color:#7b8a9a}

@@ -12,6 +12,12 @@ const formatDate=value=>{
  const date=value?new Date(value):null;
  return date&&!Number.isNaN(date.getTime())?date.toLocaleDateString("en-IN",{dateStyle:"medium"}):"Date not available";
 };
+const formatDateTime=value=>{
+ const date=value?new Date(value):null;
+ return date&&!Number.isNaN(date.getTime())
+  ?date.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})
+  :"time not set";
+};
 
 export default function ClientBillingPanel({clientId,apiBase,client=null}){
  const navigate=useNavigate();
@@ -100,11 +106,23 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
     {headers:{"x-auth-token":localStorage.getItem("token")||""}}
    );
    if(mountedRef.current){
+    const activeReminder=response.data?.status==="open"
+     ?{_id:response.data._id,dueAt:response.data.dueAt}
+     :null;
+    setTransactions(current=>current.map(record=>
+     record.type==="Invoice"&&String(record.orderId)===invoiceId
+      ?{...record,collectionReminder:activeReminder}
+      :record
+    ));
     setCollectionReminderInvoiceId("");
     setCollectionReminderDueAt("");
-    setCollectionReminderSuccess(response.data?.alreadyExists
-     ?"A collection reminder for "+(item.orderNumber||"this invoice")+" is already in Follow-ups."
-     :"A collection reminder for "+(item.orderNumber||"this invoice")+" was added to Follow-ups.");
+    let successMessage="The invoice was settled or cancelled while saving. Its reminder was completed automatically.";
+    if(activeReminder){
+     successMessage=response.data?.alreadyExists
+      ?"A collection reminder for "+(item.orderNumber||"this invoice")+" is already in Follow-ups."
+      :"A collection reminder for "+(item.orderNumber||"this invoice")+" was added to Follow-ups.";
+    }
+    setCollectionReminderSuccess(successMessage);
    }
   }catch(reminderError){
    if(mountedRef.current)setCollectionReminderError(reminderError.response?.data?.message||"The collection reminder could not be saved. Please try again.");
@@ -222,15 +240,20 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
           <div className="client-billing-meta"><span>{item.type}</span><time>{formatDate(date)}</time>{dueStatus.isOverdue&&<span className="client-billing-overdue">{dueStatus.daysOverdue}d overdue</span>}</div>
           <strong>{reference||item.type}</strong><small>{detail}</small>
           {dueDateLabel&&<small className="client-billing-due-date">{dueDateLabel}</small>}
+          {item.collectionReminder&&<small className="client-billing-reminder-status"><i className="bi bi-bell-fill" aria-hidden="true"></i>Reminder set for {formatDateTime(item.collectionReminder.dueAt)}</small>}
          </div>
          <div className="client-billing-amount">
           <strong>{money(amount)}</strong>
           <div className="client-billing-actions">
            {canOpen&&<button type="button" onClick={()=>openRecord(item)}>Open <i className="bi bi-arrow-up-right"></i></button>}
            {item.type==="Invoice"&&item.orderStatus!=="Cancelled"&&Number(item.due||0)>0&&item.orderId&&(
-            <button type="button" onClick={()=>toggleCollectionReminder(item)} disabled={collectionReminderSaving}>
-             <i className="bi bi-bell" aria-hidden="true"></i>{collectionReminderInvoiceId===String(item.orderId)?"Close":"Add reminder"}
-            </button>
+            item.collectionReminder
+             ?<button type="button" onClick={()=>navigate("/follow-ups")} title={"Scheduled for "+formatDateTime(item.collectionReminder.dueAt)}>
+               <i className="bi bi-bell-fill" aria-hidden="true"></i>View follow-ups
+              </button>
+             :<button type="button" onClick={()=>toggleCollectionReminder(item)} disabled={collectionReminderSaving}>
+               <i className="bi bi-bell" aria-hidden="true"></i>{collectionReminderInvoiceId===String(item.orderId)?"Close":"Add reminder"}
+              </button>
            )}
            {item.type==="Payment"&&item.orderId&&item.paymentId&&(
             <button type="button" onClick={()=>printReceipt(item)} disabled={receiptLoadingIds.includes(receiptKey)} aria-label={"Print receipt for "+(item.orderNumber||"payment")}>

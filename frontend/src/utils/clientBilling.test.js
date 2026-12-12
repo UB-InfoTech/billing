@@ -186,6 +186,9 @@ test("customer billing offers collection reminders and links saved tasks to the 
  assert.ok(panel.includes('apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities"'));
  assert.ok(panel.includes("buildClientCollectionReminder(item,collectionReminderDueAt)"));
  assert.ok(panel.includes("Save reminder"));
+ assert.ok(panel.includes("item.collectionReminder"));
+ assert.ok(panel.includes("View follow-ups"));
+ assert.ok(styles.includes(".client-billing-reminder-status"));
  assert.ok(panel.includes("No message has been sent to the customer."));
  assert.ok(panel.includes('navigate("/follow-ups")'));
  assert.ok(styles.includes(".client-billing-reminder-form"));

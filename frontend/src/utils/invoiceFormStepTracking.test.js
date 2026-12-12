@@ -56,3 +56,30 @@ test("invoice header, form body and sticky save actions respect device safe area
   assert.ok(mobileStyles.includes("env(safe-area-inset-bottom, 0px)"));
   assert.ok(mobileStyles.includes(".invoice-create-body .invoice-save-footer{"));
 });
+
+test("invoice form traps visible keyboard focus, closes with Escape and restores its opener",()=>{
+  assert.ok(orderPage.includes("const invoiceFormReturnFocusRef = useRef(null);"));
+  assert.ok(orderPage.includes('if(returnTarget?.isConnected&&typeof returnTarget.focus==="function")'));
+  assert.ok(orderPage.includes('data-invoice-form-initial-focus={step==="details"?"true":undefined}'));
+  assert.ok(orderPage.includes('if(event.key==="Escape"){'));
+  assert.ok(orderPage.includes("if(!orderSubmitting)closeInvoiceForm();"));
+  assert.ok(orderPage.includes("event.shiftKey&&document.activeElement===first"));
+  assert.ok(orderPage.includes("!event.shiftKey&&document.activeElement===last"));
+  assert.ok(orderPage.includes("element.getClientRects().length>0"));
+  assert.ok(orderPage.includes('!element.closest("[inert]")'));
+  assert.ok(orderPage.includes('document.addEventListener("keydown",handleInvoiceFormKeyDown);'));
+  assert.ok(orderPage.includes('document.removeEventListener("keydown",handleInvoiceFormKeyDown)'));
+});
+
+test("invoice form does not steal focus from nested settings and E-Way Bill dialogs",()=>{
+  assert.ok(orderPage.includes("if(formSettingsOpen||itemSettingsOpen||paymentFormSettingsOpen||showEwayBillModal){"));
+});
+
+test("saving an invoice keeps the progress shield as the only keyboard focus target",()=>{
+  assert.ok(orderPage.includes('ref={modalRef} className="modal show d-block invoice-modal-backdrop"'));
+  assert.ok(orderPage.includes('<div className="modal-content invoice-create-modal border-0" aria-busy={orderSubmitting} inert={orderSubmitting}>'));
+  assert.ok(orderPage.includes('data-invoice-saving-focus="true" tabIndex="0" role="status"'));
+  assert.ok(orderPage.includes("if(orderSubmitting&&savingTarget){"));
+  assert.ok(orderPage.includes("if(!orderSubmitting)closeInvoiceForm();"));
+  assert.ok(orderPage.includes('disabled={orderSubmitting}>Cancel</button>'));
+});

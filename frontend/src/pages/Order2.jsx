@@ -695,40 +695,99 @@ function Order2() {
         return () => window.removeEventListener('keydown', handleKeyPress);
     }, [showModal, addSubOrderRow]);
 
-    const modalRef = useRef(null); // For trapping focus
-    // Focus trap inside modal
-    useEffect(() => {
-        if (!showModal || !modalRef.current) return;
+    const modalRef = useRef(null);
+    const invoiceFormReturnFocusRef = useRef(null);
+    const invoiceFormWasOpenRef = useRef(false);
 
-        const focusable = modalRef.current.querySelectorAll(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    const closeInvoiceForm = useCallback(()=>{
+        if(orderSubmitting)return;
+        setShowModal(false);
+        setInvoiceFormError("");
+    },[orderSubmitting]);
+
+    useEffect(()=>{
+        if(!showModal){
+            if(invoiceFormWasOpenRef.current){
+                const returnTarget=invoiceFormReturnFocusRef.current;
+                if(returnTarget?.isConnected&&typeof returnTarget.focus==="function"){
+                    returnTarget.focus();
+                }
+            }
+            invoiceFormWasOpenRef.current=false;
+            invoiceFormReturnFocusRef.current=null;
+            return undefined;
+        }
+
+        // Settings drawers and the E-Way Bill dialog own focus while they are open.
+        if(formSettingsOpen||itemSettingsOpen||paymentFormSettingsOpen||showEwayBillModal){
+            return undefined;
+        }
+
+        const dialog=modalRef.current;
+        if(!dialog)return undefined;
+
+        if(!invoiceFormWasOpenRef.current){
+            invoiceFormWasOpenRef.current=true;
+            const activeElement=document.activeElement;
+            invoiceFormReturnFocusRef.current=activeElement&&activeElement!==document.body&&typeof activeElement.focus==="function"
+                ?activeElement
+                :null;
+        }
+
+        const getFocusableElements=()=>Array.from(dialog.querySelectorAll(
+            'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex]:not([tabindex="-1"])'
+        )).filter(element=>
+            element.getClientRects().length>0&&
+            element.getAttribute("aria-hidden")!=="true"&&
+            !element.closest("[inert]")
         );
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
 
-        const trapFocus = (e) => {
-            if (e.key !== 'Tab') return;
+        const focusable=getFocusableElements();
+        const savingTarget=dialog.querySelector("[data-invoice-saving-focus]");
+        const initialTarget=orderSubmitting
+            ?savingTarget
+            :dialog.querySelector("[data-invoice-form-initial-focus]");
+        if(orderSubmitting&&savingTarget){
+            savingTarget.focus();
+        }else if(!focusable.includes(document.activeElement)){
+            (initialTarget||focusable[0]||dialog).focus();
+        }
 
-            if (e.shiftKey) {
-                // Shift + Tab
-                if (document.activeElement === first) {
-                    e.preventDefault();
-                    last.focus();
-                }
-            } else {
-                // Tab
-                if (document.activeElement === last) {
-                    e.preventDefault();
-                    first.focus();
-                }
+        const handleInvoiceFormKeyDown=event=>{
+            if(event.key==="Escape"){
+                event.preventDefault();
+                event.stopPropagation();
+                if(!orderSubmitting)closeInvoiceForm();
+                return;
+            }
+            if(event.key!=="Tab")return;
+
+            const currentFocusable=getFocusableElements();
+            if(!currentFocusable.length){
+                event.preventDefault();
+                dialog.focus();
+                return;
+            }
+            const first=currentFocusable[0];
+            const last=currentFocusable[currentFocusable.length-1];
+            if(!currentFocusable.includes(document.activeElement)){
+                event.preventDefault();
+                first.focus();
+            }else if(event.shiftKey&&document.activeElement===first){
+                event.preventDefault();
+                last.focus();
+            }else if(!event.shiftKey&&document.activeElement===last){
+                event.preventDefault();
+                first.focus();
             }
         };
 
-        document.addEventListener('keydown', trapFocus);
-        first?.focus();
-
-        return () => document.removeEventListener('keydown', trapFocus);
-    }, [showModal]);
+        document.addEventListener("keydown",handleInvoiceFormKeyDown);
+        return ()=>document.removeEventListener("keydown",handleInvoiceFormKeyDown);
+    },[
+        showModal,orderSubmitting,formSettingsOpen,itemSettingsOpen,
+        paymentFormSettingsOpen,showEwayBillModal,closeInvoiceForm
+    ]);
 
 
 
@@ -2724,9 +2783,9 @@ const styles = {
             )}
 
             {showModal && (
-                <div className="modal show d-block invoice-modal-backdrop" tabIndex="-1" role="dialog" aria-modal="true" aria-labelledby="invoice-modal-title">
+                <div ref={modalRef} className="modal show d-block invoice-modal-backdrop" tabIndex="-1" role="dialog" aria-modal="true" aria-labelledby="invoice-modal-title">
                     <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable invoice-a4-dialog">
-                        <div className="modal-content invoice-create-modal border-0" ref={modalRef} aria-busy={orderSubmitting} inert={orderSubmitting}>
+                        <div className="modal-content invoice-create-modal border-0" aria-busy={orderSubmitting} inert={orderSubmitting}>
                             <div className="modal-header invoice-create-header p-4">
                                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 w-100">
                                     <div className="d-flex align-items-center gap-2">
@@ -2749,8 +2808,9 @@ const styles = {
                                 <button
                                     type="button"
                                     className="btn-close"
-                                    onClick={() => setShowModal(false)}
+                                    onClick={closeInvoiceForm}
                                     aria-label="Close invoice form"
+                                    disabled={orderSubmitting}
                                 ></button>
                             </div>
                             <div className="modal-body p-4 invoice-create-body" ref={invoiceModalBodyRef}>
@@ -2767,6 +2827,7 @@ const styles = {
                                                 type="button"
                                                 className={invoiceFormStep===step?"is-active":""}
                                                 aria-current={invoiceFormStep===step?"step":undefined}
+                                                data-invoice-form-initial-focus={step==="details"?"true":undefined}
                                                 onClick={()=>goToInvoiceFormStep(step)}
                                             >
                                                 <span>{number}</span>{label}
@@ -3036,7 +3097,7 @@ const styles = {
                                     <div className="invoice-save-footer mt-4">
                                         <div className="small text-secondary"><i className="bi bi-shield-check me-1"></i>You can print or record a payment after saving.</div>
                                         <div className="d-flex justify-content-end gap-2">
-                                            <button type="button" className="btn btn-light border" onClick={()=>{setShowModal(false);setInvoiceFormError("");}}>Cancel</button>
+                                            <button type="button" className="btn btn-light border" onClick={closeInvoiceForm} disabled={orderSubmitting}>Cancel</button>
                                             <button type="submit" className="btn btn-primary px-4" disabled={orderSubmitting}>
                                                 {orderSubmitting?<><span className="spinner-border spinner-border-sm me-2"></span>Saving...</>:(editingOrder?"Save invoice changes":"Save invoice")}
                                             </button>
@@ -3046,7 +3107,7 @@ const styles = {
                             </div>
                         </div>
                         {orderSubmitting&&(
-                            <div className="invoice-submission-shield" role="status" aria-live="polite">
+                            <div className="invoice-submission-shield" data-invoice-saving-focus="true" tabIndex="0" role="status" aria-live="polite">
                                 <div>
                                     <span className="spinner-border text-primary" aria-hidden="true"></span>
                                     <span>

@@ -1786,10 +1786,11 @@ const styles = {
         setInvoiceFollowUpSaving(true);
         setInvoiceFollowUpFeedback(null);
         try{
-            await axios.post(
+            const response=await axios.post(
                 linkone+"/api/clients/"+encodeURIComponent(viewingClientId)+"/activities",
                 {
                     type:"follow_up",
+                    automationKey:"invoice_collection_reminder",
                     subject:"Follow up on payment — Invoice "+(viewingOrder.orderNumber||""),
                     description:[
                         "Outstanding amount: "+formatInvoiceWorkspaceMoney(viewingInvoiceDue),
@@ -1804,7 +1805,12 @@ const styles = {
             setInvoiceActivityRefreshKey(current=>current+1);
             setInvoiceFollowUpOpen(false);
             setInvoiceFollowUpNote("");
-            setInvoiceFollowUpFeedback({type:"success",message:"Payment follow-up scheduled and added to the customer timeline."});
+            setInvoiceFollowUpFeedback({
+                type:"success",
+                message:response.data?.alreadyExists
+                    ?"A payment follow-up is already scheduled for this invoice. Review it in the customer timeline."
+                    :"Payment follow-up scheduled and added to the customer timeline."
+            });
         }catch(error){
             setInvoiceFollowUpFeedback({
                 type:"danger",

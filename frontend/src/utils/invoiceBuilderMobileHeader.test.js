@@ -98,7 +98,7 @@ test("refreshing or closing the browser during any import or save prompts before
 });
 
 test("the invoice designer freezes editing during every save and import and announces the active task",()=>{
-  assert.ok(builder.includes('inert={saving||uploading||htmlImporting||elementImageLoading}'));
+  assert.ok(builder.includes('inert={saving||uploading||htmlImporting||elementImageLoading||showTemplateLibrary||printPreviewOpen||coordinatedPrintPreviewOpen}'));
   assert.ok(builder.includes('className="invoice-builder-busy-shield" role="status" aria-live="polite"'));
   assert.ok(builder.includes("Saving invoice design"));
   assert.ok(builder.includes("Importing HTML design"));

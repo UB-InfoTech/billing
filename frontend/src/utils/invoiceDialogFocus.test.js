@@ -12,7 +12,7 @@ function makeControl({visible=true,disabled=false,hidden=false}={}){
     visible,disabled,focused:false,
     getClientRects(){return this.visible?[{}]:[];},
     getAttribute(name){return name==="aria-hidden"&&hidden?"true":null;},
-    focus(){this.focused=true;this.ownerDocument.activeElement=this;}
+    focus(){this.focused=true;if(this.ownerDocument)this.ownerDocument.activeElement=this;}
   };
 }
 

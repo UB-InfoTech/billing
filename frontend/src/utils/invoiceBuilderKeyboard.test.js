@@ -28,6 +28,13 @@ test("arrow keys nudge gently and Shift provides a larger movement",()=>{
   assert.deepEqual(getInvoiceBuilderShortcutAction({key:"ArrowLeft"},{snapToGrid:true}),{type:"nudge",dx:-1,dy:0,step:2});
 });
 
+test("Escape cancels only an active canvas move, resize or marquee selection",()=>{
+  assert.equal(getInvoiceBuilderShortcutAction({key:"Escape"}),null);
+  assert.equal(getInvoiceBuilderShortcutAction({key:"Escape"},{isDragging:false}),null);
+  assert.equal(getInvoiceBuilderShortcutAction({key:"Escape"},{isDragging:true}),"cancel-drag");
+  assert.equal(getInvoiceBuilderShortcutAction({key:"Escape",altKey:true},{isDragging:true}),null);
+});
+
 test("unsupported, Alt-modified and unrelated shortcuts are ignored",()=>{
   assert.equal(getInvoiceBuilderShortcutAction({key:"ArrowLeft",altKey:true}),null);
   assert.equal(getInvoiceBuilderShortcutAction({key:"x"}),null);

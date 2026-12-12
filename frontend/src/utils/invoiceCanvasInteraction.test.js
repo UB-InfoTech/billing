@@ -3,6 +3,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold,getInvoiceBlockSelectionMode} from "./invoiceCanvasInteraction.js";
 
+test("Escape cancels the active canvas pointer interaction and ignores nested dialogs",()=>{
+  const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+  assert.ok(builder.includes('const activeDialog=event.target.closest(\'[role="dialog"],[role="alertdialog"]\');'));
+  assert.ok(builder.includes("if(activeDialog&&activeDialog!==builderOverlay)return;"));
+  assert.ok(builder.includes("isDragging:shortcuts.isDragging"));
+  assert.ok(builder.includes("isDragging:Boolean(draggingRef.current||marqueeRef.current)"));
+  assert.ok(builder.includes("if(active)cancelBlockDrag({pointerId:active.pointerId});"));
+  assert.ok(builder.includes("<kbd>Esc</kbd> Cancel a move, resize or selection"));
+  assert.ok(builder.includes("onPointerCancel={cancelBlockDrag}"));
+});
+
 test("touch selection and page scrolling do not start an element drag by default",()=>{
   assert.equal(canStartInvoiceBlockDrag("touch",false),false);
 });

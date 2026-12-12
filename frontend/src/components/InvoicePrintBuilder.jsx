@@ -1236,17 +1236,28 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
   useEffect(()=>{
     const handleShortcut=event=>{
-      if(!event.target?.closest?.(".invoice-builder-overlay"))return;
+      const builderOverlay=event.target?.closest?.(".invoice-builder-overlay");
+      if(!builderOverlay)return;
       if(event.isComposing||event.altKey)return;
       if(event.target.closest("input,textarea,select,[contenteditable=true]"))return;
+      const activeDialog=event.target.closest('[role="dialog"],[role="alertdialog"]');
+      if(activeDialog&&activeDialog!==builderOverlay)return;
       const shortcuts=shortcutActionsRef.current;
       if(!shortcuts)return;
       const busy=shortcuts.saving||shortcuts.uploading||shortcuts.htmlImporting||shortcuts.elementImageLoading;
       const action=getInvoiceBuilderShortcutAction(event,{
         snapToGrid:shortcuts.snapToGrid,
-        snapGridStep:shortcuts.snapGridStep
+        snapGridStep:shortcuts.snapGridStep,
+        isDragging:shortcuts.isDragging
       });
       if(!action)return;
+      if(action==="cancel-drag"){
+        if(!busy){
+          event.preventDefault();
+          shortcuts.cancelDrag?.();
+        }
+        return;
+      }
       if(action==="save"){
         event.preventDefault();
         if(!busy)shortcuts.save();
@@ -2655,6 +2666,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     removeSelectedBlocks,
     removeBlock,
     nudgeSelectedBlocks,
+    isDragging:Boolean(draggingRef.current||marqueeRef.current),
+    cancelDrag:()=>{
+      const active=marqueeRef.current||draggingRef.current;
+      if(active)cancelBlockDrag({pointerId:active.pointerId});
+    },
     save:()=>onSave?.({...localDesign,enabled:true}),
     saving,
     uploading,
@@ -3128,6 +3144,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                   <span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>S</kbd> Save &amp; use this design</span>
                   <span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>D</kbd> Copy one element</span>
                   <span><kbd>Delete</kbd> Remove selection</span>
+                  <span><kbd>Esc</kbd> Cancel a move, resize or selection</span>
                   <span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd> Undo · <kbd>Shift</kbd> + <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd> Redo</span>
                 </div>
               </details>

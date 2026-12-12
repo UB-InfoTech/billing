@@ -1,7 +1,8 @@
-function getInvoiceBuilderShortcutAction(event,{snapToGrid=false,snapGridStep=2}={}){
+function getInvoiceBuilderShortcutAction(event,{snapToGrid=false,snapGridStep=2,isDragging=false}={}){
   if(!event||event.altKey)return null;
   const key=String(event.key||"").toLowerCase();
   const hasModifier=Boolean(event.ctrlKey||event.metaKey);
+  if(key==="escape"&&isDragging)return "cancel-drag";
   if(hasModifier){
     if(key==="s"&&!event.shiftKey)return "save";
     if(key==="z")return event.shiftKey?"redo":"undo";

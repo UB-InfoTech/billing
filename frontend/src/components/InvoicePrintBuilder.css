@@ -2677,3 +2677,32 @@
     overscroll-behavior:contain;
   }
 }
+
+/* Keep full-screen mobile editor controls inside modern phone safe areas. */
+@media(max-width:760px){
+  .invoice-builder-overlay{
+    height:100vh;
+    height:100dvh;
+    max-height:100dvh;
+  }
+  .invoice-builder-topbar{
+    padding-top:calc(8px + env(safe-area-inset-top, 0px));
+  }
+  .invoice-builder-footer{
+    padding-bottom:calc(7px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* The actual print preview is a second full-screen surface on narrow devices. */
+@media(max-width:650px){
+  .invoice-builder-print-preview{
+    height:100vh;
+    height:100dvh;
+  }
+  .invoice-builder-print-preview-header{
+    padding-top:calc(10px + env(safe-area-inset-top, 0px));
+  }
+  .invoice-builder-print-preview-footer{
+    padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+}

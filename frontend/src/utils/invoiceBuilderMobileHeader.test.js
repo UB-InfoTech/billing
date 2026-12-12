@@ -56,3 +56,20 @@ test("every mobile panel transition uses one shared reset for temporary canvas m
 test("mobile editor panel tabs keep a visible keyboard focus indicator",()=>{
   assert.ok(styles.includes(".invoice-builder-mobile-tabs button:focus-visible{outline:3px solid #2563eb;outline-offset:2px}"));
 });
+
+test("the full-screen mobile editor follows the dynamic viewport and respects phone safe areas",()=>{
+  const mobileShell=styles.slice(styles.lastIndexOf("/* Keep full-screen mobile editor controls"));
+  assert.ok(mobileShell.includes(".invoice-builder-overlay{"));
+  assert.ok(mobileShell.includes("height:100vh;"));
+  assert.ok(mobileShell.includes("height:100dvh;"));
+  assert.ok(mobileShell.includes("max-height:100dvh;"));
+  assert.ok(mobileShell.includes("padding-top:calc(8px + env(safe-area-inset-top, 0px));"));
+  assert.ok(mobileShell.includes("padding-bottom:calc(7px + env(safe-area-inset-bottom, 0px));"));
+});
+
+test("mobile actual print preview header and footer clear the notch and home-indicator areas",()=>{
+  const mobileShell=styles.slice(styles.lastIndexOf("/* The actual print preview is a second full-screen surface"));
+  assert.ok(mobileShell.includes("height:100dvh;"));
+  assert.ok(mobileShell.includes("padding-top:calc(10px + env(safe-area-inset-top, 0px));"));
+  assert.ok(mobileShell.includes("padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px));"));
+});

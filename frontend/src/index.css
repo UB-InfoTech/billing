@@ -8676,3 +8676,34 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
     outline-offset:2px;
   }
 }
+
+/* Keep the full-screen customer statement clear of mobile browser and device safe areas. */
+@media(max-width:767.98px){
+  .customer-statement-modal{
+    max-height:100vh;
+    max-height:100dvh;
+    min-height:100vh;
+    min-height:100dvh;
+  }
+  .customer-statement-toolbar{
+    padding-top:calc(12px + env(safe-area-inset-top, 0px))!important;
+    padding-right:calc(12px + env(safe-area-inset-right, 0px))!important;
+    padding-left:calc(12px + env(safe-area-inset-left, 0px))!important;
+  }
+  .customer-statement-body{
+    padding-right:calc(12px + env(safe-area-inset-right, 0px))!important;
+    padding-left:calc(12px + env(safe-area-inset-left, 0px))!important;
+  }
+  .customer-statement-filter .form-control,
+  .customer-statement-filter .form-select{
+    min-height:44px;
+  }
+  .customer-statement-footer{
+    padding-right:calc(12px + env(safe-area-inset-right, 0px))!important;
+    padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px))!important;
+    padding-left:calc(12px + env(safe-area-inset-left, 0px))!important;
+  }
+  .customer-statement-footer .btn{
+    min-height:44px;
+  }
+}

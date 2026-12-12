@@ -8591,3 +8591,11 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
     padding-left:calc(12px + env(safe-area-inset-left, 0px))!important;
   }
 }
+
+.invoice-workspace-due-hint{
+  display:inline-flex;align-items:center;min-height:22px;padding:3px 8px;
+  border-radius:999px;background:#f1f5f9;color:#5d6e81;font-size:10px;font-weight:700;line-height:1.3
+}
+.invoice-workspace-due-hint.is-overdue{
+  background:#fff0e6;color:#a84816
+}

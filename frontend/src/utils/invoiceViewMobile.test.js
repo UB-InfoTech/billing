@@ -41,3 +41,12 @@ test("the invoice detail outstanding balance uses warning styling only while a b
 test("the detail workspace never presents a negative or non-finite outstanding balance",()=>{
   assert.ok(orderPage.includes("const viewingInvoiceDue=Number.isFinite(dueAmountValue)?Math.max(0,dueAmountValue):0;"));
 });
+
+test("outstanding invoice detail shows the existing payment-term due date or overdue days",()=>{
+  assert.ok(orderPage.includes('import {getClientInvoiceDueStatus} from "../utils/clientBilling.js";'));
+  assert.ok(orderPage.includes("date:viewingOrder?.orderDate||viewingOrder?.createdAt"));
+  assert.ok(orderPage.includes("paymentTerms:viewingOrder?.paymentTerms"));
+  assert.ok(orderPage.includes("getClientInvoiceDueStatus({"));
+  assert.ok(orderPage.includes('className={"invoice-workspace-due-hint "+(viewingInvoiceDueStatus.isOverdue?"is-overdue":"")}'));
+  assert.ok(stylesheet.includes(".invoice-workspace-due-hint.is-overdue{"));
+});

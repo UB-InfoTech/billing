@@ -39,6 +39,7 @@ import {moveInvoiceItemRow} from "../utils/invoiceItemOrdering.js";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 import {buildInvoiceReviewSummary} from "../utils/invoiceReviewSummary.js";
 import {getInvoicePaymentPreview} from "../utils/invoicePaymentPreview.js";
+import {getClientInvoiceDueStatus} from "../utils/clientBilling.js";
 
 function Order2() {
     const navigate=useNavigate();
@@ -1694,6 +1695,20 @@ const styles = {
     const viewingInvoicePaid=Number.isFinite(paidAmountValue)?Math.max(0,paidAmountValue):0;
     const dueAmountValue=Number(viewingOrder?.dueAmount||0);
     const viewingInvoiceDue=Number.isFinite(dueAmountValue)?Math.max(0,dueAmountValue):0;
+    const viewingInvoiceDueStatus=getClientInvoiceDueStatus({
+        type:"Invoice",
+        date:viewingOrder?.orderDate||viewingOrder?.createdAt,
+        paymentTerms:viewingOrder?.paymentTerms,
+        due:viewingInvoiceDue,
+        orderStatus:viewingOrder?.status
+    });
+    const viewingInvoiceDueHint=viewingInvoiceDue<=0
+        ?"No balance due"
+        :viewingInvoiceDueStatus.isOverdue
+            ?viewingInvoiceDueStatus.daysOverdue+" day"+(viewingInvoiceDueStatus.daysOverdue===1?"":"s")+" overdue"
+            :viewingInvoiceDueStatus.dueDate
+                ?"Due "+viewingInvoiceDueStatus.dueDate.toLocaleDateString("en-IN",{dateStyle:"medium"})
+                :"";
     const viewingPaymentProgress=viewingInvoiceTotal>0
         ?Math.min(100,Math.max(0,(viewingInvoicePaid/viewingInvoiceTotal)*100))
         :0;
@@ -2113,7 +2128,10 @@ const styles = {
                                         <div className={"invoice-workspace-metric "+(viewingInvoiceDue>0?"is-outstanding":"is-received")}>
                                             <span>Outstanding amount</span>
                                             <strong>{formatInvoiceWorkspaceMoney(viewingInvoiceDue)}</strong>
-                                            <small><span className="invoice-workspace-payment-status">{viewingPaymentStatus}</span></small>
+                                            <small>
+                                                <span className="invoice-workspace-payment-status">{viewingPaymentStatus}</span>
+                                                {viewingInvoiceDueHint&&<span className={"invoice-workspace-due-hint "+(viewingInvoiceDueStatus.isOverdue?"is-overdue":"")}>{viewingInvoiceDueHint}</span>}
+                                            </small>
                                         </div>
                                         <div className="invoice-workspace-metric is-credit">
                                             <span>Credit applied to this invoice</span>

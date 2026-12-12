@@ -83,3 +83,35 @@ test("an error stops the mobile print-check loading indicator and a new measurem
   const tryStart=handler.indexOf("try{");
   assert.ok(clearError>=0&&clearError<tryStart,"a fresh measurement clears the previous error before waiting for assets");
 });
+
+test("the template gallery and actual print preview have independent modal focus controls",()=>{
+  assert.ok(builder.includes('ref={templateDialogRef} className="invoice-builder-template-modal" role="dialog" aria-modal="true"'));
+  assert.ok(builder.includes('data-invoice-template-search="true"'));
+  assert.ok(builder.includes('ref={printPreviewDialogRef} className="invoice-builder-print-preview"'));
+  assert.ok(builder.includes('data-invoice-preview-initial-focus="true"'));
+  assert.ok(builder.includes('ref={coordinatedPrintPreviewDialogRef}'));
+  assert.ok(builder.includes('data-invoice-coordinated-preview-initial-focus="true"'));
+});
+
+test("nested invoice dialogs make the designer background inert and the active dialog modal",()=>{
+  assert.ok(builder.includes('aria-modal={!showTemplateLibrary&&!printPreviewOpen&&!coordinatedPrintPreviewOpen}'));
+  assert.ok(builder.includes('inert={saving||uploading||htmlImporting||elementImageLoading||showTemplateLibrary||printPreviewOpen||coordinatedPrintPreviewOpen}'));
+  assert.ok(builder.includes("inert={coordinatedPrintPreviewOpen}"));
+});
+
+test("the template gallery restores its opener, traps keyboard focus and closes on Escape",()=>{
+  assert.ok(builder.includes("templateDialogOpenerRef.current=typeof document!==\"undefined\"?document.activeElement:null;"));
+  assert.ok(builder.includes('focusInvoiceDialog(dialog,"[data-invoice-template-search=\\"true\\"]");'));
+  assert.ok(builder.includes("handleInvoiceDialogKeyDown(\n        event,dialog,()=>setShowTemplateLibrary(false)"));
+  assert.ok(builder.includes("restoreInvoiceDialogFocus(templateDialogOpenerRef.current,backButtonRef?.current);"));
+});
+
+test("actual and proposed print previews restore focus and trap only the active dialog",()=>{
+  assert.ok(builder.includes("printPreviewOpenerRef.current=typeof document!==\"undefined\"?document.activeElement:null;"));
+  assert.ok(builder.includes('focusInvoiceDialog(printPreviewDialogRef.current,"[data-invoice-preview-initial-focus]");'));
+  assert.ok(builder.includes("if(coordinatedPrintPreviewWasOpenRef.current)return;"));
+  assert.ok(builder.includes("restoreInvoiceDialogFocus(printPreviewOpenerRef.current,backButtonRef?.current);"));
+  assert.ok(builder.includes("coordinatedPrintPreviewOpenerRef.current=typeof document!==\"undefined\"?document.activeElement:null;"));
+  assert.ok(builder.includes('focusInvoiceDialog(coordinatedPrintPreviewDialogRef.current,"[data-invoice-coordinated-preview-initial-focus]");'));
+  assert.ok(builder.includes("restoreInvoiceDialogFocus(coordinatedPrintPreviewOpenerRef.current,printPreviewDialogRef.current);"));
+});

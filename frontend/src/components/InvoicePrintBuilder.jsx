@@ -19,6 +19,7 @@ import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold,getInvoiceBlockS
 import {getInvoiceBuilderShortcutAction} from "../utils/invoiceBuilderKeyboard.js";
 import {getInvoiceBlockGroupMemberIds,assignInvoiceBlockGroup,expandInvoiceBlockGroupSelection,moveInvoiceLayerStack,ungroupInvoiceBlocks} from "../utils/invoiceBlockGroups.js";
 import {filterInvoiceLayerRows,isInvoiceLayerLocked,areInvoiceLayersMovable} from "../utils/invoiceLayerHelpers.js";
+import {focusInvoiceDialog,handleInvoiceDialogKeyDown,restoreInvoiceDialogFocus} from "../utils/invoiceDialogFocus.js";
 
 const API=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
 const auth=()=>({headers:{"x-auth-token":localStorage.getItem("token")||""}});
@@ -375,7 +376,18 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const printPreviewAuditRequestRef=useRef(0);
   const coordinatedPrintPreviewFrameRef=useRef(null);
   const coordinatedPrintPreviewRequestRef=useRef(0);
+  const closeActualPrintPreviewRef=useRef(null);
+  const closeCoordinatedPrintPreviewRef=useRef(null);
   const printCheckRef=useRef(null);
+  const templateDialogRef=useRef(null);
+  const templateDialogOpenerRef=useRef(null);
+  const templateDialogWasOpenRef=useRef(false);
+  const printPreviewDialogRef=useRef(null);
+  const printPreviewOpenerRef=useRef(null);
+  const printPreviewWasOpenRef=useRef(false);
+  const coordinatedPrintPreviewDialogRef=useRef(null);
+  const coordinatedPrintPreviewOpenerRef=useRef(null);
+  const coordinatedPrintPreviewWasOpenRef=useRef(false);
   const importRef=useRef(null);
   const htmlImportRef=useRef(null);
   const elementImageRef=useRef(null);
@@ -454,6 +466,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
 
   const openActualPrintPreview=async()=>{
+    printPreviewOpenerRef.current=typeof document!=="undefined"?document.activeElement:null;
     const requestId=++printPreviewAuditRequestRef.current;
     const useSampleInvoice=!previewRecordId;
     setPrintPreviewLoading(true);
@@ -500,6 +513,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
 
   const openCoordinatedPrintPreview=async()=>{
     if(!renderedLayoutPlanPreview)return;
+    coordinatedPrintPreviewOpenerRef.current=typeof document!=="undefined"?document.activeElement:null;
     if(renderedLayoutPlanPreview.baseSnapshot!==JSON.stringify(activeTemplate.blocks)||
       renderedLayoutPlanPreview.suggestionsSnapshot!==JSON.stringify(renderedLayoutOptimizationSuggestions)){
       setRenderedLayoutPlanPreview(null);
@@ -561,6 +575,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const closeCoordinatedPrintPreview=()=>{
     setCoordinatedPrintPreviewOpen(false);
   };
+  closeCoordinatedPrintPreviewRef.current=closeCoordinatedPrintPreview;
 
   const handleCoordinatedPrintPreviewLoad=async event=>{
     const requestId=coordinatedPrintPreviewRequestRef.current;
@@ -632,6 +647,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     setPageRebalanceBusy(false);
     setPageRebalanceMessage("");
   };
+
+  closeActualPrintPreviewRef.current=closeActualPrintPreview;
 
   const handleActualPreviewLoad=async(event,assetWaitTimeoutMs=4000)=>{
     const frame=event.currentTarget;
@@ -911,12 +928,71 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const visibleTemplatePresets=INVOICE_DESIGN_PRESETS.filter(preset=>(templateCategory==="All industries"||preset.category===templateCategory)&&(!templateSearch.trim()||(preset.name+" "+preset.category+" "+preset.description).toLowerCase().includes(templateSearch.trim().toLowerCase())));
   const selectedTemplatePreset=visibleTemplatePresets.find(preset=>preset.key===selectedTemplateKey)||visibleTemplatePresets[0]||null;
   const openTemplateLibrary=()=>{
+    templateDialogOpenerRef.current=typeof document!=="undefined"?document.activeElement:null;
     const currentPreset=INVOICE_DESIGN_PRESETS.find(preset=>preset.key===activeTemplate.templateKey);
     setTemplateSearch("");
     setTemplateCategory("All industries");
     setSelectedTemplateKey(currentPreset?.key||"modern-business");
     setShowTemplateLibrary(true);
   };
+  useEffect(()=>{
+    if(showTemplateLibrary){
+      templateDialogWasOpenRef.current=true;
+      const dialog=templateDialogRef.current;
+      focusInvoiceDialog(dialog,"[data-invoice-template-search=\"true\"]");
+      const handleKeyDown=event=>handleInvoiceDialogKeyDown(
+        event,dialog,()=>setShowTemplateLibrary(false)
+      );
+      window.addEventListener("keydown",handleKeyDown);
+      return ()=>window.removeEventListener("keydown",handleKeyDown);
+    }
+    if(templateDialogWasOpenRef.current){
+      templateDialogWasOpenRef.current=false;
+      restoreInvoiceDialogFocus(templateDialogOpenerRef.current,backButtonRef?.current);
+      templateDialogOpenerRef.current=null;
+    }
+  },[showTemplateLibrary,backButtonRef]);
+
+  useEffect(()=>{
+    if(printPreviewOpen&&printPreviewHtml){
+      if(!coordinatedPrintPreviewOpen){
+        if(!printPreviewWasOpenRef.current){
+          printPreviewWasOpenRef.current=true;
+          focusInvoiceDialog(printPreviewDialogRef.current,"[data-invoice-preview-initial-focus]");
+        }
+        const handleKeyDown=event=>{
+          if(coordinatedPrintPreviewWasOpenRef.current)return;
+          handleInvoiceDialogKeyDown(event,printPreviewDialogRef.current,()=>closeActualPrintPreviewRef.current?.());
+        };
+        window.addEventListener("keydown",handleKeyDown);
+        return ()=>window.removeEventListener("keydown",handleKeyDown);
+      }
+      return undefined;
+    }
+    if(printPreviewWasOpenRef.current){
+      printPreviewWasOpenRef.current=false;
+      restoreInvoiceDialogFocus(printPreviewOpenerRef.current,backButtonRef?.current);
+      printPreviewOpenerRef.current=null;
+    }
+  },[printPreviewOpen,printPreviewHtml,coordinatedPrintPreviewOpen,backButtonRef]);
+
+  useEffect(()=>{
+    if(coordinatedPrintPreviewOpen&&coordinatedPrintPreviewHtml){
+      coordinatedPrintPreviewWasOpenRef.current=true;
+      focusInvoiceDialog(coordinatedPrintPreviewDialogRef.current,"[data-invoice-coordinated-preview-initial-focus]");
+      const handleKeyDown=event=>handleInvoiceDialogKeyDown(
+        event,coordinatedPrintPreviewDialogRef.current,()=>closeCoordinatedPrintPreviewRef.current?.()
+      );
+      window.addEventListener("keydown",handleKeyDown);
+      return ()=>window.removeEventListener("keydown",handleKeyDown);
+    }
+    if(coordinatedPrintPreviewWasOpenRef.current){
+      coordinatedPrintPreviewWasOpenRef.current=false;
+      restoreInvoiceDialogFocus(coordinatedPrintPreviewOpenerRef.current,printPreviewDialogRef.current);
+      coordinatedPrintPreviewOpenerRef.current=null;
+    }
+  },[coordinatedPrintPreviewOpen,coordinatedPrintPreviewHtml]);
+
   useEffect(()=>{
     const updateCanvasScale=()=>{
       const isMobile=window.matchMedia?window.matchMedia("(max-width: 760px)").matches:window.innerWidth<=760;
@@ -2653,8 +2729,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
 
   return (
-    <div className="invoice-builder-overlay" role="dialog" aria-modal="true" aria-label="Custom invoice print builder">
-      <div className="invoice-builder-app" aria-busy={saving||uploading||htmlImporting||elementImageLoading} inert={saving||uploading||htmlImporting||elementImageLoading}>
+    <div className="invoice-builder-overlay" role="dialog" aria-modal={!showTemplateLibrary&&!printPreviewOpen&&!coordinatedPrintPreviewOpen} aria-label="Custom invoice print builder">
+      <div className="invoice-builder-app" aria-busy={saving||uploading||htmlImporting||elementImageLoading} inert={saving||uploading||htmlImporting||elementImageLoading||showTemplateLibrary||printPreviewOpen||coordinatedPrintPreviewOpen}>
         <header className="invoice-builder-topbar">
           <div className="invoice-builder-brand">
             <button ref={backButtonRef} type="button" className="btn btn-light border" onClick={onClose} disabled={saving||uploading||htmlImporting||elementImageLoading} title={saving?"Wait for the invoice design to finish saving":uploading?"Wait for the design to finish importing":htmlImporting?"Wait for HTML conversion to finish":elementImageLoading?"Wait for the image to finish reading":"Return to invoice settings"}><i className="bi bi-arrow-left me-1"></i>Back</button>
@@ -3595,7 +3671,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
           <div><strong>{activeTemplate.blocks.length} / {activeTemplate.elementLimit||80} elements used</strong><span> · Your existing invoice data and calculations stay unchanged.</span></div>
         </footer>
       </div>
-      {showTemplateLibrary&&<div className="invoice-builder-template-modal" role="dialog" aria-modal="true" aria-label="Professional invoice templates">
+      {showTemplateLibrary&&<div ref={templateDialogRef} className="invoice-builder-template-modal" role="dialog" aria-modal="true" aria-label="Professional invoice templates" tabIndex={-1}>
         <div className="invoice-builder-template-dialog">
           <header className="invoice-builder-template-header">
             <div>
@@ -3612,7 +3688,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
           <div className="invoice-builder-template-filters">
             <label className="invoice-builder-template-search">
               <i className="bi bi-search" aria-hidden="true"/>
-              <input type="search" value={templateSearch} onChange={event=>setTemplateSearch(event.target.value)} placeholder="Search by business type or design" aria-label="Search invoice templates"/>
+              <input type="search" data-invoice-template-search="true" value={templateSearch} onChange={event=>setTemplateSearch(event.target.value)} placeholder="Search by business type or design" aria-label="Search invoice templates"/>
               {templateSearch&&<button type="button" onClick={()=>setTemplateSearch("")} aria-label="Clear search"><i className="bi bi-x-lg"/></button>}
             </label>
             <div className="invoice-builder-template-categories" role="group" aria-label="Filter templates by industry">
@@ -3690,14 +3766,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         </div>
       </div>}
       {printPreviewOpen&&printPreviewHtml&&(
-        <div className="invoice-builder-print-preview" role="dialog" aria-modal={!coordinatedPrintPreviewOpen} aria-hidden={coordinatedPrintPreviewOpen} aria-label={printPreviewIsSample?"Sample invoice print preview":"Actual invoice print preview"}>
+        <div ref={printPreviewDialogRef} className="invoice-builder-print-preview" role="dialog" aria-modal={!coordinatedPrintPreviewOpen} aria-hidden={coordinatedPrintPreviewOpen} inert={coordinatedPrintPreviewOpen} aria-label={printPreviewIsSample?"Sample invoice print preview":"Actual invoice print preview"} tabIndex={-1}>
           <div className="invoice-builder-print-preview-dialog">
             <header className="invoice-builder-print-preview-header">
               <div>
                 <strong>{printPreviewIsSample?"Sample print preview":"Actual print preview"}</strong>
                 <small>{printPreviewIsSample?"Example customer, item and payment details are used. This sample is not saved and does not create an invoice.":"This uses your current design edits and the selected saved invoice. Nothing is saved or changed."}</small>
               </div>
-              <button type="button" className="btn btn-light border" onClick={closeActualPrintPreview} aria-label="Close print preview"><i className="bi bi-x-lg"/></button>
+              <button type="button" className="btn btn-light border" data-invoice-preview-initial-focus="true" onClick={closeActualPrintPreview} aria-label="Close print preview"><i className="bi bi-x-lg"/></button>
             </header>
             <nav className="invoice-builder-print-preview-mobile-nav" aria-label="Print preview views">
               <button
@@ -3996,14 +4072,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         </div>
       )}
       {coordinatedPrintPreviewOpen&&coordinatedPrintPreviewHtml&&(
-        <div className="invoice-builder-print-preview invoice-builder-coordinated-print-preview" role="dialog" aria-modal="true" aria-label="Proposed invoice print preview">
+        <div ref={coordinatedPrintPreviewDialogRef} className="invoice-builder-print-preview invoice-builder-coordinated-print-preview" role="dialog" aria-modal="true" aria-label="Proposed invoice print preview" tabIndex={-1}>
           <div className="invoice-builder-print-preview-dialog">
             <header className="invoice-builder-print-preview-header">
               <div>
                 <strong>Proposed invoice preview</strong>
                 <small>This uses the suggested layout with the same invoice data. It is temporary; your saved design and invoice values are unchanged.</small>
               </div>
-              <button type="button" className="btn btn-light border" onClick={closeCoordinatedPrintPreview} aria-label="Close proposed invoice preview"><i className="bi bi-x-lg"/></button>
+              <button type="button" className="btn btn-light border" data-invoice-coordinated-preview-initial-focus="true" onClick={closeCoordinatedPrintPreview} aria-label="Close proposed invoice preview"><i className="bi bi-x-lg"/></button>
             </header>
             <div className="invoice-builder-proposed-preview-content">
               <iframe

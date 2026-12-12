@@ -69,6 +69,21 @@ function Clients() {
   const [clientsLoadError,setClientsLoadError]=useState("");
   const [formSaving,setFormSaving]=useState(false);
   const [formError,setFormError]=useState("");
+  const customerSaveStatusRef=useRef(null);
+
+  useEffect(()=>{
+    if(!showModal||!formSaving)return undefined;
+    const preventLeaving=event=>{
+      event.preventDefault();
+      event.returnValue="";
+    };
+    window.addEventListener("beforeunload",preventLeaving);
+    return ()=>window.removeEventListener("beforeunload",preventLeaving);
+  },[showModal,formSaving]);
+
+  useEffect(()=>{
+    if(showModal&&formSaving)customerSaveStatusRef.current?.focus();
+  },[showModal,formSaving]);
   const [pageMessage,setPageMessage]=useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
@@ -578,6 +593,10 @@ function Clients() {
 
   const handleCustomerModalKeyDown = event => {
     if (event.key === "Escape") {
+      if(formSaving){
+        event.preventDefault();
+        return;
+      }
       if (!formSettingsOpen) {
         event.preventDefault();
         setShowModal(false);
@@ -589,7 +608,7 @@ function Clients() {
 
     const focusable = Array.from(event.currentTarget.querySelectorAll(
       'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    )).filter(element => element.getClientRects().length > 0);
+    )).filter(element => element.getClientRects().length > 0&&!element.closest("[inert]"));
     if (!focusable.length) {
       event.preventDefault();
       return;
@@ -1115,13 +1134,14 @@ function Clients() {
                     <button
                       type="button"
                       className="btn-close"
-                      onClick={() => {setShowModal(false);setFormError("");}}
+                      onClick={() => {if(!formSaving){setShowModal(false);setFormError("");}}}
                       aria-label="Close"
+                      disabled={formSaving}
                     ></button>
                   </div>
 
                   {formError&&<div className="alert alert-danger mx-3 mt-3 mb-0" role="alert">{formError}</div>}
-                  <form className="customer-form-workspace" onSubmit={editingClient?handleUpdateClient:handleAddClient}>
+                  <form className="customer-form-workspace" aria-busy={formSaving} inert={formSaving} onSubmit={editingClient?handleUpdateClient:handleAddClient}>
                     <div className="modal-body p-3 customer-a4-sheet-body client-form-body">
                       <div className="customer-paper-intro">
                         <div className="customer-paper-instruction"><strong>Start with the customer name.</strong> Only complete the information you have. You can add or update the rest later.</div>
@@ -1149,12 +1169,30 @@ function Clients() {
                       })}
                     </div>
                     <div className="modal-footer bg-white p-3 border-top sticky-bottom">
-                      <button type="button" className="btn btn-light border" onClick={()=>{setShowModal(false);setFormError("");}}>Cancel</button>
+                      <button type="button" className="btn btn-light border" onClick={()=>{if(!formSaving){setShowModal(false);setFormError("");}}} disabled={formSaving}>Cancel</button>
                       <button type="submit" className="btn btn-primary px-4" disabled={formSaving||clientFormConfig.loading}>
                         {formSaving?<><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving...</>:(editingClient?"Save changes":"Add customer")}
                       </button>
                     </div>
                   </form>
+                  {formSaving&&(
+                    <div className="customer-form-saving-shield">
+                      <div
+                        ref={customerSaveStatusRef}
+                        className="customer-form-saving-status"
+                        data-customer-saving-focus="true"
+                        tabIndex="0"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <span className="spinner-border text-primary" aria-hidden="true"></span>
+                        <span>
+                          <strong>{editingClient?"Saving customer changes":"Adding customer"}</strong>
+                          <small>Please keep this window open while the customer is being saved.</small>
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                 </div>
               </div>

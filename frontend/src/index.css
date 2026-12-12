@@ -8707,3 +8707,42 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
     min-height:44px;
   }
 }
+
+/* Keep the customer form stable and protected while its save request is active. */
+.customer-form-modal{position:relative}
+.customer-form-saving-shield{
+  position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;
+  padding:20px;background:rgba(15,23,42,.30);backdrop-filter:blur(2px)
+}
+.customer-form-saving-status{
+  display:flex;align-items:center;gap:13px;max-width:min(100%,390px);
+  padding:17px 20px;border:1px solid #dce4ed;border-radius:12px;
+  background:#fff;box-shadow:0 18px 55px rgba(15,23,42,.18)
+}
+.customer-form-saving-status>span:last-child{display:flex;flex-direction:column;gap:4px;min-width:0}
+.customer-form-saving-status strong{color:#26394f;font-size:13px;font-weight:800}
+.customer-form-saving-status small{color:#718197;font-size:11px;line-height:1.45}
+.customer-form-saving-status:focus{outline:3px solid #2563eb;outline-offset:3px}
+
+/* Full-screen customer forms must clear phone cut-outs and gesture areas. */
+@media(max-width:767.98px){
+  .customer-form-modal>.modal-header{
+    padding-top:calc(12px + env(safe-area-inset-top, 0px))!important;
+    padding-right:calc(12px + env(safe-area-inset-right, 0px))!important;
+    padding-left:calc(12px + env(safe-area-inset-left, 0px))!important
+  }
+  .customer-form-modal .modal-header .btn-close{min-width:44px;min-height:44px}
+  .customer-form-workspace .customer-a4-sheet-body{
+    padding-right:calc(14px + env(safe-area-inset-right, 0px))!important;
+    padding-left:calc(14px + env(safe-area-inset-left, 0px))!important
+  }
+  .customer-form-workspace>.modal-footer{
+    display:flex;flex-wrap:wrap;gap:8px;
+    padding-right:calc(12px + env(safe-area-inset-right, 0px))!important;
+    padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px))!important;
+    padding-left:calc(12px + env(safe-area-inset-left, 0px))!important
+  }
+  .customer-form-workspace>.modal-footer>.btn{
+    flex:1 1 120px;min-height:44px
+  }
+}

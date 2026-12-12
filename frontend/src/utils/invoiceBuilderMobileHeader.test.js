@@ -73,3 +73,10 @@ test("mobile actual print preview header and footer clear the notch and home-ind
   assert.ok(mobileShell.includes("padding-top:calc(10px + env(safe-area-inset-top, 0px));"));
   assert.ok(mobileShell.includes("padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px));"));
 });
+
+test("the invoice builder cannot leave while a background file is being uploaded and scanned",()=>{
+  assert.ok(builder.includes('disabled={saving||uploading}'));
+  assert.ok(builder.includes('uploading?"Wait for the design to finish importing":"Return to invoice settings"'));
+  assert.ok(builder.includes("setUploading(true);"));
+  assert.ok(builder.includes("setUploading(false);"));
+});

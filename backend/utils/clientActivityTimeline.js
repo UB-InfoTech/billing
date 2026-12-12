@@ -23,7 +23,7 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
    dueAt:validDate(entry.dueAt),
    canUpdateStatus:Boolean(entry.canUpdateStatus),
    dealId:entry.dealId?String(entry.dealId):"",
-   relatedOrderId:entry.relatedOrderId?String(entry.relatedOrderId):"
+   relatedOrderId:entry.relatedOrderId?String(entry.relatedOrderId):""
   });
  };
  if(client?.createdAt)add({

@@ -45,6 +45,14 @@ test("short mobile landscape screens compact fixed navigation without removing s
   assert.ok(compact.includes("min-height: 38px;"));
 });
 
+test("closing the mobile drawer restores focus to a visible control after a desktop resize",()=>{
+  assert.ok(navbar.includes('const desktopNow=window.matchMedia?.("(min-width: 992px)").matches||false;'));
+  assert.ok(navbar.includes('sidebar?.querySelector(".sidebar-nav-link.active")||sidebar?.querySelector(".sidebar-nav-link")'));
+  assert.ok(navbar.includes(":mobileToggle;"));
+  assert.ok(navbar.includes("focusTarget.getClientRects().length>0"));
+  assert.ok(navbar.includes("focusTarget.focus();"));
+});
+
 test("the mobile navigation drawer closes when the viewport changes to desktop width",()=>{
   assert.ok(navbar.includes('window.matchMedia("(min-width: 992px)")'));
   assert.ok(navbar.includes("if(event.matches)setMobileOpen(false);"));

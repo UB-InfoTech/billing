@@ -159,7 +159,11 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
     return()=>{
       document.body.style.overflow=previousOverflow;
       window.removeEventListener("keydown",handleKeyDown);
-      mobileToggle?.focus();
+      const desktopNow=window.matchMedia?.("(min-width: 992px)").matches||false;
+      const focusTarget=desktopNow
+        ?sidebar?.querySelector(".sidebar-nav-link.active")||sidebar?.querySelector(".sidebar-nav-link")
+        :mobileToggle;
+      if(focusTarget&&focusTarget.getClientRects().length>0)focusTarget.focus();
     };
   },[mobileOpen,setMobileOpen]);
 

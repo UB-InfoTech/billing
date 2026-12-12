@@ -180,7 +180,7 @@ test("collection reminders cannot be created for paid, cancelled, unrelated or p
 
 test("customer billing offers collection reminders and links saved tasks to the existing follow-up list",()=>{
  assert.ok(panel.includes('apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities"'));
- assert.ok(panel.includes('type:"follow_up"'));
+ assert.ok(panel.includes("buildClientCollectionReminder(item,collectionReminderDueAt)"));
  assert.ok(panel.includes("Save reminder"));
  assert.ok(panel.includes("No message has been sent to the customer."));
  assert.ok(panel.includes('navigate("/follow-ups")'));

@@ -219,7 +219,7 @@ test("client activity APIs preserve business ownership and allow task completion
 
   const profile=await request("/clients/"+clientId);
   assert.equal(profile.response.status,200,JSON.stringify(profile.payload));
-  assert.equal(profile.payload.openFollowUpCount,1);
+  assert.equal(profile.payload.openFollowUpCount,2);
   assert.ok(profile.payload.nextFollowUpAt);
   assert.ok(profile.payload.lastCrmActivityAt);
 

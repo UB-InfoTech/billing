@@ -1673,19 +1673,13 @@ const styles = {
         :0;
     const viewingPaymentStatus=viewingOrder?.paymentStatus
         ||(viewingInvoiceDue<=0?"Paid":viewingInvoicePaid>0?"Partly paid":"Unpaid");
-    const invoiceDetailSummary=useMemo(()=>buildInvoiceReviewSummary({
+    const invoiceDetailSummary=buildInvoiceReviewSummary({
         customer:viewingClient,
         payments:invoiceDetailPayments,
         paidAmount:viewingInvoicePaid,
         creditAppliedAmount:viewingOrder?.creditAppliedAmount,
         dueAmount:viewingInvoiceDue
-    }),[
-        viewingClient,
-        invoiceDetailPayments,
-        viewingInvoicePaid,
-        viewingOrder?.creditAppliedAmount,
-        viewingInvoiceDue
-    ]);
+    });
     const formatInvoiceWorkspaceMoney=value=>{
         const amount=Number(value||0);
         return "₹"+(Number.isFinite(amount)?amount:0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});

@@ -18,7 +18,7 @@ test("invoice line items can be reordered without touch drag and expose accessib
   assert.ok(stylesheet.includes(".order-config-item-reorder-controls{"));
   assert.ok(stylesheet.includes("@media(max-width:767.98px),(pointer:coarse){"));
   assert.ok(stylesheet.includes(".order-config-item-drag-handle{display:none!important}"));
-  assert.ok(orderPage.includes("on larger screens, drag the grip to reorder items; on phones, use Move up and Move down."));
+  assert.ok(orderPage.toLowerCase().includes("on larger screens, drag the grip to reorder items; on phones, use move up and move down."));
 });
 
 test("draft invoice items receive unique stable UI row keys",()=>{

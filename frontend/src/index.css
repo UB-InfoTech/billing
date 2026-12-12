@@ -8518,3 +8518,4 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
   .order-config-item-drag-handle{display:none!important}
   .order-config-item-reorder-controls .btn{width:40px;height:40px;min-width:40px}
 }
+.order-config-item-reorder-hint{font-size:11px;line-height:1.4;color:#6b7787!important}

@@ -2689,6 +2689,11 @@ const styles = {
                                                                         </button>
                                                                     )}
                                                                 </div>
+                                                                {subOrders.length>1&&(
+                                                                    <small className="order-config-item-reorder-hint text-muted d-block mb-2">
+                                                                        On larger screens, drag the grip to reorder items; on phones, use Move up and Move down.
+                                                                    </small>
+                                                                )}
                                                                 {itemSections.map(section=>(
                                                                     <section className="invoice-item-section" key={section.key}>
                                                                         <div className="invoice-item-section-heading">{section.label}</div>

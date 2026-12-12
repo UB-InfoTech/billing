@@ -96,3 +96,10 @@ test("the first keyboard stop can skip navigation and reach the focusable main l
   assert.ok(styles.includes(".app-skip-link:focus-visible{"));
   assert.ok(styles.includes("top:calc(8px + var(--mobile-safe-top));"));
 });
+
+
+test("the page finder has an explicit accessible name and announces an empty result",()=>{
+  assert.ok(navbar.includes('id="ux-sidebar-page-search"'));
+  assert.ok(navbar.includes('aria-label="Find a page"'));
+  assert.ok(navbar.includes('className="ux-sidebar-no-results" role="status" aria-live="polite" aria-atomic="true"'));
+});

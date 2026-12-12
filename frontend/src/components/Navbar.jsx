@@ -302,6 +302,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
                   value={pageSearch}
                   onChange={event=>setPageSearch(event.target.value)}
                   placeholder="Find a page"
+                  aria-label="Find a page"
                   autoComplete="off"
                 />
                 {pageSearch&&<button type="button" onClick={()=>setPageSearch("")} aria-label="Clear page search"><i className="bi bi-x"/></button>}
@@ -328,7 +329,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
                   </section>
                 ))}
                 {!filteredSections.length&&(
-                  <div className="ux-sidebar-no-results">
+                  <div className="ux-sidebar-no-results" role="status" aria-live="polite" aria-atomic="true">
                     No pages match “{pageSearch}”.
                     <button type="button" onClick={()=>setPageSearch("")}>Clear search</button>
                   </div>

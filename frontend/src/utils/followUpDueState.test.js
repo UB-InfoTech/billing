@@ -17,7 +17,7 @@ test("completed, undated and cancelled follow-ups keep safe states",()=>{
 });
 
 test("follow-up due states respect local midnight and the next day boundary",()=>{
- const now=new Date(2026,11,12,23,59,59,999);
- assert.equal(getFollowUpDueState({status:"open",dueAt:new Date(2026,11,13,0,0,0)},now),"today");
- assert.equal(getFollowUpDueState({status:"open",dueAt:new Date(2026,11,13,0,0,0,1)},now),"upcoming");
+ const now=new Date(2026,11,12,23,59,59,0);
+ assert.equal(getFollowUpDueState({status:"open",dueAt:new Date(2026,11,12,23,59,59,500)},now),"today");
+ assert.equal(getFollowUpDueState({status:"open",dueAt:new Date(2026,11,13,0,0,0)},now),"upcoming");
 });

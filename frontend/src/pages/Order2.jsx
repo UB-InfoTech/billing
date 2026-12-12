@@ -269,6 +269,16 @@ function Order2() {
     const [ordersMessage,setOrdersMessage]=useState("");
     const [invoiceFormError,setInvoiceFormError]=useState("");
     const [orderSubmitting, setOrderSubmitting] = useState(false);
+
+    useEffect(()=>{
+        if(!showModal||!orderSubmitting)return undefined;
+        const preventLeaving=event=>{
+            event.preventDefault();
+            event.returnValue="";
+        };
+        window.addEventListener("beforeunload",preventLeaving);
+        return ()=>window.removeEventListener("beforeunload",preventLeaving);
+    },[showModal,orderSubmitting]);
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage] = useState(10);
     // const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
@@ -2525,7 +2535,7 @@ const styles = {
             {showModal && (
                 <div className="modal show d-block invoice-modal-backdrop" tabIndex="-1" role="dialog" aria-modal="true" aria-labelledby="invoice-modal-title">
                     <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable invoice-a4-dialog">
-                        <div className="modal-content invoice-create-modal border-0" ref={modalRef}>
+                        <div className="modal-content invoice-create-modal border-0" ref={modalRef} aria-busy={orderSubmitting} inert={orderSubmitting}>
                             <div className="modal-header invoice-create-header p-4">
                                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 w-100">
                                     <div className="d-flex align-items-center gap-2">
@@ -2844,6 +2854,17 @@ const styles = {
                                 </form>
                             </div>
                         </div>
+                        {orderSubmitting&&(
+                            <div className="invoice-submission-shield" role="status" aria-live="polite">
+                                <div>
+                                    <span className="spinner-border text-primary" aria-hidden="true"></span>
+                                    <span>
+                                        <strong>Saving invoice</strong>
+                                        <small>Please keep this window open while your invoice is being saved.</small>
+                                    </span>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

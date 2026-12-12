@@ -8393,3 +8393,70 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
  .invoice-review-settlement-stats>div{min-height:0}
  .invoice-review-account-values{grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* ---------- Live balance preview while recording an invoice payment ---------- */
+.invoice-payment-full-due{
+  display:inline-flex;
+  align-items:center;
+  min-height:30px;
+  padding:4px 0;
+  margin-top:5px;
+  border:0;
+  background:transparent;
+  color:#25649f;
+  font-size:11px;
+  font-weight:750;
+  text-align:left;
+}
+.invoice-payment-full-due:hover:not(:disabled){color:#164c80;text-decoration:underline}
+.invoice-payment-full-due:focus-visible{outline:2px solid #6ea6df;outline-offset:3px;border-radius:4px}
+.invoice-payment-full-due:disabled{color:#96a3b2;cursor:not-allowed}
+.invoice-payment-preview{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  padding:12px 14px;
+  margin-top:12px;
+  border:1px solid #e0e8f0;
+  border-radius:10px;
+  background:#f7f9fc;
+}
+.invoice-payment-preview-balance{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  flex:none;
+}
+.invoice-payment-preview-balance span{
+  color:#728298;
+  font-size:10px;
+  font-weight:750;
+}
+.invoice-payment-preview-balance strong{
+  color:#2c435c;
+  font-size:18px;
+  font-weight:850;
+  font-variant-numeric:tabular-nums;
+}
+.invoice-payment-preview-copy{
+  color:#718096;
+  font-size:11px;
+  line-height:1.5;
+  text-align:right;
+}
+.invoice-payment-preview.is-partial{border-color:#dce7f1;background:#f7faff}
+.invoice-payment-preview.is-settled{border-color:#cfe8da;background:#f3fbf6}
+.invoice-payment-preview.is-settled .invoice-payment-preview-balance strong,
+.invoice-payment-preview.is-settled .invoice-payment-preview-copy{color:#18794e}
+.invoice-payment-preview.is-overpayment{border-color:#f0d0cc;background:#fff7f5}
+.invoice-payment-preview.is-overpayment .invoice-payment-preview-balance strong,
+.invoice-payment-preview.is-overpayment .invoice-payment-preview-copy{color:#a43f34}
+@media(max-width:575.98px){
+  .invoice-payment-preview{align-items:flex-start;flex-direction:column;gap:5px;padding:11px 12px}
+  .invoice-payment-preview-copy{text-align:left}
+}
+@media(prefers-reduced-motion:reduce){
+  .invoice-payment-preview{transition:none}
+}

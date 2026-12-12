@@ -37,6 +37,7 @@ import {getInvoiceItemValidationIssue,getInvoiceItemLiveIssue,isUnchangedExistin
 import {createInvoiceItemRowKey,ensureInvoiceItemRowKeys,stripInvoiceItemRowKey} from "../utils/invoiceItemRowKeys.js";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 import {buildInvoiceReviewSummary} from "../utils/invoiceReviewSummary.js";
+import {getInvoicePaymentPreview} from "../utils/invoicePaymentPreview.js";
 
 function Order2() {
     const navigate=useNavigate();
@@ -1086,6 +1087,11 @@ function Order2() {
         paymentFormConfig.fields,
         syncConfiguredCustomFields(values,paymentFormConfig.fields)
     );
+
+    const paymentEntryPreview=getInvoicePaymentPreview({
+        dueAmount:editingOrder?.dueAmount,
+        enteredAmount:newPayment.amount
+    });
 
     const addPayment = async (orderId) => {
         const amount = Number(newPayment.amount);
@@ -3020,6 +3026,15 @@ const styles = {
                                                     required
                                                 />
                                                 <div id="payment-amount-help" className="form-text">Cannot exceed the current due balance.</div>
+                                                <button
+                                                    type="button"
+                                                    className="invoice-payment-full-due"
+                                                    onClick={()=>{setPaymentFeedback(null);setNewPayment(prev=>preparedPaymentValues({...prev,amount:paymentEntryPreview.dueAmount.toFixed(2)}));}}
+                                                    disabled={paymentSubmitting||editingOrder?.status==="Cancelled"||paymentEntryPreview.dueAmount<=0}
+                                                >
+                                                    <i className="bi bi-arrow-down-circle me-1" aria-hidden="true"></i>
+                                                    Use full due · {formatInvoiceWorkspaceMoney(paymentEntryPreview.dueAmount)}
+                                                </button>
                                             </div>
                                             <div className="col-12 col-md-4">
                                                 <label htmlFor="payment-method" className="form-label">Payment method</label>
@@ -3038,6 +3053,22 @@ const styles = {
                                             <div className="col-12 col-md-4">
                                                 <label htmlFor="payment-date" className="form-label">Date received</label>
                                                 <input id="payment-date" type="date" className="form-control" value={newPayment.paymentDate || ""} onChange={(e) => {setPaymentFeedback(null);setNewPayment(prev => preparedPaymentValues({ ...prev, paymentDate: e.target.value }));}} disabled={paymentSubmitting} required />
+                                            </div>
+                                        </div>
+                                        <div
+                                            className={"invoice-payment-preview is-"+paymentEntryPreview.status}
+                                            role={paymentEntryPreview.isOverpayment?"alert":"status"}
+                                            aria-live="polite"
+                                        >
+                                            <div className="invoice-payment-preview-balance">
+                                                <span>Balance after this payment</span>
+                                                <strong>{formatInvoiceWorkspaceMoney(paymentEntryPreview.remainingDue)}</strong>
+                                            </div>
+                                            <div className="invoice-payment-preview-copy">
+                                                {paymentEntryPreview.status==="empty"&&"Enter an amount to preview the remaining invoice balance."}
+                                                {paymentEntryPreview.status==="partial"&&"After this payment, this amount will still be outstanding."}
+                                                {paymentEntryPreview.status==="settled"&&"This payment will settle the invoice in full."}
+                                                {paymentEntryPreview.status==="overpayment"&&"This is "+formatInvoiceWorkspaceMoney(paymentEntryPreview.overpaymentAmount)+" more than the outstanding balance. Reduce the amount before recording it."}
                                             </div>
                                         </div>
                                         {paymentFormConfig.loading
@@ -3061,7 +3092,7 @@ const styles = {
                                         {editingOrder?.status==="Cancelled"&&(
                                             <div className="alert alert-warning mt-3 mb-0" role="note">This invoice is cancelled. Change its status before recording another payment.</div>
                                         )}
-                                        <button type="button" className="btn btn-primary mt-3" disabled={paymentSubmitting||editingOrder?.status==="Cancelled"||Number(editingOrder?.dueAmount || 0) <= 0 || !newPayment.amount || !newPayment.paymentDate} onClick={() => addPayment(editingOrder._id)}>
+                                        <button type="button" className="btn btn-primary mt-3" disabled={paymentSubmitting||editingOrder?.status==="Cancelled"||Number(editingOrder?.dueAmount || 0) <= 0 || !newPayment.amount || !newPayment.paymentDate || paymentEntryPreview.isOverpayment} onClick={() => addPayment(editingOrder._id)}>
                                             {paymentSubmitting?<><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving payment…</>:"Record payment"}
                                         </button>
                                     </section>

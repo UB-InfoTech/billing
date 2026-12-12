@@ -17,6 +17,12 @@ export default function Layout(){
 
   return(
     <div className={`app-layout ${collapsed?"sidebar-is-collapsed":""}`}>
+      <a
+        className="app-skip-link"
+        href="#app-main-content"
+        inert={mobileOpen}
+        aria-hidden={mobileOpen}
+      >Skip to main content</a>
       <Navbar
         collapsed={collapsed}
         setCollapsed={handleCollapsedChange}

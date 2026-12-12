@@ -82,3 +82,17 @@ test("drawer links and persistent mobile quick links use the page-change focus h
   assert.ok(navbar.includes('className="sidebar-mobile-close btn btn-sm" onClick={closeMobile} aria-label="Close navigation"'));
   assert.ok(navbar.includes('focusMainAfterNavigationRef.current=true;\n    navigate("/orders?action=new");'));
 });
+
+test("the first keyboard stop can skip navigation and reach the focusable main landmark",()=>{
+  const layout=readFileSync(new URL("../Layout.jsx",import.meta.url),"utf8");
+  const styles=readFileSync(new URL("../responsive.css",import.meta.url),"utf8");
+  const link=layout.indexOf('className="app-skip-link"');
+  const navbarStart=layout.indexOf("<Navbar");
+  assert.ok(link>=0&&link<navbarStart);
+  assert.ok(layout.includes('href="#app-main-content"'));
+  assert.ok(layout.includes("inert={mobileOpen}"));
+  assert.ok(layout.includes('id="app-main-content"'));
+  assert.ok(layout.includes("tabIndex={-1}"));
+  assert.ok(styles.includes(".app-skip-link:focus-visible{"));
+  assert.ok(styles.includes("top:calc(8px + var(--mobile-safe-top));"));
+});

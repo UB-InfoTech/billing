@@ -1358,3 +1358,17 @@ svg {
     padding-bottom: calc(7px + env(safe-area-inset-bottom));
   }
 }
+
+
+/* Let keyboard users bypass the full navigation without adding a visible mobile control. */
+.app-skip-link{
+  position:fixed;top:calc(-56px - var(--mobile-safe-top));left:12px;z-index:1205;
+  display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;
+  border-radius:0 0 9px 9px;background:#173d63;color:#fff;
+  box-shadow:0 5px 16px rgba(15,35,56,.18);font-size:12px;font-weight:750;
+  text-decoration:none;transition:top .16s ease;
+}
+.app-skip-link:focus-visible{
+  top:calc(8px + var(--mobile-safe-top));color:#fff;
+  outline:3px solid #9bc8ef;outline-offset:2px;
+}

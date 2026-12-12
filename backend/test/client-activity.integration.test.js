@@ -184,6 +184,26 @@ test("client activity APIs preserve business ownership and allow task completion
   });
   assert.equal(reopenSettledReminder.response.status,409,JSON.stringify(reopenSettledReminder.payload));
   assert.equal(reopenSettledReminder.payload.activity.completionReason,"invoice_paid");
+
+  const reverseSettledPayment=await request(
+   "/order/orders/"+invoiceId+"/payments/"+finalPayment.payload.payment._id,
+   {method:"DELETE"}
+  );
+  assert.equal(reverseSettledPayment.response.status,200,JSON.stringify(reverseSettledPayment.payload));
+  assert.equal(reverseSettledPayment.payload.order.dueAmount,60);
+  const reopenedAfterPaymentReversal=await request("/clients/follow-ups?status=open&bucket=all");
+  assert.equal(reopenedAfterPaymentReversal.response.status,200,JSON.stringify(reopenedAfterPaymentReversal.payload));
+  const reopenedReminder=reopenedAfterPaymentReversal.payload.activities.find(item=>String(item._id)===String(createCollectionReminder.payload._id));
+  assert.ok(reopenedReminder,"the reminder should return to open when a payment reversal restores an outstanding balance");
+  assert.equal(reopenedReminder.linkedInvoice.dueAmount,60);
+  assert.equal(reopenedReminder.completionReason,null);
+  const manualTaskAfterPaymentReversal=reopenedAfterPaymentReversal.payload.activities.find(item=>String(item._id)===String(createTask.payload._id));
+  assert.ok(manualTaskAfterPaymentReversal,"ordinary customer tasks must remain open and user-managed");
+  assert.equal(manualTaskAfterPaymentReversal.status,"open");
+  const billingAfterPaymentReversal=await request("/clients/"+clientId+"/transactions");
+  const reversedInvoiceRow=billingAfterPaymentReversal.payload.find(item=>item.type==="Invoice"&&String(item.orderId)===String(invoiceId));
+  assert.equal(String(reversedInvoiceRow.collectionReminder._id),String(createCollectionReminder.payload._id));
+
   const wrongCustomerLink=await request("/clients/"+otherClientId+"/activities",{
    method:"POST",body:{type:"follow_up",subject:"Wrong invoice link",relatedOrderId:invoiceId}
   });
@@ -249,6 +269,16 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.ok(cancelledReminderResult);
   assert.equal(cancelledReminderResult.completionReason,"invoice_cancelled");
   assert.equal(cancelledReminderResult.linkedInvoice.status,"Cancelled");
+  const reactivateInvoice=await request("/order/orders/"+cancelledInvoice._id+"/upd",{
+   method:"PATCH",body:{status:"Pending"}
+  });
+  assert.equal(reactivateInvoice.response.status,200,JSON.stringify(reactivateInvoice.payload));
+  const reopenedAfterInvoiceReactivation=await request("/clients/follow-ups?status=open&bucket=all");
+  const reactivatedReminder=reopenedAfterInvoiceReactivation.payload.activities.find(item=>String(item._id)===String(cancelledReminder.payload._id));
+  assert.ok(reactivatedReminder,"reactivating an invoice should restore its collection reminder");
+  assert.equal(reactivatedReminder.linkedInvoice.status,"Pending");
+  assert.equal(reactivatedReminder.linkedInvoice.dueAmount,75);
+  assert.equal(reactivatedReminder.completionReason,null);
 
   const hiddenNoteDelete=await request("/clients/"+clientId+"/activities/"+createNote.payload._id,{
    method:"DELETE",token:otherToken

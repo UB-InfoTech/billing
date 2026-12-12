@@ -51,20 +51,42 @@ async function syncInvoiceCollectionFollowUps(clientId, createdBy) {
   }
   const clientObjectId=new mongoose.Types.ObjectId(clientId);
   const ownerObjectId=new mongoose.Types.ObjectId(createdBy);
-  const reminderFilter={
-    clientId:clientObjectId,createdBy:ownerObjectId,type:"follow_up",
-    automationKey:"invoice_collection_reminder",status:"open",
+  const reminderBase={
+    clientId:clientObjectId,
+    createdBy:ownerObjectId,
+    type:"follow_up",
+    automationKey:"invoice_collection_reminder",
     relatedOrderId:{$type:"objectId"}
   };
-  const linkedOrderIds=await ClientActivity.distinct("relatedOrderId",reminderFilter);
-  if(!linkedOrderIds.length)return {matchedCount:0,modifiedCount:0};
+  const reminders=await ClientActivity.find({
+    ...reminderBase,
+    $or:[
+      {status:"open"},
+      {status:"completed",completionReason:{$in:["invoice_paid","invoice_cancelled"]}}
+    ]
+  }).select("_id relatedOrderId status completionReason").lean();
+  if(!reminders.length)return {matchedCount:0,modifiedCount:0};
+
+  const linkedOrderIds=[...new Map(reminders.map(reminder=>[
+    String(reminder.relatedOrderId),reminder.relatedOrderId
+  ])).values()];
   const orders=await Order.find({
-    _id:{$in:linkedOrderIds},clientId:clientObjectId,createdBy:ownerObjectId
+    _id:{$in:linkedOrderIds},
+    clientId:clientObjectId,
+    createdBy:ownerObjectId
   }).select("_id status dueAmount").lean();
   const orderMap=new Map(orders.map(order=>[String(order._id),order]));
-  const idsByReason=new Map();
-  for(const orderId of linkedOrderIds){
-    const order=orderMap.get(String(orderId));
+  const openOrderIds=new Set(
+    reminders.filter(reminder=>reminder.status==="open")
+      .map(reminder=>String(reminder.relatedOrderId))
+  );
+  const closeByReason=new Map();
+  const refreshCompletedByReason=new Map();
+  const reopenIds=[];
+
+  for(const reminder of reminders){
+    const orderId=String(reminder.relatedOrderId);
+    const order=orderMap.get(orderId);
     const reason=!order
       ?"invoice_unavailable"
       :order.status==="Cancelled"
@@ -72,23 +94,59 @@ async function syncInvoiceCollectionFollowUps(clientId, createdBy) {
         :Number(order.dueAmount??0)<=0
           ?"invoice_paid"
           :null;
-    if(!reason)continue;
-    if(!idsByReason.has(reason))idsByReason.set(reason,[]);
-    idsByReason.get(reason).push(orderId);
+
+    if(reason){
+      if(reminder.status==="open"){
+        if(!closeByReason.has(reason))closeByReason.set(reason,[]);
+        closeByReason.get(reason).push(reminder._id);
+      }else if(reminder.completionReason!==reason){
+        if(!refreshCompletedByReason.has(reason))refreshCompletedByReason.set(reason,[]);
+        refreshCompletedByReason.get(reason).push(reminder._id);
+      }
+      continue;
+    }
+
+    // A payment reversal or invoice reactivation restores the outstanding
+    // collection work. Never reopen a second reminder when one is already active.
+    if(reminder.status==="completed"&&
+      ["invoice_paid","invoice_cancelled"].includes(reminder.completionReason)&&
+      !openOrderIds.has(orderId)){
+      reopenIds.push(reminder._id);
+      openOrderIds.add(orderId);
+    }
   }
+
   let matchedCount=0;
   let modifiedCount=0;
   const completedAt=new Date();
-  for(const [completionReason,orderIds] of idsByReason){
+  for(const [completionReason,ids] of closeByReason){
     const result=await ClientActivity.updateMany({
-      ...reminderFilter,relatedOrderId:{$in:orderIds}
+      ...reminderBase,_id:{$in:ids},status:"open"
     },{$set:{status:"completed",completedAt,completionReason}});
+    matchedCount+=Number(result.matchedCount||0);
+    modifiedCount+=Number(result.modifiedCount||0);
+  }
+  for(const [completionReason,ids] of refreshCompletedByReason){
+    const result=await ClientActivity.updateMany({
+      ...reminderBase,_id:{$in:ids},status:"completed"
+    },{$set:{completionReason}});
+    matchedCount+=Number(result.matchedCount||0);
+    modifiedCount+=Number(result.modifiedCount||0);
+  }
+  if(reopenIds.length){
+    const result=await ClientActivity.updateMany({
+      ...reminderBase,
+      _id:{$in:reopenIds},
+      status:"completed",
+      completionReason:{$in:["invoice_paid","invoice_cancelled"]}
+    },{
+      $set:{status:"open",completedAt:null,completionReason:null}
+    });
     matchedCount+=Number(result.matchedCount||0);
     modifiedCount+=Number(result.modifiedCount||0);
   }
   return {matchedCount,modifiedCount};
 }
-
 async function syncInvoiceCollectionFollowUpsSafely(clientId,createdBy,context="a saved financial transaction"){
   try{
     return await syncInvoiceCollectionFollowUps(clientId,createdBy);

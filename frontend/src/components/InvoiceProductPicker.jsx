@@ -31,6 +31,7 @@ export default function InvoiceProductPicker({
   const [searching,setSearching]=useState(false);
   const [searchError,setSearchError]=useState("");
   const [menuPlacement,setMenuPlacement]=useState("down");
+  const [menuMaxHeight,setMenuMaxHeight]=useState(350);
 
   const selected=useMemo(()=>(
     (Array.isArray(records)?records:[]).find(record=>
@@ -70,24 +71,37 @@ export default function InvoiceProductPicker({
   useEffect(()=>{
     if(!open){
       setMenuPlacement("down");
-      return;
+      setMenuMaxHeight(350);
+      return undefined;
     }
+
     const updatePlacement=()=>{
-      const bounds=root.current?.getBoundingClientRect();
+      const bounds=input.current?.getBoundingClientRect();
       if(!bounds)return;
+      const visualViewport=window.visualViewport;
+      const viewportHeight=Math.max(0,Number(visualViewport?.height)||window.innerHeight||0);
+      const viewportOffsetTop=Number(visualViewport?.offsetTop)||0;
+      const maxHeight=Math.max(120,Math.min(350,Math.floor(viewportHeight*0.48)));
+      setMenuMaxHeight(maxHeight);
       setMenuPlacement(getInvoiceProductPickerMenuPlacement({
-        top:bounds.top,
-        bottom:bounds.bottom,
-        viewportHeight:window.innerHeight,
-        minimumMenuHeight:window.innerWidth<=767?320:350
+        top:bounds.top-viewportOffsetTop,
+        bottom:bounds.bottom-viewportOffsetTop,
+        viewportHeight,
+        minimumMenuHeight:maxHeight
       }));
     };
+
     updatePlacement();
     window.addEventListener("resize",updatePlacement);
     window.addEventListener("scroll",updatePlacement,true);
+    const visualViewport=window.visualViewport;
+    visualViewport?.addEventListener("resize",updatePlacement);
+    visualViewport?.addEventListener("scroll",updatePlacement);
     return()=>{
       window.removeEventListener("resize",updatePlacement);
       window.removeEventListener("scroll",updatePlacement,true);
+      visualViewport?.removeEventListener("resize",updatePlacement);
+      visualViewport?.removeEventListener("scroll",updatePlacement);
     };
   },[open]);
 
@@ -237,7 +251,10 @@ export default function InvoiceProductPicker({
       </div>
 
       {open&&(
-        <div className={"invoice-product-picker-menu"+(menuPlacement==="up"?" is-open-up":"")}>
+        <div
+          className={"invoice-product-picker-menu"+(menuPlacement==="up"?" is-open-up":"")}
+          style={{"--invoice-product-picker-max-height":menuMaxHeight+"px"}}
+        >
           {searching&&(
             <div className="invoice-product-picker-state" role="status" aria-live="polite">
               <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Searching products…

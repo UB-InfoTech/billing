@@ -98,3 +98,15 @@ test("the invoice form compacts sticky controls in short phone viewports without
   assert.ok(orderPage.includes("Save invoice changes"));
   assert.ok(orderPage.includes("Save invoice"));
 });
+
+test("mobile invoice item actions meet the 44-pixel touch target without relying on drag",()=>{
+  const touchRules=stylesheet.slice(stylesheet.indexOf("/* Reordering invoice lines must work without native HTML drag support. */"));
+  assert.ok(touchRules.includes(".order-config-item-drag-handle{display:none!important}"));
+  assert.ok(touchRules.includes(".order-config-item-reorder-controls .btn{width:44px;height:44px;min-width:44px}"));
+  assert.ok(touchRules.includes(".invoice-create-body .order-config-item-row .btn{min-height:44px}"));
+  assert.ok(touchRules.includes(".invoice-create-body .card-header>.btn{min-height:44px}"));
+  assert.ok(orderPage.includes('title="Move item up"'));
+  assert.ok(orderPage.includes('title="Move item down"'));
+  assert.ok(orderPage.includes('aria-label={`Remove item ${index+1}`}'));
+  assert.ok(orderPage.includes("<i className=\"bi bi-plus-lg me-1\"></i>Add item"));
+});

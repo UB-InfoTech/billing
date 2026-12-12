@@ -8550,7 +8550,9 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 }
 @media(max-width:767.98px),(pointer:coarse){
   .order-config-item-drag-handle{display:none!important}
-  .order-config-item-reorder-controls .btn{width:40px;height:40px;min-width:40px}
+  .order-config-item-reorder-controls .btn{width:44px;height:44px;min-width:44px}
+  .invoice-create-body .order-config-item-row .btn{min-height:44px}
+  .invoice-create-body .card-header>.btn{min-height:44px}
 }
 .order-config-item-reorder-hint{font-size:11px;line-height:1.4;color:#6b7787!important}
 

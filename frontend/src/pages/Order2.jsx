@@ -40,6 +40,7 @@ import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 import {buildInvoiceReviewSummary} from "../utils/invoiceReviewSummary.js";
 import {getInvoicePaymentPreview} from "../utils/invoicePaymentPreview.js";
 import {getClientInvoiceDueStatus} from "../utils/clientBilling.js";
+import {getInvoiceFollowUpDueDate,getInvoiceFollowUpEarliestDate} from "../utils/invoiceFollowUpSchedule.js";
 
 function Order2() {
     const navigate=useNavigate();
@@ -230,7 +231,7 @@ function Order2() {
     const invoiceLedgerRequestRef=useRef(0);
     const [invoiceCommunicationFeedback,setInvoiceCommunicationFeedback]=useState(null);
     const [invoiceFollowUpOpen,setInvoiceFollowUpOpen]=useState(false);
-    const [invoiceFollowUpDate,setInvoiceFollowUpDate]=useState(()=>formatDateInput(new Date(Date.now()+24*60*60*1000)));
+    const [invoiceFollowUpDate,setInvoiceFollowUpDate]=useState(()=>getInvoiceFollowUpEarliestDate());
     const [invoiceFollowUpNote,setInvoiceFollowUpNote]=useState("");
     const [invoiceFollowUpSaving,setInvoiceFollowUpSaving]=useState(false);
     const [invoiceFollowUpFeedback,setInvoiceFollowUpFeedback]=useState(null);
@@ -1037,7 +1038,7 @@ function Order2() {
         setInvoiceFollowUpFeedback(null);
         setInvoiceFollowUpOpen(false);
         setInvoiceFollowUpNote("");
-        setInvoiceFollowUpDate(formatDateInput(new Date(Date.now()+24*60*60*1000)));
+        setInvoiceFollowUpDate(getInvoiceFollowUpEarliestDate());
     },[viewingOrder?._id]);
 
     const updatePaymentField=(setter,field,value,record=null)=>{
@@ -1778,9 +1779,12 @@ const styles = {
             setInvoiceFollowUpFeedback({type:"danger",message:"Choose a date for the payment follow-up."});
             return;
         }
-        const dueDate=new Date(invoiceFollowUpDate+"T10:00:00");
-        if(Number.isNaN(dueDate.getTime())){
-            setInvoiceFollowUpFeedback({type:"danger",message:"Choose a valid follow-up date."});
+        const dueDate=getInvoiceFollowUpDueDate(invoiceFollowUpDate);
+        if(!dueDate){
+            setInvoiceFollowUpFeedback({
+                type:"danger",
+                message:"Choose a date whose 10:00 AM reminder time is still in the future."
+            });
             return;
         }
         setInvoiceFollowUpSaving(true);
@@ -2413,7 +2417,7 @@ const styles = {
                                                                     type="date"
                                                                     className="form-control"
                                                                     value={invoiceFollowUpDate}
-                                                                    min={formatDateInput(new Date())}
+                                                                    min={getInvoiceFollowUpEarliestDate()}
                                                                     onChange={event=>setInvoiceFollowUpDate(event.target.value)}
                                                                     required
                                                                 />

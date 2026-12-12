@@ -65,6 +65,8 @@ test("invoice payment follow-ups use the shared collection lifecycle and retain 
   assert.ok(orderPage.includes('automationKey:"invoice_collection_reminder"'));
   assert.ok(orderPage.includes('relatedOrderId:String(viewingOrder._id)'));
   assert.ok(orderPage.includes('dueAt:dueDate.toISOString(),'));
+  assert.ok(orderPage.includes("getInvoiceFollowUpDueDate(invoiceFollowUpDate)"));
+  assert.ok(orderPage.includes("min={getInvoiceFollowUpEarliestDate()}"));
   assert.ok(orderPage.includes("response.data?.alreadyExists"));
   assert.ok(orderPage.includes("A payment follow-up is already scheduled for this invoice."));
   assert.ok(followUpsPage.includes('navigate("/orders?openInvoice="+encodeURIComponent(item.relatedOrderId))'));

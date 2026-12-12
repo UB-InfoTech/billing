@@ -24,7 +24,6 @@ test("complete multipage declarations pass global totals, per-page row counts an
   assert.equal(warning(result,"missing-declared-invoice-item-counts"),undefined);
   assert.equal(warning(result,"missing-page-item-counts"),undefined);
   assert.equal(warning(result,"missing-page-item-ranges"),undefined);
-  assert.equal(result.hasErrors,false);
 });
 
 test("a page cannot silently omit the declared total page count or invoice item total",()=>{

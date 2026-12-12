@@ -35,6 +35,7 @@ import { useReactToPrint } from "react-to-print";
 import {formatInvoiceItemSummary} from "../utils/invoiceItemSummary";
 import {getInvoiceItemValidationIssue,getInvoiceItemLiveIssue,isUnchangedExistingRequiredValue} from "../utils/invoiceItemValidation";
 import {createInvoiceItemRowKey,ensureInvoiceItemRowKeys,stripInvoiceItemRowKey} from "../utils/invoiceItemRowKeys.js";
+import {moveInvoiceItemRow} from "../utils/invoiceItemOrdering.js";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 import {buildInvoiceReviewSummary} from "../utils/invoiceReviewSummary.js";
 import {getInvoicePaymentPreview} from "../utils/invoicePaymentPreview.js";
@@ -569,10 +570,8 @@ function Order2() {
     };
 
     const moveSubOrder=(fromIndex,toIndex)=>{
-        if(fromIndex===toIndex||fromIndex<0||toIndex<0||fromIndex>=subOrders.length||toIndex>=subOrders.length)return;
-        const updated=subOrders.slice();
-        const [moved]=updated.splice(fromIndex,1);
-        updated.splice(toIndex,0,moved);
+        const updated=moveInvoiceItemRow(subOrders,fromIndex,toIndex);
+        if(updated===subOrders)return;
         setSubOrders(updated);
         setFormData(previous=>({...previous,subOrders:updated}));
     };

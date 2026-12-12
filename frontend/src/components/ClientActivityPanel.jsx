@@ -317,7 +317,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
            {activity.amount!==null&&activity.amount!==undefined&&<strong>{money(activity.amount)}</strong>}
            {activity.dueAt&&<span className={isOpen?"is-due":""}><i className="bi bi-calendar2-check"></i>{isOpen?"Due ":"Due "}{dateTime(activity.dueAt)}</span>}
            {activity.status&&!activity.canUpdateStatus&&<span className="client-activity-status">{activity.status}</span>}
-           {linked&&<button type="button" className="client-activity-open-record" onClick={()=>openLinkedRecord(activity)}>Open record <i className="bi bi-arrow-up-right"></i></button>}
+           {linked&&<button type="button" className="client-activity-open-record" onClick={()=>openLinkedRecord(activity)}>{activity.relatedOrderId?"Open invoice":"Open record"} <i className="bi bi-arrow-up-right"></i></button>}
           </div>
           {activity.canUpdateStatus&&(
            <div className="client-activity-task-actions">

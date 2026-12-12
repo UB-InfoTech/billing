@@ -199,15 +199,21 @@ router.get("/follow-ups",auth,async(req,res)=>{
     ]);
     const clientIds=records.filter(item=>item.recordType==="customer").map(item=>String(item.clientId));
     const dealIds=records.filter(item=>item.recordType==="deal").map(item=>String(item.dealId));
-    const [linkedClients,linkedDeals]=await Promise.all([
+    const linkedOrderIds=records
+      .filter(item=>item.recordType==="customer"&&item.relatedOrderId)
+      .map(item=>item.relatedOrderId);
+    const [linkedClients,linkedDeals,linkedOrders]=await Promise.all([
       Client.find({createdBy:owner(req),_id:{$in:clientIds}})
         .select("companyName name phone email accountStatus").lean(),
       Deal.find({createdBy:owner(req),_id:{$in:dealIds}})
         .select("title contactName contactPhone contactEmail clientId stageKey status")
-        .populate("clientId","companyName name phone email").lean()
+        .populate("clientId","companyName name phone email").lean(),
+      Order.find({createdBy:owner(req),_id:{$in:linkedOrderIds}})
+        .select("_id orderNumber status paymentStatus dueAmount").lean()
     ]);
     const linkedClientMap=new Map(linkedClients.map(client=>[String(client._id),client]));
     const linkedDealMap=new Map(linkedDeals.map(deal=>[String(deal._id),deal]));
+    const linkedOrderMap=new Map(linkedOrders.map(order=>[String(order._id),order]));
     const activities=records.flatMap(item=>{
       if(item.recordType==="deal"){
         const deal=linkedDealMap.get(String(item.dealId));
@@ -224,7 +230,20 @@ router.get("/follow-ups",auth,async(req,res)=>{
       }
       const client=linkedClientMap.get(String(item.clientId));
       if(!client)return [];
-      return [{...item,clientId:String(item.clientId),relatedOrderId:item.relatedOrderId?String(item.relatedOrderId):"",client}];
+      const linkedInvoice=item.relatedOrderId?linkedOrderMap.get(String(item.relatedOrderId)):null;
+      return [{
+        ...item,
+        clientId:String(item.clientId),
+        relatedOrderId:item.relatedOrderId?String(item.relatedOrderId):"",
+        linkedInvoice:linkedInvoice?{
+          _id:String(linkedInvoice._id),
+          orderNumber:linkedInvoice.orderNumber||"",
+          status:linkedInvoice.status||"",
+          paymentStatus:linkedInvoice.paymentStatus||"",
+          dueAmount:Number(linkedInvoice.dueAmount||0)
+        }:null,
+        client
+      }];
     });
     const summary=Object.keys(clientSummary).reduce((result,key)=>{
       result[key]=clientSummary[key]+dealSummary[key];

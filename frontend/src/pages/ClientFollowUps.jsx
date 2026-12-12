@@ -35,6 +35,7 @@ const formatDue=value=>{
  const date=new Date(value);
  return Number.isNaN(date.getTime())?"Date not set":date.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
 };
+const money=value=>"₹"+Number(value||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const toDateTimeLocal=value=>{
  if(!value)return "";
  const date=new Date(value);
@@ -195,6 +196,18 @@ export default function ClientFollowUps(){
       <span>{isDeal?"Opportunity · ":"Customer · "}{relatedName}{relatedDetail?" · "+relatedDetail:""}</span><i className="bi bi-arrow-up-right"></i>
      </button>
      {item.description&&<p>{item.description}</p>}
+     {item.linkedInvoice&&(
+      <div className="client-followup-invoice-state">
+       <span><i className="bi bi-receipt" aria-hidden="true"></i> {item.linkedInvoice.orderNumber||"Linked invoice"}</span>
+       <strong className={item.linkedInvoice.status==="Cancelled"?"is-cancelled":Number(item.linkedInvoice.dueAmount||0)>0?"is-open":"is-settled"}>
+        {item.linkedInvoice.status==="Cancelled"
+         ?"Invoice cancelled"
+         :Number(item.linkedInvoice.dueAmount||0)>0
+          ?"Current balance "+money(item.linkedInvoice.dueAmount)
+          :"Invoice fully paid"}
+       </strong>
+      </div>
+     )}
      <div className="client-followup-row-meta">
       <span className={"client-followup-due "+state}><i className="bi bi-calendar3"></i>{state==="overdue"?"Overdue · ":state==="today"?"Due today · ":state==="completed"?"Completed · ":""}{formatDue(item.dueAt)}</span>
       <span>Added {item.createdAt?new Date(item.createdAt).toLocaleDateString("en-IN"):"—"}</span>

@@ -114,7 +114,19 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.ok(followUpList.payload.activities.some(item=>item.subject==="Send updated quotation"));
   const linkedFollowUp=followUpList.payload.activities.find(item=>item.subject==="Send updated quotation");
   assert.equal(String(linkedFollowUp.relatedOrderId),String(invoiceId));
+  assert.equal(linkedFollowUp.linkedInvoice.orderNumber,invoice.orderNumber);
+  assert.equal(linkedFollowUp.linkedInvoice.dueAmount,100);
+  assert.equal(linkedFollowUp.linkedInvoice.paymentStatus,"Unpaid");
   assert.ok(followUpList.payload.activities.some(item=>String(item.client?._id||item.clientId)===String(clientId)));
+
+  const settleInvoice=await Order.findById(invoiceId);
+  settleInvoice.payments.push({amount:100,paymentDate:new Date(),method:"Cash"});
+  await settleInvoice.save();
+  const refreshedFollowUps=await request("/clients/follow-ups?status=open&bucket=all");
+  assert.equal(refreshedFollowUps.response.status,200,JSON.stringify(refreshedFollowUps.payload));
+  const refreshedLinkedFollowUp=refreshedFollowUps.payload.activities.find(item=>item.subject==="Send updated quotation");
+  assert.equal(refreshedLinkedFollowUp.linkedInvoice.dueAmount,0);
+  assert.equal(refreshedLinkedFollowUp.linkedInvoice.paymentStatus,"Paid");
   const wrongCustomerLink=await request("/clients/"+otherClientId+"/activities",{
    method:"POST",body:{type:"follow_up",subject:"Wrong invoice link",relatedOrderId:invoiceId}
   });

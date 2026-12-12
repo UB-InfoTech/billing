@@ -167,6 +167,21 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
     setMobileOpen(false);
   },[location.pathname,setMobileOpen]);
 
+  useEffect(()=>{
+    if(typeof window.matchMedia!=="function")return undefined;
+    const desktopMedia=window.matchMedia("(min-width: 992px)");
+    const handleBreakpointChange=event=>{
+      if(event.matches)setMobileOpen(false);
+    };
+    if(desktopMedia.matches)setMobileOpen(false);
+    if(typeof desktopMedia.addEventListener==="function"){
+      desktopMedia.addEventListener("change",handleBreakpointChange);
+      return ()=>desktopMedia.removeEventListener("change",handleBreakpointChange);
+    }
+    desktopMedia.addListener?.(handleBreakpointChange);
+    return ()=>desktopMedia.removeListener?.(handleBreakpointChange);
+  },[setMobileOpen]);
+
   const compactNavigation=collapsed&&!mobileOpen;
   const isMoreActive=!["/","/dashboard","/orders","/clients","/products"].some(route=>
     route==="/"

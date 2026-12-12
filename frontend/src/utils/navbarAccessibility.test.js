@@ -44,3 +44,12 @@ test("short mobile landscape screens compact fixed navigation without removing s
   assert.ok(compact.includes("min-height: calc(50px + env(safe-area-inset-bottom));"));
   assert.ok(compact.includes("min-height: 38px;"));
 });
+
+test("the mobile navigation drawer closes when the viewport changes to desktop width",()=>{
+  assert.ok(navbar.includes('window.matchMedia("(min-width: 992px)")'));
+  assert.ok(navbar.includes("if(event.matches)setMobileOpen(false);"));
+  assert.ok(navbar.includes('desktopMedia.addEventListener("change",handleBreakpointChange)'));
+  assert.ok(navbar.includes('desktopMedia.removeEventListener("change",handleBreakpointChange)'));
+  assert.ok(navbar.includes("desktopMedia.addListener?.(handleBreakpointChange)"));
+  assert.ok(navbar.includes("desktopMedia.removeListener?.(handleBreakpointChange)"));
+});

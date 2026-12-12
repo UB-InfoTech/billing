@@ -194,6 +194,52 @@ export function analyzeInvoicePagination(pages = []) {
   });
   const warnings = [];
 
+  // Audit the physical print order of numbered rows across all item tables.
+  // A clipped or omitted row can otherwise leave a visually plausible invoice
+  // whose printed item sequence silently skips or repeats a line.
+  const printedRows = normalized.flatMap(page => page.rows.map((row, rowIndex) => ({
+    pageNumber: page.pageNumber,
+    itemNumber: Number(row?.itemNumber),
+    rowIndex
+  })));
+  if (printedRows.length && printedRows.every(row =>
+    Number.isInteger(row.itemNumber) && row.itemNumber > 0
+  )) {
+    const seen = new Set();
+    const duplicates = [];
+    const missing = [];
+    const outOfOrder = [];
+    let expected = 1;
+    printedRows.forEach(row => {
+      if (seen.has(row.itemNumber)) duplicates.push(row.itemNumber);
+      else seen.add(row.itemNumber);
+      if (row.itemNumber > expected) {
+        for (let number = expected; number < row.itemNumber && missing.length < 10; number += 1) {
+          if (!seen.has(number)) missing.push(number);
+        }
+      } else if (row.itemNumber < expected && !duplicates.includes(row.itemNumber)) {
+        outOfOrder.push(row.itemNumber);
+      }
+      expected = Math.max(expected, row.itemNumber + 1);
+    });
+    if (duplicates.length || missing.length || outOfOrder.length || printedRows[0].itemNumber !== 1) {
+      const parts = [];
+      if (missing.length) parts.push("missing item numbers " + missing.join(", ") + (missing.length === 10 ? " (and possibly more)" : ""));
+      if (duplicates.length) parts.push("repeated item numbers " + [...new Set(duplicates)].slice(0, 10).join(", "));
+      if (outOfOrder.length) parts.push("out-of-order item numbers " + [...new Set(outOfOrder)].slice(0, 10).join(", "));
+      if (printedRows[0].itemNumber !== 1 && !missing.includes(1)) parts.push("the first printed item is numbered " + printedRows[0].itemNumber + " instead of 1");
+      warnings.push({
+        id: "printed-item-number-sequence",
+        severity: "error",
+        title: "Printed item numbering is incomplete or out of order",
+        detail: "The item rows across the preview contain " + parts.join("; ") + ". Check the page breaks and item-table rows before printing. No rows have been moved or changed.",
+        itemNumbers: printedRows.map(row => row.itemNumber),
+        pageNumbers: [...new Set(printedRows.map(row => row.pageNumber))],
+        fixable: false
+      });
+    }
+  }
+
   // Multiple item tables on one physical page make row ownership and measured
   // page capacity ambiguous. Surface this explicitly rather than allowing the
   // flattened row list to imply that automatic rebalancing is safe.

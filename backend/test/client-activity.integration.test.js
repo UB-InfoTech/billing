@@ -258,6 +258,8 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.equal(task.linkedInvoice.orderNumber,invoice.orderNumber);
   assert.equal(task.linkedInvoice.dueAmount,60);
   assert.equal(task.linkedInvoice.paymentStatus,"Partial");
+  assert.ok(task.linkedInvoice.date);
+  assert.equal(task.linkedInvoice.paymentTerms,String(invoice.paymentTerms||"30"));
 
   const complete=await request("/clients/"+clientId+"/activities/"+createTask.payload._id,{
    method:"PATCH",body:{status:"completed"}

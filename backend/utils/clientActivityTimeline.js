@@ -30,7 +30,9 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
     orderNumber:String(entry.linkedInvoice.orderNumber||""),
     status:String(entry.linkedInvoice.status||""),
     paymentStatus:String(entry.linkedInvoice.paymentStatus||""),
-    dueAmount:Math.max(0,round2(entry.linkedInvoice.dueAmount))
+    dueAmount:Math.max(0,round2(entry.linkedInvoice.dueAmount)),
+    date:validDate(entry.linkedInvoice.date),
+    paymentTerms:String(entry.linkedInvoice.paymentTerms||"30")
    }:null
   });
  };
@@ -52,7 +54,9 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
     orderNumber:linkedOrder.orderNumber,
     status:linkedOrder.status,
     paymentStatus:linkedOrder.paymentStatus,
-    dueAmount:linkedOrder.dueAmount
+    dueAmount:linkedOrder.dueAmount,
+    date:linkedOrder.orderDate||linkedOrder.createdAt,
+    paymentTerms:linkedOrder.paymentTerms||"30"
    }:null,
    status:activity.status,completionReason:activity.completionReason,
    canUpdateStatus:["task","follow_up"].includes(activity.type)

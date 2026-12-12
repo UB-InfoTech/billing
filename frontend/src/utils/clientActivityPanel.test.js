@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {getClientInvoiceDueStatus} from "./clientBilling.js";
 
 const panel=readFileSync(new URL("../components/ClientActivityPanel.jsx",import.meta.url),"utf8");
 const styles=readFileSync(new URL("../components/ClientActivityPanel.css",import.meta.url),"utf8");
@@ -29,4 +30,16 @@ test("customer activity uses the same overdue and due-today states as the Follow
   assert.ok(followUps.includes("const dueState=getFollowUpDueState;"));
   assert.ok(styles.includes(".client-activity-entry-foot .is-overdue{"));
   assert.ok(styles.includes(".client-activity-entry-foot .is-due-today{"));
+});
+
+test("linked invoice overdue badges use the configured payment terms",()=>{
+  const status=getClientInvoiceDueStatus({
+    type:"Invoice",
+    date:new Date(2026,10,1),
+    paymentTerms:"30",
+    due:375.5,
+    orderStatus:"Pending"
+  },new Date(2026,11,12,12,0,0,0));
+  assert.equal(status.isOverdue,true);
+  assert.ok(panel.includes("linkedInvoiceDueStatus?.isOverdue"));
 });

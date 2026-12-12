@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {createRequestVersionTracker} from "../utils/requestVersion";
 import {createInFlightRequestGate} from "../utils/inFlightRequestGate";
 import {getFollowUpDueState} from "../utils/followUpDueState";
+import {getClientInvoiceDueStatus} from "../utils/clientBilling";
 import {useNavigate} from "react-router-dom";
 import axios from "axios";
 import "./ClientActivityPanel.css";
@@ -309,6 +310,13 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
        const completionLabel=AUTO_COMPLETION_LABELS[activity.completionReason]||"Automatically completed";
        const activityDueState=getFollowUpDueState(activity);
        const activityDuePrefix=activityDueState==="overdue"?"Overdue · ":activityDueState==="today"?"Due today · ":"Due ";
+       const linkedInvoiceDueStatus=activity.linkedInvoice?getClientInvoiceDueStatus({
+        type:"Invoice",
+        date:activity.linkedInvoice.date,
+        paymentTerms:activity.linkedInvoice.paymentTerms,
+        due:activity.linkedInvoice.dueAmount,
+        orderStatus:activity.linkedInvoice.status
+       }):null;
        const linked=Boolean(activity.relatedOrderId)
         ||["invoice","payment","credit_note","calendar","expense","deal"].includes(activity.source)&&Boolean(activity.sourceId)
         ||activity.source==="deal_activity"&&Boolean(activity.dealId);
@@ -327,12 +335,12 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
            {activity.amount!==null&&activity.amount!==undefined&&<strong>{money(activity.amount)}</strong>}
            {activity.dueAt&&<span className={activityDueState==="overdue"?"is-overdue":activityDueState==="today"?"is-due-today":isOpen?"is-due":""}><i className="bi bi-calendar2-check"></i>{activityDuePrefix}{dateTime(activity.dueAt)}</span>}
            {activity.linkedInvoice&&(
-            <span className={"client-activity-invoice-balance "+(activity.linkedInvoice.status==="Cancelled"?"is-cancelled":Number(activity.linkedInvoice.dueAmount||0)>0?"is-due":"is-paid")}>
+            <span className={"client-activity-invoice-balance "+(activity.linkedInvoice.status==="Cancelled"?"is-cancelled":Number(activity.linkedInvoice.dueAmount||0)>0?linkedInvoiceDueStatus?.isOverdue?"is-overdue":"is-due":"is-paid")}>
              <i className="bi bi-receipt" aria-hidden="true"></i>
              {activity.linkedInvoice.orderNumber||"Invoice"} · {activity.linkedInvoice.status==="Cancelled"
               ?"Cancelled"
               :Number(activity.linkedInvoice.dueAmount||0)>0
-               ?money(activity.linkedInvoice.dueAmount)+" due"
+               ?money(activity.linkedInvoice.dueAmount)+(linkedInvoiceDueStatus?.isOverdue?" due · Overdue":" due")
                :"Paid"}
             </span>
            )}

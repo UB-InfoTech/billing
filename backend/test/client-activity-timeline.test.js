@@ -56,7 +56,8 @@ test("linked customer follow-ups include the latest invoice balance and payment 
  assert.equal(activity.relatedOrderId,"order-linked");
  assert.deepEqual(activity.linkedInvoice,{
   _id:"order-linked",orderNumber:"INV-LIVE-01",status:"Pending",
-  paymentStatus:"Partial",dueAmount:375.5
+  paymentStatus:"Partial",dueAmount:375.5,
+  date:new Date("2026-03-01T00:00:00.000Z"),paymentTerms:"30"
  });
 });
 

@@ -63,8 +63,12 @@ test("mobile multi-selection offers a direct handoff to edit the selected group"
   const selectionFinish=builder.indexOf('onClick={()=>switchMobilePanel("settings")}',finishButton);
   assert.ok(finishButton>=0,"the mobile selection finish action should be available");
   assert.ok(selectionFinish>finishButton,"finishing selection should open the edit panel through the shared mode reset");
-  assert.ok(builder.includes("const switchMobilePanel=panel=>{setTouchMoveMode(false);setMultiSelectMode(false);setMobilePanel(panel);"),
-    "the shared panel transition must exit touch-move and multi-select mode");
+  const resetHelper=builder.indexOf("const switchMobilePanel=panel=>{");
+  const stopMoving=builder.indexOf("setTouchMoveMode(false);",resetHelper);
+  const stopSelecting=builder.indexOf("setMultiSelectMode(false);",resetHelper);
+  const changePanel=builder.indexOf("setMobilePanel(panel);",resetHelper);
+  assert.ok(resetHelper>=0&&stopMoving>resetHelper&&stopSelecting>stopMoving&&changePanel>stopSelecting,
+    "the shared panel transition must exit both temporary modes before changing panels");
   assert.ok(builder.includes("Edit {selectedBlocks.length} selected"),"the action should show how many elements are selected");
 });
 

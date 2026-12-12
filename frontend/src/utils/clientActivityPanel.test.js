@@ -28,8 +28,11 @@ test("linked invoice balance states remain visually distinct and readable on mob
 
 test("customer activity uses the same overdue and due-today states as the Follow-ups page",()=>{
   assert.ok(panel.includes("getFollowUpDueState(activity)"));
-  assert.ok(panel.includes('activityDueState==="overdue"?"Overdue · "'));
-  assert.ok(panel.includes('activityDueState==="today"?"Due today · "'));
+  assert.ok(panel.includes('activityDueState==="overdue"?"Reminder overdue · "'));
+  assert.ok(panel.includes('activityDueState==="today"?"Reminder due today · "'));
+  assert.ok(followUps.includes('label:"Overdue reminders"'));
+  assert.ok(followUps.includes("<span>Overdue reminders</span>"));
+  assert.ok(followUps.includes('state==="overdue"?"Reminder overdue · "'));
   assert.ok(panel.includes('activityDueState==="overdue"?"is-overdue"'));
   assert.ok(followUps.includes("const dueState=getFollowUpDueState;"));
   assert.ok(styles.includes(".client-activity-entry-foot .is-overdue{"));

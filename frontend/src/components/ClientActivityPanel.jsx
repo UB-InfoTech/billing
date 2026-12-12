@@ -313,7 +313,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
        const statusLabel=activity.status==="completed"?"Done":activity.status==="cancelled"?"Cancelled":"To do";
        const completionLabel=AUTO_COMPLETION_LABELS[activity.completionReason]||"Automatically completed";
        const activityDueState=getFollowUpDueState(activity);
-       const activityDuePrefix=activityDueState==="overdue"?"Overdue · ":activityDueState==="today"?"Due today · ":"Due ";
+       const activityDuePrefix=activityDueState==="overdue"?"Reminder overdue · ":activityDueState==="today"?"Reminder due today · ":"Due ";
        const linkedInvoiceDueStatus=activity.linkedInvoice?getClientInvoiceDueStatus({
         type:"Invoice",
         date:activity.linkedInvoice.date,

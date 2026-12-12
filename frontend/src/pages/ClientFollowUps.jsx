@@ -17,7 +17,7 @@ const AUTO_COMPLETION_LABELS={
 const FILTERS=[
  {key:"my_day",label:"My day",status:"open",bucket:"my_day"},
  {key:"all",label:"All open",status:"open",bucket:"all"},
- {key:"overdue",label:"Overdue",status:"open",bucket:"overdue"},
+ {key:"overdue",label:"Overdue reminders",status:"open",bucket:"overdue"},
  {key:"today",label:"Due today",status:"open",bucket:"today"},
  {key:"upcoming",label:"Upcoming",status:"open",bucket:"upcoming"},
  {key:"no_date",label:"No due date",status:"open",bucket:"no_date"},
@@ -237,7 +237,7 @@ export default function ClientFollowUps(){
      )}
      {item.completionReason&&<small className="client-followup-resolution-note">{AUTO_COMPLETION_LABELS[item.completionReason]||"This reminder was completed automatically."}</small>}
      <div className="client-followup-row-meta">
-      <span className={"client-followup-due "+state}><i className="bi bi-calendar3"></i>{state==="overdue"?"Overdue · ":state==="today"?"Due today · ":state==="completed"?"Completed · ":""}{formatDue(item.dueAt)}</span>
+      <span className={"client-followup-due "+state}><i className="bi bi-calendar3"></i>{state==="overdue"?"Reminder overdue · ":state==="today"?"Reminder due today · ":state==="completed"?"Completed · ":""}{formatDue(item.dueAt)}</span>
       <span>Added {item.createdAt?new Date(item.createdAt).toLocaleDateString("en-IN"):"—"}</span>
      </div>
     </div>
@@ -256,7 +256,7 @@ export default function ClientFollowUps(){
   );
  };
  const myDayGroups=[
-  {key:"overdue",label:"Overdue",items:filteredItems.filter(item=>dueState(item)==="overdue")},
+  {key:"overdue",label:"Overdue reminders",items:filteredItems.filter(item=>dueState(item)==="overdue")},
   {key:"today",label:"Due today",items:filteredItems.filter(item=>dueState(item)==="today")}
  ].filter(group=>group.items.length);
 
@@ -283,7 +283,7 @@ export default function ClientFollowUps(){
      <p>Clear overdue reminders first, then work through the calls and tasks due today.</p>
     </div>
     <div className="client-followup-day-stats">
-     <div className="is-overdue"><span>Overdue</span><strong>{summary.overdue}</strong></div>
+     <div className="is-overdue"><span>Overdue reminders</span><strong>{summary.overdue}</strong></div>
      <div><span>Due today</span><strong>{summary.dueToday}</strong></div>
     </div>
    </section>

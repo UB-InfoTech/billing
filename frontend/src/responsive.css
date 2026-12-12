@@ -1438,3 +1438,15 @@ svg {
     min-height:20px;
   }
 }
+
+/* Keep controls in every mobile table card easy to tap across all modules. */
+@media(max-width:767.98px){
+  .dynamic-table-mobile-cards .dynamic-table-actions-cell .btn{
+    min-height:44px;
+  }
+  .dynamic-table-mobile-cards .form-select{
+    min-height:44px;
+    padding-top:8px;
+    padding-bottom:8px;
+  }
+}

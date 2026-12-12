@@ -30,3 +30,12 @@ test("mobile select-all control keeps a comfortable label hit area and checkbox 
   assert.ok(mobileSelection.includes("width:20px;"));
   assert.ok(mobileSelection.includes("height:20px;"));
 });
+
+test("all mobile table cards use 44-pixel action buttons and dropdowns across modules",()=>{
+  const mobileControls=responsiveStyles.slice(responsiveStyles.lastIndexOf("/* Keep controls in every mobile table card"));
+  assert.ok(mobileControls.includes(".dynamic-table-mobile-cards .dynamic-table-actions-cell .btn{"));
+  assert.ok(mobileControls.includes("min-height:44px;"));
+  assert.ok(mobileControls.includes(".dynamic-table-mobile-cards .form-select{"));
+  assert.ok(mobileControls.includes("padding-top:8px;"));
+  assert.ok(mobileControls.includes("padding-bottom:8px;"));
+});

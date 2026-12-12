@@ -103,3 +103,50 @@ test("the page finder has an explicit accessible name and announces an empty res
   assert.ok(navbar.includes('aria-label="Find a page"'));
   assert.ok(navbar.includes('className="ux-sidebar-no-results" role="status" aria-live="polite" aria-atomic="true"'));
 });
+
+test("secondary mobile navigation text meets readable contrast against its surface",()=>{
+  const styles=readFileSync(new URL("../responsive.css",import.meta.url),"utf8");
+  const colorFor=selector=>{
+    let cursor=0;
+    let found=null;
+    while(true){
+      const selectorIndex=styles.indexOf(selector,cursor);
+      if(selectorIndex<0)break;
+      cursor=selectorIndex+selector.length;
+      const opening=styles.slice(cursor).match(/^\s*\{/);
+      if(!opening)continue;
+      const openingBrace=cursor+opening[0].length-1;
+      const closingBrace=styles.indexOf("}",openingBrace+1);
+      if(closingBrace<0)continue;
+      const declarations=styles.slice(openingBrace+1,closingBrace);
+      const match=declarations.match(/(?:^|;)\s*color\s*:\s*(#[0-9a-f]{6})/i);
+      if(match)found=match[1];
+    }
+    return found;
+  };
+  const luminance=color=>{
+    const channels=color.slice(1).match(/../g).map(value=>parseInt(value,16)/255);
+    const linear=channels.map(value=>value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4);
+    return 0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2];
+  };
+  const contrast=(foreground,background)=>{
+    const values=[luminance(foreground),luminance(background)].sort((a,b)=>b-a);
+    return (values[0]+0.05)/(values[1]+0.05);
+  };
+  const checks=[
+    [".mobile-bottom-nav-link","#ffffff"],
+    [".mobile-appbar-brand small","#ffffff"],
+    [".ux-sidebar-section-heading","#ffffff"],
+    [".app-sidebar .ux-sidebar-section-heading","#ffffff"],
+    [".app-sidebar .ux-sidebar-search","#f7f9fc"],
+    [".app-sidebar .ux-sidebar-search input::placeholder","#f7f9fc"],
+    [".app-sidebar .ux-sidebar-search button","#f7f9fc"],
+    [".app-sidebar .sidebar-user-copy .small","#f7f9fc"]
+  ];
+  checks.forEach(([selector,background])=>{
+    const foreground=colorFor(selector);
+    assert.ok(foreground,selector+" must provide a declared text/icon colour");
+    const ratio=contrast(foreground,background);
+    assert.ok(ratio>=4.5,selector+" contrast is "+ratio.toFixed(2)+":1");
+  });
+});

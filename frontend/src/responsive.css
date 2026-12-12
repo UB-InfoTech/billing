@@ -923,7 +923,7 @@ svg {
    and a single, always-expanded module list in the side navigation. */
 .mobile-appbar,.mobile-bottom-nav{display:none}
 .ux-sidebar-section-heading{
-  padding:13px 11px 6px;color:#95a3b3;font-size:9px;font-weight:800;
+  padding:13px 11px 6px;color:#5f7185;font-size:9px;font-weight:800;
   letter-spacing:.11em;text-transform:uppercase
 }
 .ux-sidebar-section{margin:0 0 5px}
@@ -956,7 +956,7 @@ svg {
   .mobile-appbar-mark{display:grid;place-items:center;width:35px;height:35px;flex:0 0 35px;border-radius:10px;background:#eaf3fd;color:#236ba9}
   .mobile-appbar-brand>span:last-child{display:flex;flex-direction:column;gap:1px;min-width:0}
   .mobile-appbar-brand strong{font-size:13px;font-weight:800;line-height:1.2}
-  .mobile-appbar-brand small{color:#8492a2;font-size:9px;line-height:1.2}
+  .mobile-appbar-brand small{color:#5f7185;font-size:9px;line-height:1.2}
   .mobile-appbar-create{
     display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;
     min-height:38px;padding:7px 10px;border:0;border-radius:9px;background:#1769d2;
@@ -982,11 +982,11 @@ svg {
   .app-sidebar .sidebar-scroll{padding:8px 12px 14px;overflow-y:auto;overscroll-behavior:contain}
   .app-sidebar .ux-sidebar-create-wrap{padding:10px 12px 8px}
   .app-sidebar .sidebar-quick-create-wrap .sidebar-quick-create{min-height:43px;justify-content:center}
-  .app-sidebar .ux-sidebar-search{margin:5px 0 9px;border-color:#e1e8ef;background:#f7f9fc;color:#8493a4}
+  .app-sidebar .ux-sidebar-search{margin:5px 0 9px;border-color:#e1e8ef;background:#f7f9fc;color:#5f7185}
   .app-sidebar .ux-sidebar-search input{color:#2e455e;font-size:13px}
-  .app-sidebar .ux-sidebar-search input::placeholder{color:#96a2b0}
-  .app-sidebar .ux-sidebar-search button{color:#7e8ea0}
-  .app-sidebar .ux-sidebar-section-heading{padding:12px 10px 5px;color:#97a4b2}
+  .app-sidebar .ux-sidebar-search input::placeholder{color:#5f7185}
+  .app-sidebar .ux-sidebar-search button{color:#5f7185}
+  .app-sidebar .ux-sidebar-section-heading{padding:12px 10px 5px;color:#5f7185}
   .app-sidebar .ux-sidebar-section-links .sidebar-nav-link{
     min-height:44px;padding:9px 11px;border-radius:9px;color:#52677c!important;
     background:transparent;font-size:12px;font-weight:600
@@ -999,7 +999,7 @@ svg {
   .app-sidebar .sidebar-footer{padding:10px 12px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #e9eef4}
   .app-sidebar .sidebar-user{padding:7px 9px;background:#f7f9fc!important}
   .app-sidebar .sidebar-user-copy .fw-semibold{color:#30475f}
-  .app-sidebar .sidebar-user-copy .small{color:#8a98a8!important}
+  .app-sidebar .sidebar-user-copy .small{color:#5f7185!important}
   .app-sidebar .sidebar-logout{min-height:40px}
   .app-sidebar.is-collapsed .sidebar-brand{justify-content:flex-start}
   .app-sidebar.is-collapsed .sidebar-brand-text,
@@ -1022,7 +1022,7 @@ svg {
   .mobile-bottom-nav-link{
     display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;
     min-width:0;min-height:46px;padding:3px;border:0;border-radius:9px;background:transparent;
-    color:#8291a1;text-decoration:none;font-size:9px;font-weight:650;white-space:nowrap
+    color:#5f7185;text-decoration:none;font-size:9px;font-weight:650;white-space:nowrap
   }
   .mobile-bottom-nav-link i{font-size:17px;line-height:1}
   .mobile-bottom-nav-link.active{color:#1d65a1;background:#eef5fc}

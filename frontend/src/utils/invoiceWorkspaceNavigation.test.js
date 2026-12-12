@@ -97,3 +97,28 @@ test("invoice summary metrics adapt to desktop, tablet and narrow mobile widths"
   assert.ok(stylesheet.includes("@media(max-width:900px){\n  .invoice-workspace-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}"));
   assert.ok(stylesheet.includes(".invoice-workspace-account-values"));
 });
+
+test("invoice contact and payment-follow-up responses cannot update a different invoice after switching",()=>{
+  assert.ok(orderPage.includes("const invoiceWorkspaceActionRequestRef=useRef(0);"));
+
+  const resetStart=orderPage.indexOf("invoiceWorkspaceActionRequestRef.current+=1;");
+  const resetEnd=orderPage.indexOf("},[viewingOrder?._id]);",resetStart);
+  const resetEffect=orderPage.slice(resetStart,resetEnd);
+  assert.ok(resetStart>=0&&resetEnd>resetStart);
+  assert.ok(resetEffect.includes("setInvoiceFollowUpSaving(false);"));
+  assert.ok(resetEffect.includes("setInvoiceFollowUpFeedback(null);"));
+
+  const contactStart=orderPage.indexOf("const recordInvoiceContactActivity=async");
+  const contactEnd=orderPage.indexOf("const createInvoicePaymentFollowUp=async",contactStart);
+  const contactAction=orderPage.slice(contactStart,contactEnd);
+  assert.ok(contactAction.includes("const requestId=invoiceWorkspaceActionRequestRef.current;"));
+  assert.ok(contactAction.includes("if(requestId!==invoiceWorkspaceActionRequestRef.current)return;"));
+
+  const followUpStart=orderPage.indexOf("const createInvoicePaymentFollowUp=async");
+  const followUpEnd=orderPage.indexOf("\n    };",followUpStart);
+  const followUpAction=orderPage.slice(followUpStart,followUpEnd);
+  assert.ok(followUpAction.includes("const requestId=invoiceWorkspaceActionRequestRef.current;"));
+  assert.ok(followUpAction.includes("if(requestId!==invoiceWorkspaceActionRequestRef.current)return;"));
+  assert.ok(followUpAction.includes("if(requestId===invoiceWorkspaceActionRequestRef.current)setInvoiceFollowUpSaving(false);"));
+});
+

@@ -227,6 +227,7 @@ function Order2() {
     const [invoiceFinancialRefreshKey,setInvoiceFinancialRefreshKey]=useState(0);
     const [invoiceActivityRefreshKey,setInvoiceActivityRefreshKey]=useState(0);
     const invoiceDetailPaymentsRequestRef=useRef(0);
+    const invoiceWorkspaceActionRequestRef=useRef(0);
 
     const invoiceLedgerRequestRef=useRef(0);
     const [invoiceCommunicationFeedback,setInvoiceCommunicationFeedback]=useState(null);
@@ -1049,12 +1050,13 @@ function Order2() {
     },[viewingOrder?._id,showPaymentModal,invoiceFinancialRefreshKey,loadInvoiceLedger]);
 
     useEffect(()=>{
-        if(!viewingOrder?._id)return;
+        invoiceWorkspaceActionRequestRef.current+=1;
         setInvoiceCommunicationFeedback(null);
         setInvoiceFollowUpFeedback(null);
         setInvoiceFollowUpOpen(false);
         setInvoiceFollowUpNote("");
         setInvoiceFollowUpDate(getInvoiceFollowUpEarliestDate());
+        setInvoiceFollowUpSaving(false);
     },[viewingOrder?._id]);
 
     const updatePaymentField=(setter,field,value,record=null)=>{
@@ -1773,18 +1775,21 @@ const styles = {
     const viewingReminderEmailBody="Dear "+viewingClientName+",\n\nThis is a gentle reminder regarding invoice "+(viewingOrder?.orderNumber||"")+", dated "+formatInvoiceWorkspaceDate(viewingOrder?.orderDate)+". The outstanding amount is "+formatInvoiceWorkspaceMoney(viewingInvoiceDue)+".\n\nKindly arrange payment at your convenience. Please ignore this email if payment has already been made.\n\nThank you.";
     const recordInvoiceContactActivity=async(type,subject,description)=>{
         if(!viewingClientId)return;
+        const requestId=invoiceWorkspaceActionRequestRef.current;
         try{
             await axios.post(
                 linkone+"/api/clients/"+encodeURIComponent(viewingClientId)+"/activities",
                 {type,subject,description},
                 authConfig()
             );
+            if(requestId!==invoiceWorkspaceActionRequestRef.current)return;
             setInvoiceActivityRefreshKey(current=>current+1);
             setInvoiceCommunicationFeedback({
                 type:"success",
                 message:"The "+(type==="whatsapp"?"WhatsApp":"email")+" draft was opened and this action was added to the customer timeline. It has not been marked as sent."
             });
         }catch(error){
+            if(requestId!==invoiceWorkspaceActionRequestRef.current)return;
             setInvoiceCommunicationFeedback({
                 type:"warning",
                 message:error.response?.data?.message||"The draft opened, but this contact action could not be added to the customer timeline."
@@ -1806,6 +1811,7 @@ const styles = {
             });
             return;
         }
+        const requestId=invoiceWorkspaceActionRequestRef.current;
         setInvoiceFollowUpSaving(true);
         setInvoiceFollowUpFeedback(null);
         try{
@@ -1825,6 +1831,7 @@ const styles = {
                 },
                 authConfig()
             );
+            if(requestId!==invoiceWorkspaceActionRequestRef.current)return;
             setInvoiceActivityRefreshKey(current=>current+1);
             setInvoiceFollowUpOpen(false);
             setInvoiceFollowUpNote("");
@@ -1835,12 +1842,13 @@ const styles = {
                     :"Payment follow-up scheduled and added to the customer timeline."
             });
         }catch(error){
+            if(requestId!==invoiceWorkspaceActionRequestRef.current)return;
             setInvoiceFollowUpFeedback({
                 type:"danger",
                 message:error.response?.data?.message||"The payment follow-up could not be saved. Please try again."
             });
         }finally{
-            setInvoiceFollowUpSaving(false);
+            if(requestId===invoiceWorkspaceActionRequestRef.current)setInvoiceFollowUpSaving(false);
         }
     };
 

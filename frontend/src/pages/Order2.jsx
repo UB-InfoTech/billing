@@ -1706,10 +1706,13 @@ const styles = {
     const viewingInvoiceDueHint=viewingInvoiceDue<=0
         ?"No balance due"
         :viewingInvoiceDueStatus.isOverdue
-            ?viewingInvoiceDueStatus.daysOverdue+" day"+(viewingInvoiceDueStatus.daysOverdue===1?"":"s")+" overdue"
-            :viewingInvoiceDueStatus.dueDate
-                ?"Due "+viewingInvoiceDueStatus.dueDate.toLocaleDateString("en-IN",{dateStyle:"medium"})
-                :"";
+            ?"Overdue by "+viewingInvoiceDueStatus.daysOverdue+" day"+(viewingInvoiceDueStatus.daysOverdue===1?"":"s")+
+                (viewingInvoiceDueStatus.dueDate?" · Due "+viewingInvoiceDueStatus.dueDate.toLocaleDateString("en-IN",{dateStyle:"medium"}):"")
+            :viewingInvoiceDueStatus.isDueToday
+                ?"Due today"
+                :viewingInvoiceDueStatus.dueDate
+                    ?"Due "+viewingInvoiceDueStatus.dueDate.toLocaleDateString("en-IN",{dateStyle:"medium"})
+                    :"";
     const viewingPaymentProgress=viewingInvoiceTotal>0
         ?Math.min(100,Math.max(0,(viewingInvoicePaid/viewingInvoiceTotal)*100))
         :0;
@@ -2141,7 +2144,7 @@ const styles = {
                                             <strong>{formatInvoiceWorkspaceMoney(viewingInvoiceDue)}</strong>
                                             <small>
                                                 <span className="invoice-workspace-payment-status">{viewingPaymentStatus}</span>
-                                                {viewingInvoiceDueHint&&<span className={"invoice-workspace-due-hint "+(viewingInvoiceDueStatus.isOverdue?"is-overdue":"")}>{viewingInvoiceDueHint}</span>}
+                                                {viewingInvoiceDueHint&&<span className={"invoice-workspace-due-hint "+(viewingInvoiceDueStatus.isOverdue?"is-overdue":viewingInvoiceDueStatus.isDueToday?"is-due-today":"")}>{viewingInvoiceDueHint}</span>}
                                             </small>
                                         </div>
                                         <div className="invoice-workspace-metric is-credit">

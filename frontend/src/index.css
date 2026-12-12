@@ -8599,3 +8599,6 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 .invoice-workspace-due-hint.is-overdue{
   background:#fff0e6;color:#a84816
 }
+.invoice-workspace-due-hint.is-due-today{
+  background:#fff8e8;color:#90601b
+}

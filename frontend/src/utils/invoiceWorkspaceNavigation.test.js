@@ -41,6 +41,15 @@ test("saved invoice details separate customer credit from payments and show curr
   assert.ok(orderPage.includes("invoiceDetailSummary.creditAppliedAmount"));
 });
 
+test("invoice due summary distinguishes due today from future and overdue invoices",()=>{
+  assert.ok(orderPage.includes("viewingInvoiceDueStatus.isDueToday"));
+  assert.ok(orderPage.includes('"Due today"'));
+  assert.ok(orderPage.includes('"Overdue by "+viewingInvoiceDueStatus.daysOverdue'));
+  assert.ok(orderPage.includes('" · Due "+viewingInvoiceDueStatus.dueDate.toLocaleDateString'));
+  assert.ok(orderPage.includes('viewingInvoiceDueStatus.isDueToday?"is-due-today"'));
+  assert.ok(stylesheet.includes(".invoice-workspace-due-hint.is-due-today{"));
+});
+
 test("invoice detail flags payment-history differences against the saved paid amount",()=>{
   assert.ok(orderPage.includes("invoiceDetailSummary.paymentAmountsMatch===false"));
   assert.ok(orderPage.includes("invoiceDetailSummary.paymentEntryTotal"));

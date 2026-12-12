@@ -74,24 +74,31 @@ test("mobile actual print preview header and footer clear the notch and home-ind
   assert.ok(mobileShell.includes("padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px));"));
 });
 
-test("the invoice builder cannot leave while a background file is being uploaded and scanned",()=>{
-  assert.ok(builder.includes('disabled={saving||uploading}'));
-  assert.ok(builder.includes('uploading?"Wait for the design to finish importing":"Return to invoice settings"'));
+test("the invoice builder cannot leave while PDF, HTML or embedded-image imports are running",()=>{
+  assert.ok(builder.includes("disabled={saving||uploading||htmlImporting||elementImageLoading}"));
+  assert.ok(builder.includes("Wait for HTML conversion to finish"));
+  assert.ok(builder.includes("Wait for the image to finish reading"));
   assert.ok(builder.includes("setUploading(true);"));
   assert.ok(builder.includes("setUploading(false);"));
+  assert.ok(builder.includes("setHtmlImporting(true);"));
+  assert.ok(builder.includes("setHtmlImporting(false);"));
+  assert.ok(builder.includes("setElementImageLoading(true);"));
+  assert.ok(builder.includes("setElementImageLoading(false);"));
 });
-test("refreshing or closing the browser during an import or save prompts before abandoning it",()=>{
-  assert.ok(builder.includes("if(!uploading&&!saving)return undefined;"));
+test("refreshing or closing the browser during any import or save prompts before abandoning it",()=>{
+  assert.ok(builder.includes("if(!uploading&&!htmlImporting&&!elementImageLoading&&!saving)return undefined;"));
   assert.ok(builder.includes("window.addEventListener(\"beforeunload\",preventLeaving);"));
   assert.ok(builder.includes("return ()=>window.removeEventListener(\"beforeunload\",preventLeaving);"));
-  assert.ok(builder.includes("},[uploading,saving]);"));
+  assert.ok(builder.includes("},[uploading,htmlImporting,elementImageLoading,saving]);"));
 });
 
-test("the invoice designer freezes editing while saving and presents an accessible progress state",()=>{
-  assert.ok(builder.includes('<div className="invoice-builder-app" aria-busy={saving} inert={saving}>'));
-  assert.ok(builder.includes('className="invoice-builder-saving-shield" role="status" aria-live="polite"'));
-  assert.ok(builder.includes("<strong>Saving invoice design</strong>"));
-  assert.ok(builder.includes("Your changes are being saved."));
-  assert.ok(styles.includes(".invoice-builder-saving-shield{"));
+test("the invoice designer freezes editing during every save and import and announces the active task",()=>{
+  assert.ok(builder.includes('inert={saving||uploading||htmlImporting||elementImageLoading}'));
+  assert.ok(builder.includes('className="invoice-builder-busy-shield" role="status" aria-live="polite"'));
+  assert.ok(builder.includes("Saving invoice design"));
+  assert.ok(builder.includes("Importing HTML design"));
+  assert.ok(builder.includes("Adding image element"));
+  assert.ok(builder.includes("Importing PDF or image"));
+  assert.ok(styles.includes(".invoice-builder-busy-shield{"));
   assert.ok(styles.includes("position:fixed;inset:0;z-index:1085;"));
 });

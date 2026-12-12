@@ -301,6 +301,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const [showPrintCheck,setShowPrintCheck]=useState(false);
   const [showAllDesignWarnings,setShowAllDesignWarnings]=useState(false);
   const [uploading,setUploading]=useState(false);
+  const [htmlImporting,setHtmlImporting]=useState(false);
+  const [elementImageLoading,setElementImageLoading]=useState(false);
   const [error,setError]=useState("");
 
   useEffect(()=>{
@@ -311,7 +313,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     };
     window.addEventListener("beforeunload",preventLeaving);
     return ()=>window.removeEventListener("beforeunload",preventLeaving);
-  },[uploading,saving]);
+  },[uploading,htmlImporting,elementImageLoading,saving]);
   const [message,setMessage]=useState("");
   const [placementField,setPlacementField]=useState("company_name");
   const [placingField,setPlacingField]=useState(false);
@@ -339,7 +341,6 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const [templateCategory,setTemplateCategory]=useState("All industries");
   const [selectedTemplateKey,setSelectedTemplateKey]=useState("modern-business");
   const [confirmDeleteTemplate,setConfirmDeleteTemplate]=useState(false);
-  const [htmlImporting,setHtmlImporting]=useState(false);
   const [previewRecords,setPreviewRecords]=useState([]);
   const [previewRecordId,setPreviewRecordId]=useState("");
   const [previewInvoice,setPreviewInvoice]=useState(null);
@@ -1858,13 +1859,26 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     if(!allowed.includes(String(file.type||"").toLowerCase())){setError("Choose a PNG, JPG, WebP or GIF image.");return;}
     if(Number(file.size)>180*1024){setError("Images added as editable elements must be 180 KB or smaller. For larger artwork, import it as a PDF or image reference.");return;}
     const reader=new FileReader();
+    setElementImageLoading(true);
     reader.onload=()=>{
-      const imageUrl=String(reader.result||"");
-      if(!imageUrl.startsWith("data:image/")){setError("This image could not be read.");return;}
-      addBlock("image","",findOpenPalettePosition(20,14),{w:20,h:14},{imageUrl,label:file.name||"Image",padding:0});
+      try{
+        const imageUrl=String(reader.result||"");
+        if(!imageUrl.startsWith("data:image/")){setError("This image could not be read.");return;}
+        addBlock("image","",findOpenPalettePosition(20,14),{w:20,h:14},{imageUrl,label:file.name||"Image",padding:0});
+      }finally{
+        setElementImageLoading(false);
+      }
     };
-    reader.onerror=()=>setError("This image could not be read.");
-    reader.readAsDataURL(file);
+    reader.onerror=()=>{
+      setError("This image could not be read.");
+      setElementImageLoading(false);
+    };
+    try{
+      reader.readAsDataURL(file);
+    }catch(readError){
+      setElementImageLoading(false);
+      setError("This image could not be read.");
+    }
     if(elementImageRef.current)elementImageRef.current.value="";
   };
 
@@ -2628,16 +2642,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
 
   return (
     <div className="invoice-builder-overlay" role="dialog" aria-modal="true" aria-label="Custom invoice print builder">
-      <div className="invoice-builder-app" aria-busy={saving} inert={saving}>
+      <div className="invoice-builder-app" aria-busy={saving||uploading||htmlImporting||elementImageLoading} inert={saving||uploading||htmlImporting||elementImageLoading}>
         <header className="invoice-builder-topbar">
           <div className="invoice-builder-brand">
-            <button ref={backButtonRef} type="button" className="btn btn-light border" onClick={onClose} disabled={saving||uploading} title={saving?"Wait for the invoice design to finish saving":uploading?"Wait for the design to finish importing":"Return to invoice settings"}><i className="bi bi-arrow-left me-1"></i>Back</button>
+            <button ref={backButtonRef} type="button" className="btn btn-light border" onClick={onClose} disabled={saving||uploading||htmlImporting||elementImageLoading} title={saving?"Wait for the invoice design to finish saving":uploading?"Wait for the design to finish importing":htmlImporting?"Wait for HTML conversion to finish":elementImageLoading?"Wait for the image to finish reading":"Return to invoice settings"}><i className="bi bi-arrow-left me-1"></i>Back</button>
             <div><strong>Invoice design builder</strong><small>Import a design, position invoice details, then check the print preview</small></div>
           </div>
           <div className="invoice-builder-top-actions">
             <span className="invoice-builder-save-status">{localDesign.enabled?"Custom design active":"Current print design unchanged"}</span>
             
-            <button type="button" className="btn btn-primary" disabled={saving||uploading} aria-label={saving?"Saving invoice design":"Save and use this invoice design"} title="Save this design and make it your active invoice design" onClick={()=>onSave?.({...localDesign,enabled:true})}>{saving?<><span className="spinner-border spinner-border-sm me-2"/><span className="invoice-builder-save-label-full">Saving</span><span className="invoice-builder-save-label-compact">Saving…</span></>:<><span className="invoice-builder-save-label-full">Save &amp; use design</span><span className="invoice-builder-save-label-compact">Save</span></>}</button>
+            <button type="button" className="btn btn-primary" disabled={saving||uploading||htmlImporting||elementImageLoading} aria-label={saving?"Saving invoice design":"Save and use this invoice design"} title="Save this design and make it your active invoice design" onClick={()=>onSave?.({...localDesign,enabled:true})}>{saving?<><span className="spinner-border spinner-border-sm me-2"/><span className="invoice-builder-save-label-full">Saving</span><span className="invoice-builder-save-label-compact">Saving…</span></>:<><span className="invoice-builder-save-label-full">Save &amp; use design</span><span className="invoice-builder-save-label-compact">Save</span></>}</button>
           </div>
         </header>
         {saveError&&<div className="invoice-builder-save-error" role="alert" aria-live="assertive">
@@ -4033,13 +4047,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
           </div>
         </div>
       )}
-      {saving&&(
-        <div className="invoice-builder-saving-shield" role="status" aria-live="polite">
+      {(saving||uploading||htmlImporting||elementImageLoading)&&(
+        <div className="invoice-builder-busy-shield" role="status" aria-live="polite">
           <div>
             <span className="spinner-border text-primary" aria-hidden="true"/>
             <span>
-              <strong>Saving invoice design</strong>
-              <small>Please keep this window open. Your changes are being saved.</small>
+              <strong>{saving?"Saving invoice design":htmlImporting?"Importing HTML design":elementImageLoading?"Adding image element":"Importing PDF or image"}</strong>
+              <small>{saving
+                ?"Please keep this window open. Your changes are being saved."
+                :"Please keep this window open while your design is being imported."}</small>
             </span>
           </div>
         </div>

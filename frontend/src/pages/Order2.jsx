@@ -228,6 +228,9 @@ function Order2() {
     const [invoiceActivityRefreshKey,setInvoiceActivityRefreshKey]=useState(0);
     const invoiceDetailPaymentsRequestRef=useRef(0);
     const invoiceWorkspaceActionRequestRef=useRef(0);
+    const invoiceViewDialogRef=useRef(null);
+    const invoiceViewReturnFocusRef=useRef(null);
+    const invoiceViewShouldRestoreFocusRef=useRef(false);
 
     const invoiceLedgerRequestRef=useRef(0);
     const [invoiceCommunicationFeedback,setInvoiceCommunicationFeedback]=useState(null);
@@ -391,11 +394,23 @@ function Order2() {
 
     const crmInvoiceOpenRef=useRef("");
     const crmInvoiceOpenRequestRef=useRef(0);
-    const closeInvoiceDetails=()=>{
-        crmInvoiceOpenRequestRef.current+=1;
-        crmInvoiceOpenRef.current="";
-        setViewingOrder(null);
+    const openInvoiceDetails=order=>{
+        const activeElement=document.activeElement;
+        invoiceViewReturnFocusRef.current=activeElement&&typeof activeElement.focus==="function"
+            ?activeElement
+            :null;
+        invoiceViewShouldRestoreFocusRef.current=true;
+        setViewingOrder(order);
     };
+    const closeInvoiceDetails=useCallback(({restoreFocus=true}={})=>{
+        crmInvoiceOpenRequestRef.current+=1;
+        invoiceDetailPaymentsRequestRef.current+=1;
+        invoiceLedgerRequestRef.current+=1;
+        invoiceWorkspaceActionRequestRef.current+=1;
+        crmInvoiceOpenRef.current="";
+        if(!restoreFocus)invoiceViewShouldRestoreFocusRef.current=false;
+        setViewingOrder(null);
+    },[]);
     useEffect(()=>{
         const invoiceId=searchParams.get("openInvoice");
         if(!invoiceId||crmInvoiceOpenRef.current===invoiceId)return;
@@ -408,6 +423,8 @@ function Order2() {
             .then(response=>{
                 if(requestId!==crmInvoiceOpenRequestRef.current)return;
                 if(response.data?.order){
+                    invoiceViewReturnFocusRef.current=null;
+                    invoiceViewShouldRestoreFocusRef.current=false;
                     setViewingOrder(response.data.order);
                 }else{
                     crmInvoiceOpenRef.current="";
@@ -420,6 +437,54 @@ function Order2() {
                 setOrdersError(error.response?.data?.message||"The linked invoice could not be opened.");
             });
     },[searchParams,setSearchParams,linkone]);
+
+    useEffect(()=>{
+        if(!viewingOrder){
+            if(invoiceViewShouldRestoreFocusRef.current){
+                const returnTarget=invoiceViewReturnFocusRef.current;
+                if(returnTarget?.isConnected)returnTarget.focus();
+            }
+            invoiceViewReturnFocusRef.current=null;
+            invoiceViewShouldRestoreFocusRef.current=false;
+            return undefined;
+        }
+        if(showPaymentModal||showModal)return undefined;
+        const dialog=invoiceViewDialogRef.current;
+        if(!dialog)return undefined;
+        const initialFocus=dialog.querySelector("[data-invoice-view-initial-focus]");
+        (initialFocus||dialog).focus();
+        const handleInvoiceViewKeyDown=event=>{
+            if(event.key==="Escape"){
+                event.preventDefault();
+                event.stopPropagation();
+                closeInvoiceDetails();
+                return;
+            }
+            if(event.key!=="Tab")return;
+            const focusable=Array.from(dialog.querySelectorAll(
+                'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex]:not([tabindex="-1"])'
+            )).filter(element=>element.getClientRects().length>0&&element.getAttribute("aria-hidden")!=="true");
+            if(!focusable.length){
+                event.preventDefault();
+                dialog.focus();
+                return;
+            }
+            const first=focusable[0];
+            const last=focusable[focusable.length-1];
+            if(!dialog.contains(document.activeElement)){
+                event.preventDefault();
+                first.focus();
+            }else if(event.shiftKey&&document.activeElement===first){
+                event.preventDefault();
+                last.focus();
+            }else if(!event.shiftKey&&document.activeElement===last){
+                event.preventDefault();
+                first.focus();
+            }
+        };
+        window.addEventListener("keydown",handleInvoiceViewKeyDown);
+        return ()=>window.removeEventListener("keydown",handleInvoiceViewKeyDown);
+    },[viewingOrder?._id,showPaymentModal,showModal,closeInvoiceDetails]);
 
     // const fetchOrdersLength = orders.length + 1;
     // OrderBillNo = profile.billNoPrefix + billNoSequence + billNoSuffix
@@ -2023,7 +2088,7 @@ const styles = {
                             locked:true,
                             render:order=>(
                                 <div className="invoice-row-actions">
-                                    <button type="button" className="btn btn-sm btn-light border" onClick={()=>setViewingOrder(order)} title="View invoice details">
+                                    <button type="button" className="btn btn-sm btn-light border" onClick={()=>openInvoiceDetails(order)} title="View invoice details">
                                         <i className="bi bi-eye me-1"></i>View
                                     </button>
                                     <button type="button" className="btn btn-sm btn-light border" onClick={()=>handleEdit(order)} title="Edit this invoice">
@@ -2114,7 +2179,7 @@ const styles = {
 
 
             {viewingOrder&&(
-                <div className="modal show d-block invoice-view-backdrop" tabIndex="-1" role="dialog" aria-modal="true" aria-label="Invoice details">
+                <div ref={invoiceViewDialogRef} className="modal show d-block invoice-view-backdrop" tabIndex="-1" role="dialog" aria-modal="true" aria-labelledby="invoice-view-dialog-title">
                     <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable invoice-view-dialog">
                         <div className="modal-content invoice-view-modal border-0">
                             <div className="modal-header invoice-view-toolbar">
@@ -2123,7 +2188,7 @@ const styles = {
                                         <span>INVOICE WORKSPACE</span>
                                         <span className={"invoice-view-heading-status "+(viewingOrder.status==="Cancelled"?"is-cancelled":viewingOrder.status==="Completed"?"is-complete":"")}>{viewingOrder.status||"Pending"}</span>
                                     </div>
-                                    <h5 className="modal-title">Invoice {viewingOrder.orderNumber||"Details"}</h5>
+                                    <h5 className="modal-title" id="invoice-view-dialog-title">Invoice {viewingOrder.orderNumber||"Details"}</h5>
                                     <div className="invoice-view-heading-meta">
                                         <span>{viewingClient?.companyName||viewingClient?.name||viewingOrder.companyName||"Customer not linked"}</span>
                                         <span><i className="bi bi-calendar3" aria-hidden="true"></i>{viewingOrder.orderDate?formatInvoiceWorkspaceDate(viewingOrder.orderDate):"Date not available"}</span>
@@ -2142,10 +2207,10 @@ const styles = {
                                             {viewingClientId&&<button type="button" onClick={()=>navigate("/clients?openClient="+encodeURIComponent(viewingClientId))}><i className="bi bi-person me-2" aria-hidden="true"></i>Open customer</button>}
                                             <button type="button" onClick={()=>navigate("/credit-notes?originalOrderId="+encodeURIComponent(viewingOrder._id))}><i className="bi bi-arrow-return-left me-2" aria-hidden="true"></i>Create Credit Note</button>
                                             <button type="button" onClick={()=>navigate("/add-expense?"+new URLSearchParams({orderId:String(viewingOrder._id),...(viewingClientId?{clientId:String(viewingClientId)}:{})}).toString())}><i className="bi bi-wallet2 me-2" aria-hidden="true"></i>Add expense</button>
-                                            <button type="button" onClick={()=>{handleEdit(viewingOrder);closeInvoiceDetails();}}><i className="bi bi-pencil me-2" aria-hidden="true"></i>Edit invoice</button>
+                                            <button type="button" onClick={()=>{handleEdit(viewingOrder);closeInvoiceDetails({restoreFocus:false});}}><i className="bi bi-pencil me-2" aria-hidden="true"></i>Edit invoice</button>
                                         </div>
                                     </details>
-                                    <button type="button" className="invoice-view-close" aria-label="Close invoice details" onClick={closeInvoiceDetails}>
+                                    <button type="button" className="invoice-view-close" data-invoice-view-initial-focus="true" aria-label="Close invoice details" onClick={closeInvoiceDetails}>
                                         <i className="bi bi-x-lg" aria-hidden="true"></i>
                                     </button>
                                 </div>

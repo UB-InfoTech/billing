@@ -66,7 +66,7 @@ test("opening an invoice from CRM can reopen the same invoice after closing it",
   assert.ok(orderPage.includes("crmInvoiceOpenRequestRef.current+=1;"));
   assert.ok(orderPage.includes("if(requestId!==crmInvoiceOpenRequestRef.current)return;"));
   assert.equal(orderPage.split("onClick={closeInvoiceDetails}").length-1,2);
-  assert.ok(orderPage.includes("handleEdit(viewingOrder);closeInvoiceDetails();"));
+  assert.ok(orderPage.includes("handleEdit(viewingOrder);closeInvoiceDetails({restoreFocus:false});"));
 });
 
 test("a late invoice lookup cannot reopen the detail view after the user closes it",()=>{
@@ -122,3 +122,35 @@ test("invoice contact and payment-follow-up responses cannot update a different 
   assert.ok(followUpAction.includes("if(requestId===invoiceWorkspaceActionRequestRef.current)setInvoiceFollowUpSaving(false);"));
 });
 
+test("invoice detail modal traps keyboard focus and closes with Escape",()=>{
+  assert.ok(orderPage.includes("ref={invoiceViewDialogRef}"));
+  assert.ok(orderPage.includes('role="dialog" aria-modal="true" aria-labelledby="invoice-view-dialog-title"'));
+  assert.ok(orderPage.includes('data-invoice-view-initial-focus="true"'));
+  assert.ok(orderPage.includes('if(event.key==="Escape"){'));
+  assert.ok(orderPage.includes('if(event.key!=="Tab")return;'));
+  assert.ok(orderPage.includes("event.shiftKey&&document.activeElement===first"));
+  assert.ok(orderPage.includes("element.getClientRects().length>0"),
+    "hidden menu items must not enter the keyboard tab order");
+  assert.ok(orderPage.includes("!event.shiftKey&&document.activeElement===last"));
+  assert.ok(orderPage.includes("window.addEventListener(\"keydown\",handleInvoiceViewKeyDown);"));
+  assert.ok(orderPage.includes("window.removeEventListener(\"keydown\",handleInvoiceViewKeyDown)"));
+});
+
+test("closing invoice details invalidates its pending data requests and restores the opener when available",()=>{
+  const closeStart=orderPage.indexOf("const closeInvoiceDetails=useCallback(");
+  const closeEnd=orderPage.indexOf("},[]);",closeStart);
+  const closeHandler=orderPage.slice(closeStart,closeEnd);
+  assert.ok(closeHandler.includes("crmInvoiceOpenRequestRef.current+=1;"));
+  assert.ok(closeHandler.includes("invoiceDetailPaymentsRequestRef.current+=1;"));
+  assert.ok(closeHandler.includes("invoiceLedgerRequestRef.current+=1;"));
+  assert.ok(closeHandler.includes("invoiceWorkspaceActionRequestRef.current+=1;"));
+  assert.ok(orderPage.includes("invoiceViewReturnFocusRef.current=activeElement"));
+  assert.ok(orderPage.includes("if(returnTarget?.isConnected)returnTarget.focus();"));
+  assert.ok(orderPage.includes("if(!restoreFocus)invoiceViewShouldRestoreFocusRef.current=false;"));
+});
+
+test("opening invoice details from the list records the trigger, while deep links do not restore stale focus",()=>{
+  assert.ok(orderPage.includes('onClick={()=>openInvoiceDetails(order)} title="View invoice details"'));
+  assert.ok(orderPage.includes("invoiceViewReturnFocusRef.current=null;"));
+  assert.ok(orderPage.includes("invoiceViewShouldRestoreFocusRef.current=false;"));
+});

@@ -53,6 +53,6 @@ test("customer account balances refresh after invoice and payment changes",()=>{
 
 test("invoice summary metrics adapt to desktop, tablet and narrow mobile widths",()=>{
   assert.ok(stylesheet.includes("grid-template-columns:repeat(4,minmax(0,1fr))"));
-  assert.ok(stylesheet.includes("grid-template-columns:repeat(4,minmax(0,1fr))"));
+  assert.ok(stylesheet.includes("@media(max-width:900px){\n  .invoice-workspace-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}"));
   assert.ok(stylesheet.includes(".invoice-workspace-account-values"));
 });

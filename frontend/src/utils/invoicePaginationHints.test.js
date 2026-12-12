@@ -153,3 +153,41 @@ test("pagination audit ignores rows fully inside table bounds and incomplete row
   const warnings = analyzeInvoicePagination([page(1, 100, [inside, incomplete])]);
   assert.equal(warnings.some(item => item.id.startsWith("item-row-outside-table-")), false);
 });
+
+
+test("pagination audit catches missing item numbers across physical pages", () => {
+  const warnings = analyzeInvoicePagination([
+    page(1, 100, [row(1, 24), row(3, 24)]),
+    page(2, 100, [row(4, 24)])
+  ]);
+  const warning = warnings.find(item => item.id === "printed-item-number-sequence");
+  assert.ok(warning);
+  assert.equal(warning.severity, "error");
+  assert.match(warning.detail, /missing item numbers 2/);
+  assert.equal(warning.fixable, false);
+});
+
+test("pagination audit catches duplicated and out-of-order printed item numbers", () => {
+  const warnings = analyzeInvoicePagination([
+    page(1, 100, [row(1, 24), row(2, 24), row(2, 24)]),
+    page(2, 100, [row(4, 24), row(3, 24)])
+  ]);
+  const warning = warnings.find(item => item.id === "printed-item-number-sequence");
+  assert.ok(warning);
+  assert.match(warning.detail, /repeated item numbers 2/);
+  assert.match(warning.detail, /out-of-order item numbers 3/);
+});
+
+test("pagination audit does not assume numbering when row identifiers are not numeric", () => {
+  const unnumbered = row(1, 24);
+  unnumbered.itemNumber = "custom-line-A";
+  const warnings = analyzeInvoicePagination([page(1, 100, [unnumbered])]);
+  assert.equal(warnings.some(item => item.id === "printed-item-number-sequence"), false);
+});
+
+test("pagination audit reports a print sequence that starts after item one", () => {
+  const warnings = analyzeInvoicePagination([page(1, 100, [row(2, 24), row(3, 24)])]);
+  const warning = warnings.find(item => item.id === "printed-item-number-sequence");
+  assert.ok(warning);
+  assert.match(warning.detail, /missing item numbers 1/);
+});

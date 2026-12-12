@@ -789,7 +789,9 @@ router.post("/orders/:id/pay",auth,async(req,res)=>{
     reservedReferenceId=null;
     await syncClientDataSafely(updatedOrder.clientId,"a single-invoice payment",userId(req));
 
-    return res.json({success:true,message:"Payment recorded successfully.",order:updatedOrder});
+    const recordedPayment=(updatedOrder.payments||[]).find(entry=>String(entry._id)===String(paymentId));
+    const paymentResponse=recordedPayment?.toObject?.({depopulate:true})||recordedPayment||null;
+    return res.json({success:true,message:"Payment recorded successfully.",order:updatedOrder,payment:paymentResponse});
   }catch(error){
     if(session){
       try{if(session.inTransaction())await session.abortTransaction();}catch{}

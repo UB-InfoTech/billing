@@ -115,13 +115,30 @@ test("linked module records remain owner-scoped and appear in customer/product v
    server.once("listening",resolve);server.once("error",reject);
   });
   const base="http://127.0.0.1:"+server.address().port+"/api";
-  const request=async(path,token=ownerToken)=>{
-   const response=await fetch(base+path,{headers:{"x-auth-token":token}});
+  const request=async(path,token=ownerToken,options={})=>{
+   const response=await fetch(base+path,{
+    ...options,
+    headers:{...(options.headers||{}),"x-auth-token":token}
+   });
    const body=await response.text();
    let payload;
    try{payload=body?JSON.parse(body):null;}catch{payload=body;}
    return {response,payload};
   };
+
+  const paymentResult=await request("/order/orders/"+orderId+"/pay",ownerToken,{
+   method:"POST",
+   headers:{"content-type":"application/json"},
+   body:JSON.stringify({amount:10.25,method:"UPI",paymentDate:new Date().toISOString()})
+  });
+  assert.equal(paymentResult.response.status,200,JSON.stringify(paymentResult.payload));
+  assert.equal(paymentResult.payload.success,true);
+  assert.equal(Number(paymentResult.payload.payment?.amount),10.25);
+  assert.ok(paymentResult.payload.payment?._id,"The payment response should include the ID needed to open its receipt.");
+  assert.ok(
+   (paymentResult.payload.order?.payments||[]).some(item=>String(item._id)===String(paymentResult.payload.payment._id)),
+   "The returned receipt payment should be present in the saved invoice history."
+  );
 
   const usage=await request("/products/"+productId+"/usage");
   assert.equal(usage.response.status,200,JSON.stringify(usage.payload));

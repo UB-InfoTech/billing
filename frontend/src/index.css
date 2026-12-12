@@ -8460,3 +8460,47 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 @media(prefers-reduced-motion:reduce){
   .invoice-payment-preview{transition:none}
 }
+
+
+/* Quick receipt action shown after a payment is saved. */
+.invoice-payment-receipt-ready{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:12px 14px;
+  margin-top:12px;
+  border:1px solid #d7e8de;
+  border-radius:10px;
+  background:#f6fbf8;
+}
+.invoice-payment-receipt-ready-copy{
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  gap:3px;
+}
+.invoice-payment-receipt-ready-copy strong{
+  color:#216b48;
+  font-size:12px;
+  font-weight:800;
+}
+.invoice-payment-receipt-ready-copy span{
+  color:#647b6e;
+  font-size:11px;
+  line-height:1.45;
+}
+.invoice-payment-receipt-ready-button{
+  flex:0 0 auto;
+  min-height:36px;
+  white-space:nowrap;
+}
+@media(max-width:575.98px){
+  .invoice-payment-receipt-ready{
+    align-items:stretch;
+    flex-direction:column;
+    gap:10px;
+    padding:11px 12px;
+  }
+  .invoice-payment-receipt-ready-button{width:100%}
+}

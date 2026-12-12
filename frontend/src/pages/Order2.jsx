@@ -240,6 +240,7 @@ function Order2() {
     const [newPayment, setNewPayment] = useState(()=>emptyPaymentRecord());
     const [paymentSubmitting,setPaymentSubmitting]=useState(false);
     const [paymentFeedback,setPaymentFeedback]=useState(null);
+    const [recentPaymentReceipt,setRecentPaymentReceipt]=useState(null);
     const [paymentsLoading,setPaymentsLoading]=useState(false);
     const [paymentsLoadError,setPaymentsLoadError]=useState("");
     const paymentHistoryRequestRef=useRef(0);
@@ -897,6 +898,7 @@ function Order2() {
         setFormData(order);
         setEditPayment(null);
         setPaymentFeedback(null);
+        setRecentPaymentReceipt(null);
         setPayments([]);
         setPaymentsLoadError("");
         paymentHistoryRequestRef.current += 1;
@@ -1135,17 +1137,25 @@ function Order2() {
                 },
                 authConfig()
             );
-            const historyLoaded = await fetchPayments();
             const updatedOrder=response.data?.order||editingOrder;
+            const recordedPayment=response.data?.payment;
+            const receiptPaymentId=recordedPayment?._id?String(recordedPayment._id):"";
+            setRecentPaymentReceipt(receiptPaymentId?{
+                orderId:String(updatedOrder?._id||orderId),
+                paymentId:receiptPaymentId
+            }:null);
+            const historyLoaded = await fetchPayments();
             setEditingOrder(updatedOrder);
             if(viewingOrder&&String(viewingOrder._id)===String(updatedOrder?._id))setViewingOrder(updatedOrder);
             setInvoiceFinancialRefreshKey(current=>current+1);
             setInvoiceActivityRefreshKey(current=>current+1);
             setNewPayment(emptyPaymentRecord());
             await Promise.all([fetchOrders(),fetchClients()]);
-            setPaymentFeedback(historyLoaded
+            setPaymentFeedback(historyLoaded&&receiptPaymentId
                 ? {type:"success",message:"Payment recorded successfully."}
-                : {type:"warning",message:"Payment was recorded successfully, but payment history could not refresh. Use Refresh history to check the latest list."});
+                : {type:"warning",message:historyLoaded
+                    ?"Payment was saved, but its receipt link is unavailable. Refresh payment history to continue."
+                    :"Payment was recorded successfully, but payment history could not refresh. Use Refresh history to check the latest list."});
         } catch (error) {
             showPaymentError(error.response?.data?.message || error.message || "Unable to record the payment. Please try again.");
         } finally {
@@ -1222,6 +1232,7 @@ function Order2() {
             const updatedOrder=response.data?.order||editingOrder;
             setEditingOrder(updatedOrder);
             if(viewingOrder&&String(viewingOrder._id)===String(updatedOrder?._id))setViewingOrder(updatedOrder);
+            if(recentPaymentReceipt?.paymentId===String(paymentId))setRecentPaymentReceipt(null);
             setInvoiceFinancialRefreshKey(current=>current+1);
             setInvoiceActivityRefreshKey(current=>current+1);
             await Promise.all([fetchOrders(),fetchClients()]);
@@ -2977,7 +2988,7 @@ const styles = {
                                             {editingOrder?.orderNumber ? ` · Invoice ${editingOrder.orderNumber}` : ""}
                                         </div>
                                     </div>
-                                    <button type="button" className="btn-close" onClick={() => {if(!paymentSubmitting){setShowPaymentModal(false);setPaymentFeedback(null);}}} aria-label="Close payment manager" disabled={paymentSubmitting}></button>
+                                    <button type="button" className="btn-close" onClick={() => {if(!paymentSubmitting){setShowPaymentModal(false);setPaymentFeedback(null);setRecentPaymentReceipt(null);}}} aria-label="Close payment manager" disabled={paymentSubmitting}></button>
                                 </div>
                                 <div className="modal-body orders-fullscreen-body">
 
@@ -3087,6 +3098,21 @@ const styles = {
                                         {paymentFeedback&&(
                                             <div className={`alert alert-${paymentFeedback.type} mt-3 mb-0`} role={paymentFeedback.type==="danger"?"alert":"status"}>
                                                 {paymentFeedback.message}
+                                            </div>
+                                        )}
+                                        {recentPaymentReceipt?.orderId===String(editingOrder?._id)&&recentPaymentReceipt?.paymentId&&(
+                                            <div className="invoice-payment-receipt-ready" role="status">
+                                                <div className="invoice-payment-receipt-ready-copy">
+                                                    <strong>Payment saved</strong>
+                                                    <span>Your receipt is ready to print or save as a PDF.</span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-outline-primary btn-sm invoice-payment-receipt-ready-button"
+                                                    onClick={()=>printReceipt(recentPaymentReceipt.paymentId,recentPaymentReceipt.orderId)}
+                                                >
+                                                    <i className="bi bi-printer me-1" aria-hidden="true"></i>Print receipt
+                                                </button>
                                             </div>
                                         )}
                                         {editingOrder?.status==="Cancelled"&&(

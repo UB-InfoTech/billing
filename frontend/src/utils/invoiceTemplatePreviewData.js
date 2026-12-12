@@ -175,6 +175,10 @@ const DEFAULT_ITEMS=[
  {description:"Additional item",...DEFAULT_ROW,designNumber:"ST-241",quantity:"2",unitPrice:"₹ 320",amount:"₹ 640",taxable:"₹ 640"}
 ];
 
+const SAMPLE_DATE_FORMATTER=new Intl.DateTimeFormat("en-GB",{
+ day:"2-digit",month:"short",year:"numeric"
+});
+
 function normalizeRow(row={},index=0){
  return {
   ...DEFAULT_ROW,
@@ -184,11 +188,20 @@ function normalizeRow(row={},index=0){
  };
 }
 
-export function getInvoiceTemplatePreviewData(templateKey){
+export function getInvoiceTemplatePreviewData(templateKey,referenceDate=new Date()){
  const profile=PROFILES[templateKey]||PROFILES["modern-business"];
+ const baseDate=referenceDate instanceof Date?new Date(referenceDate.getTime()):new Date(referenceDate);
+ const safeBaseDate=Number.isFinite(baseDate.getTime())?baseDate:new Date();
+ const dueDate=new Date(safeBaseDate);
+ dueDate.setDate(dueDate.getDate()+7);
  const items=(Array.isArray(profile.items)?profile.items:DEFAULT_ITEMS).slice(0,3).map(normalizeRow);
  return {
-  fields:{...DEFAULT_FIELDS,...(profile.fields||{})},
+  fields:{
+   ...DEFAULT_FIELDS,
+   ...(profile.fields||{}),
+   invoice_date:SAMPLE_DATE_FORMATTER.format(safeBaseDate),
+   due_date:SAMPLE_DATE_FORMATTER.format(dueDate)
+  },
   items,
   totals:{...DEFAULT_TOTALS,...(profile.totals||{})}
  };

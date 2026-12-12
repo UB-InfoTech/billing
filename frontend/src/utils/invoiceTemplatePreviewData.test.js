@@ -31,6 +31,18 @@ function assertMoney(actual,expected,description,tolerance=0.01){
   );
 }
 
+test("sample invoice and due dates follow the preview date and a seven-day term",()=>{
+  const previewDate=new Date(2026,11,12,12,0,0);
+  const preview=getInvoiceTemplatePreviewData("modern-business",previewDate);
+  assert.equal(preview.fields.invoice_date,"12 Dec 2026");
+  assert.equal(preview.fields.due_date,"19 Dec 2026");
+});
+
+test("an invalid sample date falls back to a valid current preview date",()=>{
+  const preview=getInvoiceTemplatePreviewData("modern-business",new Date("invalid"));
+  assert.ok(Number.isFinite(Date.parse(preview.fields.invoice_date)));
+  assert.ok(Number.isFinite(Date.parse(preview.fields.due_date)));
+});
 test("the amount-in-words sample matches the actual invoice total for every design",()=>{
   for(const preset of INVOICE_DESIGN_PRESETS){
     const preview=getInvoiceTemplatePreviewData(preset.key);

@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 
 const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
 const orderPage=readFileSync(new URL("../pages/Order2.jsx",import.meta.url),"utf8");
+const followUpsPage=readFileSync(new URL("../pages/ClientFollowUps.jsx",import.meta.url),"utf8");
 
 test("invoice detail remains a full-height mobile workspace with scrollable content",()=>{
   const mobileStyles=stylesheet.slice(stylesheet.lastIndexOf("/* Invoice detail workspace: keep toolbar"));
@@ -58,4 +59,10 @@ test("payment history never shows a zero total while loading or after a failed r
   assert.ok(orderPage.includes("invoiceDetailPaymentsError&&("));
   assert.ok(orderPage.includes("Try again"));
   assert.ok(orderPage.includes("formatInvoiceWorkspaceMoney(invoiceDetailSummary.paymentEntryTotal)"));
+});
+
+test("payment follow-ups created from an invoice retain a direct link to that invoice",()=>{
+  assert.ok(orderPage.includes('relatedOrderId:String(viewingOrder._id)'));
+  assert.ok(orderPage.includes('dueAt:dueDate.toISOString(),'));
+  assert.ok(followUpsPage.includes('navigate("/orders?openInvoice="+encodeURIComponent(item.relatedOrderId))'));
 });

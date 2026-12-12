@@ -1796,7 +1796,8 @@ const styles = {
                         "Invoice date: "+formatInvoiceWorkspaceDate(viewingOrder.orderDate),
                         invoiceFollowUpNote.trim()
                     ].filter(Boolean).join("\n"),
-                    dueAt:dueDate.toISOString()
+                    dueAt:dueDate.toISOString(),
+                    relatedOrderId:String(viewingOrder._id)
                 },
                 authConfig()
             );

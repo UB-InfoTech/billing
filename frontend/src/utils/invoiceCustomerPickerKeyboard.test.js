@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {getInvoiceCustomerPickerKeyboardAction} from "./invoiceCustomerPickerKeyboard.js";
 
 const component=readFileSync(new URL("../components/InvoiceCustomerPicker.jsx",import.meta.url),"utf8");
+const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
 
 test("opening the customer picker with ArrowDown activates the first result",()=>{
   assert.deepEqual(
@@ -75,4 +76,9 @@ test("customer picker exposes an accessible combobox and keeps option focus on t
   assert.ok(component.includes("tabIndex={-1}"));
   assert.ok(component.includes("getInvoiceCustomerPickerKeyboardAction"));
   assert.ok(component.includes('scrollIntoView?.({block:"nearest"})'));
+});
+
+test("customer result list supports a bounded upward menu on small screens",()=>{
+  assert.ok(stylesheet.includes(".invoice-customer-picker-menu.is-open-up{top:auto;bottom:calc(100% + 7px)}"));
+  assert.ok(stylesheet.includes("max-height:var(--invoice-customer-picker-max-height,min(360px,55vh))"));
 });

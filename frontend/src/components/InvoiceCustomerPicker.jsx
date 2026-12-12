@@ -1,5 +1,6 @@
 import React,{useEffect,useId,useMemo,useRef,useState} from "react";
 import {getInvoiceCustomerPickerKeyboardAction} from "../utils/invoiceCustomerPickerKeyboard.js";
+import {getInvoicePickerMenuPlacement} from "../utils/invoicePickerMenuPlacement.js";
 
 const nameOf=record=>String(record?.companyName||record?.name||"").trim();
 const normalize=value=>String(value??"").trim().toLocaleLowerCase();
@@ -12,6 +13,8 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
   const id=useId();
   const [query,setQuery]=useState("");
   const [open,setOpen]=useState(false);
+  const [menuPlacement,setMenuPlacement]=useState("down");
+  const [menuMaxHeight,setMenuMaxHeight]=useState(360);
   const [activeIndex,setActiveIndex]=useState(-1);
   const [createOpen,setCreateOpen]=useState(false);
   const [saving,setSaving]=useState(false);
@@ -36,6 +39,43 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
     document.addEventListener("pointerdown",close);
     return()=>document.removeEventListener("pointerdown",close);
   },[]);
+
+  useEffect(()=>{
+    if(!open){
+      setMenuPlacement("down");
+      setMenuMaxHeight(360);
+      return undefined;
+    }
+
+    const updatePlacement=()=>{
+      const bounds=input.current?.getBoundingClientRect();
+      if(!bounds)return;
+      const visualViewport=window.visualViewport;
+      const viewportHeight=Math.max(0,Number(visualViewport?.height)||window.innerHeight||0);
+      const viewportOffsetTop=Number(visualViewport?.offsetTop)||0;
+      const maxHeight=Math.max(120,Math.min(360,Math.floor(viewportHeight*0.55)));
+      setMenuMaxHeight(maxHeight);
+      setMenuPlacement(getInvoicePickerMenuPlacement({
+        top:bounds.top-viewportOffsetTop,
+        bottom:bounds.bottom-viewportOffsetTop,
+        viewportHeight,
+        minimumMenuHeight:maxHeight
+      }));
+    };
+
+    updatePlacement();
+    window.addEventListener("resize",updatePlacement);
+    window.addEventListener("scroll",updatePlacement,true);
+    const visualViewport=window.visualViewport;
+    visualViewport?.addEventListener("resize",updatePlacement);
+    visualViewport?.addEventListener("scroll",updatePlacement);
+    return()=>{
+      window.removeEventListener("resize",updatePlacement);
+      window.removeEventListener("scroll",updatePlacement,true);
+      visualViewport?.removeEventListener("resize",updatePlacement);
+      visualViewport?.removeEventListener("scroll",updatePlacement);
+    };
+  },[open]);
 
   useEffect(()=>{
     if(!open||activeIndex<0)return;
@@ -124,7 +164,10 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
           {selectedText&&!disabled&&<button type="button" className="invoice-customer-picker-clear" title="Clear customer" aria-label="Clear selected customer" onClick={()=>{choose(null);setOpen(true);input.current?.focus();}}><i className="bi bi-x-lg" aria-hidden="true"></i></button>}
         </div>
         {open&&(
-          <div className="invoice-customer-picker-menu">
+          <div
+            className={"invoice-customer-picker-menu"+(menuPlacement==="up"?" is-open-up":"")}
+            style={{"--invoice-customer-picker-max-height":menuMaxHeight+"px"}}
+          >
             <div className="invoice-customer-picker-options" id={"invoice-customer-list-"+id} role="listbox" aria-label="Customers">
               {loading?<div className="invoice-customer-picker-state" role="status" aria-live="polite"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading customers…</div>:
                 matches.length?matches.map((record,index)=>{

@@ -8097,7 +8097,8 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
 .invoice-customer-picker-input{width:100%;min-width:0;padding-right:44px!important;padding-left:40px!important;text-overflow:ellipsis}
 .invoice-customer-picker-clear{position:absolute;right:8px;display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:#718197}
 .invoice-customer-picker-clear:hover{background:#f0f3f7;color:#33475f}
-.invoice-customer-picker-menu{position:absolute;top:calc(100% + 7px);left:0;right:0;z-index:30;max-height:min(360px,55vh);overflow:auto;overscroll-behavior:contain;border:1px solid #dce4ed;border-radius:12px;background:#fff;box-shadow:0 16px 38px rgba(27,45,67,.16);animation:invoiceCustomerMenuIn .14s ease-out}
+.invoice-customer-picker-menu{position:absolute;top:calc(100% + 7px);left:0;right:0;z-index:30;max-height:var(--invoice-customer-picker-max-height,min(360px,55vh));overflow:auto;overscroll-behavior:contain;border:1px solid #dce4ed;border-radius:12px;background:#fff;box-shadow:0 16px 38px rgba(27,45,67,.16);animation:invoiceCustomerMenuIn .14s ease-out}
+.invoice-customer-picker-menu.is-open-up{top:auto;bottom:calc(100% + 7px)}
 @keyframes invoiceCustomerMenuIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 .invoice-customer-option{display:flex;align-items:center;gap:11px;width:100%;min-width:0;padding:11px 13px;border:0;border-bottom:1px solid #f0f3f6;background:#fff;color:#26384d;text-align:left}
 .invoice-customer-option:hover,.invoice-customer-option:focus-visible,.invoice-customer-option.is-selected{background:#f3f8fd;outline:none}

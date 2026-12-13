@@ -45,6 +45,28 @@ test("A5 landscape and physical page dimensions are validated", () => {
   );
 });
 
+test("unsupported paper sizes are explicitly blocked instead of silently falling back to A4", () => {
+  const warnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: validPrintCss },
+    { pageSize: "A3", orientation: "portrait" }
+  );
+  assert.ok(warnings.some(issue =>
+    issue.id === "invoice-print-unsupported-paper-size" && issue.severity === "error"
+  ));
+  assert.equal(warnings.some(issue => issue.id === "invoice-print-paper-size-mismatch"), false);
+});
+
+test("unsupported orientations are explicitly blocked instead of being treated as portrait", () => {
+  const warnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: validPrintCss },
+    { pageSize: "A4", orientation: "sideways" }
+  );
+  assert.ok(warnings.some(issue =>
+    issue.id === "invoice-print-unsupported-orientation" && issue.severity === "error"
+  ));
+  assert.equal(warnings.some(issue => issue.id === "invoice-print-paper-size-mismatch"), false);
+});
+
 test("paper size and non-zero browser margins block an unsafe print stylesheet", () => {
   const css = validPrintCss
     .replace("A4 portrait", "A5 portrait")

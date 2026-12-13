@@ -192,6 +192,28 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
     warnings.push({ id, severity, title, detail });
   };
   const pageRules = collectCssBlocks(cssText, /@page\b[^{}]*\{/gi);
+  const requestedPageSize = String(expectedPage.pageSize || "").trim();
+  const requestedOrientation = String(expectedPage.orientation || "portrait").trim().toLowerCase();
+  const supportedPageSize = Object.prototype.hasOwnProperty.call(PAGE_DIMENSIONS_MM, requestedPageSize);
+  const supportedOrientation = ["portrait", "landscape"].includes(requestedOrientation);
+
+  // Never silently normalize an invalid design setting to A4 portrait during
+  // print validation. The geometry fallback is useful for keeping the editor
+  // renderable, but it must not make an unsupported selection appear printable.
+  if (requestedPageSize && !supportedPageSize) {
+    add(
+      "invoice-print-unsupported-paper-size",
+      "Selected paper size cannot be validated",
+      "The selected paper size (“" + requestedPageSize + "”) is not supported. Choose A4, A5 or Letter before printing."
+    );
+  }
+  if (!supportedOrientation) {
+    add(
+      "invoice-print-unsupported-orientation",
+      "Selected page orientation cannot be validated",
+      "The selected orientation (“" + requestedOrientation + "”) is not supported. Choose Portrait or Landscape before printing."
+    );
+  }
 
   if (!pageRules.length) {
     add(
@@ -202,8 +224,8 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
   } else {
     const pageDeclarations = pageRules.map(parseDeclarations);
     const pageSize = expectedPage.pageSize;
-    const orientation = expectedPage.orientation === "landscape" ? "landscape" : "portrait";
-    if (pageSize && pageDeclarations.some(declarations =>
+    const orientation = requestedOrientation;
+    if (pageSize && supportedPageSize && supportedOrientation && pageDeclarations.some(declarations =>
       !matchesExpectedPageSize(declarations.size, pageSize, orientation)
     )) {
       add(

@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import "./InvoicePrintBuilder.css";
 import {buildInvoiceSmartLayout,scanImportedInvoiceLayout,scanInvoicePdfPagePixels} from "../utils/invoiceLayoutScanner.js";
+import {getInvoiceImportedPaperSettings} from "../utils/invoicePaperMatching.js";
 import {prepareInvoicePdfPage} from "../utils/invoicePdfPageScanner.js";
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
 import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js";
@@ -2081,14 +2082,13 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         pageCountKnown=true;
         printImageUrl=printImage.url;
       }
-      const inferredOrientation=scan?.page?.width&&scan?.page?.height
-        ?(Number(scan.page.width)>Number(scan.page.height)?"landscape":"portrait")
-        :activeTemplate.orientation;
-      const importedPaperMatch=isUntouchedStarter&&scan?.page
-        ?{
-          pageSize:importedPageGeometry?.pageSize||activeTemplate.pageSize,
-          orientation:importedPageGeometry?.orientation||inferredOrientation
-        }:{};
+      const importedPaperMatch=getInvoiceImportedPaperSettings({
+        isUntouchedStarter,
+        currentPageSize:activeTemplate.pageSize,
+        currentOrientation:activeTemplate.orientation,
+        pageGeometry:importedPageGeometry,
+        scanPage:scan?.page
+      });
       updateActive({
         templateKey:"imported",
         ...importedPaperMatch,

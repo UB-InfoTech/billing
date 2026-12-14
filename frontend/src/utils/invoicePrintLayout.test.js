@@ -3547,3 +3547,70 @@ test("coordinated closing suggestions keep locked and grouped elements out of th
  const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(blocks,warnings);
  assert.equal(suggestions.some(item=>item.action==="move-closing-after-overlap"),false);
 });
+
+
+test("PDF paper geometry recognizes portrait A4, A5 and Letter dimensions",async()=>{
+  const {getInvoicePdfPageGeometry}=await import("./invoicePaperMatching.js");
+  assert.deepEqual(getInvoicePdfPageGeometry({width:595.28,height:841.89}),{
+    widthMm:210,heightMm:297,orientation:"portrait",pageSize:"A4"
+  });
+  assert.deepEqual(getInvoicePdfPageGeometry({width:419.53,height:595.28}),{
+    widthMm:148,heightMm:210,orientation:"portrait",pageSize:"A5"
+  });
+  assert.deepEqual(getInvoicePdfPageGeometry({width:612,height:792}),{
+    widthMm:215.9,heightMm:279.4,orientation:"portrait",pageSize:"Letter"
+  });
+});
+
+test("PDF paper geometry honors rotated pages and recognizes their landscape paper size",async()=>{
+  const {getInvoicePdfPageGeometry}=await import("./invoicePaperMatching.js");
+  assert.deepEqual(getInvoicePdfPageGeometry({width:841.89,height:595.28}),{
+    widthMm:297,heightMm:210,orientation:"landscape",pageSize:"A4"
+  });
+  assert.deepEqual(getInvoicePdfPageGeometry({width:792,height:612}),{
+    widthMm:279.4,heightMm:215.9,orientation:"landscape",pageSize:"Letter"
+  });
+});
+
+test("custom imported paper dimensions retain the current paper size but still identify page orientation",async()=>{
+  const {getInvoicePdfPageGeometry,getInvoiceImportedPaperSettings}=await import("./invoicePaperMatching.js");
+  const custom=getInvoicePdfPageGeometry({width:720,height:540});
+  assert.equal(custom.pageSize,null);
+  assert.equal(custom.orientation,"landscape");
+  assert.deepEqual(getInvoiceImportedPaperSettings({
+    isUntouchedStarter:true,
+    currentPageSize:"A5",
+    currentOrientation:"portrait",
+    pageGeometry:custom
+  }),{pageSize:"A5",orientation:"landscape"});
+  assert.deepEqual(getInvoiceImportedPaperSettings({
+    isUntouchedStarter:true,
+    currentPageSize:"Letter",
+    currentOrientation:"portrait",
+    scanPage:{width:1400,height:900}
+  }),{pageSize:"Letter",orientation:"landscape"});
+});
+
+test("imported PDF geometry never overwrites a user-customized paper size or orientation",async()=>{
+  const {getInvoicePdfPageGeometry,getInvoiceImportedPaperSettings}=await import("./invoicePaperMatching.js");
+  const imported=getInvoicePdfPageGeometry({width:841.89,height:595.28});
+  assert.deepEqual(getInvoiceImportedPaperSettings({
+    isUntouchedStarter:false,
+    currentPageSize:"A5",
+    currentOrientation:"portrait",
+    pageGeometry:imported,
+    scanPage:{width:2000,height:1000}
+  }),{});
+});
+
+test("invalid PDF page dimensions do not create guessed paper settings",async()=>{
+  const {getInvoicePdfPageGeometry,getInvoiceImportedPaperSettings}=await import("./invoicePaperMatching.js");
+  for(const viewport of [{width:0,height:0},{width:-595,height:842},{width:NaN,height:842}]){
+    const geometry=getInvoicePdfPageGeometry(viewport);
+    assert.deepEqual(geometry,{widthMm:null,heightMm:null,orientation:null,pageSize:null});
+    assert.deepEqual(getInvoiceImportedPaperSettings({
+      isUntouchedStarter:true,currentPageSize:"A4",currentOrientation:"portrait",
+      pageGeometry:geometry,scanPage:null
+    }),{});
+  }
+});

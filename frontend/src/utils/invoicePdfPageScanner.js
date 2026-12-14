@@ -1,40 +1,10 @@
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import {normalizeInvoicePdfPageNumber} from "./invoicePdfPageNumber.js";
+import {getInvoicePdfPageGeometry} from "./invoicePaperMatching.js";
 
 
-const STANDARD_INVOICE_PAPER_SIZES=[
-  {pageSize:"A4",widthMm:210,heightMm:297},
-  {pageSize:"A5",widthMm:148,heightMm:210},
-  {pageSize:"Letter",widthMm:215.9,heightMm:279.4}
-];
 
-function getInvoicePdfPageGeometry(viewport){
-  const widthMm=Number(viewport?.width)*25.4/72;
-  const heightMm=Number(viewport?.height)*25.4/72;
-  if(!Number.isFinite(widthMm)||!Number.isFinite(heightMm)||widthMm<=0||heightMm<=0){
-    return {widthMm:null,heightMm:null,orientation:null,pageSize:null};
-  }
-  const orientation=widthMm>heightMm?"landscape":"portrait";
-  const candidates=STANDARD_INVOICE_PAPER_SIZES.map(size=>{
-    const expectedWidth=orientation==="landscape"?size.heightMm:size.widthMm;
-    const expectedHeight=orientation==="landscape"?size.widthMm:size.heightMm;
-    const widthDeviation=Math.abs(widthMm-expectedWidth)/expectedWidth;
-    const heightDeviation=Math.abs(heightMm-expectedHeight)/expectedHeight;
-    return {
-      pageSize:size.pageSize,
-      score:widthDeviation+heightDeviation,
-      maximumDeviation:Math.max(widthDeviation,heightDeviation)
-    };
-  }).sort((a,b)=>a.score-b.score);
-  const nearest=candidates[0];
-  return {
-    widthMm:Number(widthMm.toFixed(2)),
-    heightMm:Number(heightMm.toFixed(2)),
-    orientation,
-    pageSize:nearest&&nearest.maximumDeviation<=0.08?nearest.pageSize:null
-  };
-}
 
 async function renderInvoicePdfPage(file,pageNumber=1){
   if(!file||typeof file.arrayBuffer!=="function"){

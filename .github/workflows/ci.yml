@@ -108,7 +108,7 @@ jobs:
       - name: Install Chromium and operating-system dependencies
         run: npx playwright install --with-deps chromium
       - name: Render invoice templates and create print PDFs in Chromium
-        run: node --test browser-tests/invoice-print-browser.test.js
+        run: node --test browser-tests/invoice-print-browser.js
 
   frontend:
     name: Frontend checks

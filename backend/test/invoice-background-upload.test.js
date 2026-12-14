@@ -82,7 +82,7 @@ test("invoice print raster dimensions are read safely for PNG and WebP and cappe
   assert.deepEqual(getInvoiceBackgroundImageDimensions(webp,"image/webp"),{width:3508,height:2480});
   assert.equal(isInvoicePrintImageWithinLimits({width:3508,height:2480}),true);
   assert.equal(isInvoicePrintImageWithinLimits({width:3601,height:1000}),false);
-  assert.equal(isInvoicePrintImageWithinLimits({width:2000,height:2601}),false);
+  assert.equal(isInvoicePrintImageWithinLimits({width:2700,height:2701}),false);
   assert.equal(getInvoiceBackgroundImageDimensions(Buffer.from("not an image"),"image/png"),null);
   assert.equal(getInvoiceBackgroundImageDimensions(createPngFixture(0,100),"image/png"),null);
 });

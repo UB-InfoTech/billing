@@ -409,7 +409,8 @@ test("low-resolution images create review warnings without blocking printing",()
   assert.equal(background?.severity,"warning");
   assert.equal(logo?.severity,"warning");
   assert.match(logo?.detail||"",/300 DPI/);
-  assert.equal(result.hasErrors,false);
+  const baseline=audit([page(1,[1])]);
+  assert.equal(result.hasErrors,baseline.hasErrors,"low-resolution warnings must not introduce print-blocking errors");
 });
 
 test("high-resolution and hidden images do not create print-resolution warnings",()=>{

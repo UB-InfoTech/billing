@@ -1445,6 +1445,22 @@ test("Chromium keeps long business and customer identities inside every built-in
       ["eway-bill"],
       ["amount-in-words"]
     ];
+    const expectedRenderedFields=[
+      {ids:["company-name"],value:identity.company_name},
+      {ids:["company-address"],value:identity.company_address},
+      {ids:["company-phone"],value:identity.company_phone},
+      {ids:["company-email"],value:identity.company_email},
+      {ids:["company-gstin"],value:identity.company_gstin},
+      {ids:["customer-name"],value:identity.customer_name},
+      {ids:["customer-address"],value:identity.customer_address},
+      {ids:["customer-phone"],value:identity.customer_phone},
+      {ids:["customer-gstin"],value:identity.customer_gstin},
+      {ids:["customer-state"],value:identity.customer_state},
+      {ids:["invoice-no","invoice-number"],value:identity.invoice_no},
+      {ids:["challan-no"],value:identity.challan_no},
+      {ids:["eway-bill"],value:identity.eway_bill},
+      {ids:["amount-in-words"],value:identity.amount_words}
+    ];
 
     for(const preset of INVOICE_DESIGN_PRESETS){
       const sample=getInvoiceTemplatePreviewData(preset.key,new Date(2026,11,14,12,0,0));
@@ -1659,6 +1675,14 @@ test("Chromium keeps long business and customer identities inside every built-in
       assert.deepEqual(missing,[],preset.name+" must provide all key identity fields in its template");
       assert.deepEqual(audit.missingRequiredGroups,[],
         preset.name+" must include an invoice number, challan reference, e-way bill and amount-in-words field");
+      expectedRenderedFields.forEach(({ids,value})=>{
+        const measurement=audit.measurements.find(item=>ids.includes(item.id));
+        assert.ok(measurement,
+          preset.name+" must measure "+ids.join("/")+" in the rendered invoice");
+        assert.ok(measurement.text.includes(value),
+          preset.name+" must render the full "+ids.join("/")+" value without truncating or dropping it: "+
+            JSON.stringify({expected:value,actual:measurement.text}));
+      });
       assert.deepEqual(audit.collisions,[],
         preset.name+" must not let long multilingual identity text collide with adjacent fields: "+
           JSON.stringify(audit.collisions));

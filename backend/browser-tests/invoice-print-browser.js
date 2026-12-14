@@ -374,15 +374,15 @@ test("Chromium renders every built-in industry template with complete fields, it
         const visibleTextBlocks=Array.from(sheet.querySelectorAll(
           '.design-block[data-block-type="field"],.design-block[data-block-type="text"]'
         ));
-        const clippedText=visibleTextBlocks.flatMap(block=>{
-          const range=document.createRange();
-          range.selectNodeContents(block);
-          const blockRect=block.getBoundingClientRect();
-          return Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0)
-            .filter(rect=>rect.left<blockRect.left-1||rect.right>blockRect.right+1||
-              rect.top<blockRect.top-1||rect.bottom>blockRect.bottom+1)
-            .map(()=>block.getAttribute("data-block-id"));
-        });
+        const overflowingText=visibleTextBlocks
+          .filter(block=>block.scrollWidth>block.clientWidth+1||block.scrollHeight>block.clientHeight+1)
+          .map(block=>({
+            id:block.getAttribute("data-block-id"),
+            scrollWidth:block.scrollWidth,
+            clientWidth:block.clientWidth,
+            scrollHeight:block.scrollHeight,
+            clientHeight:block.clientHeight
+          }));
         return {
           widthPx:sheetRect.width,
           heightPx:sheetRect.height,
@@ -396,7 +396,7 @@ test("Chromium renders every built-in industry template with complete fields, it
           logoLoaded:Boolean(logo&&logo.naturalWidth>0&&logo.naturalHeight>0),
           tableVisible:Boolean(table&&table.getBoundingClientRect().width>0&&table.getBoundingClientRect().height>0),
           totalText:sheet.querySelector(".design-totals .grand b")?.textContent?.replace(/\s+/gu," ").trim()||"",
-          clippedText:[...new Set(clippedText)]
+          overflowingText
         };
       });
 
@@ -423,8 +423,8 @@ test("Chromium renders every built-in industry template with complete fields, it
       assert.equal(rendered.tableVisible,true,preset.name+" must display the item table");
       assert.equal(rendered.totalText,"₹ 236.00",
         preset.name+" must preserve the invoice total in the actual renderer");
-      assert.deepEqual(rendered.clippedText,[],
-        preset.name+" must not clip visible text within a field or text block");
+      assert.deepEqual(rendered.overflowingText,[],
+        preset.name+" must not overflow a clipped field or text block");
 
       await page.emulateMedia({media:"print"});
       const pdf=await page.pdf({

@@ -724,12 +724,12 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
 
 function createTwoPagePdfFixture(){
   const streamOne="q 0.82 0.16 0.16 rg 0 0 595 842 re f Q\nBT /F1 28 Tf 1 1 1 rg 72 700 Td (PDF background page one) Tj ET\n";
-  const streamTwo="q 0.10 0.32 0.68 rg 0 0 595 842 re f Q\nBT /F1 28 Tf 1 1 1 rg 72 700 Td (PDF background page two) Tj ET\n";
+  const streamTwo="q 0.10 0.32 0.68 rg 0 0 842 595 re f Q\nBT /F1 28 Tf 1 1 1 rg 72 480 Td (PDF background page two) Tj ET\n";
   const objects=[
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R >> >> /Contents 5 0 R >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>",
     "<< /Length "+Buffer.byteLength(streamOne,"latin1")+" >>\nstream\n"+streamOne+"endstream",
     "<< /Length "+Buffer.byteLength(streamTwo,"latin1")+" >>\nstream\n"+streamTwo+"endstream",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
@@ -828,7 +828,7 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
       return;
     }
     if(request.url==="/invoice-background-p2-print.png"){
-      const png=createSolidPng(70,99,26,82,173);
+      const png=createSolidPng(99,70,26,82,173);
       response.writeHead(200,{"content-type":"image/png","content-length":png.length});
       response.end(png);
       return;
@@ -844,7 +844,7 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
   const browser=await launchPrintBrowser();
   try{
     const address=server.address();
-    const template=makeTemplate("A4","portrait");
+    const template=makeTemplate("A4","landscape");
     template.background={
       type:"pdf",
       url:"http://127.0.0.1:"+address.port+"/invoice-background.pdf",
@@ -887,8 +887,8 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
     assert.match(background.src,/invoice-background-p2-print\.png$/,
       "the selected page's raster must be used instead of the native PDF viewer iframe");
     assert.equal(background.complete,true);
-    assert.equal(background.naturalWidth,70,"the A4 sidecar fixture must use the correct page aspect ratio");
-    assert.equal(background.naturalHeight,99,"the A4 sidecar fixture must use the correct page aspect ratio");
+    assert.equal(background.naturalWidth,99,"the landscape A4 sidecar fixture must use the correct page aspect ratio");
+    assert.equal(background.naturalHeight,70,"the landscape A4 sidecar fixture must use the correct page aspect ratio");
     assert.equal(background.objectFit,"contain","the locked PDF image must preserve its source aspect ratio");
     assert.ok(background.naturalWidth>0&&background.naturalHeight>0,"the print background must be decoded as a real image");
     assert.ok(Math.abs(background.width-background.pageWidth)<1,"the raster reference must fill the invoice page width");
@@ -900,8 +900,8 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
     const backgroundShot=await page.locator(".design-sheet").screenshot({animations:"disabled"});
     const backgroundPixel=readPngPixel(
       backgroundShot,
-      Math.floor(210*96/25.4*0.90),
-      Math.floor(297*96/25.4*0.95)
+      Math.floor(297*96/25.4*0.90),
+      Math.floor(210*96/25.4*0.95)
     );
     assert.ok(backgroundPixel.blue>backgroundPixel.red*1.5&&backgroundPixel.blue>backgroundPixel.green*1.3,
       "the actual print-media render must show the selected second PDF page's raster background");
@@ -949,13 +949,14 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       const binary=atob(pdfBase64);
       const bytes=Uint8Array.from(binary,character=>character.charCodeAt(0));
       const source=new File([bytes],"two-page-invoice.pdf",{type:"application/pdf"});
+      const portraitPrepared=await prepareInvoicePdfPage(source,1);
       const prepared=await prepareInvoicePdfPage(source,2);
       const pageImage=prepared.printImage;
       const scan=scanInvoicePdfPagePixels(prepared.scan);
       const objectUrl=URL.createObjectURL(pageImage.file);
       const printImage=document.createElement("img");
       printImage.src=objectUrl;
-      printImage.style.cssText="position:fixed;left:0;top:0;width:210mm;height:297mm;object-fit:contain;";
+      printImage.style.cssText="position:fixed;left:0;top:0;width:297mm;height:210mm;object-fit:contain;";
       document.body.appendChild(printImage);
       try{
         await printImage.decode();
@@ -969,6 +970,11 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
           context.drawImage(bitmap,0,0);
           const pixel=context.getImageData(bitmap.width-10,bitmap.height-10,1,1).data;
           return {
+            portrait:{
+              width:portraitPrepared.printImage.width,
+              height:portraitPrepared.printImage.height,
+              effectiveDpi:portraitPrepared.printImage.effectiveDpi
+            },
             pageNumber:pageImage.pageNumber,
             pageCount:pageImage.pageCount,
             scanSource:scan.source,
@@ -999,10 +1005,14 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     assert.equal(rendered.scanPageCount,2);
     assert.ok(rendered.scanWidth<=900&&rendered.scanHeight<=1250,
       "the layout scan render should remain bounded to its lightweight analysis resolution");
-    assert.ok(rendered.width>=2400&&rendered.height>=3300,
-      "the PDF page should render at close to A4/Letter 300-DPI pixel dimensions");
+    assert.ok(rendered.portrait.width>=2400&&rendered.portrait.height>=3300,
+      "portrait PDFs should render at close to A4 300-DPI pixel dimensions");
+    assert.ok(rendered.portrait.effectiveDpi>=299,
+      "portrait PDF print companions should preserve 300-DPI resolution");
+    assert.ok(rendered.width>=3300&&rendered.height>=2400,
+      "landscape PDFs should render with the long edge at the 300-DPI pixel cap");
     assert.ok(rendered.effectiveDpi>=299,
-      "the raster companion should preserve 300-DPI print resolution");
+      "landscape PDF print companions should preserve 300-DPI resolution rather than being width-capped");
     assert.ok(["image/webp","image/png"].includes(rendered.mimeType),
       "the print companion must use a supported raster format");
     assert.ok(rendered.bytes>0&&rendered.bytes<10*1024*1024,

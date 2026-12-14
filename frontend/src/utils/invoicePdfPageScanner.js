@@ -92,7 +92,9 @@ async function prepareInvoicePdfPage(file,pageNumber=1){
       pageCount:pdfDocument.numPages
     };
 
-    const printScale=Math.min(300/72,2600/baseViewport.width,3600/baseViewport.height);
+    const longEdge=Math.max(baseViewport.width,baseViewport.height);
+    const shortEdge=Math.min(baseViewport.width,baseViewport.height);
+    const printScale=Math.min(300/72,3600/longEdge,2600/shortEdge);
     const printViewport=page.getViewport({scale:printScale});
     canvas.width=Math.max(1,Math.ceil(printViewport.width));
     canvas.height=Math.max(1,Math.ceil(printViewport.height));

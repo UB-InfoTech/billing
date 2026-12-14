@@ -204,9 +204,30 @@ test("only background files no longer referenced by any remaining template are m
   ]};
   assert.deepEqual(getInvoiceBackgroundResourcesToDiscard(source,retained),[
     "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p1-print.png",
-    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-cccccccccccccccccccccccc.png"
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-cccccccccccccccccccccccc.png",
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p1-print.webp"
   ]);
   assert.deepEqual(getInvoiceBackgroundResourcesToDiscard(retained,source),[
-    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.webp"
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.webp",
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.png"
+  ]);
+});
+
+
+test("PDF page cleanup includes unselected PNG and WebP variants without discarding a retained format",()=>{
+  const pdf="/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb.pdf";
+  const pagePng="/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.png";
+  const pageWebp="/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.webp";
+  const source={templates:[{background:{url:pdf,type:"pdf",pageNumber:2,printImageUrl:pageWebp}}]};
+  const retainedPng={templates:[{background:{url:pdf,type:"pdf",pageNumber:2,printImageUrl:pagePng}}]};
+  assert.deepEqual(getInvoiceBackgroundResourcesToDiscard(source,retainedPng),[pageWebp],
+    "regenerating the same PDF page as lossless PNG must clean its old WebP sibling");
+  assert.deepEqual(getInvoiceBackgroundResourcesToDiscard(retainedPng,source),[pagePng],
+    "switching back to WebP must clean the unused PNG sibling only after the new design is retained");
+
+  const nextPage={templates:[{background:{url:pdf,type:"pdf",pageNumber:3,printImageUrl:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p3-print.png"}}]};
+  assert.deepEqual(getInvoiceBackgroundResourcesToDiscard(source,nextPage),[
+    pageWebp,
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.png"
   ]);
 });

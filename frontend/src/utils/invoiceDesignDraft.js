@@ -13,9 +13,27 @@ export function getInvoiceDesignBackgroundResourceUrls(design){
   )));
 }
 
+function getInvoiceDesignAlternatePdfPageUrls(design){
+  const templates=Array.isArray(design?.templates)?design.templates:[];
+  return templates.flatMap(template=>{
+    const background=template?.background||{};
+    const sourceUrl=String(background.url||"").trim();
+    if(!INVOICE_DESIGN_BACKGROUND_SOURCE_URL.test(sourceUrl)||!sourceUrl.toLowerCase().endsWith(".pdf"))return [];
+    const rawPage=Number(background.pageNumber);
+    const pageNumber=Number.isInteger(rawPage)&&rawPage>=1&&rawPage<=9999?rawPage:1;
+    const base=sourceUrl.replace(/\.pdf$/i,"-p"+pageNumber+"-print");
+    const selectedUrl=String(background.printImageUrl||"").trim();
+    return [base+".png",base+".webp"].filter(url=>url!==selectedUrl);
+  });
+}
+
 export function getInvoiceBackgroundResourcesToDiscard(sourceDesign,retainedDesign){
   const retained=new Set(getInvoiceDesignBackgroundResourceUrls(retainedDesign));
-  return getInvoiceDesignBackgroundResourceUrls(sourceDesign).filter(url=>!retained.has(url));
+  const sourceResources=[
+    ...getInvoiceDesignBackgroundResourceUrls(sourceDesign),
+    ...getInvoiceDesignAlternatePdfPageUrls(sourceDesign)
+  ];
+  return Array.from(new Set(sourceResources)).filter(url=>!retained.has(url));
 }
 
 export function snapshotInvoiceDesign(design){

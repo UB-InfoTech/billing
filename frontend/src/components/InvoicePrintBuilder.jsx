@@ -5,6 +5,7 @@ import {buildInvoiceSmartLayout,scanImportedInvoiceLayout,scanInvoicePdfPagePixe
 import {verifyInvoiceBackgroundImageFile} from "../utils/invoiceBackgroundFile.js";
 import {getInvoiceImportedPaperSettings} from "../utils/invoicePaperMatching.js";
 import {prepareInvoicePdfPage} from "../utils/invoicePdfPageScanner.js";
+import {getInvoiceBackgroundResourcesToDiscard} from "../utils/invoiceDesignDraft.js";
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
 import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js";
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
@@ -2241,16 +2242,23 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         uploadedPrintImageUrl="";
         return;
       }
-      updateActive({
-        background:{
-          ...activeTemplate.background,
-          pageNumber:printImage.pageNumber,
-          pageCount:printImage.pageCount||pageCount,
-          pageCountKnown:true,
-          printImageUrl:printImage.url
-        }
-      });
+      const nextBackground={
+        ...activeTemplate.background,
+        pageNumber:printImage.pageNumber,
+        pageCount:printImage.pageCount||pageCount,
+        pageCountKnown:true,
+        printImageUrl:printImage.url
+      };
+      const nextDesign={
+        ...localDesign,
+        templates:localDesign.templates.map(template=>template.id===activeTemplate.id
+          ?{...template,background:nextBackground}
+          :template)
+      };
+      const obsoletePageResources=getInvoiceBackgroundResourcesToDiscard(localDesign,nextDesign);
+      updateDesign(nextDesign);
       uploadedPrintImageUrl="";
+      await Promise.all(obsoletePageResources.map(discardInvoiceBackgroundResource));
       const resolvedPageNumber=printImage.pageNumber||pageNumber;
       const resolvedPageCount=printImage.pageCount||pageCount;
       setReferencePageCount(resolvedPageCount);

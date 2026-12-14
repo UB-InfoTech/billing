@@ -176,10 +176,16 @@ test("superseded invoice PDF imports and page selections discard uncommitted pri
   const selectionUpload=selection.indexOf("const printImage=await uploadPdfPrintBackgroundImage(prepared.printImage,activeTemplate.background.url)");
   const selectionStale=selection.indexOf("if(requestId!==referenceScanRequestRef.current){",selectionUpload);
   const selectionDiscard=selection.indexOf("await discardInvoiceBackgroundResource(printImage.url)",selectionStale);
-  const selectionCommit=selection.indexOf("updateActive({",selectionUpload);
+  const selectionCommit=selection.indexOf("updateDesign(nextDesign)",selectionUpload);
   assert.ok(selectionUpload>=0&&selectionStale>selectionUpload
     &&selectionDiscard>selectionStale&&selectionCommit>selectionDiscard,
     "a cancelled page selection must discard its uncommitted image before updating the template");
+  const acceptedPage=selection.indexOf("const nextDesign={...localDesign");
+  const acceptedCleanup=selection.indexOf("getInvoiceBackgroundResourcesToDiscard(localDesign,nextDesign)",acceptedPage);
+  const pageUpdate=selection.indexOf("updateDesign(nextDesign)",acceptedCleanup);
+  const cleanupOldPages=selection.indexOf("obsoletePageResources.map(discardInvoiceBackgroundResource)",pageUpdate);
+  assert.ok(acceptedPage>=0&&acceptedCleanup>acceptedPage&&pageUpdate>acceptedCleanup&&cleanupOldPages>pageUpdate,
+    "superseded draft PDF pages and their alternate PNG/WebP sidecars should be removed only after the new page is accepted");
   assert.ok(selection.includes('uploadedPrintImageUrl="";'),
     "a page image becomes draft-owned only after the active template accepts it");
   const migrationStart=builder.indexOf("const prepareSavedPdfPage=async()=>{");

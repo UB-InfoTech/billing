@@ -215,6 +215,8 @@ test("background print findings let the user replace the reference instead of se
   assert.ok(actions.includes("closeActualPrintPreview();importRef.current?.click();"),
     "choosing a replacement should close the print check and open the existing PDF/image importer");
   assert.ok(actions.includes("Choose another reference"));
-  assert.ok(actions.includes('issue.blockId!=="page-background"'),
-    "only real editable blocks should show the Edit element action");
+  assert.ok(actions.includes("activeTemplate.blocks.some(block=>block.id===issue.blockId)"),
+    "only IDs that belong to real editable blocks should show the Edit element action");
+  assert.ok(!actions.includes('issue.blockId!=="page-number-badge"'),
+    "automatically generated page-number badges must not be presented as editable blocks");
 });

@@ -83,9 +83,12 @@
     .design-totals .settlement{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 2px;border-bottom:1px solid #e5eaf0;min-width:0}
     .design-totals .settlement>span{display:flex;align-items:baseline;justify-content:space-between;gap:4px;flex:1 1 0;min-width:0;white-space:nowrap;color:#5b6b7e;font-weight:600}
     .design-totals .settlement>span>b{font-weight:750;color:#172335;text-align:right}
-    .design-sheet[data-design-paper-size="A5"] .design-totals div:not(.grand){padding:1px 2px}
-    .design-sheet[data-design-paper-size="A5"] .design-totals .settlement{flex-direction:column;align-items:stretch;gap:0;padding:1px 2px}
-    .design-sheet[data-design-paper-size="A5"] .design-totals .settlement>span{flex:0 0 auto;width:100%}
+    .design-sheet[data-design-paper-size="A5"] .design-totals{line-height:1}
+    .design-sheet[data-design-paper-size="A5"] .design-totals div:not(.grand){padding:.5px 2px}
+    .design-sheet[data-design-paper-size="A5"] .design-totals div:not(.settlement):not(.grand)>span{font-size:.9em;white-space:nowrap}
+    .design-sheet[data-design-paper-size="A5"] .design-totals .grand{font-size:1em;margin:1px 0;padding:2px 3px;line-height:1}
+    .design-sheet[data-design-paper-size="A5"] .design-totals .settlement{flex-direction:column;align-items:stretch;gap:0;padding:0 2px;line-height:1}
+    .design-sheet[data-design-paper-size="A5"] .design-totals .settlement>span{flex:0 0 auto;width:100%;line-height:1}
 
     .design-totals div>span{color:#5b6b7e;font-weight:600}
     .design-totals div>b{font-weight:750;text-align:right;white-space:nowrap}

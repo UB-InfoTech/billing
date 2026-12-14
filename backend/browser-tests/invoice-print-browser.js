@@ -367,6 +367,73 @@ test("Chromium PDF pagination preserves item sequence, continuation headings and
   }
 });
 
+test("Chromium repeats a locked invoice background on every multipage sheet without covering content",{
+  timeout:180000
+},async()=>{
+  const browser=await launchPrintBrowser();
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="210" height="297" viewBox="0 0 210 297"><rect width="210" height="297" fill="#ffffff"/><path d="M0 0H210V9H0Z" fill="#dbe6f0"/><path d="M8 287H202" stroke="#dbe6f0" stroke-width="0.8"/></svg>';
+    template.background={
+      type:"image",
+      url:"data:image/svg+xml;base64,"+Buffer.from(svg).toString("base64"),
+      visible:true,
+      locked:true
+    };
+    const items=makeItems(36,{longDescriptions:true,multilingual:true});
+    const {html,pages}=await renderInvoice(template,items);
+    assert.ok(pages.length>1,"the background fixture must exercise more than one printed sheet");
+    await page.setContent(html,{waitUntil:"load"});
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet .design-background"))
+      .every(image=>image.complete&&image.naturalWidth===210&&image.naturalHeight===297));
+    await page.evaluate(()=>document.fonts.ready);
+    await page.emulateMedia({media:"print"});
+    const backgrounds=await page.evaluate(()=>Array.from(document.querySelectorAll(".design-sheet")).map(sheet=>{
+      const image=sheet.querySelector(".design-background");
+      const content=sheet.querySelector(".design-content-area");
+      const sheetRect=sheet.getBoundingClientRect();
+      const imageRect=image?.getBoundingClientRect();
+      return {
+        present:Boolean(image),
+        loaded:Boolean(image?.complete&&image?.naturalWidth>0),
+        naturalWidth:image?.naturalWidth||0,
+        naturalHeight:image?.naturalHeight||0,
+        zIndex:image?getComputedStyle(image).zIndex:"",
+        contentZIndex:content?getComputedStyle(content).zIndex:"",
+        fillsSheet:Boolean(imageRect)&&Math.abs(imageRect.width-sheetRect.width)<1&&Math.abs(imageRect.height-sheetRect.height)<1
+      };
+    }));
+    assert.equal(backgrounds.length,pages.length,
+      "the browser DOM must keep the same number of sheets as the invoice pagination model");
+    assert.ok(backgrounds.every(background=>background.present&&background.loaded),
+      "the locked reference image must repeat and load on every continuation sheet");
+    assert.ok(backgrounds.every(background=>background.naturalWidth===210&&background.naturalHeight===297),
+      "every page should use the same original reference asset");
+    assert.ok(backgrounds.every(background=>background.fillsSheet),
+      "the background element should align exactly to the physical page box on every sheet");
+    assert.ok(backgrounds.every(background=>background.zIndex==="0"&&background.contentZIndex==="1"),
+      "the reference must remain below invoice content on every continuation page");
+
+    const pdf=await page.pdf({
+      preferCSSPageSize:true,
+      printBackground:true,
+      displayHeaderFooter:false
+    });
+    assert.equal(countPdfPages(pdf),pages.length,
+      "repeating the reference must not create extra pages or alter pagination");
+    const mediaBoxes=readAllMediaBoxes(pdf);
+    assert.ok(mediaBoxes.length===1||mediaBoxes.length===pages.length);
+    const expectedWidthPt=210/25.4*72;
+    const expectedHeightPt=297/25.4*72;
+    assert.ok(mediaBoxes.every(box=>Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2),
+      "every PDF sheet with the repeated reference must remain A4 portrait");
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});
+
 test("Chromium renders every built-in industry template with complete fields, item columns and unclipped page content",{
   timeout:240000
 },async()=>{

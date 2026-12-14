@@ -137,6 +137,7 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
     sourceMissing,
     broken,
     incomplete,
+    required:image?.getAttribute?.("data-invoice-background-required")==="true",
     loaded:!sourceMissing&&!broken&&!incomplete&&naturalWidth>0&&naturalHeight>0,
     complete,
     rendered,
@@ -165,6 +166,7 @@ function measureBackgroundFrame(frame){
   }
   return {
     source,
+    required:frame?.getAttribute?.("data-invoice-background-required")==="true",
     sourceMissing:!source||source==="about:blank",
     documentAccessible,
     readyState,
@@ -2067,12 +2069,14 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         addWarning(warnings,{
           id:(frame.sourceMissing?"missing":"incomplete")+
             "-invoice-background-frame-"+pageNumber+"-"+frameIndex,
-          severity:frame.incomplete?"error":"warning",
+          severity:frame.incomplete||frame.required&&frame.sourceMissing?"error":"warning",
           title:frame.sourceMissing?"The PDF reference background has no source":
             frame.incomplete?"The PDF reference background is still loading":
             "The PDF reference background could not be verified",
           detail:frame.sourceMissing
-            ?"The imported PDF background on page "+pageNumber+" has no file source. Restore or re-import the reference PDF before printing."
+            ?frame.required
+              ?"The required imported PDF background on page "+pageNumber+" has no file source. Restore or re-import the reference PDF before printing."
+              :"The imported PDF background on page "+pageNumber+" has no file source. Re-import it if the background is needed for this invoice."
             :frame.incomplete
               ?"The imported PDF background on page "+pageNumber+" is still loading. Recheck the actual print preview before printing."
               :"The browser could not confirm the PDF viewer contents. Confirm that the reference background is visible in the preview and in the browser's print preview before printing.",
@@ -2101,13 +2105,17 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         const missingSource=Boolean(image.sourceMissing);
         addWarning(warnings,{
           id:(missingSource?"missing-source":image.broken?"broken":"incomplete")+"-invoice-background-"+pageNumber+"-"+imageIndex,
-          severity:confirmedMissing?"warning":"error",
+          severity:confirmedMissing&&!image.required?"warning":"error",
           title:missingSource?"The invoice background image has no source":
             image.broken?"The invoice background image could not be loaded":"The invoice background image is still loading",
           detail:missingSource
-            ?"The imported invoice background on page "+pageNumber+" has no image source. Restore the image file or re-import the reference design before printing."
+            ?image.required
+              ?"The required invoice reference background on page "+pageNumber+" has no image source. Restore the image file or re-import the design before printing."
+              :"The imported invoice background on page "+pageNumber+" has no image source. Restore it if the background is needed for this invoice."
             :image.broken
-              ?"The imported invoice background failed to load on page "+pageNumber+". Restore the image file or re-import the reference design before printing."
+              ?image.required
+                ?"The required invoice reference background failed to load on page "+pageNumber+". Restore the file or re-import the design before printing."
+                :"The imported invoice background failed to load on page "+pageNumber+". Restore it if the background is needed for this invoice."
               :"The imported invoice background on page "+pageNumber+" is still loading. Printing is paused until it finishes; wait and recheck the actual print preview.",
           pageNumber,
           blockId:"page-background"

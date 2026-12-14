@@ -162,11 +162,11 @@
       ):"";
     %>
       <% if(background.type==="pdf"&&printImageUrl){ %>
-        <img class="design-background" src="<%= printImageUrl %>" alt="Imported invoice PDF page">
+        <img class="design-background" data-invoice-background-required="true" src="<%= printImageUrl %>" alt="Imported invoice PDF page">
       <% }else if(background.type==="pdf"){ %>
-        <iframe class="design-background-frame" src="<%= backgroundUrl %>#page=<%= Math.max(1,Number(background.pageNumber)||1) %>&toolbar=0&navpanes=0&scrollbar=0" title="Imported invoice background"></iframe>
+        <iframe class="design-background-frame" data-invoice-background-required="true" src="<%= backgroundUrl %>#page=<%= Math.max(1,Number(background.pageNumber)||1) %>&toolbar=0&navpanes=0&scrollbar=0" title="Imported invoice background"></iframe>
       <% }else{ %>
-        <img class="design-background" src="<%= backgroundUrl %>" alt="Imported invoice background">
+        <img class="design-background" data-invoice-background-required="true" src="<%= backgroundUrl %>" alt="Imported invoice background">
       <% } %>
     <% } %>
     <div class="design-content-area">

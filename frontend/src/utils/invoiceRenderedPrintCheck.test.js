@@ -471,3 +471,26 @@ test("matching imported background ratios do not create a paper-proportions warn
   })]);
   assert.equal(warning(result,"invoice-background-aspect-ratio-1-0"),undefined);
 });
+ 
+test("visible required reference backgrounds block printing when missing or broken while optional images remain warnings",()=>{
+  const result=audit([page(1,[1],{
+    backgroundImages:[
+      {required:true,sourceMissing:true,broken:false,incomplete:false,rendered:true},
+      {required:true,sourceMissing:false,broken:true,incomplete:false,rendered:true},
+      {required:false,sourceMissing:true,broken:false,incomplete:false,rendered:true},
+      {required:false,sourceMissing:false,broken:true,incomplete:false,rendered:true}
+    ],
+    backgroundFrames:[
+      {required:true,sourceMissing:true,incomplete:false,unverified:false},
+      {required:true,sourceMissing:false,incomplete:false,unverified:true}
+    ]
+  })]);
+  assert.equal(warning(result,"missing-source-invoice-background-1-0")?.severity,"error");
+  assert.equal(warning(result,"broken-invoice-background-1-1")?.severity,"error");
+  assert.equal(warning(result,"missing-source-invoice-background-1-2")?.severity,"warning");
+  assert.equal(warning(result,"broken-invoice-background-1-3")?.severity,"warning");
+  assert.equal(warning(result,"missing-invoice-background-frame-1-0")?.severity,"error");
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-1")?.severity,"warning");
+  assert.equal(result.hasErrors,true,
+    "a visible imported reference must not silently disappear from the printed invoice");
+});

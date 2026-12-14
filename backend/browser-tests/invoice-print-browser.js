@@ -878,6 +878,7 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
         naturalWidth:element.naturalWidth,
         naturalHeight:element.naturalHeight,
         objectFit:getComputedStyle(element).objectFit,
+        required:element.getAttribute("data-invoice-background-required")==="true",
         width:rect.width,
         height:rect.height,
         pageWidth:sheet.width,
@@ -890,6 +891,7 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
     assert.equal(background.naturalWidth,99,"the landscape A4 sidecar fixture must use the correct page aspect ratio");
     assert.equal(background.naturalHeight,70,"the landscape A4 sidecar fixture must use the correct page aspect ratio");
     assert.equal(background.objectFit,"contain","the locked PDF image must preserve its source aspect ratio");
+    assert.equal(background.required,true,"the selected PDF page is required for this invoice reference");
     assert.ok(background.naturalWidth>0&&background.naturalHeight>0,"the print background must be decoded as a real image");
     assert.ok(Math.abs(background.width-background.pageWidth)<1,"the raster reference must fill the invoice page width");
     assert.ok(Math.abs(background.height-background.pageHeight)<1,"the raster reference must fill the invoice page height");

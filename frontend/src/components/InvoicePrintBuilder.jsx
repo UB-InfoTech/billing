@@ -2032,11 +2032,13 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     setOcrError("");
     setOcrProgress({stage:"",progress:0});
     setUploading(true);
+    let uploadedBackground=null;
     try{
       const data=new FormData();
       data.append("background",file);
       const response=await axios.post(API+"/api/invoice-config/background",data,auth());
       const background=response.data||{};
+      uploadedBackground=background;
       setImportedFile(file);
       setImportedFileUrl(background.url||"");
       setOcrView("suggested");
@@ -2105,6 +2107,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
           printImageUrl
         }
       });
+      uploadedBackground=null;
       setReferencePageCount(resolvedPageCount);
       setReferencePageCountKnown(pageCountKnown);
       setReferencePageInput(String(pageNumber));
@@ -2129,6 +2132,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
           :"Your new reference is imported. Existing fields were kept in place and their extra labels hidden; review their positions.");
       }
     }catch(uploadError){
+      if(uploadedBackground?.url){
+        try{
+          await axios.post(API+"/api/invoice-config/background-discard",{
+            backgroundUrl:uploadedBackground.url
+          },auth());
+        }catch(cleanupError){
+          console.warn("Unable to remove the failed invoice reference upload:",cleanupError?.message||cleanupError);
+        }
+      }
       setError(uploadError.response?.data?.message||"Unable to import this design. Use a PDF, JPG, PNG or WebP file up to 12 MB.");
     }finally{
       setUploading(false);

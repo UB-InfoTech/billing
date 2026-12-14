@@ -8,6 +8,7 @@ const zlib=require("node:zlib");
 const express=require("express");
 const jwt=require("jsonwebtoken");
 const invoiceConfigRoutes=require("../routes/invoiceConfigRoutes");
+const InvoiceConfiguration=require("../models/InvoiceConfiguration");
 const {getInvoiceBackgroundImageDimensions,isInvoicePrintImageWithinLimits}=require("../utils/invoiceBackground");
 
 const backgroundDirectory=path.join(__dirname,"../public/uploads/invoice-designs");
@@ -204,4 +205,106 @@ test("PDF print-page upload accepts only an authenticated owner's original PDF a
   );
   assert.equal(missingPdf.response.status,404,
     "a sidecar cannot be created without the original uploaded PDF");
+});
+
+
+test("discarding a failed PDF import removes only its own unused source and page sidecars",{
+  timeout:30000
+},async t=>{
+  const previousSecret=process.env.JWT_SECRET;
+  const secret=previousSecret||"invoice-background-discard-test-secret";
+  const originalFindOne=InvoiceConfiguration.findOne;
+  process.env.JWT_SECRET=secret;
+  const ownerId=crypto.randomBytes(12).toString("hex");
+  const otherOwnerId=crypto.randomBytes(12).toString("hex");
+  const fileToken=crypto.randomBytes(12).toString("hex");
+  const sourceName=ownerId+"-"+fileToken+".pdf";
+  const sourcePath=path.join(backgroundDirectory,sourceName);
+  const sidecarNames=[
+    ownerId+"-"+fileToken+"-p1-print.png",
+    ownerId+"-"+fileToken+"-p2-print.webp"
+  ];
+  const otherSidecar=ownerId+"-"+crypto.randomBytes(12).toString("hex")+"-p1-print.png";
+  const foreignSidecar=otherOwnerId+"-"+fileToken+"-p1-print.png";
+  const allPaths=[
+    sourcePath,
+    ...sidecarNames.map(name=>path.join(backgroundDirectory,name)),
+    path.join(backgroundDirectory,otherSidecar),
+    path.join(backgroundDirectory,foreignSidecar)
+  ];
+  await fs.promises.mkdir(backgroundDirectory,{recursive:true});
+  await fs.promises.writeFile(sourcePath,Buffer.from("%PDF-1.4\\nfixture\\n"));
+  for(const pathName of allPaths.slice(1))await fs.promises.writeFile(pathName,Buffer.from("fixture"));
+
+  const app=express();
+  app.use(express.json());
+  app.use("/api/invoice-config",invoiceConfigRoutes);
+  const server=http.createServer(app);
+  await new Promise((resolve,reject)=>{
+    server.once("error",reject);
+    server.listen(0,"127.0.0.1",resolve);
+  });
+  const address=server.address();
+  const token=jwt.sign({user:{id:ownerId}},secret,{expiresIn:"5m"});
+  const request=async(backgroundUrl,authToken=token)=>{
+    const response=await fetch("http://127.0.0.1:"+address.port+"/api/invoice-config/background-discard",{
+      method:"POST",
+      headers:{"content-type":"application/json","x-auth-token":authToken},
+      body:JSON.stringify({backgroundUrl})
+    });
+    return {response,data:await response.json()};
+  };
+
+  t.after(async()=>{
+    InvoiceConfiguration.findOne=originalFindOne;
+    await new Promise(resolve=>server.close(resolve));
+    await Promise.all(allPaths.map(file=>fs.promises.unlink(file).catch(()=>{})));
+    if(previousSecret===undefined)delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET=previousSecret;
+  });
+
+  InvoiceConfiguration.findOne=()=>({
+    select:()=>({lean:async()=>({design:{templates:[{
+      background:{url:"/uploads/invoice-designs/"+sourceName,printImageUrl:""}
+    }]}})})
+  });
+  const referenced=await request("/uploads/invoice-designs/"+sourceName);
+  assert.equal(referenced.response.status,409,
+    "an import that has become part of a saved design must not be discarded");
+  assert.equal(fs.existsSync(sourcePath),true);
+  assert.equal(fs.existsSync(path.join(backgroundDirectory,sidecarNames[0])),true);
+
+  InvoiceConfiguration.findOne=()=>({
+    select:()=>({lean:async()=>({design:{templates:[{
+      background:{url:"/uploads/invoice-designs/unused.pdf",
+        printImageUrl:"/uploads/invoice-designs/"+sidecarNames[0]}
+    }]}})})
+  });
+  const referencedSidecar=await request("/uploads/invoice-designs/"+sourceName);
+  assert.equal(referencedSidecar.response.status,409,
+    "page images must remain when a saved invoice still references one of their sidecars");
+  assert.equal(fs.existsSync(sourcePath),true);
+  assert.equal(fs.existsSync(path.join(backgroundDirectory,sidecarNames[0])),true);
+
+  InvoiceConfiguration.findOne=()=>({
+    select:()=>({lean:async()=>({design:{templates:[]}})})
+  });
+  const discarded=await request("/uploads/invoice-designs/"+sourceName);
+  assert.equal(discarded.response.status,200);
+  assert.deepEqual(discarded.data,{deleted:true,deletedPrintPages:2},
+    "an unused PDF and all of its page images can be discarded after a failed import");
+
+  const wrongOwner=await request(
+    "/uploads/invoice-designs/"+otherOwnerId+"-"+fileToken+".pdf"
+  );
+  assert.equal(wrongOwner.response.status,400,
+    "an owner cannot use this endpoint to delete another business's upload");
+
+  assert.equal(fs.existsSync(sourcePath),false,"the failed PDF source should be removed");
+  assert.equal(fs.existsSync(path.join(backgroundDirectory,sidecarNames[0])),false);
+  assert.equal(fs.existsSync(path.join(backgroundDirectory,sidecarNames[1])),false);
+  assert.equal(fs.existsSync(path.join(backgroundDirectory,otherSidecar)),true,
+    "other PDF references belonging to this business must remain untouched");
+  assert.equal(fs.existsSync(path.join(backgroundDirectory,foreignSidecar)),true,
+    "another business's PDF sidecars must remain untouched");
 });

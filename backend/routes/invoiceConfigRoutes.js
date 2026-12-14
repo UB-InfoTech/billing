@@ -153,6 +153,62 @@ router.post("/background",auth,receiveBackground,async(req,res)=>{
 });
 
 
+
+router.post("/background-discard",auth,async(req,res)=>{
+  const accountId=owner(req);
+  const backgroundUrl=String(req.body?.backgroundUrl||"");
+  const match=backgroundUrl.match(/^\/uploads\/invoice-designs\/([a-f0-9]{24})-([a-f0-9]{24})\.(pdf|jpe?g|png|webp)$/i);
+  if(!/^[a-f0-9]{24}$/i.test(accountId)||!match||match[1].toLowerCase()!==accountId.toLowerCase()){
+    return res.status(400).json({message:"Choose an uploaded reference from this business first."});
+  }
+  const token=match[2].toLowerCase();
+  const sourcePrefix="/uploads/invoice-designs/"+accountId+"-"+token;
+  try{
+    const saved=await InvoiceConfiguration.findOne({
+      createdBy:new mongoose.Types.ObjectId(accountId)
+    }).select("design").lean();
+    const templates=Array.isArray(saved?.design?.templates)?saved.design.templates:[];
+    const references=templates.flatMap(template=>[
+      template?.background?.url,
+      template?.background?.printImageUrl
+    ]).map(value=>{
+      try{return new URL(String(value||""),"http://invoice-local").pathname;}
+      catch{return "";}
+    }).filter(Boolean);
+    if(references.some(reference=>reference===backgroundUrl||reference.startsWith(sourcePrefix+"-p"))){
+      return res.status(409).json({message:"This reference is still used by a saved invoice design and cannot be removed yet."});
+    }
+
+    const filename=accountId+"-"+token+"."+match[3].toLowerCase();
+    const sourcePath=path.join(backgroundDirectory,filename);
+    let deleted=false;
+    try{
+      await fs.promises.unlink(sourcePath);
+      deleted=true;
+    }catch(error){
+      if(error.code!=="ENOENT")throw error;
+    }
+
+    let deletedPrintPages=0;
+    if(match[3].toLowerCase()==="pdf"){
+      const pagePattern=new RegExp("^"+accountId+"-"+token+"-p[1-9][0-9]{0,3}-print\\.(?:png|webp)$","i");
+      const files=await fs.promises.readdir(backgroundDirectory);
+      const sidecars=files.filter(name=>pagePattern.test(name));
+      for(const sidecar of sidecars){
+        await fs.promises.unlink(path.join(backgroundDirectory,sidecar)).catch(error=>{
+          if(error.code!=="ENOENT")throw error;
+        });
+        deletedPrintPages+=1;
+      }
+    }
+    return res.json({deleted,deletedPrintPages});
+  }catch(error){
+    console.error("Unable to discard unused invoice reference:",error.message);
+    return res.status(500).json({message:"Unable to remove this unused invoice reference."});
+  }
+});
+
+
 router.post("/background-preview",auth,receiveBackgroundPreview,async(req,res)=>{
   const accountId=owner(req);
   const backgroundUrl=String(req.body?.backgroundUrl||"");

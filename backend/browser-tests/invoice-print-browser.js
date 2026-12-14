@@ -485,6 +485,41 @@ test("Chromium renders every built-in industry template with complete fields, it
               bottom:Number((rect.bottom-bounds.bottom).toFixed(2))
             }));
         });
+
+        // Compare actual painted text fragments from distinct blocks. Bounding
+        // boxes alone create false positives for empty fields and containers;
+        // intersecting glyph rectangles identify visible text collisions.
+        const textFragments=visibleTextBlocks.flatMap(block=>{
+          const range=document.createRange();
+          range.selectNodeContents(block);
+          return Array.from(range.getClientRects())
+            .filter(rect=>rect.width>0&&rect.height>0)
+            .map(rect=>({
+              blockId:block.getAttribute("data-block-id"),
+              text:block.textContent.replace(/\\s+/gu," ").trim().slice(0,70),
+              left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom
+            }));
+        });
+        const textCollisions=[];
+        for(let firstIndex=0;firstIndex<textFragments.length;firstIndex+=1){
+          const first=textFragments[firstIndex];
+          for(let secondIndex=firstIndex+1;secondIndex<textFragments.length;secondIndex+=1){
+            const second=textFragments[secondIndex];
+            if(first.blockId===second.blockId)continue;
+            const overlapWidth=Math.min(first.right,second.right)-Math.max(first.left,second.left);
+            const overlapHeight=Math.min(first.bottom,second.bottom)-Math.max(first.top,second.top);
+            if(overlapWidth>1&&overlapHeight>1&&overlapWidth*overlapHeight>4){
+              textCollisions.push({
+                firstBlock:first.blockId,
+                secondBlock:second.blockId,
+                firstText:first.text,
+                secondText:second.text,
+                overlapWidth:Number(overlapWidth.toFixed(2)),
+                overlapHeight:Number(overlapHeight.toFixed(2))
+              });
+            }
+          }
+        }
         return {
           widthPx:sheetRect.width,
           heightPx:sheetRect.height,
@@ -500,6 +535,7 @@ test("Chromium renders every built-in industry template with complete fields, it
           totalText:sheet.querySelector(".design-totals .grand b")?.textContent?.replace(/\s+/gu," ").trim()||"",
           overflowingText,
           overflowingTextFragments,
+          textCollisions,
           fontFallbackStack:getComputedStyle(sheet.querySelector('[data-block-id="company-name"]')||sheet).fontFamily
         };
       });
@@ -531,6 +567,8 @@ test("Chromium renders every built-in industry template with complete fields, it
         preset.name+" must not overflow a clipped field or text block");
       assert.deepEqual(rendered.overflowingTextFragments,[],
         preset.name+" must keep every rendered text fragment inside its field bounds in print media");
+      assert.deepEqual(rendered.textCollisions,[],
+        preset.name+" must not print overlapping text from separate fields");
       assert.match(rendered.fontFallbackStack,/Noto Sans Gujarati/);
       assert.match(rendered.fontFallbackStack,/Noto Sans Devanagari/);
 

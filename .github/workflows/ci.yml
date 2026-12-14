@@ -89,6 +89,27 @@ jobs:
           MONGO_URI: mongodb://127.0.0.1:27018/billing_standalone_ci
         run: node --test test/billing-workflows.integration.test.js
 
+  invoice-print-browser:
+    name: Invoice print browser checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm install --no-audit --no-fund
+      - name: Install pinned Playwright test runner
+        run: npm install --no-save --no-package-lock playwright@1.56.1
+      - name: Install Chromium and operating-system dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Render invoice templates and create print PDFs in Chromium
+        run: node --test browser-tests/invoice-print-browser.test.js
+
   frontend:
     name: Frontend checks
     runs-on: ubuntu-latest

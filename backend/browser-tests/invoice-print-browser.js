@@ -1764,6 +1764,15 @@ test("Chromium PDF export preserves invoice text and totals when extracted from 
     await page.evaluate(()=>document.fonts.ready);
     await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
       .every(image=>image.complete&&image.naturalWidth>0));
+    const renderedSourceText=await page.locator(".design-items").innerText();
+    const normalizeExtractedText=value=>String(value||"").normalize("NFC")
+      .replaceAll(" ","").replaceAll("\n","").replaceAll("\r","").replaceAll("\t","")
+      .replaceAll("\u00a0","").replaceAll("\u200b","").replaceAll("\u200c","").replaceAll("\u200d","")
+      .replaceAll("\ufeff","").replaceAll("\u200e","").replaceAll("\u200f","");
+    assert.ok(normalizeExtractedText(renderedSourceText).includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
+      "the invoice HTML must contain the Gujarati test item before export: "+JSON.stringify(renderedSourceText));
+    assert.ok(normalizeExtractedText(renderedSourceText).includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
+      "the invoice HTML must contain the Devanagari test item before export: "+JSON.stringify(renderedSourceText));
     await page.emulateMedia({media:"print"});
     const exportedPdf=await page.pdf({
       preferCSSPageSize:true,
@@ -1794,19 +1803,22 @@ test("Chromium PDF export preserves invoice text and totals when extracted from 
       extractedPages.push(content.items.map(item=>String(item.str||"")).join(" "));
     }
     const extractedText=extractedPages.join("\n").replace(/\\s+/gu," ").trim();
-    const normalizeExtractedText=value=>String(value||"").normalize("NFC")
-      .replaceAll(" ","").replaceAll("\n","").replaceAll("\r","").replaceAll("\t","")
-      .replaceAll("\u00a0","").replaceAll("\u200b","").replaceAll("\u200c","").replaceAll("\u200d","")
-      .replaceAll("\ufeff","").replaceAll("\u200e","").replaceAll("\u200f","");
     const normalizedPdfText=normalizeExtractedText(extractedText);
+    const scriptDiagnostics={
+      extractedGujarati:[...extractedText.matchAll(/[\\u0A80-\\u0AFF]+/gu)].map(match=>match[0]),
+      extractedDevanagari:[...extractedText.matchAll(/[\\u0900-\\u097F]+/gu)].map(match=>match[0]),
+      expectedGujarati:"ગુજરાતી કાપડની વિગતો",
+      expectedDevanagari:"हिन्दी में उत्पाद विवरण",
+      pdfTextPreview:extractedText.slice(0,1800)
+    };
     assert.ok(extractedText.includes("INV-PRINT-001"),
       "the actual PDF must retain the invoice number");
     assert.ok(extractedText.includes("Premium embroidered cotton fabric"),
       "the actual PDF must retain the full item description");
     assert.ok(normalizedPdfText.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
-      "the actual PDF must retain every Gujarati item character even when PDF.js splits shaping runs");
+      "the actual PDF must retain every Gujarati item character even when PDF.js splits shaping runs: "+JSON.stringify(scriptDiagnostics));
     assert.ok(normalizedPdfText.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
-      "the actual PDF must retain every Devanagari item character even when PDF.js splits shaping runs");
+      "the actual PDF must retain every Devanagari item character even when PDF.js splits shaping runs: "+JSON.stringify(scriptDiagnostics));
     assert.ok(extractedText.includes("Two hundred thirty six only"),
       "the actual PDF must retain the amount in words");
     assert.ok(extractedText.includes("236.00"),

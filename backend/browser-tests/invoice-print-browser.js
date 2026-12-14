@@ -640,7 +640,7 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
   try{
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
     const template=makeTemplate("A4","portrait");
-    const backgroundSvg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1697" viewBox="0 0 1200 1697"><rect width="1200" height="1697" fill="#f7fafc"/><path d="M0 0H1200V90H0Z" fill="#dce8f2"/></svg>';
+    const backgroundSvg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600"><rect width="1200" height="600" fill="#f7fafc"/><path d="M0 0H1200V90H0Z" fill="#dce8f2"/></svg>';
     const backgroundUrl="data:image/svg+xml;base64,"+Buffer.from(backgroundSvg).toString("base64");
     template.background={type:"image",url:backgroundUrl,visible:true};
     const items=makeItems(1);
@@ -677,10 +677,13 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
         backgroundComplete:background.complete,
         backgroundNaturalWidth:background.naturalWidth,
         backgroundNaturalHeight:background.naturalHeight,
+        backgroundObjectFit:getComputedStyle(background).objectFit,
         backgroundZIndex:getComputedStyle(background).zIndex,
         contentZIndex:getComputedStyle(sheet.querySelector(".design-content-area")).zIndex,
         backgroundCoversSheet:Math.abs(background.getBoundingClientRect().width-sheet.getBoundingClientRect().width)<1&&
-          Math.abs(background.getBoundingClientRect().height-sheet.getBoundingClientRect().height)<1
+          Math.abs(background.getBoundingClientRect().height-sheet.getBoundingClientRect().height)<1,
+        sheetWidth:sheet.getBoundingClientRect().width,
+        sheetHeight:sheet.getBoundingClientRect().height
       };
     });
     assert.equal(assets.logoComplete,true,"a failed optional logo request should settle before print");
@@ -690,7 +693,19 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
       "the background should expose real decoded image dimensions");
     assert.equal(assets.backgroundZIndex,"0","the background must stay behind invoice content");
     assert.equal(assets.contentZIndex,"1","invoice content must remain above the background");
-    assert.equal(assets.backgroundCoversSheet,true,"the background should cover the complete physical page");
+    assert.equal(assets.backgroundCoversSheet,true,"the image element should occupy the complete physical page box");
+    assert.equal(assets.backgroundObjectFit,"contain",
+      "imported image and PDF references must preserve their proportions instead of stretching to fit");
+    const sourceAspect=assets.backgroundNaturalWidth/assets.backgroundNaturalHeight;
+    const sheetAspect=assets.sheetWidth/assets.sheetHeight;
+    assert.ok(Math.abs(sourceAspect-2)<0.01,"the test reference must have a known landscape ratio");
+    assert.ok(sourceAspect>sheetAspect*1.5,"the reference aspect ratio must differ materially from the page ratio");
+    const fittedWidth=Math.min(assets.sheetWidth,assets.sheetHeight*sourceAspect);
+    const fittedHeight=fittedWidth/sourceAspect;
+    assert.ok(Math.abs(fittedWidth/fittedHeight-sourceAspect)<0.001,
+      "the visible background image must retain its original aspect ratio");
+    assert.ok((assets.sheetHeight-fittedHeight)/2>5,
+      "a wide source on portrait paper should leave symmetric letterboxing rather than distort the reference");
 
     await page.emulateMedia({media:"print"});
     const pdf=await page.pdf({

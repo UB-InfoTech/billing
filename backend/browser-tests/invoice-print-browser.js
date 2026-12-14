@@ -1,5 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const http=require("node:http");
 const path=require("node:path");
 const ejs=require("ejs");
 const {chromium}=require("playwright");
@@ -626,5 +627,110 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
     await page.close();
   }finally{
     await browser.close();
+  }
+});
+
+
+function createTwoPagePdfFixture(){
+  const streamOne="q 0.82 0.16 0.16 rg 0 0 595 842 re f Q\nBT /F1 28 Tf 1 1 1 rg 72 700 Td (PDF background page one) Tj ET\n";
+  const streamTwo="q 0.10 0.32 0.68 rg 0 0 595 842 re f Q\nBT /F1 28 Tf 1 1 1 rg 72 700 Td (PDF background page two) Tj ET\n";
+  const objects=[
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>",
+    "<< /Length "+Buffer.byteLength(streamOne,"latin1")+" >>\nstream\n"+streamOne+"endstream",
+    "<< /Length "+Buffer.byteLength(streamTwo,"latin1")+" >>\nstream\n"+streamTwo+"endstream",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+  ];
+  let source="%PDF-1.4\n";
+  const offsets=[0];
+  objects.forEach((object,index)=>{
+    offsets.push(Buffer.byteLength(source,"latin1"));
+    source+=(index+1)+" 0 obj\n"+object+"\nendobj\n";
+  });
+  const xrefOffset=Buffer.byteLength(source,"latin1");
+  source+="xref\n0 "+(objects.length+1)+"\n0000000000 65535 f \n";
+  offsets.slice(1).forEach(offset=>{
+    source+=String(offset).padStart(10,"0")+" 00000 n \n";
+  });
+  source+="trailer\n<< /Size "+(objects.length+1)+" /Root 1 0 R >>\nstartxref\n"+xrefOffset+"\n%%EOF\n";
+  return Buffer.from(source,"latin1");
+}
+
+test("Chromium loads the selected page of an imported multi-page PDF invoice background",{
+  timeout:180000
+},async()=>{
+  const pdfFixture=createTwoPagePdfFixture();
+  const server=http.createServer((request,response)=>{
+    if(request.url==="/invoice-background.pdf"){
+      response.writeHead(200,{
+        "content-type":"application/pdf",
+        "content-length":pdfFixture.length,
+        "cache-control":"no-store"
+      });
+      response.end(pdfFixture);
+      return;
+    }
+    response.writeHead(404,{"content-type":"text/plain"});
+    response.end("Not found");
+  });
+  await new Promise((resolve,reject)=>{
+    server.once("error",reject);
+    server.listen(0,"127.0.0.1",resolve);
+  });
+
+  const browser=await chromium.launch({headless:true});
+  try{
+    const address=server.address();
+    const template=makeTemplate("A4","portrait");
+    template.background={
+      type:"pdf",
+      url:"http://127.0.0.1:"+address.port+"/invoice-background.pdf",
+      pageNumber:2,
+      pageCount:2,
+      visible:true,
+      locked:true
+    };
+    const {html,pages}=await renderInvoice(template,makeItems(1));
+    assert.equal(pages.length,1);
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const responsePromise=page.waitForResponse(response=>
+      response.url().includes("/invoice-background.pdf")
+    );
+    await page.setContent(html,{waitUntil:"load"});
+    const response=await responsePromise;
+    assert.equal(response.status(),200,"the stored PDF reference must be requested successfully");
+    assert.match(response.headers()["content-type"]||"",/application\/pdf/i);
+
+    const frame=await page.locator(".design-background-frame").evaluate(element=>{
+      const rect=element.getBoundingClientRect();
+      const sheet=document.querySelector(".design-sheet").getBoundingClientRect();
+      return {
+        src:element.getAttribute("src"),
+        width:rect.width,
+        height:rect.height,
+        pageWidth:sheet.width,
+        pageHeight:sheet.height
+      };
+    });
+    assert.match(frame.src,/#page=2(?:&|$)/,"the saved PDF page number must be passed to the browser viewer");
+    assert.ok(Math.abs(frame.width-frame.pageWidth)<1,"the PDF reference must fill the invoice page width");
+    assert.ok(Math.abs(frame.height-frame.pageHeight)<1,"the PDF reference must fill the invoice page height");
+
+    await page.emulateMedia({media:"print"});
+    const output=await page.pdf({
+      preferCSSPageSize:true,
+      printBackground:true,
+      displayHeaderFooter:false
+    });
+    assert.equal(countPdfPages(output),1,
+      "the selected PDF reference page must not create an extra invoice page");
+    const mediaBox=readFirstMediaBox(output);
+    assert.ok(mediaBox,"the invoice with a PDF reference must retain physical page dimensions");
+    await page.close();
+  }finally{
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
   }
 });

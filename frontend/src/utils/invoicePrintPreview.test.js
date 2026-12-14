@@ -180,7 +180,7 @@ test("superseded invoice PDF imports and page selections discard uncommitted pri
   assert.ok(selectionUpload>=0&&selectionStale>selectionUpload
     &&selectionDiscard>selectionStale&&selectionCommit>selectionDiscard,
     "a cancelled page selection must discard its uncommitted image before updating the template");
-  const acceptedPage=selection.indexOf("const nextDesign={...localDesign");
+  const acceptedPage=selection.indexOf("const nextDesign={");
   const acceptedCleanup=selection.indexOf("getInvoiceBackgroundResourcesToDiscard(localDesign,nextDesign)",acceptedPage);
   const pageUpdate=selection.indexOf("updateDesign(nextDesign)",acceptedCleanup);
   const cleanupOldPages=selection.indexOf("obsoletePageResources.map(discardInvoiceBackgroundResource)",pageUpdate);

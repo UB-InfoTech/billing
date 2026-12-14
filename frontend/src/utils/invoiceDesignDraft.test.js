@@ -169,6 +169,7 @@ test("invoice design resource collection includes unique owned source files and 
   const design={templates:[
     {background:{
       url:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb.pdf",
+      pageNumber:2,
       printImageUrl:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.webp"
     }},
     {background:{
@@ -189,6 +190,7 @@ test("only background files no longer referenced by any remaining template are m
   const source={templates:[
     {background:{
       url:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb.pdf",
+      pageNumber:1,
       printImageUrl:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p1-print.png"
     }},
     {background:{

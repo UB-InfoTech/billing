@@ -1071,7 +1071,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     return ()=>window.cancelAnimationFrame(frame);
   },[showPrintCheck]);
   if(!starterTemplateSnapshotRef.current){
-    starterTemplateSnapshotRef.current={id:activeTemplate.id,blocks:JSON.stringify(activeTemplate.blocks)};
+    starterTemplateSnapshotRef.current={
+      id:activeTemplate.id,
+      blocks:JSON.stringify(activeTemplate.blocks),
+      pageSize:activeTemplate.pageSize,
+      orientation:activeTemplate.orientation
+    };
   }
   const selectedBlock=activeTemplate.blocks.find(block=>block.id===selectedBlockId)||null;
   const selectedBlocks=activeTemplate.blocks.filter(block=>selectedBlockIds.includes(block.id)&&block.visible!==false);
@@ -2037,7 +2042,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       setHighlightedOcrLineId("");
       const isUntouchedStarter=!activeTemplate.background?.url
         &&activeTemplate.id===starterTemplateSnapshotRef.current?.id
-        &&JSON.stringify(activeTemplate.blocks)===starterTemplateSnapshotRef.current?.blocks;
+        &&JSON.stringify(activeTemplate.blocks)===starterTemplateSnapshotRef.current?.blocks
+        &&activeTemplate.pageSize===starterTemplateSnapshotRef.current?.pageSize
+        &&activeTemplate.orientation===starterTemplateSnapshotRef.current?.orientation;
       const importedBlocks=isUntouchedStarter?[]:activeTemplate.blocks.map(block=>
         block.type==="field"?{...block,showLabel:false}:block
       );
@@ -2103,11 +2110,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       setReferencePageInput(String(pageNumber));
       if(scan){
         setLayoutScan(scan);
+        const paperMatchMessage=Object.keys(importedPaperMatch).length
+          ?importedPageGeometry?.pageSize
+            ?" The starter design was matched to "+importedPageGeometry.pageSize+" "+importedPaperMatch.orientation+"."
+            :" The starter design's orientation was matched to "+importedPaperMatch.orientation+
+              " while keeping "+activeTemplate.pageSize+" paper."
+          :"";
         const pageScope=(resolvedPageCount>1
           ?" Page "+pageNumber+" of "+resolvedPageCount+" was scanned; choose another page to inspect a different part of the PDF."
-          :"")+(Object.keys(importedPaperMatch).length
-            ?" The starter design was matched to "+(importedPaperMatch.pageSize?importedPaperMatch.pageSize+" ":"")+importedPaperMatch.orientation+"."
-            :"");
+          :"")+paperMatchMessage;
         setMessage(scan.table
           ?"Scan complete. A likely invoice item-table area was found. Apply the suggested layout and review the editable fields."+pageScope
           :"Scan complete. No clear item-table grid was found, so the assistant will use a standard layout as a starting point."+pageScope);

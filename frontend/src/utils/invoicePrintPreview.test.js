@@ -188,3 +188,17 @@ test("superseded invoice PDF imports and page selections discard uncommitted pri
   assert.ok(migration.includes("await discardInvoiceBackgroundResource(preview.url)"),
     "an old saved-PDF repair must not leave an orphaned raster after its template changes");
 });
+
+
+test("image imports verify that the original background can decode before the design is accepted",()=>{
+  const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+  const importStart=builder.indexOf("const handleUpload=async file=>{");
+  const importEnd=builder.indexOf("const applyReferencePageSelection=async()=>{",importStart);
+  const handler=builder.slice(importStart,importEnd);
+  const scanCatch=handler.indexOf("scanError=error.message");
+  const decodeCheck=handler.indexOf("await verifyInvoiceBackgroundImageFile(file)");
+  const designUpdate=handler.indexOf("updateActive({");
+  assert.ok(scanCatch>=0&&decodeCheck>scanCatch&&designUpdate>decodeCheck,
+    "a scan failure must be distinguished from an undecodable background before saving the imported design");
+  assert.ok(handler.includes('if(background.type==="image"&&!scan)'));
+});

@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import "./InvoicePrintBuilder.css";
 import {buildInvoiceSmartLayout,scanImportedInvoiceLayout,scanInvoicePdfPagePixels} from "../utils/invoiceLayoutScanner.js";
+import {verifyInvoiceBackgroundImageFile} from "../utils/invoiceBackgroundFile.js";
 import {getInvoiceImportedPaperSettings} from "../utils/invoicePaperMatching.js";
 import {prepareInvoicePdfPage} from "../utils/invoicePdfPageScanner.js";
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
@@ -2102,6 +2103,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         }
       }catch(error){
         scanError=error.message||"This file could not be scanned automatically. Guided field placement is still available.";
+      }
+      if(background.type==="image"&&!scan){
+        await verifyInvoiceBackgroundImageFile(file);
       }
       if(importRequestId!==referenceScanRequestRef.current){
         await discardInvoiceBackgroundResource(background.url);

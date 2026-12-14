@@ -125,7 +125,7 @@ async function prepareInvoicePdfPage(file,pageNumber=1){
       height:canvas.height,
       effectiveDpi:Number((printScale*72).toFixed(1))
     };
-    return {scan,printImage};
+    return {scan,printImage,rotationDegrees:Number(page.rotate)||0};
   }catch(error){
     if(error instanceof Error&&/no readable pages|could not prepare|too large to store/.test(error.message))throw error;
     throw new Error("This PDF page could not be prepared for scanning and printing. The original reference remains unchanged.");

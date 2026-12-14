@@ -724,12 +724,12 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
 
 function createTwoPagePdfFixture(){
   const streamOne="q 0.82 0.16 0.16 rg 0 0 595 842 re f Q\nBT /F1 28 Tf 1 1 1 rg 72 700 Td (PDF background page one) Tj ET\n";
-  const streamTwo="q 0.10 0.32 0.68 rg 0 0 842 595 re f Q\nBT /F1 28 Tf 1 1 1 rg 72 480 Td (PDF background page two) Tj ET\n";
+  const streamTwo="q 0.10 0.32 0.68 rg 0 0 595 842 re f Q\nBT /F1 28 Tf 1 1 1 rg 72 700 Td (PDF background page two) Tj ET\n";
   const objects=[
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R >> >> /Contents 5 0 R >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 90 /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>",
     "<< /Length "+Buffer.byteLength(streamOne,"latin1")+" >>\nstream\n"+streamOne+"endstream",
     "<< /Length "+Buffer.byteLength(streamTwo,"latin1")+" >>\nstream\n"+streamTwo+"endstream",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
@@ -977,6 +977,7 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
             },
             pageNumber:pageImage.pageNumber,
             pageCount:pageImage.pageCount,
+            rotationDegrees:prepared.rotationDegrees,
             scanSource:scan.source,
             scanPageNumber:scan.pageNumber,
             scanPageCount:scan.pageCount,
@@ -1000,6 +1001,8 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     },{pdfBase64});
     assert.equal(rendered.pageNumber,2,"the selected page number must be preserved");
     assert.equal(rendered.pageCount,2,"the PDF page count must be preserved");
+    assert.equal(rendered.rotationDegrees,90,
+      "PDF.js must honor the selected PDF page's embedded 90-degree rotation");
     assert.equal(rendered.scanSource,"pdf");
     assert.equal(rendered.scanPageNumber,2,"the layout scan should come from the same selected PDF page");
     assert.equal(rendered.scanPageCount,2);

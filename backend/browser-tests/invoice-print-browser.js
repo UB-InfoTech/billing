@@ -626,7 +626,7 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
         const title=sheet.querySelector(".design-item-caption-title");
         const meta=sheet.querySelector(".design-item-caption-meta");
         const itemTable=sheet.querySelector('.design-block[data-block-type="items_table"] .design-items table');
-        const totalsBlock=sheet.querySelector(".design-block[data-block-type="totals"]");
+        const totalsBlock=sheet.querySelector('.design-block[data-block-type="totals"]');
         const itemTableBounds=itemTable?.getBoundingClientRect();
         const totalsBounds=totalsBlock?.getBoundingClientRect();
         const tableTotalsOverlap=itemTableBounds&&totalsBounds

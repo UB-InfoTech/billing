@@ -751,35 +751,29 @@ function createTwoPagePdfFixture(){
 
 
 
-function createUndecodablePng(width,height){
-  const crc32=buffer=>{
-    let crc=0xffffffff;
-    for(const byte of buffer){
-      crc^=byte;
-      for(let bit=0;bit<8;bit+=1)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
-    }
-    return (crc^0xffffffff)>>>0;
-  };
-  const chunk=(type,data)=>{
-    const payload=Buffer.concat([Buffer.from(type),data]);
-    const output=Buffer.alloc(data.length+12);
-    output.writeUInt32BE(data.length,0);
-    payload.copy(output,4);
-    output.writeUInt32BE(crc32(payload),payload.length+4);
-    return output;
-  };
-  const header=Buffer.alloc(13);
-  header.writeUInt32BE(width,0);
-  header.writeUInt32BE(height,4);
-  header[8]=8;
-  header[9]=2;
+
+function createUndecodableJpeg(width,height){
+  const frame=Buffer.from([
+    8,(height>>8)&0xff,height&0xff,
+    (width>>8)&0xff,width&0xff,
+    3,1,0x11,0,2,0x11,0,3,0x11,0
+  ]);
+  const frameSegment=Buffer.alloc(frame.length+4);
+  frameSegment[0]=0xff;
+  frameSegment[1]=0xc0;
+  frameSegment.writeUInt16BE(frame.length+2,2);
+  frame.copy(frameSegment,4);
+  const scanHeader=Buffer.from([
+    0xff,0xda,0x00,0x0c,3,1,0,2,0x11,3,0x11,0,0x3f,0
+  ]);
   return Buffer.concat([
-    Buffer.from([137,80,78,71,13,10,26,10]),
-    chunk("IHDR",header),
-    chunk("IDAT",Buffer.from([1,2,3,4,5,6])),
-    chunk("IEND",Buffer.alloc(0))
+    Buffer.from([0xff,0xd8]),
+    frameSegment,
+    scanHeader,
+    Buffer.from([0xff,0xd9])
   ]);
 }
+
 
 function createSolidPng(width,height,red,green,blue){
   const crc32=buffer=>{
@@ -992,8 +986,8 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
     const pdfBase64=createTwoPagePdfFixture().toString("base64");
     const validPngBase64=createSolidPng(1,1,28,110,180).toString("base64");
-    const invalidPngBase64=createUndecodablePng(1,1).toString("base64");
-    const rendered=await page.evaluate(async({pdfBase64,validPngBase64,invalidPngBase64})=>{
+    const invalidJpegBase64Bytes=Array.from(createUndecodableJpeg(800,600));
+    const rendered=await page.evaluate(async({pdfBase64,validPngBase64,invalidJpegBase64Bytes})=>{
       const {prepareInvoicePdfPage}=await import("/src/utils/invoicePdfPageScanner.js");
       const {verifyInvoiceBackgroundImageFile}=await import("/src/utils/invoiceBackgroundFile.js");
       const {scanInvoicePdfPagePixels}=await import("/src/utils/invoiceLayoutScanner.js");
@@ -1004,8 +998,7 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       const validImageBytes=Uint8Array.from(atob(validPngBase64),character=>character.charCodeAt(0));
       const validImage=new File([validImageBytes],"reference.png",{type:"image/png"});
       const verifiedImage=await verifyInvoiceBackgroundImageFile(validImage);
-      const invalidImageBytes=Uint8Array.from(atob(invalidPngBase64),character=>character.charCodeAt(0));
-      const invalidImage=new File([invalidImageBytes],"broken-reference.png",{type:"image/png"});
+      const invalidImage=new File([new Uint8Array(invalidJpegBase64Bytes)],"broken-reference.jpg",{type:"image/jpeg"});
       let invalidImageError="";
       try{await verifyInvoiceBackgroundImageFile(invalidImage);}
       catch(error){invalidImageError=String(error?.message||error);}
@@ -1070,11 +1063,11 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
         printImage.remove();
         URL.revokeObjectURL(objectUrl);
       }
-    },{pdfBase64,validPngBase64,invalidPngBase64});
+    },{pdfBase64,validPngBase64,invalidJpegBase64Bytes});
     assert.deepEqual(rendered.verifiedImage,{width:1,height:1},
       "valid imported images should pass the browser decode check");
     assert.match(rendered.invalidImageError,/could not be opened/i,
-      "images with valid headers but invalid pixel data must fail before they become invoice references");
+      "images with valid JPEG dimensions but no decodable image data must fail before they become invoice references");
     assert.match(rendered.invalidPdfError,/could not be prepared for scanning and printing/i,
       "a malformed PDF should return a safe import error after the PDF.js loading task is cleaned up");
     assert.equal(rendered.pageNumber,2,"the selected page number must be preserved");

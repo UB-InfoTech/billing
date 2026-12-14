@@ -1748,3 +1748,70 @@ test("Chromium keeps long business and customer identities inside every built-in
     await browser.close();
   }
 });
+
+
+test("Chromium PDF export preserves invoice text and totals when extracted from the generated file",{
+  timeout:180000
+},async()=>{
+  const browser=await launchPrintBrowser();
+  let pdfDocument=null;
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    const items=makeItems(3,{longDescriptions:true,multilingual:true});
+    const {html,pages}=await renderInvoice(template,items);
+    await page.setContent(html,{waitUntil:"load"});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
+      .every(image=>image.complete&&image.naturalWidth>0));
+    await page.emulateMedia({media:"print"});
+    const exportedPdf=await page.pdf({
+      preferCSSPageSize:true,
+      printBackground:true,
+      displayHeaderFooter:false
+    });
+    assert.equal(countPdfPages(exportedPdf),pages.length,
+      "the Chromium PDF must preserve the planned invoice page count");
+
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(
+      frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs"
+    );
+    const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
+    const loadingTask=pdfjs.getDocument({
+      data:new Uint8Array(exportedPdf),
+      useSystemFonts:true,
+      isEvalSupported:false
+    });
+    pdfDocument=await loadingTask.promise;
+    assert.equal(pdfDocument.numPages,pages.length,
+      "PDF.js must read the expected number of pages from the actual exported PDF");
+
+    const extractedPages=[];
+    for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
+      const pdfPage=await pdfDocument.getPage(pageNumber);
+      const content=await pdfPage.getTextContent();
+      extractedPages.push(content.items.map(item=>String(item.str||"")).join(" "));
+    }
+    const extractedText=extractedPages.join("\n").replace(/\\s+/gu," ").trim();
+    assert.ok(extractedText.includes("INV-PRINT-001"),
+      "the actual PDF must retain the invoice number");
+    assert.ok(extractedText.includes("Premium embroidered cotton fabric"),
+      "the actual PDF must retain the full item description");
+    assert.ok(extractedText.includes("ગુજરાતી કાપડની વિગતો"),
+      "the actual PDF must retain Gujarati item text");
+    assert.ok(extractedText.includes("हिन्दी में उत्पाद विवरण"),
+      "the actual PDF must retain Devanagari item text");
+    assert.ok(extractedText.includes("Two hundred thirty six only"),
+      "the actual PDF must retain the amount in words");
+    assert.ok(extractedText.includes("236.00"),
+      "the actual PDF must retain the final invoice amount");
+    assert.ok(extractedText.includes("50.00")&&extractedText.includes("186.00"),
+      "the actual PDF must retain the received and outstanding amounts");
+
+    await page.close();
+  }finally{
+    if(pdfDocument)await pdfDocument.destroy();
+    await browser.close();
+  }
+});

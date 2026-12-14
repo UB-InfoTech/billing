@@ -370,6 +370,9 @@ test("Chromium renders every built-in industry template with complete fields, it
       await page.evaluate(()=>document.fonts.ready);
       await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
         .every(image=>image.complete&&image.naturalWidth>0));
+      // Measure actual print-media text fragments: scroll dimensions alone can
+      // miss glyphs clipped by nested spans or overflow-hidden containers.
+      await page.emulateMedia({media:"print"});
 
       const rendered=await page.evaluate(()=>{
         const sheet=document.querySelector(".design-sheet");
@@ -385,6 +388,24 @@ test("Chromium renders every built-in industry template with complete fields, it
         const overflowingText=visibleTextBlocks
           .filter(block=>block.scrollWidth>block.clientWidth+1||block.scrollHeight>block.clientHeight+1)
           .map(block=>block.getAttribute("data-block-id"));
+        const overflowingTextFragments=visibleTextBlocks.flatMap(block=>{
+          const bounds=block.getBoundingClientRect();
+          const range=document.createRange();
+          range.selectNodeContents(block);
+          return Array.from(range.getClientRects())
+            .filter(rect=>rect.width>0&&rect.height>0&&(
+              rect.left<bounds.left-1.5||rect.top<bounds.top-1.5||
+              rect.right>bounds.right+1.5||rect.bottom>bounds.bottom+1.5
+            ))
+            .map(rect=>({
+              blockId:block.getAttribute("data-block-id"),
+              text:block.textContent.replace(/\\s+/gu," ").trim().slice(0,90),
+              left:Number((rect.left-bounds.left).toFixed(2)),
+              top:Number((rect.top-bounds.top).toFixed(2)),
+              right:Number((rect.right-bounds.right).toFixed(2)),
+              bottom:Number((rect.bottom-bounds.bottom).toFixed(2))
+            }));
+        });
         return {
           widthPx:sheetRect.width,
           heightPx:sheetRect.height,
@@ -398,7 +419,8 @@ test("Chromium renders every built-in industry template with complete fields, it
           logoLoaded:Boolean(logo&&logo.naturalWidth>0&&logo.naturalHeight>0),
           tableVisible:Boolean(table&&table.getBoundingClientRect().width>0&&table.getBoundingClientRect().height>0),
           totalText:sheet.querySelector(".design-totals .grand b")?.textContent?.replace(/\s+/gu," ").trim()||"",
-          overflowingText
+          overflowingText,
+          overflowingTextFragments
         };
       });
 
@@ -427,8 +449,9 @@ test("Chromium renders every built-in industry template with complete fields, it
         preset.name+" must preserve the invoice total in the actual renderer");
       assert.deepEqual(rendered.overflowingText,[],
         preset.name+" must not overflow a clipped field or text block");
+      assert.deepEqual(rendered.overflowingTextFragments,[],
+        preset.name+" must keep every rendered text fragment inside its field bounds in print media");
 
-      await page.emulateMedia({media:"print"});
       const pdf=await page.pdf({
         preferCSSPageSize:true,
         printBackground:true,

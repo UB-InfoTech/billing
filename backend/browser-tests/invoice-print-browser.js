@@ -976,11 +976,29 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       const source=new File([bytes],"two-page-invoice.pdf",{type:"application/pdf"});
       const validImageBytes=Uint8Array.from(atob(validPngBase64),character=>character.charCodeAt(0));
       const validImage=new File([validImageBytes],"reference.png",{type:"image/png"});
-      const verifiedImage=await verifyInvoiceBackgroundImageFile(validImage);
       const invalidImage=new File([new Uint8Array(invalidImageBase64Bytes)],"broken-reference.jpg",{type:"image/jpeg"});
+      const originalCreateObjectURL=URL.createObjectURL.bind(URL);
+      const originalRevokeObjectURL=URL.revokeObjectURL.bind(URL);
+      const imageVerifierObjectUrls={created:[],revoked:[]};
+      URL.createObjectURL=file=>{
+        const url=originalCreateObjectURL(file);
+        imageVerifierObjectUrls.created.push(url);
+        return url;
+      };
+      URL.revokeObjectURL=url=>{
+        imageVerifierObjectUrls.revoked.push(url);
+        originalRevokeObjectURL(url);
+      };
+      let verifiedImage=null;
       let invalidImageError="";
-      try{await verifyInvoiceBackgroundImageFile(invalidImage);}
-      catch(error){invalidImageError=String(error?.message||error);}
+      try{
+        verifiedImage=await verifyInvoiceBackgroundImageFile(validImage);
+        try{await verifyInvoiceBackgroundImageFile(invalidImage);}
+        catch(error){invalidImageError=String(error?.message||error);}
+      }finally{
+        URL.createObjectURL=originalCreateObjectURL;
+        URL.revokeObjectURL=originalRevokeObjectURL;
+      }
       let invalidPdfError="";
       try{
         const invalidPdf=new File([new Uint8Array([1,2,3,4,5])],"invalid-invoice.pdf",{type:"application/pdf"});
@@ -1011,6 +1029,7 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
           return {
             verifiedImage,
             invalidImageError,
+            imageVerifierObjectUrls,
             invalidPdfError,
             portrait:{
               width:portraitPrepared.printImage.width,
@@ -1047,6 +1066,10 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       "valid imported images should pass the browser decode check");
     assert.match(rendered.invalidImageError,/could not be opened/i,
       "malformed image bytes must fail before they become invoice references");
+    assert.equal(rendered.imageVerifierObjectUrls.created.length,2,
+      "valid and invalid image verification should each create one temporary object URL");
+    assert.deepEqual(rendered.imageVerifierObjectUrls.revoked,rendered.imageVerifierObjectUrls.created,
+      "temporary image object URLs must be revoked after both successful and failed verification");
     assert.match(rendered.invalidPdfError,/could not be prepared for scanning and printing/i,
       "a malformed PDF should return a safe import error after the PDF.js loading task is cleaned up");
     assert.equal(rendered.pageNumber,2,"the selected page number must be preserved");

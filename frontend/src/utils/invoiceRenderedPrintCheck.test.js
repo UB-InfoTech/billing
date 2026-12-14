@@ -297,7 +297,7 @@ test("image asset measurement distinguishes loaded, missing, broken and pending 
 
   const missing=measureRenderedInvoiceImageAsset(makeImage({src:"",naturalWidth:0,naturalHeight:0}),documentRef);
   assert.equal(missing.sourceMissing,true);
-  assert.equal(missing.broken,false);
+  assert.equal(missing.broken,true,"an empty completed image also has zero natural dimensions");
 
   const broken=measureRenderedInvoiceImageAsset(makeImage({complete:true,naturalWidth:0,naturalHeight:0}),documentRef);
   assert.equal(broken.broken,true);

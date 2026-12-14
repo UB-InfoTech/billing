@@ -1408,3 +1408,153 @@ test("Chromium keeps very large settlement amounts readable in every built-in in
     await browser.close();
   }
 });
+
+
+test("Chromium keeps long business and customer identities inside every built-in template",{
+  timeout:240000
+},async()=>{
+  const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  const {getInvoiceTemplatePreviewData}=await import("../../frontend/src/utils/invoiceTemplatePreviewData.js");
+  const browser=await launchPrintBrowser();
+  try{
+    const page=await browser.newPage({viewport:{width:1400,height:1800}});
+    const items=makeItems(2);
+    const identity={
+      company_name:"Bhanderi Textile & Embroidery Works",
+      company_address:"Plot 24, Udhna Industrial Estate, Surat, Gujarat 394210 · ઉધના, સુરત",
+      company_gstin:"24ABCDE1234F1Z5",
+      company_phone:"+91 98765 43210",
+      company_email:"accounts@bhanderi-textile.in",
+      customer_name:"શ્રી રાધે કૃષ્ણા ફેશન હાઉસ",
+      customer_address:"Shop 18, New Textile Market, Ring Road, Surat, Gujarat 395002 · सूरत, गुजरात",
+      customer_phone:"+91 98765 00000",
+      customer_gstin:"24XYZDE5678F1Z2",
+      customer_state:"Gujarat · ગુજરાત",
+      invoice_no:"SUR/26-27/000184",
+      challan_no:"CH/TX/2026/00184",
+      eway_bill:"2410 1234 5678 9012",
+      amount_words:"Eleven lakh twenty-two thousand three hundred thirty-three only"
+    };
+    const requiredFields=[
+      "company-name","company-address","company-phone","company-email","company-gstin",
+      "customer-name","customer-address","customer-phone","customer-gstin","customer-state"
+    ];
+
+    for(const preset of INVOICE_DESIGN_PRESETS){
+      const sample=getInvoiceTemplatePreviewData(preset.key,new Date(2026,11,14,12,0,0));
+      const template=createInvoiceDesignTemplate("browser-long-identities-"+preset.key,preset.key);
+      const pages=buildInvoiceDesignPages(template,items,{
+        itemColumns:baseConfig.itemColumns,
+        discountRate:0
+      });
+      const invoiceConfig={
+        ...baseConfig,
+        pageSize:template.pageSize,
+        invoiceTitle:"TAX INVOICE",
+        design:{enabled:true,activeTemplateId:template.id,templates:[template]}
+      };
+      const html=await ejs.renderFile(templatePath,{
+        ...locals,
+        profileCompanyName:identity.company_name,
+        profileCompanyAddress:identity.company_address,
+        profileGstNumber:identity.company_gstin,
+        profileEmailAddress:identity.company_email,
+        profilePhoneNumber1:identity.company_phone,
+        profileBankName:"Sample Bank",
+        profileAccountNo:"123456",
+        profileBranchName:"",
+        profileIfsc:"BANK0001",
+        clientCompanyName:identity.customer_name,
+        clientAddress:identity.customer_address,
+        clientPhoneNumber:identity.customer_phone,
+        clientGstNumber:identity.customer_gstin,
+        clientState:identity.customer_state,
+        clientChallanNumber:identity.challan_no,
+        ewayBillNo:identity.eway_bill,
+        orderNumber:identity.invoice_no,
+        createdAt:sample.fields.invoice_date,
+        dueDate:sample.fields.due_date,
+        subOrders:items,
+        invoiceConfig,
+        invoicePages:pages,
+        orderSubTotal:200,
+        orderTotalCost:200,
+        orderDisRate:0,
+        orderDiscountAmount:0,
+        orderTax:9,
+        orderTaxAmount:9,
+        orderIgstTax:0,
+        orderIgstTaxAmount:0,
+        orderFinalRevenue:236,
+        orderFinalRevenueRoundOff:0,
+        orderFinalRevenueAfterRoundOff:236,
+        orderFinalRevenueInWords:identity.amount_words,
+        orderPaidAmount:50,
+        dueAmount:186,
+        paymentStatus:"Partial"
+      });
+
+      await page.setContent(html,{waitUntil:"load"});
+      await page.evaluate(()=>document.fonts.ready);
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
+        .every(image=>image.complete&&image.naturalWidth>0));
+      await page.emulateMedia({media:"print"});
+
+      const audit=await page.evaluate(requiredFields=>{
+        const sheet=document.querySelector(".design-sheet");
+        const measurements=requiredFields.map(id=>{
+          const block=sheet.querySelector('.design-block[data-block-id="'+id+'"]');
+          if(!block)return {id,missing:true};
+          const bounds=block.getBoundingClientRect();
+          const range=document.createRange();
+          range.selectNodeContents(block);
+          const fragments=Array.from(range.getClientRects())
+            .filter(rect=>rect.width>0&&rect.height>0);
+          const outside=fragments.filter(rect=>
+            rect.left<bounds.left-1.5||rect.top<bounds.top-1.5||
+            rect.right>bounds.right+1.5||rect.bottom>bounds.bottom+1.5
+          );
+          return {
+            id,
+            text:block.textContent.replace(/\\s+/gu," ").trim(),
+            width:Number(bounds.width.toFixed(2)),
+            height:Number(bounds.height.toFixed(2)),
+            scrollWidth:block.scrollWidth,
+            clientWidth:block.clientWidth,
+            scrollHeight:block.scrollHeight,
+            clientHeight:block.clientHeight,
+            fragmentCount:fragments.length,
+            outside:outside.map(rect=>({
+              left:Number((rect.left-bounds.left).toFixed(2)),
+              top:Number((rect.top-bounds.top).toFixed(2)),
+              right:Number((rect.right-bounds.right).toFixed(2)),
+              bottom:Number((rect.bottom-bounds.bottom).toFixed(2))
+            }))
+          };
+        });
+        return measurements;
+      },requiredFields);
+      const missing=audit.filter(item=>item.missing);
+      assert.deepEqual(missing,[],preset.name+" must provide all key identity fields in its template");
+      const overflow=audit.filter(item=>
+        item.outside.length||
+        item.scrollWidth>item.clientWidth+1||
+        item.scrollHeight>item.clientHeight+1
+      );
+      assert.deepEqual(overflow,[],
+        preset.name+" must keep long English, Gujarati and Hindi business/customer details inside each field: "+
+          JSON.stringify(overflow));
+      const output=await page.pdf({
+        preferCSSPageSize:true,
+        printBackground:true,
+        displayHeaderFooter:false
+      });
+      assert.equal(countPdfPages(output),pages.length,
+        preset.name+" must not create an extra page while printing long identity details");
+      await page.emulateMedia({media:"screen"});
+    }
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});

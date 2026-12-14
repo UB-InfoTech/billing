@@ -5,7 +5,7 @@ import {getInvoicePdfPageGeometry} from "./invoicePaperMatching.js";
 
 const MAX_INVOICE_PDF_PRINT_IMAGE_BYTES=10*1024*1024;
 
-export async function encodeInvoicePdfPrintImage(canvas){
+async function encodeInvoicePdfPrintImage(canvas){
   if(!canvas||typeof canvas.toBlob!=="function"){
     throw new Error("This browser could not create a print-ready image for the PDF page.");
   }

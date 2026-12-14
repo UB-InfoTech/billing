@@ -494,15 +494,23 @@ test("Chromium renders every built-in industry template with complete fields, it
           ...Array.from(sheet.querySelectorAll('.design-block[data-block-type="totals"]'))
         ];
         const textFragments=textCollisionBlocks.flatMap(block=>{
-          const range=document.createRange();
-          range.selectNodeContents(block);
-          return Array.from(range.getClientRects())
-            .filter(rect=>rect.width>0&&rect.height>0)
-            .map(rect=>({
-              blockId:block.getAttribute("data-block-id"),
-              text:block.textContent.replace(/\\s+/gu," ").trim().slice(0,70),
-              left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom
-            }));
+          const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);
+          const fragments=[];
+          let textNode;
+          while((textNode=walker.nextNode())){
+            const text=String(textNode.nodeValue||"").replace(/\\s+/gu," ").trim();
+            if(!text)continue;
+            const range=document.createRange();
+            range.selectNodeContents(textNode);
+            Array.from(range.getClientRects())
+              .filter(rect=>rect.width>0&&rect.height>0)
+              .forEach(rect=>fragments.push({
+                blockId:block.getAttribute("data-block-id"),
+                text:text.slice(0,70),
+                left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom
+              }));
+          }
+          return fragments;
         });
         const textCollisions=[];
         for(let firstIndex=0;firstIndex<textFragments.length;firstIndex+=1){

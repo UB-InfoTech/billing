@@ -213,7 +213,7 @@ router.post("/background-discard",auth,async(req,res)=>{
 
     let deletedPrintPages=0;
     if(sourceMatch[3].toLowerCase()==="pdf"){
-      const pagePattern=new RegExp("^"+accountId+"-"+token+"-p[1-9][0-9]{0,3}-print\\\\.(?:png|webp)$","i");
+      const pagePattern=new RegExp("^"+accountId+"-"+token+"-p[1-9][0-9]{0,3}-print\\.(?:png|webp)$","i");
       const files=await fs.promises.readdir(backgroundDirectory);
       const sidecars=files.filter(name=>pagePattern.test(name));
       for(const sidecar of sidecars){

@@ -1582,7 +1582,7 @@ test("Chromium keeps long business and customer identities inside every built-in
           return fragments;
         });
         const otherTextFragments=Array.from(sheet.querySelectorAll(".design-block"))
-          .filter(block=>!requiredFields.includes(block.getAttribute("data-block-id")))
+          .filter(block=>!requiredFieldIds.includes(block.getAttribute("data-block-id")))
           .filter(block=>{
             const style=getComputedStyle(block);
             const rect=block.getBoundingClientRect();

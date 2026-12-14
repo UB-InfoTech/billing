@@ -1040,7 +1040,7 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     const validPngBase64=createSolidPng(1,1,28,110,180).toString("base64");
     const invalidImageBase64Bytes=Array.from([1,2,3,4,5]);
     const rendered=await page.evaluate(async({pdfBase64,rotated270Base64,rotated180Base64,validPngBase64,invalidImageBase64Bytes})=>{
-      const {prepareInvoicePdfPage}=await import("/src/utils/invoicePdfPageScanner.js");
+      const {prepareInvoicePdfPage,encodeInvoicePdfPrintImage}=await import("/src/utils/invoicePdfPageScanner.js");
       const {verifyInvoiceBackgroundImageFile}=await import("/src/utils/invoiceBackgroundFile.js");
       const {scanInvoicePdfPagePixels}=await import("/src/utils/invoiceLayoutScanner.js");
       const {measureRenderedInvoiceImageAsset}=await import("/src/utils/invoiceRenderedPrintCheck.js");
@@ -1090,6 +1090,31 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       const rotated270=await prepareInvoicePdfPage(makeRotationSource(rotated270Base64),2);
       const rotated180=await prepareInvoicePdfPage(makeRotationSource(rotated180Base64),2);
       const pageImage=prepared.printImage;
+      const encodingAttempts={lossless:[],fallback:[]};
+      const losslessBlob=await encodeInvoicePdfPrintImage({
+        toBlob(callback,type,quality){
+          encodingAttempts.lossless.push({type,...(quality===undefined?{}:{quality})});
+          callback(new Blob(["lossless-invoice"],{type:"image/png"}));
+        }
+      });
+      const fallbackBlob=await encodeInvoicePdfPrintImage({
+        toBlob(callback,type,quality){
+          encodingAttempts.fallback.push({type,...(quality===undefined?{}:{quality})});
+          callback(type==="image/png"
+            ?new Blob([new Uint8Array(10*1024*1024+1)],{type:"image/png"})
+            :new Blob(["compressed-invoice"],{type:"image/webp"}));
+        }
+      });
+      let oversizedImageError="";
+      try{
+        await encodeInvoicePdfPrintImage({
+          toBlob(callback,type){
+            callback(new Blob([new Uint8Array(10*1024*1024+1)],{type}));
+          }
+        });
+      }catch(error){
+        oversizedImageError=String(error?.message||error);
+      }
       const scan=scanInvoicePdfPagePixels(prepared.scan);
       const objectUrl=URL.createObjectURL(pageImage.file);
       const printImage=document.createElement("img");
@@ -1134,6 +1159,11 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
             },
             pageNumber:pageImage.pageNumber,
             pageGeometry:prepared.pageGeometry,
+            losslessMimeType:losslessBlob.type,
+            losslessAttempts:encodingAttempts.lossless,
+            fallbackMimeType:fallbackBlob.type,
+            fallbackAttempts:encodingAttempts.fallback,
+            oversizedImageError,
             pageCount:pageImage.pageCount,
             rotationDegrees:prepared.rotationDegrees,
             scanSource:scan.source,
@@ -1167,6 +1197,16 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       "temporary image object URLs must be revoked after both successful and failed verification");
     assert.match(rendered.invalidPdfError,/could not be prepared for scanning and printing/i,
       "a malformed PDF should return a safe import error after the PDF.js loading task is cleaned up");
+    assert.equal(rendered.losslessMimeType,"image/png",
+      "simple invoice layouts must keep lossless PNG print companions");
+    assert.deepEqual(rendered.losslessAttempts,[{type:"image/png"}],
+      "WebP compression should not be used when the lossless PNG fits the storage limit");
+    assert.equal(rendered.fallbackMimeType,"image/webp",
+      "oversized PNG pages should fall back to a bounded WebP image");
+    assert.deepEqual(rendered.fallbackAttempts,[{type:"image/png"},{type:"image/webp",quality:0.96}],
+      "the lossy fallback should only run after the lossless PNG exceeds the size limit");
+    assert.match(rendered.oversizedImageError,/too large to store safely/i,
+      "pages that exceed the upload limit in both formats must fail with a clear message");
     assert.equal(rendered.pageNumber,2,"the selected page number must be preserved");
     assert.equal(rendered.pageCount,2,"the PDF page count must be preserved");
     assert.equal(rendered.rotationDegrees,90,
@@ -1196,8 +1236,8 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       "landscape PDFs should render with the long edge at the 300-DPI pixel cap");
     assert.ok(rendered.effectiveDpi>=299,
       "landscape PDF print companions should preserve 300-DPI resolution rather than being width-capped");
-    assert.ok(["image/webp","image/png"].includes(rendered.mimeType),
-      "the print companion must use a supported raster format");
+    assert.equal(rendered.mimeType,"image/png",
+      "the simple PDF fixture should use a lossless PNG print companion");
     assert.ok(rendered.bytes>0&&rendered.bytes<10*1024*1024,
       "the print companion must remain within the upload size limit");
     assert.ok(rendered.pixel[2]>rendered.pixel[0]*1.5&&rendered.pixel[2]>rendered.pixel[1]*1.3,

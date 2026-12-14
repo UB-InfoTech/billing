@@ -3,6 +3,37 @@ import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import {normalizeInvoicePdfPageNumber} from "./invoicePdfPageNumber.js";
 import {getInvoicePdfPageGeometry} from "./invoicePaperMatching.js";
 
+const MAX_INVOICE_PDF_PRINT_IMAGE_BYTES=10*1024*1024;
+
+export async function encodeInvoicePdfPrintImage(canvas){
+  if(!canvas||typeof canvas.toBlob!=="function"){
+    throw new Error("This browser could not create a print-ready image for the PDF page.");
+  }
+  const encode=(type,quality)=>new Promise(resolve=>{
+    try{canvas.toBlob(resolve,type,quality);}
+    catch{resolve(null);}
+  });
+  const isUsable=blob=>Boolean(blob&&Number(blob.size)>0&&
+    ["image/png","image/webp"].includes(String(blob.type||"").toLowerCase()));
+
+  // Prefer lossless PNG for tiny text, line art and scanned invoice details.
+  const png=await encode("image/png");
+  if(isUsable(png)&&png.type==="image/png"&&png.size<=MAX_INVOICE_PDF_PRINT_IMAGE_BYTES)return png;
+
+  // WebP is a bounded-size fallback for unusually complex full-page artwork.
+  const webp=await encode("image/webp",0.96);
+  if(isUsable(webp)&&webp.type==="image/webp"&&webp.size<=MAX_INVOICE_PDF_PRINT_IMAGE_BYTES){
+    return webp;
+  }
+  if((isUsable(png)&&png.size>MAX_INVOICE_PDF_PRINT_IMAGE_BYTES)||
+    (isUsable(webp)&&webp.size>MAX_INVOICE_PDF_PRINT_IMAGE_BYTES)){
+    throw new Error("This PDF page creates an image that is too large to store safely. Choose a smaller page or a lower-resolution reference.");
+  }
+  throw new Error("This browser could not create a print-ready image for the PDF page.");
+}
+
+
+
 
 
 
@@ -116,18 +147,7 @@ async function prepareInvoicePdfPage(file,pageNumber=1){
     context.fillRect(0,0,canvas.width,canvas.height);
     await page.render({canvasContext:context,viewport:printViewport}).promise;
 
-    const encode=type=>new Promise(resolve=>{
-      try{canvas.toBlob(resolve,type,0.96);}
-      catch{resolve(null);}
-    });
-    let blob=await encode("image/webp");
-    if(!blob||!blob.size||blob.type!=="image/webp")blob=await encode("image/png");
-    if(!blob||!blob.size||!["image/webp","image/png"].includes(blob.type)){
-      throw new Error("This browser could not create a print-ready image for the PDF page.");
-    }
-    if(blob.size>10*1024*1024){
-      throw new Error("This PDF page creates an image that is too large to store safely. Choose a smaller page or a lower-resolution reference.");
-    }
+    const blob=await encodeInvoicePdfPrintImage(canvas);
     const extension=blob.type==="image/webp"?"webp":"png";
     const printImage={
       file:new File([blob],"invoice-reference-page-"+safePageNumber+"."+extension,{type:blob.type}),
@@ -153,4 +173,4 @@ async function prepareInvoicePdfPage(file,pageNumber=1){
   }
 }
 
-export {renderInvoicePdfPage,prepareInvoicePdfPage};
+export {renderInvoicePdfPage,prepareInvoicePdfPage,encodeInvoicePdfPrintImage};

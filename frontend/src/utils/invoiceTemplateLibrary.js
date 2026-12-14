@@ -311,15 +311,15 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   const bankTop=footerTop+4.8;
   const termsTitleTop=footerTop+7.8;
   const termsTop=footerTop+9.7;
-  const totalsPanelHeight=Math.max(10,footerHeight-3.6);
+  const totalsPanelHeight=Math.max(10,footerHeight-1.6);
   const totalsTop=footerTop+.2;
   const totalsBlockTop=footerTop+.6;
   const signatureHeight=compact?2.0:1.9;
   const signatureTop=footerTop+footerHeight-signatureHeight-.45;
-  const signatureX=compact?55:60;
-  const signatureWidth=compact?40:35;
-  const signatureRuleX=compact?63:70;
-  const signatureRuleWidth=compact?32:22;
+  const signatureX=5.5;
+  const signatureWidth=54;
+  const signatureRuleX=37.5;
+  const signatureRuleWidth=22;
   const termsHeight=Math.max(2.5,signatureTop-termsTop-1.8);
 
   blocks.push(field("amount-in-words","amount_words",5.5,wordsTop,54,3.7,{

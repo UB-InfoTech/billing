@@ -2535,10 +2535,22 @@ test("all ready-made invoice templates stay inside the page and keep their closi
 
     const totalsPanel = design.blocks.find(block => block.id === "totals-panel");
     const signatureRule = design.blocks.find(block => block.id === "signature-rule");
-    assert.ok(totalsPanel && signatureRule, preset.name + " reserves both totals and signatory areas");
+    const signature = design.blocks.find(block => block.id === "signature");
+    assert.ok(totalsPanel && signatureRule && signature, preset.name + " reserves both totals and signatory areas");
+    const verticallySeparated =
+      totalsPanel.y + totalsPanel.h <= signatureRule.y + 0.001 ||
+      signatureRule.y + signatureRule.h <= totalsPanel.y + 0.001;
+    const horizontallySeparated =
+      totalsPanel.x + totalsPanel.w <= signatureRule.x + 0.001 ||
+      signatureRule.x + signatureRule.w <= totalsPanel.x + 0.001;
     assert.ok(
-      totalsPanel.y + totalsPanel.h <= signatureRule.y,
-      preset.name + " keeps the signatory rule below, not inside, the totals panel"
+      verticallySeparated || horizontallySeparated,
+      preset.name + " keeps the signatory area separate from the totals panel"
+    );
+    assert.ok(
+      signature.x >= 0 && signature.y >= 0 &&
+      signature.x + signature.w <= 100.001 && signature.y + signature.h <= 100.001,
+      preset.name + " keeps the signatory text inside the printable page"
     );
     assert.ok(design.blocks.some(block => block.type === "totals"), preset.name + " includes invoice totals");
   });

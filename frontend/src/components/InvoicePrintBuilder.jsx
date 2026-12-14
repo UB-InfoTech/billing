@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
+import {createInvoiceBackgroundCleanupQueue} from "../utils/invoiceBackgroundCleanupQueue.js";
 import axios from "axios";
 import "./InvoicePrintBuilder.css";
 import {buildInvoiceSmartLayout,scanImportedInvoiceLayout,scanInvoicePdfPagePixels} from "../utils/invoiceLayoutScanner.js";
@@ -27,6 +28,7 @@ import {focusInvoiceDialog,handleInvoiceDialogKeyDown,restoreInvoiceDialogFocus}
 
 const API=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
 const auth=()=>({headers:{"x-auth-token":localStorage.getItem("token")||""}});
+const invoiceBackgroundCleanupQueue=createInvoiceBackgroundCleanupQueue();
 
 async function fetchSavedInvoiceBackgroundFile(background,name="Invoice reference"){
   const url=String(background?.url||"");
@@ -47,22 +49,14 @@ async function fetchSavedInvoiceBackgroundFile(background,name="Invoice referenc
   return new File([blob],safeName+"."+extension,{type:mimeType});
 }
 
-const pendingInvoiceBackgroundDiscards=new Map();
-
 async function waitForInvoiceBackgroundDiscards(backgroundUrls){
-  const pending=Array.from(new Set((Array.isArray(backgroundUrls)?backgroundUrls:[backgroundUrls])
-    .map(value=>String(value||"").trim()).filter(Boolean)))
-    .map(url=>pendingInvoiceBackgroundDiscards.get(url))
-    .filter(Boolean);
-  if(pending.length)await Promise.all(pending);
+  await invoiceBackgroundCleanupQueue.wait(backgroundUrls);
 }
 
-async function discardInvoiceBackgroundResource(backgroundUrl){
+function discardInvoiceBackgroundResource(backgroundUrl){
   const key=String(backgroundUrl||"").trim();
-  if(!key)return;
-  const existing=pendingInvoiceBackgroundDiscards.get(key);
-  if(existing)return existing;
-  const request=(async()=>{
+  if(!key)return Promise.resolve();
+  return invoiceBackgroundCleanupQueue.discard(key,async()=>{
     try{
       await axios.post(API+"/api/invoice-config/background-discard",{backgroundUrl:key},auth());
     }catch(error){
@@ -70,15 +64,7 @@ async function discardInvoiceBackgroundResource(backgroundUrl){
         console.warn("Unable to remove an unused invoice background:",error.response?.data?.message||error.message);
       }
     }
-  })();
-  pendingInvoiceBackgroundDiscards.set(key,request);
-  try{
-    await request;
-  }finally{
-    if(pendingInvoiceBackgroundDiscards.get(key)===request){
-      pendingInvoiceBackgroundDiscards.delete(key);
-    }
-  }
+  });
 }
 
 async function discardInvoicePdfPrintBackground(backgroundUrl,pageNumber,preferredUrl=""){

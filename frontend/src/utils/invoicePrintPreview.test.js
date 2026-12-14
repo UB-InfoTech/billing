@@ -196,20 +196,15 @@ test("superseded invoice PDF imports and page selections discard uncommitted pri
 });
 
 
-test("PDF sidecar re-uploads wait for pending deletions of the same page image variants",()=>{
+test("PDF sidecar uploads wait for cleanup of the same page image variants",()=>{
   const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
-  const queueStart=builder.indexOf("const pendingInvoiceBackgroundDiscards=new Map();");
-  const waitStart=builder.indexOf("async function waitForInvoiceBackgroundDiscards",queueStart);
-  const discardStart=builder.indexOf("async function discardInvoiceBackgroundResource",waitStart);
-  const wait=builder.slice(waitStart,discardStart);
-  const discard=builder.slice(discardStart,builder.indexOf("async function discardInvoicePdfPrintBackground",discardStart));
+  assert.ok(builder.includes('import {createInvoiceBackgroundCleanupQueue} from "../utils/invoiceBackgroundCleanupQueue.js";'));
+  assert.ok(builder.includes("const invoiceBackgroundCleanupQueue=createInvoiceBackgroundCleanupQueue();"));
+  assert.ok(builder.includes("await invoiceBackgroundCleanupQueue.wait(backgroundUrls);"));
+  assert.ok(builder.includes("invoiceBackgroundCleanupQueue.discard(key,async()=>{"));
   const uploadStart=builder.indexOf("async function uploadPdfPrintBackgroundImage");
   const uploadEnd=builder.indexOf("async function createPdfPrintBackgroundImage",uploadStart);
   const upload=builder.slice(uploadStart,uploadEnd);
-  assert.ok(queueStart>=0&&waitStart>queueStart&&discardStart>waitStart);
-  assert.ok(wait.includes("pendingInvoiceBackgroundDiscards.get(url)"));
-  assert.ok(discard.includes("pendingInvoiceBackgroundDiscards.set(key,request)"));
-  assert.ok(discard.includes("pendingInvoiceBackgroundDiscards.delete(key)"));
   assert.ok(upload.indexOf("waitForInvoiceBackgroundDiscards([expectedBase+\".png\",expectedBase+\".webp\"])")
     <upload.indexOf('axios.post(API+"/api/invoice-config/background-preview"'),
     "a page re-upload must wait for both old formats to finish cleanup before writing the same page");

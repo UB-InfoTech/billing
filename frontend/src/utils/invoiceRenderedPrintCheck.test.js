@@ -385,7 +385,7 @@ test("image asset measurement calculates effective print resolution at its rende
   assert.equal(lowResolution.effectiveDpi,48);
 
   const contained=measureRenderedInvoiceImageAsset(makeImage({
-    width:240,height:120,naturalWidth:120,height:60
+    width:240,height:120,naturalWidth:120,naturalHeight:60
   }),documentFor("contain"));
   assert.equal(contained.effectiveDpi,48);
 });

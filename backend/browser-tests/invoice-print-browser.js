@@ -489,7 +489,11 @@ test("Chromium renders every built-in industry template with complete fields, it
         // Compare actual painted text fragments from distinct blocks. Bounding
         // boxes alone create false positives for empty fields and containers;
         // intersecting glyph rectangles identify visible text collisions.
-        const textFragments=visibleTextBlocks.flatMap(block=>{
+        const textCollisionBlocks=[
+          ...visibleTextBlocks,
+          ...Array.from(sheet.querySelectorAll('.design-block[data-block-type="totals"]'))
+        ];
+        const textFragments=textCollisionBlocks.flatMap(block=>{
           const range=document.createRange();
           range.selectNodeContents(block);
           return Array.from(range.getClientRects())

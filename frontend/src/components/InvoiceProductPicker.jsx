@@ -3,7 +3,6 @@ import {getInvoiceProductPickerKeyboardAction,getInvoiceProductPickerMenuPlaceme
 import {getInvoiceProductOptionDetails} from "../utils/invoiceProductOptionDetails.js";
 import {getInvoiceProductPickerOptions} from "../utils/invoiceProductPickerOptions.js";
 
-const normalize=value=>String(value??"").trim().toLocaleLowerCase();
 const productName=product=>String(product?.productName||"Unnamed product").trim();
 const productDetails=product=>getInvoiceProductOptionDetails(product);
 

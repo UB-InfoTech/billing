@@ -488,7 +488,7 @@ function Order2() {
         };
         window.addEventListener("keydown",handleInvoiceViewKeyDown);
         return ()=>window.removeEventListener("keydown",handleInvoiceViewKeyDown);
-    },[viewingOrder?._id,showPaymentModal,showModal,closeInvoiceDetails]);
+    },[viewingOrder,showPaymentModal,showModal,closeInvoiceDetails]);
 
     // const fetchOrdersLength = orders.length + 1;
     // OrderBillNo = profile.billNoPrefix + billNoSequence + billNoSuffix

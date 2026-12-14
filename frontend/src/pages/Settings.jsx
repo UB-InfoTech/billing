@@ -414,16 +414,18 @@ export default function Settings(){
     setInvoiceBuilderOpen(false);
   };
 
+  const invoiceDesign=invoiceConfig?.design;
+
   useEffect(()=>{
-    if(!invoiceBuilderOpen||!invoiceConfig)return;
-    if(!hasUnsavedInvoiceDesignChanges(invoiceSavedDesignRef.current,invoiceConfig.design))return;
+    if(!invoiceBuilderOpen||!invoiceDesign)return;
+    if(!hasUnsavedInvoiceDesignChanges(invoiceSavedDesignRef.current,invoiceDesign))return;
     const warnBeforeLeaving=event=>{
       event.preventDefault();
       event.returnValue="";
     };
     window.addEventListener("beforeunload",warnBeforeLeaving);
     return ()=>window.removeEventListener("beforeunload",warnBeforeLeaving);
-  },[invoiceBuilderOpen,invoiceConfig?.design]);
+  },[invoiceBuilderOpen,invoiceDesign]);
 
   useEffect(()=>{
     if(invoiceBuilderOpen){

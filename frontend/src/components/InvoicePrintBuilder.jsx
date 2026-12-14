@@ -1995,7 +1995,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     };
     try{
       reader.readAsDataURL(file);
-    }catch(readError){
+    }catch{
       setElementImageLoading(false);
       setError("This image could not be read.");
     }
@@ -2220,10 +2220,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   },[
     activeTemplate.id,
     activeTemplate.name,
-    activeTemplate.background?.url,
-    activeTemplate.background?.type,
-    activeTemplate.background?.pageNumber,
-    activeTemplate.background?.printImageUrl
+    activeTemplate.background
   ]);
 
   const runOcrScan=async()=>{

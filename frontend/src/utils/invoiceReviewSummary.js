@@ -48,7 +48,12 @@ export function buildInvoiceReviewSummary({
       if (a.timestamp === null && b.timestamp !== null) return 1;
       return b.originalIndex - a.originalIndex;
     })
-    .map(({originalIndex, timestamp, ...payment}) => payment);
+    .map(payment=>{
+      const visiblePayment={...payment};
+      delete visiblePayment.originalIndex;
+      delete visiblePayment.timestamp;
+      return visiblePayment;
+    });
 
   const paymentEntryTotal = roundMoney(
     paymentEntries.reduce((total, payment) => total + payment.amount, 0)

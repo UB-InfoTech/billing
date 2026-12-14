@@ -366,7 +366,7 @@ test("PDF background source absence is an error but inaccessible viewer contents
 
 
 test("image asset measurement calculates effective print resolution at its rendered size",()=>{
-  const makeImage=({width=120,height=60,naturalWidth=1200,naturalHeight=600,objectFit="fill"}={})=>({
+  const makeImage=({width=120,height=60,naturalWidth=1200,naturalHeight=600}={})=>({
     complete:true,naturalWidth,naturalHeight,loading:"eager",currentSrc:"/uploads/photo.png",
     getAttribute:name=>name==="src"?"/uploads/photo.png":name==="alt"?"Product photo":null,
     getBoundingClientRect:()=>({width,height})

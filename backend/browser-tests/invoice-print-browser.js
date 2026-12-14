@@ -35,11 +35,13 @@ const locals={
   dueAmount:186,creditAppliedAmount:0,payments:[]
 };
 
-function makeItems(count,{longDescriptions=false}={}){
+function makeItems(count,{longDescriptions=false,multilingual=false}={}){
   return Array.from({length:count},(_,index)=>({
-    orderName:longDescriptions
+    orderName:(longDescriptions
       ?"Premium embroidered cotton fabric with custom finishing and measurement notes ".repeat(2)+" #"+(index+1)
-      :"Product "+(index+1),
+      :"Product "+(index+1))+(multilingual
+        ?" · ગુજરાતી કાપડની વિગતો અને માપણી નોંધ · हिन्दी में उत्पाद विवरण"
+        :""),
     designNumber:"D-"+String(index+1).padStart(3,"0"),
     hsnCode:"5208",
     quantity:1+(index%4),
@@ -476,7 +478,7 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
   timeout:240000
 },async()=>{
   const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
-  const items=makeItems(36,{longDescriptions:true});
+  const items=makeItems(36,{longDescriptions:true,multilingual:true});
   const browser=await chromium.launch({headless:true});
   try{
     const page=await browser.newPage({viewport:{width:1400,height:1800}});

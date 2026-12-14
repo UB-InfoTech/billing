@@ -735,7 +735,7 @@ function createTwoPagePdfFixture(){
 }
 
 
-function createSolidPng(red,green,blue){
+function createSolidPng(width,height,red,green,blue){
   const crc32=buffer=>{
     let crc=0xffffffff;
     for(const byte of buffer){
@@ -754,15 +754,27 @@ function createSolidPng(red,green,blue){
     return output;
   };
   const header=Buffer.alloc(13);
-  header.writeUInt32BE(1,0);
-  header.writeUInt32BE(1,4);
+  header.writeUInt32BE(width,0);
+  header.writeUInt32BE(height,4);
   header[8]=8;
   header[9]=2;
-  const pixel=zlib.deflateSync(Buffer.from([0,red,green,blue]));
+  const stride=width*3;
+  const raw=Buffer.alloc(height*(stride+1));
+  for(let y=0;y<height;y+=1){
+    const rowOffset=y*(stride+1);
+    raw[rowOffset]=0;
+    for(let x=0;x<width;x+=1){
+      const pixelOffset=rowOffset+1+x*3;
+      raw[pixelOffset]=red;
+      raw[pixelOffset+1]=green;
+      raw[pixelOffset+2]=blue;
+    }
+  }
+  const imageData=zlib.deflateSync(raw);
   return Buffer.concat([
     Buffer.from([137,80,78,71,13,10,26,10]),
     chunk("IHDR",header),
-    chunk("IDAT",pixel),
+    chunk("IDAT",imageData),
     chunk("IEND",Buffer.alloc(0))
   ]);
 }
@@ -801,7 +813,7 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
       return;
     }
     if(request.url==="/invoice-background-p2-print.png"){
-      const png=createSolidPng(26,82,173);
+      const png=createSolidPng(70,99,26,82,173);
       response.writeHead(200,{"content-type":"image/png","content-length":png.length});
       response.end(png);
       return;
@@ -850,6 +862,7 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
         complete:element.complete,
         naturalWidth:element.naturalWidth,
         naturalHeight:element.naturalHeight,
+        objectFit:getComputedStyle(element).objectFit,
         width:rect.width,
         height:rect.height,
         pageWidth:sheet.width,
@@ -859,6 +872,9 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
     assert.match(background.src,/invoice-background-p2-print\.png$/,
       "the selected page's raster must be used instead of the native PDF viewer iframe");
     assert.equal(background.complete,true);
+    assert.equal(background.naturalWidth,70,"the A4 sidecar fixture must use the correct page aspect ratio");
+    assert.equal(background.naturalHeight,99,"the A4 sidecar fixture must use the correct page aspect ratio");
+    assert.equal(background.objectFit,"contain","the locked PDF image must preserve its source aspect ratio");
     assert.ok(background.naturalWidth>0&&background.naturalHeight>0,"the print background must be decoded as a real image");
     assert.ok(Math.abs(background.width-background.pageWidth)<1,"the raster reference must fill the invoice page width");
     assert.ok(Math.abs(background.height-background.pageHeight)<1,"the raster reference must fill the invoice page height");

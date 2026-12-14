@@ -132,8 +132,21 @@ jobs:
         run: npm install --no-save --no-package-lock playwright@1.56.1
       - name: Install frontend packages for the real PDF.js browser test
         run: npm --prefix ../frontend install --no-audit --no-fund
-      - name: Install Microsoft Edge
-        run: npx playwright install msedge
+      - name: Verify Microsoft Edge is available
+        shell: pwsh
+        run: |
+          $edgePaths = @(
+            "$env:ProgramFiles(x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+            "$env:ProgramFiles\\Microsoft\\Edge\\Application\\msedge.exe"
+          )
+          $edgeExecutable = $edgePaths | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $edgeExecutable) {
+            Write-Host "Microsoft Edge was not found in the hosted image; installing it through Playwright."
+            npx playwright install msedge
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host "Using the Microsoft Edge installation provided by the Windows runner: $edgeExecutable"
+          }
       - name: Render invoice templates and create print PDFs in Microsoft Edge
         run: node --test browser-tests/invoice-print-browser.js
 

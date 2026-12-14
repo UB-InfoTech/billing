@@ -1764,6 +1764,19 @@ test("Chromium PDF export preserves invoice text and totals when extracted from 
     await page.evaluate(()=>document.fonts.ready);
     await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
       .every(image=>image.complete&&image.naturalWidth>0));
+    const scriptRuns=await page.locator(".design-cell-text .invoice-script-gu, .design-cell-text .invoice-script-hi").evaluateAll(elements=>elements.map(element=>({
+      language:element.getAttribute("lang"),
+      text:element.textContent,
+      fontFamily:getComputedStyle(element).fontFamily
+    })));
+    assert.ok(scriptRuns.some(run=>run.language==="gu"&&run.text.includes("ગુજરાતી")),
+      "Gujarati item text must be isolated in an explicitly language-tagged font run");
+    assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text.includes("हिन्दी")),
+      "Devanagari item text must be isolated in an explicitly language-tagged font run");
+    assert.ok(scriptRuns.filter(run=>run.language==="gu").every(run=>run.fontFamily.includes("Noto Sans Gujarati")),
+      "Gujarati text must request a Gujarati-specific font before generic fallback");
+    assert.ok(scriptRuns.filter(run=>run.language==="hi").every(run=>run.fontFamily.includes("Noto Sans Devanagari")),
+      "Devanagari text must request a Devanagari-specific font before generic fallback");
     const renderedSourceText=await page.locator(".design-items").innerText();
     const normalizeExtractedText=value=>String(value||"").normalize("NFC")
       .replaceAll(" ","").replaceAll("\n","").replaceAll("\r","").replaceAll("\t","")

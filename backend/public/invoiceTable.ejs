@@ -136,6 +136,22 @@
     const key=String(column?.key||"");
     return rightAlignedItemColumnKeys.has(key)?"right":centeredItemColumnKeys.has(key)?"center":"left";
   };
+  const escapeInvoiceText=value=>String(value??"").replace(/[&<>"']/gu,character=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  })[character]);
+  const renderInvoiceScriptText=value=>{
+    const text=String(value??"");
+    return text.split(/([\\u0A80-\\u0AFF]+|[\\u0900-\\u097F]+)/gu).map(segment=>{
+      if(!segment)return "";
+      if(/[\\u0A80-\\u0AFF]/u.test(segment)){
+        return '<span lang="gu" class="invoice-script-gu" style="font-family:\'Noto Sans Gujarati\',\'Shruti\',\'Nirmala UI\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
+      }
+      if(/[\\u0900-\\u097F]/u.test(segment)){
+        return '<span lang="hi" class="invoice-script-hi" style="font-family:\'Noto Sans Devanagari\',\'Nirmala UI\',\'Noto Sans\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
+      }
+      return escapeInvoiceText(segment);
+    }).join("");
+  };
   const itemValue=(item,column)=>{
     const unit=item.qtyUnit||"PCS";
     const enteredQty=unit==="MTR"?Number(item.MTR||0):Number(item.quantity||0);
@@ -192,7 +208,7 @@
               <span class="design-item-caption-meta"><% if(page.firstItemNumber&&page.lastItemNumber){ %>Items <%= page.firstItemNumber %>–<%= page.lastItemNumber %> · <% } %>Page <%= page.pageNumber %> of <%= page.totalPages %></span>
             </div>
           <% }else{ %>
-            <div class="design-custom-text" style="align-items:<%= block.verticalAlign==="middle"?"center":block.verticalAlign==="bottom"?"flex-end":"flex-start" %>;justify-content:<%= block.align==="center"?"center":block.align==="right"?"flex-end":"flex-start" %>"><span><%= block.text||block.label %></span></div>
+            <div class="design-custom-text" style="align-items:<%= block.verticalAlign==="middle"?"center":block.verticalAlign==="bottom"?"flex-end":"flex-start" %>;justify-content:<%= block.align==="center"?"center":block.align==="right"?"flex-end":"flex-start" %>"><span><%- renderInvoiceScriptText(block.text||block.label) %></span></div>
           <% } %>
         <% }else if(block.type==="divider"){ %><div style="width:100%;border-top:1px solid currentColor;margin-top:3px"></div>
         <% }else if(block.type==="logo"){ %>
@@ -200,7 +216,7 @@
         <% }else if(block.type==="field"){ %>
           <% const displayValue=designValues[block.fieldKey]??""; %>
           <% const hasDisplayValue=displayValue!==undefined&&displayValue!==null&&String(displayValue).trim()!==""; %>
-          <% if(block.label&&block.showLabel!==false&&hasDisplayValue){ %><span class="field-label"><%= block.label %>: </span><% } %><span class="design-field-value"><%= hasDisplayValue?displayValue:"" %></span>
+          <% if(block.label&&block.showLabel!==false&&hasDisplayValue){ %><span class="field-label"><%- renderInvoiceScriptText(block.label) %>: </span><% } %><span class="design-field-value"><%- renderInvoiceScriptText(hasDisplayValue?displayValue:"") %></span>
         <% }else if(block.type==="items_table"){ %>
           <% const blockColumns=Array.isArray(block.columns)&&block.columns.length?block.columns.filter(column=>column.visible!==false):designColumns; %>
           <% const tableColumns=blockColumns.length?blockColumns:designColumns; %>
@@ -210,7 +226,7 @@
               <thead><tr><% tableColumns.forEach(column=>{ %><th style="background:<%= block.tableHeaderBackground||"#edf2f7" %>;color:<%= block.tableHeaderColor||"#172335" %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px"><span class="design-cell-text"><%= column.label %></span></th><% }) %></tr></thead>
               <tbody>
                 <% (page.rows||[]).forEach((entry,rowIndex)=>{ const row={...entry.item,_index:entry.itemNumber}; const rowBackground=block.alternateRows!==false&&(Number(entry.itemNumber||rowIndex+1)-1)%2===1?(block.tableAlternateRowBackground||"#f7f9fc"):(block.tableRowBackground||"#ffffff"); %>
-                  <tr data-item-number="<%= Number(entry.itemNumber||rowIndex+1) %>" data-item-label="<%= String(entry.item?.orderName||"") %>" data-estimated-height-mm="<%= Number(entry.rowHeightMm||9).toFixed(2) %>" data-estimated-lines="<%= Number(entry.estimatedLines||1) %>" data-estimated-font-size="<%= Number(entry.fontSize||block.fontSize||8) %>" data-estimated-exceeds-area="<%= entry.exceedsTableArea===true?"true":"false" %>" data-estimated-cell-padding="<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>" data-auto-fitted="<%= entry.autoFitted===true?"true":"false" %>" data-final-page-auto-fitted="<%= entry.finalPageAutoFitted===true?"true":"false" %>" style="height:<%= Number(entry.rowHeightMm||9).toFixed(2) %>mm;font-size:<%= Number(entry.fontSize||block.fontSize||8) %>px"><% tableColumns.forEach(column=>{ const columnEstimate=(entry.columnEstimates||[]).find(item=>item.key===String(column.key||"")); %><td class="design-cell <%= itemColumnAlignment(column)==="right"?"is-numeric":itemColumnAlignment(column)==="center"?"is-centered":"" %>" data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" data-estimated-lines="<%= Number(columnEstimate?.estimatedLines||1) %>" style="background:<%= rowBackground %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>px;text-align:<%= itemColumnAlignment(column) %>"><span class="design-cell-text"><%= itemValue(row,column) %></span></td><% }) %></tr>
+                  <tr data-item-number="<%= Number(entry.itemNumber||rowIndex+1) %>" data-item-label="<%= String(entry.item?.orderName||"") %>" data-estimated-height-mm="<%= Number(entry.rowHeightMm||9).toFixed(2) %>" data-estimated-lines="<%= Number(entry.estimatedLines||1) %>" data-estimated-font-size="<%= Number(entry.fontSize||block.fontSize||8) %>" data-estimated-exceeds-area="<%= entry.exceedsTableArea===true?"true":"false" %>" data-estimated-cell-padding="<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>" data-auto-fitted="<%= entry.autoFitted===true?"true":"false" %>" data-final-page-auto-fitted="<%= entry.finalPageAutoFitted===true?"true":"false" %>" style="height:<%= Number(entry.rowHeightMm||9).toFixed(2) %>mm;font-size:<%= Number(entry.fontSize||block.fontSize||8) %>px"><% tableColumns.forEach(column=>{ const columnEstimate=(entry.columnEstimates||[]).find(item=>item.key===String(column.key||"")); %><td class="design-cell <%= itemColumnAlignment(column)==="right"?"is-numeric":itemColumnAlignment(column)==="center"?"is-centered":"" %>" data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" data-estimated-lines="<%= Number(columnEstimate?.estimatedLines||1) %>" style="background:<%= rowBackground %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>px;text-align:<%= itemColumnAlignment(column) %>"><span class="design-cell-text"><%- renderInvoiceScriptText(itemValue(row,column)) %></span></td><% }) %></tr>
                 <% }) %>
               </tbody>
             </table>

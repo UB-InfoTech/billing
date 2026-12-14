@@ -502,3 +502,42 @@ test("visible required reference backgrounds block printing when missing or brok
   assert.equal(result.hasErrors,true,
     "a visible imported reference must not silently disappear from the printed invoice");
 });
+
+
+test("required invoice reference failures are reported on the exact affected pages of a multipage print",()=>{
+  const result=audit([
+    page(1,[1],{
+      expectedPageCount:3,
+      backgroundImages:[{
+        required:true,rendered:true,sourceMissing:false,broken:false,incomplete:false,
+        naturalWidth:2480,naturalHeight:3508,effectiveDpi:300
+      }]
+    }),
+    page(2,[2],{
+      expectedPageCount:3,
+      backgroundImages:[{
+        required:true,rendered:true,sourceMissing:false,broken:true,incomplete:false
+      }]
+    }),
+    page(3,[3],{
+      expectedPageCount:3,
+      backgroundFrames:[{
+        required:true,sourceMissing:false,incomplete:true,unverified:false
+      }]
+    })
+  ]);
+
+  const pageTwo=warning(result,"broken-invoice-background-2-0");
+  const pageThree=warning(result,"incomplete-invoice-background-frame-3-0");
+  assert.equal(pageTwo?.severity,"error",
+    "a missing required image on a later invoice page must block the whole print job");
+  assert.equal(pageTwo?.pageNumber,2);
+  assert.equal(pageThree?.severity,"error",
+    "an unresolved required PDF reference on any later invoice page must also block printing");
+  assert.equal(pageThree?.pageNumber,3);
+  assert.equal(warning(result,"broken-invoice-background-1-0"),undefined,
+    "the healthy first-page reference must not be reported as failed");
+  assert.equal(result.hasErrors,true);
+  assert.ok(result.warnings.some(item=>item.severity==="error"&&item.pageNumber===2));
+  assert.ok(result.warnings.some(item=>item.severity==="error"&&item.pageNumber===3));
+});

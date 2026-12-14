@@ -855,8 +855,9 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
       visible:true,
       locked:true
     };
-    const {html,pages}=await renderInvoice(template,makeItems(1));
-    assert.equal(pages.length,1);
+    const itemCount=36;
+    const {html,pages}=await renderInvoice(template,makeItems(itemCount));
+    assert.ok(pages.length>1,"the selected PDF background must be tested across a genuinely multipage invoice");
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
     const responsePromise=page.waitForResponse(response=>
       response.url().includes("/invoice-background-p2-print.png")
@@ -869,9 +870,15 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
     assert.equal(originalPdfResponse.status(),200,"the original uploaded PDF must remain available as the locked reference");
     assert.match(originalPdfResponse.headers()["content-type"]||"",/application\/pdf/i);
 
-    const background=await page.locator(".design-background").evaluate(element=>{
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet")).every(sheet=>{
+      const image=sheet.querySelector(".design-background");
+      return Boolean(image&&image.complete&&image.naturalWidth>0&&image.naturalHeight>0);
+    }));
+    const backgrounds=await page.locator(".design-sheet").evaluateAll(sheets=>sheets.map(sheet=>{
+      const element=sheet.querySelector(".design-background");
+      if(!element)return null;
       const rect=element.getBoundingClientRect();
-      const sheet=document.querySelector(".design-sheet").getBoundingClientRect();
+      const sheetRect=sheet.getBoundingClientRect();
       return {
         src:element.getAttribute("src"),
         complete:element.complete,
@@ -881,39 +888,48 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
         required:element.getAttribute("data-invoice-background-required")==="true",
         width:rect.width,
         height:rect.height,
-        pageWidth:sheet.width,
-        pageHeight:sheet.height
+        pageWidth:sheetRect.width,
+        pageHeight:sheetRect.height
       };
+    }));
+    assert.equal(backgrounds.length,pages.length,
+      "every generated invoice page must contain its own copy of the selected PDF reference");
+    assert.ok(backgrounds.every(Boolean),"no invoice page may silently omit its PDF reference background");
+    backgrounds.forEach((background,index)=>{
+      assert.match(background.src,/invoice-background-p2-print\.png$/,
+        "page "+(index+1)+" must use the selected page's raster instead of the native PDF viewer");
+      assert.equal(background.complete,true,"the PDF reference on page "+(index+1)+" must finish loading");
+      assert.equal(background.naturalWidth,99,"the landscape sidecar ratio must stay consistent on page "+(index+1));
+      assert.equal(background.naturalHeight,70,"the landscape sidecar ratio must stay consistent on page "+(index+1));
+      assert.equal(background.objectFit,"contain","page "+(index+1)+" must preserve the locked PDF image proportions");
+      assert.equal(background.required,true,"page "+(index+1)+" must retain the required-reference print check");
+      assert.ok(Math.abs(background.width-background.pageWidth)<1,"the PDF reference must cover page "+(index+1)+" width");
+      assert.ok(Math.abs(background.height-background.pageHeight)<1,"the PDF reference must cover page "+(index+1)+" height");
     });
-    assert.match(background.src,/invoice-background-p2-print\.png$/,
-      "the selected page's raster must be used instead of the native PDF viewer iframe");
-    assert.equal(background.complete,true);
-    assert.equal(background.naturalWidth,99,"the landscape A4 sidecar fixture must use the correct page aspect ratio");
-    assert.equal(background.naturalHeight,70,"the landscape A4 sidecar fixture must use the correct page aspect ratio");
-    assert.equal(background.objectFit,"contain","the locked PDF image must preserve its source aspect ratio");
-    assert.equal(background.required,true,"the selected PDF page is required for this invoice reference");
-    assert.ok(background.naturalWidth>0&&background.naturalHeight>0,"the print background must be decoded as a real image");
-    assert.ok(Math.abs(background.width-background.pageWidth)<1,"the raster reference must fill the invoice page width");
-    assert.ok(Math.abs(background.height-background.pageHeight)<1,"the raster reference must fill the invoice page height");
     assert.equal(await page.locator(".design-background-frame").count(),0,
       "the PDF viewer iframe must not be used by the print renderer");
 
     await page.emulateMedia({media:"print"});
-    const backgroundShot=await page.locator(".design-sheet").screenshot({animations:"disabled"});
-    const backgroundPixel=readPngPixel(
-      backgroundShot,
+    const backgroundShot=await page.locator(".design-sheet").first().screenshot({animations:"disabled"});
+    const lastBackgroundShot=await page.locator(".design-sheet").last().screenshot({animations:"disabled"});
+    const sampleBackgroundPixel=shot=>readPngPixel(
+      shot,
       Math.floor(297*96/25.4*0.90),
       Math.floor(210*96/25.4*0.95)
     );
-    assert.ok(backgroundPixel.blue>backgroundPixel.red*1.5&&backgroundPixel.blue>backgroundPixel.green*1.3,
-      "the actual print-media render must show the selected second PDF page's raster background");
+    const firstPagePixel=sampleBackgroundPixel(backgroundShot);
+    const lastPagePixel=sampleBackgroundPixel(lastBackgroundShot);
+    for(const [label,pixel] of [["first",firstPagePixel],["last",lastPagePixel]]){
+      assert.ok(pixel.blue>pixel.red*1.5&&pixel.blue>pixel.green*1.3,
+        "the "+label+" invoice page must actually print the selected second PDF page's raster background");
+    }
     const output=await page.pdf({
       preferCSSPageSize:true,
       printBackground:true,
       displayHeaderFooter:false
     });
-    assert.equal(countPdfPages(output),1,
-      "the selected PDF reference page must not create an extra invoice page");
+    assert.equal(countPdfPages(output),pages.length,
+      "repeating the PDF reference must not create extra invoice pages or suppress real pages");
     const mediaBox=readFirstMediaBox(output);
     assert.ok(mediaBox,"the invoice with a PDF reference must retain physical page dimensions");
     await page.close();

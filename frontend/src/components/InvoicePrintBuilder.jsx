@@ -47,13 +47,36 @@ async function fetchSavedInvoiceBackgroundFile(background,name="Invoice referenc
   return new File([blob],safeName+"."+extension,{type:mimeType});
 }
 
+const pendingInvoiceBackgroundDiscards=new Map();
+
+async function waitForInvoiceBackgroundDiscards(backgroundUrls){
+  const pending=Array.from(new Set((Array.isArray(backgroundUrls)?backgroundUrls:[backgroundUrls])
+    .map(value=>String(value||"").trim()).filter(Boolean)))
+    .map(url=>pendingInvoiceBackgroundDiscards.get(url))
+    .filter(Boolean);
+  if(pending.length)await Promise.all(pending);
+}
+
 async function discardInvoiceBackgroundResource(backgroundUrl){
-  if(!backgroundUrl)return;
+  const key=String(backgroundUrl||"").trim();
+  if(!key)return;
+  const existing=pendingInvoiceBackgroundDiscards.get(key);
+  if(existing)return existing;
+  const request=(async()=>{
+    try{
+      await axios.post(API+"/api/invoice-config/background-discard",{backgroundUrl:key},auth());
+    }catch(error){
+      if(error.response?.status!==409){
+        console.warn("Unable to remove an unused invoice background:",error.response?.data?.message||error.message);
+      }
+    }
+  })();
+  pendingInvoiceBackgroundDiscards.set(key,request);
   try{
-    await axios.post(API+"/api/invoice-config/background-discard",{backgroundUrl},auth());
-  }catch(error){
-    if(error.response?.status!==409){
-      console.warn("Unable to remove an unused invoice background:",error.response?.data?.message||error.message);
+    await request;
+  }finally{
+    if(pendingInvoiceBackgroundDiscards.get(key)===request){
+      pendingInvoiceBackgroundDiscards.delete(key);
     }
   }
 }
@@ -70,6 +93,8 @@ async function discardInvoicePdfPrintBackground(backgroundUrl,pageNumber,preferr
 }
 
 async function uploadPdfPrintBackgroundImage(rendered,backgroundUrl){
+  const expectedBase=String(backgroundUrl||"").replace(/\.pdf$/i,"-p"+rendered.pageNumber+"-print");
+  await waitForInvoiceBackgroundDiscards([expectedBase+".png",expectedBase+".webp"]);
   const form=new FormData();
   form.append("backgroundUrl",String(backgroundUrl||""));
   form.append("pageNumber",String(rendered.pageNumber));
@@ -82,7 +107,6 @@ async function uploadPdfPrintBackgroundImage(rendered,backgroundUrl){
     throw error;
   }
   const result=response.data||{};
-  const expectedBase=String(backgroundUrl||"").replace(/\.pdf$/i,"-p"+rendered.pageNumber+"-print");
   if(![expectedBase+".webp",expectedBase+".png"].includes(String(result.url||""))){
     await discardInvoicePdfPrintBackground(backgroundUrl,rendered.pageNumber,result.url);
     throw new Error("The print-ready PDF page could not be saved for this business.");

@@ -929,30 +929,44 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     const pdfBase64=createTwoPagePdfFixture().toString("base64");
     const rendered=await page.evaluate(async({pdfBase64})=>{
       const {renderInvoicePdfPageImage}=await import("/src/utils/invoicePdfPageScanner.js");
+      const {measureRenderedInvoiceImageAsset}=await import("/src/utils/invoiceRenderedPrintCheck.js");
       const binary=atob(pdfBase64);
       const bytes=Uint8Array.from(binary,character=>character.charCodeAt(0));
       const source=new File([bytes],"two-page-invoice.pdf",{type:"application/pdf"});
       const pageImage=await renderInvoicePdfPageImage(source,2);
-      const bitmap=await createImageBitmap(pageImage.file);
+      const objectUrl=URL.createObjectURL(pageImage.file);
+      const printImage=document.createElement("img");
+      printImage.src=objectUrl;
+      printImage.style.cssText="position:fixed;left:0;top:0;width:210mm;height:297mm;object-fit:contain;";
+      document.body.appendChild(printImage);
       try{
-        const canvas=document.createElement("canvas");
-        canvas.width=bitmap.width;
-        canvas.height=bitmap.height;
-        const context=canvas.getContext("2d",{willReadFrequently:true});
-        context.drawImage(bitmap,0,0);
-        const pixel=context.getImageData(bitmap.width-10,bitmap.height-10,1,1).data;
-        return {
-          pageNumber:pageImage.pageNumber,
-          pageCount:pageImage.pageCount,
-          width:pageImage.width,
-          height:pageImage.height,
-          effectiveDpi:pageImage.effectiveDpi,
-          mimeType:pageImage.file.type,
-          bytes:pageImage.file.size,
-          pixel:[pixel[0],pixel[1],pixel[2],pixel[3]]
-        };
+        await printImage.decode();
+        const assetAudit=measureRenderedInvoiceImageAsset(printImage,document);
+        const bitmap=await createImageBitmap(pageImage.file);
+        try{
+          const canvas=document.createElement("canvas");
+          canvas.width=bitmap.width;
+          canvas.height=bitmap.height;
+          const context=canvas.getContext("2d",{willReadFrequently:true});
+          context.drawImage(bitmap,0,0);
+          const pixel=context.getImageData(bitmap.width-10,bitmap.height-10,1,1).data;
+          return {
+            pageNumber:pageImage.pageNumber,
+            pageCount:pageImage.pageCount,
+            width:pageImage.width,
+            height:pageImage.height,
+            effectiveDpi:pageImage.effectiveDpi,
+            mimeType:pageImage.file.type,
+            bytes:pageImage.file.size,
+            pixel:[pixel[0],pixel[1],pixel[2],pixel[3]],
+            assetAudit
+          };
+        }finally{
+          bitmap.close();
+        }
       }finally{
-        bitmap.close();
+        printImage.remove();
+        URL.revokeObjectURL(objectUrl);
       }
     },{pdfBase64});
     assert.equal(rendered.pageNumber,2,"the selected page number must be preserved");
@@ -967,6 +981,12 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       "the print companion must remain within the upload size limit");
     assert.ok(rendered.pixel[2]>rendered.pixel[0]*1.5&&rendered.pixel[2]>rendered.pixel[1]*1.3,
       "the raster must contain pixels from selected PDF page two, not page one");
+    assert.equal(rendered.assetAudit.loaded,true,
+      "the rendered print image should pass the production image-asset readiness check");
+    assert.equal(rendered.assetAudit.rendered,true);
+    assert.equal(rendered.assetAudit.objectFit,"contain");
+    assert.ok(rendered.assetAudit.effectiveDpi>=299&&rendered.assetAudit.effectiveDpi<=301,
+      "the production print audit should measure the PDF sidecar at 300 effective DPI on an A4 page");
     await page.close();
   }finally{
     await browser.close();

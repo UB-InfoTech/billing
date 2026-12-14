@@ -1395,8 +1395,8 @@ test("Chromium keeps very large settlement amounts readable in every built-in in
         }));
       assert.equal(metrics.paperSize,preset.pageSize,
         preset.name+" must expose the correct physical paper size to its print stylesheet");
-      assert.equal(metrics.settlementDirection,preset.pageSize==="A5"?"column":"row",
-        preset.name+" must stack settlement only when its paper is too narrow for side-by-side amounts");
+      assert.equal(metrics.settlementDirection,"row",
+        preset.name+" must keep settlement amounts on one compact row without clipping their values");
       assert.ok(metrics.settlementScrollWidth<=metrics.settlementClientWidth+1,
         preset.name+" must not horizontally clip its large Paid/Due settlement row");
       assert.ok(!metrics.overlapsSignature,

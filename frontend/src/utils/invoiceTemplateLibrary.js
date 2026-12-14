@@ -81,7 +81,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   // the line-item table. A5 keeps a deliberately compact table and a larger
   // closing area; portrait A4 balances both without compressing the totals.
   const tableTop=landscape?40.8:45.5;
-  const tableHeight=landscape?35.5:compact?22:35.5;
+  const tableHeight=landscape?35.5:compact?27:35.5;
   const footerTop=tableTop+tableHeight+1;
   const footerHeight=100-footerTop-1;
   const itemFont=compact?11.5:landscape?12.4:12.8;
@@ -142,19 +142,19 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     blocks.push(logo("business-logo",5,landscape?2.4:2.8,11.5,landscape?10.2:11.8,{
       backgroundColor:"#ffffff",borderColor:preset.border,borderWidth:.5,borderRadius:2
     }));
-    blocks.push(field("company-name","company_name",19,landscape?2.2:2.6,61,landscape?4.1:4.8,{
-      fontSize:compact?20.5:landscape?20:21,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
+    blocks.push(field("company-name","company_name",19,landscape?2.2:2.6,61,compact?6.0:landscape?4.1:4.8,{
+      fontSize:compact?18.5:landscape?20:21,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
     }));
-    blocks.push(field("company-address","company_address",19.2,landscape?6.4:7.6,60,landscape?2.1:2.8,{
+    blocks.push(field("company-address","company_address",19.2,landscape?6.4:compact?8.9:7.6,60,landscape?2.1:compact?3.7:2.8,{
       fontSize:10.8,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-phone","company_phone",19.2,landscape?9.1:10.7,27,2,{
+    blocks.push(field("company-phone","company_phone",19.2,landscape?9.1:compact?12.7:10.7,27,2,{
       fontSize:10.4,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-email","company_email",47,landscape?9.1:10.7,32,2,{
+    blocks.push(field("company-email","company_email",47,landscape?9.1:compact?12.7:10.7,32,2,{
       fontSize:10.1,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-gstin","company_gstin",19.2,landscape?11.7:13.3,60,2.1,{
+    blocks.push(field("company-gstin","company_gstin",19.2,landscape?11.7:compact?15:13.3,60,2.1,{
       fontSize:10.2,bold:true,color:preset.accent,showLabel:true
     }));
   }else if(isCenter){
@@ -255,7 +255,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(field("customer-name","customer_name",7,landscape?25.5:28.6,50.5,landscape?2.5:3,{
     fontSize:13.5,bold:true,color:preset.deep,showLabel:false
   }));
-  blocks.push(field("customer-address","customer_address",7,landscape?28.2:31.8,50.5,landscape?2.8:3.2,{
+  blocks.push(field("customer-address","customer_address",7,landscape?28.2:31.8,50.5,landscape?2.8:compact?3.5:3.2,{
     fontSize:10.6,color:"#536477",showLabel:false,lineHeight:1.2
   }));
   blocks.push(field("customer-phone","customer_phone",7,landscape?31.3:35.3,25,landscape?1.8:2.1,{
@@ -334,10 +334,14 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(field("terms","terms",5.5,termsTop,54,termsHeight,{
     fontSize:compact?9.5:10,color:"#5b6b7e",lineHeight:1.16,showLabel:false
   }));
-  blocks.push(shape("totals-panel",62,totalsTop,33,totalsPanelHeight,preset.soft,{
+  const totalsPanelX=compact?60:62;
+  const totalsPanelWidth=compact?36:33;
+  const totalsBlockX=compact?62:64;
+  const totalsBlockWidth=compact?34:29;
+  blocks.push(shape("totals-panel",totalsPanelX,totalsTop,totalsPanelWidth,totalsPanelHeight,preset.soft,{
     borderColor:preset.border,borderWidth:.5,borderRadius:preset.header==="minimal"?1:2
   }));
-  blocks.push(totals("invoice-totals",64,totalsBlockTop,29,totalsPanelHeight-.7,preset,compact?10.8:landscape?11:11.2));
+  blocks.push(totals("invoice-totals",totalsBlockX,totalsBlockTop,totalsBlockWidth,totalsPanelHeight-.7,preset,compact?10.8:landscape?11:11.2));
   blocks.push(line("signature-rule",signatureRuleX,signatureTop-.7,signatureRuleWidth,preset.border));
   blocks.push(field("signature","signature",signatureX,signatureTop,signatureWidth,signatureHeight,{
     fontSize:compact?9.1:9.8,bold:true,align:"right",color:preset.deep,showLabel:false,fontFamily:brandFont

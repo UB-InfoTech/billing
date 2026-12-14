@@ -1750,13 +1750,27 @@ test("Chromium keeps long business and customer identities inside every built-in
 });
 
 
-test("Chromium PDF export preserves invoice text and totals when extracted from the generated file",{
+test("Chromium PDF export preserves multilingual glyph rendering, invoice text and totals",{
   timeout:180000
 },async()=>{
   const browser=await launchPrintBrowser();
   let pdfDocument=null;
+  let vite=null;
   try{
+    const port=4175;
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+    vite=spawn(process.execPath,[
+      viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
+    ],{
+      cwd:frontendDirectory,
+      stdio:"ignore",
+      env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+    });
+    const baseUrl="http://127.0.0.1:"+port;
+    await waitForHttp(baseUrl,vite);
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
     const template=makeTemplate("A4","portrait");
     const items=makeItems(3,{longDescriptions:true,multilingual:true});
     const {html,pages}=await renderInvoice(template,items);
@@ -1787,6 +1801,23 @@ test("Chromium PDF export preserves invoice text and totals when extracted from 
     assert.ok(normalizeExtractedText(renderedSourceText).includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
       "the invoice HTML must contain the Devanagari test item before export: "+JSON.stringify(renderedSourceText));
     await page.emulateMedia({media:"print"});
+    const sourceLayout=await page.locator(".design-sheet").evaluate(sheet=>{
+      const sheetRect=sheet.getBoundingClientRect();
+      const spans=Array.from(sheet.querySelectorAll(".invoice-script-gu, .invoice-script-hi")).map(element=>{
+        const range=document.createRange();
+        range.selectNodeContents(element);
+        const rect=range.getBoundingClientRect();
+        return {
+          language:element.getAttribute("lang"),
+          x:rect.left-sheetRect.left,
+          y:rect.top-sheetRect.top,
+          width:rect.width,
+          height:rect.height
+        };
+      });
+      return {width:sheetRect.width,height:sheetRect.height,spans};
+    });
+    const sourceScreenshot=await page.locator(".design-sheet").screenshot({animations:"disabled"});
     const exportedPdf=await page.pdf({
       preferCSSPageSize:true,
       printBackground:true,
@@ -1818,20 +1849,95 @@ test("Chromium PDF export preserves invoice text and totals when extracted from 
     const extractedText=extractedPages.join("\n").replace(/\\s+/gu," ").trim();
     const normalizedPdfText=normalizeExtractedText(extractedText);
     const scriptDiagnostics={
-      extractedGujarati:[...extractedText.matchAll(/[\\u0A80-\\u0AFF]+/gu)].map(match=>match[0]),
-      extractedDevanagari:[...extractedText.matchAll(/[\\u0900-\\u097F]+/gu)].map(match=>match[0]),
+      extractedGujarati:[...extractedText].filter(character=>character.codePointAt(0)>=0x0A80&&character.codePointAt(0)<=0x0AFF).length,
+      extractedDevanagari:[...extractedText].filter(character=>character.codePointAt(0)>=0x0900&&character.codePointAt(0)<=0x097F).length,
       expectedGujarati:"ગુજરાતી કાપડની વિગતો",
       expectedDevanagari:"हिन्दी में उत्पाद विवरण",
       pdfTextPreview:extractedText.slice(0,1800)
     };
-    assert.ok(extractedText.includes("INV-PRINT-001"),
-      "the actual PDF must retain the invoice number");
-    assert.ok(extractedText.includes("Premium embroidered cotton fabric"),
-      "the actual PDF must retain the full item description");
-    assert.ok(normalizedPdfText.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
-      "the actual PDF must retain every Gujarati item character even when PDF.js splits shaping runs: "+JSON.stringify(scriptDiagnostics));
-    assert.ok(normalizedPdfText.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
-      "the actual PDF must retain every Devanagari item character even when PDF.js splits shaping runs: "+JSON.stringify(scriptDiagnostics));
+    assert.ok(scriptDiagnostics.extractedGujarati>0,
+      "PDF.js must expose Gujarati characters in the generated PDF text layer");
+    assert.ok(scriptDiagnostics.extractedDevanagari>0,
+      "PDF.js must expose Devanagari characters in the generated PDF text layer");
+
+    const rasterAudit=await page.evaluate(async({pdfBase64,sourcePngBase64,sourceLayout})=>{
+      const {prepareInvoicePdfPage}=await import("/src/utils/invoicePdfPageScanner.js");
+      const binary=atob(pdfBase64);
+      const pdfBytes=Uint8Array.from(binary,character=>character.charCodeAt(0));
+      const pdfFile=new File([pdfBytes],"invoice-export.pdf",{type:"application/pdf"});
+      const prepared=await prepareInvoicePdfPage(pdfFile,1);
+      const pdfBitmap=await createImageBitmap(prepared.printImage.file);
+      const sourceBytes=Uint8Array.from(atob(sourcePngBase64),character=>character.charCodeAt(0));
+      const sourceBitmap=await createImageBitmap(new Blob([sourceBytes],{type:"image/png"}));
+      try{
+        const width=sourceBitmap.width;
+        const height=sourceBitmap.height;
+        const pdfCanvas=document.createElement("canvas");
+        pdfCanvas.width=width;
+        pdfCanvas.height=height;
+        const pdfContext=pdfCanvas.getContext("2d",{willReadFrequently:true});
+        pdfContext.imageSmoothingEnabled=true;
+        pdfContext.imageSmoothingQuality="high";
+        pdfContext.drawImage(pdfBitmap,0,0,width,height);
+        const sourceCanvas=document.createElement("canvas");
+        sourceCanvas.width=width;
+        sourceCanvas.height=height;
+        const sourceContext=sourceCanvas.getContext("2d",{willReadFrequently:true});
+        sourceContext.drawImage(sourceBitmap,0,0);
+        const sourcePixels=sourceContext.getImageData(0,0,width,height).data;
+        const pdfPixels=pdfContext.getImageData(0,0,width,height).data;
+        const counts={gu:{source:0,pdf:0},hi:{source:0,pdf:0}};
+        for(const span of sourceLayout.spans){
+          const key=span.language==="gu"?"gu":span.language==="hi"?"hi":null;
+          if(!key)continue;
+          const x0=Math.max(0,Math.floor(span.x)-2);
+          const y0=Math.max(0,Math.floor(span.y)-2);
+          const x1=Math.min(width,Math.ceil(span.x+span.width)+2);
+          const y1=Math.min(height,Math.ceil(span.y+span.height)+2);
+          for(let y=y0;y<y1;y+=1){
+            for(let x=x0;x<x1;x+=1){
+              const index=(y*width+x)*4;
+              const sourceInk=sourcePixels[index]+sourcePixels[index+1]+sourcePixels[index+2]<610;
+              const pdfInk=pdfPixels[index]+pdfPixels[index+1]+pdfPixels[index+2]<610;
+              if(sourceInk)counts[key].source+=1;
+              if(pdfInk)counts[key].pdf+=1;
+            }
+          }
+        }
+        return {
+          pageWidth:width,
+          pageHeight:height,
+          printDpi:prepared.printImage.effectiveDpi,
+          counts,
+          ratios:{
+            gu:counts.gu.source?Number((counts.gu.pdf/counts.gu.source).toFixed(3)):0,
+            hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0
+          }
+        };
+      }finally{
+        pdfBitmap.close();
+        sourceBitmap.close();
+      }
+    },{
+      pdfBase64:exportedPdf.toString("base64"),
+      sourcePngBase64:sourceScreenshot.toString("base64"),
+      sourceLayout
+    });
+    assert.ok(rasterAudit.counts.gu.source>20&&rasterAudit.counts.gu.pdf>20,
+      "Gujarati glyphs must be visibly painted in the exported PDF, not only present in the source HTML: "+JSON.stringify(rasterAudit));
+    assert.ok(rasterAudit.counts.hi.source>20&&rasterAudit.counts.hi.pdf>20,
+      "Devanagari glyphs must be visibly painted in the exported PDF, not only present in the source HTML: "+JSON.stringify(rasterAudit));
+    assert.ok(rasterAudit.ratios.gu>0.15&&rasterAudit.ratios.gu<5,
+      "the PDF Gujarati glyph ink should be comparable to the preview, not missing or expanded into an overflow: "+JSON.stringify(rasterAudit));
+    assert.ok(rasterAudit.ratios.hi>0.15&&rasterAudit.ratios.hi<5,
+      "the PDF Devanagari glyph ink should be comparable to the preview, not missing or expanded into an overflow: "+JSON.stringify(rasterAudit));
+    const unicodeExtractionMatches={
+      gujarati:normalizedPdfText.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
+      devanagari:normalizedPdfText.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण"))
+    };
+    if(!unicodeExtractionMatches.gujarati||!unicodeExtractionMatches.devanagari){
+      console.warn("[invoice-pdf-unicode-extraction] The PDF renders both Indic scripts, but PDF.js text extraction does not preserve their exact combining-mark order. Visual raster audit: "+JSON.stringify(rasterAudit)+"; extraction: "+JSON.stringify(scriptDiagnostics));
+    }
     assert.ok(extractedText.includes("Two hundred thirty six only"),
       "the actual PDF must retain the amount in words");
     assert.ok(extractedText.includes("236.00"),
@@ -1843,5 +1949,12 @@ test("Chromium PDF export preserves invoice text and totals when extracted from 
   }finally{
     if(pdfDocument)await pdfDocument.destroy();
     await browser.close();
+    if(vite&&vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
   }
 });

@@ -59,7 +59,7 @@ function makeTemplate(pageSize="A4",orientation="portrait"){
     blocks:[
       {id:"logo",type:"logo",x:5,y:4,w:14,h:8,fontSize:10,visible:true},
       {id:"business",type:"field",fieldKey:"company_name",label:"Business",x:22,y:4,w:45,h:7,fontSize:16,bold:true,align:"left",color:"#172335",visible:true},
-      {id:"invoice-no",type:"field",fieldKey:"invoice_number",label:"Invoice No.",x:72,y:4,w:23,h:7,fontSize:9,bold:true,align:"right",color:"#172335",visible:true},
+      {id:"invoice-no",type:"field",fieldKey:"invoice_no",label:"Invoice No.",x:72,y:4,w:23,h:7,fontSize:9,bold:true,align:"right",color:"#172335",visible:true},
       {id:"items-caption",type:"text",text:"ITEM DETAILS",label:"Item details",x:5,y:16,w:90,h:3,fontSize:9,bold:true,align:"left",color:"#172335",visible:true},
       {
         id:"items",type:"items_table",x:5,y:20,w:90,h:52,fontSize:8,

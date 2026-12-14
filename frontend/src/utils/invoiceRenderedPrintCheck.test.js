@@ -487,7 +487,8 @@ test("visible required reference backgrounds block printing when missing or brok
     ],
     backgroundFrames:[
       {required:true,sourceMissing:true,incomplete:false,unverified:false},
-      {required:true,sourceMissing:false,incomplete:false,unverified:true}
+      {required:true,sourceMissing:false,incomplete:false,unverified:true},
+      {required:false,sourceMissing:false,incomplete:false,unverified:true}
     ]
   })]);
   assert.equal(warning(result,"missing-source-invoice-background-1-0")?.severity,"error");
@@ -495,7 +496,9 @@ test("visible required reference backgrounds block printing when missing or brok
   assert.equal(warning(result,"missing-source-invoice-background-1-2")?.severity,"warning");
   assert.equal(warning(result,"broken-invoice-background-1-3")?.severity,"warning");
   assert.equal(warning(result,"missing-invoice-background-frame-1-0")?.severity,"error");
-  assert.equal(warning(result,"incomplete-invoice-background-frame-1-1")?.severity,"warning");
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-1")?.severity,"error");
+  assert.match(warning(result,"incomplete-invoice-background-frame-1-1")?.detail||/./,/Open Invoice Design Builder/);
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-2")?.severity,"warning");
   assert.equal(result.hasErrors,true,
     "a visible imported reference must not silently disappear from the printed invoice");
 });

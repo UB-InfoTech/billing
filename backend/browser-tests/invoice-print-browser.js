@@ -1552,6 +1552,52 @@ test("Chromium keeps long business and customer identities inside every built-in
           }
           return fragments;
         });
+        const otherTextFragments=Array.from(sheet.querySelectorAll(".design-block"))
+          .filter(block=>!requiredFields.includes(block.getAttribute("data-block-id")))
+          .filter(block=>{
+            const style=getComputedStyle(block);
+            const rect=block.getBoundingClientRect();
+            return style.display!=="none"&&style.visibility!=="hidden"&&
+              Number.parseFloat(style.opacity||"1")>0&&rect.width>0&&rect.height>0;
+          })
+          .flatMap(block=>{
+            const id=block.getAttribute("data-block-id")||"";
+            const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);
+            const fragments=[];
+            let textNode;
+            while((textNode=walker.nextNode())){
+              if(!String(textNode.nodeValue||"").trim())continue;
+              const range=document.createRange();
+              range.selectNodeContents(textNode);
+              Array.from(range.getClientRects())
+                .filter(rect=>rect.width>0&&rect.height>0)
+                .forEach(rect=>fragments.push({
+                  blockId:id,
+                  text:String(textNode.nodeValue||"").replace(/\\s+/gu," ").trim().slice(0,80),
+                  left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom
+                }));
+            }
+            return fragments;
+          });
+        const identityContentCollisions=[];
+        for(const identityFragment of textFragments){
+          for(const otherFragment of otherTextFragments){
+            const overlapWidth=Math.min(identityFragment.right,otherFragment.right)-
+              Math.max(identityFragment.left,otherFragment.left);
+            const overlapHeight=Math.min(identityFragment.bottom,otherFragment.bottom)-
+              Math.max(identityFragment.top,otherFragment.top);
+            if(overlapWidth>1&&overlapHeight>1&&overlapWidth*overlapHeight>4){
+              identityContentCollisions.push({
+                identityBlock:identityFragment.blockId,
+                otherBlock:otherFragment.blockId,
+                identityText:identityFragment.text,
+                otherText:otherFragment.text,
+                overlapWidth:Number(overlapWidth.toFixed(2)),
+                overlapHeight:Number(overlapHeight.toFixed(2))
+              });
+            }
+          }
+        }
         const collisions=[];
         for(let firstIndex=0;firstIndex<textFragments.length;firstIndex+=1){
           const first=textFragments[firstIndex];
@@ -1572,13 +1618,16 @@ test("Chromium keeps long business and customer identities inside every built-in
             }
           }
         }
-        return {measurements,collisions};
+        return {measurements,collisions,identityContentCollisions};
       },requiredFields);
       const missing=audit.measurements.filter(item=>item.missing);
       assert.deepEqual(missing,[],preset.name+" must provide all key identity fields in its template");
       assert.deepEqual(audit.collisions,[],
         preset.name+" must not let long multilingual identity text collide with adjacent fields: "+
           JSON.stringify(audit.collisions));
+      assert.deepEqual(audit.identityContentCollisions,[],
+        preset.name+" must keep long multilingual identity fields clear of every other visible invoice block: "+
+          JSON.stringify(audit.identityContentCollisions));
       const overflow=audit.measurements.filter(item=>
         item.outside.length||
         item.scrollWidth>item.clientWidth+1||

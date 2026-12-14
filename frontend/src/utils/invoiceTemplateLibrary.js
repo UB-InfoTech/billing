@@ -322,7 +322,8 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   const signatureRuleWidth=22;
   const termsHeight=Math.max(2.5,signatureTop-termsTop-1.8);
 
-  blocks.push(field("amount-in-words","amount_words",5.5,wordsTop,54,3.7,{
+  const amountWordsWidth=compact?54:55.5;
+  blocks.push(field("amount-in-words","amount_words",5.5,wordsTop,amountWordsWidth,3.7,{
     fontSize:smallFont,bold:true,color:preset.deep,fontFamily:brandFont,lineHeight:1.15
   }));
   blocks.push(field("bank-details","bank_details",5.5,bankTop,54,2.8,{

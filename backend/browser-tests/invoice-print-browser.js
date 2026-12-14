@@ -115,16 +115,24 @@ function countPdfPages(pdfBuffer){
   return (source.match(/\/Type\s*\/Page\b/g)||[]).length;
 }
 
-function readFirstMediaBox(pdfBuffer){
+function readAllMediaBoxes(pdfBuffer){
   const source=pdfBuffer.toString("latin1");
-  const match=source.match(/\/MediaBox\s*\[([^\]]+)\]/);
-  if(!match)return null;
-  const values=match[1].trim().split(/\s+/u).map(Number);
-  if(values.length!==4||values.some(value=>!Number.isFinite(value)))return null;
-  return {
-    widthPt:Math.abs(values[2]-values[0]),
-    heightPt:Math.abs(values[3]-values[1])
-  };
+  return Array.from(source.matchAll(/\/MediaBox\s*\[([^\]]+)\]/gu)).map(match=>{
+    const values=match[1].trim().split(/\s+/u).map(Number);
+    if(values.length!==4||values.some(value=>!Number.isFinite(value)))return null;
+    return {
+      widthPt:Math.abs(values[2]-values[0]),
+      heightPt:Math.abs(values[3]-values[1])
+    };
+  }).filter(Boolean);
+}
+
+function readFirstMediaBox(pdfBuffer){
+  return readAllMediaBoxes(pdfBuffer)[0]||null;
+}
+
+function readFirstMediaBox(pdfBuffer){
+  return readAllMediaBoxes(pdfBuffer)[0]||null;
 }
 
 function readPngPixel(pngBuffer,x,y){
@@ -344,7 +352,15 @@ test("Chromium PDF pagination preserves item sequence, continuation headings and
     });
     assert.equal(countPdfPages(pdf),pages.length,
       "the Chromium-generated PDF page count must match the invoice page model");
-    assert.ok(readFirstMediaBox(pdf),"the multipage PDF should declare its paper dimensions");
+    const mediaBoxes=readAllMediaBoxes(pdf);
+    assert.ok(mediaBoxes.length>0,"the multipage PDF should declare its paper dimensions");
+    assert.ok(mediaBoxes.length===1||mediaBoxes.length===pages.length,
+      "the PDF should use one inherited paper box or one paper box per page");
+    const expectedWidthPt=210/25.4*72;
+    const expectedHeightPt=297/25.4*72;
+    assert.ok(mediaBoxes.every(box=>
+      Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2
+    ),"every physical page box in the multipage invoice PDF should remain A4 portrait");
     await page.close();
   }finally{
     await browser.close();

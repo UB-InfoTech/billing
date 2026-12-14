@@ -2,6 +2,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const http=require("node:http");
 const path=require("node:path");
+const zlib=require("node:zlib");
 const ejs=require("ejs");
 const {chromium}=require("playwright");
 const {buildInvoiceDesignPages}=require("../utils/invoiceDesignPagination");
@@ -113,6 +114,71 @@ function readFirstMediaBox(pdfBuffer){
     widthPt:Math.abs(values[2]-values[0]),
     heightPt:Math.abs(values[3]-values[1])
   };
+}
+
+function readPngPixel(pngBuffer,x,y){
+  const signature=pngBuffer.subarray(0,8).toString("hex");
+  if(signature!=="89504e470d0a1a0a")throw new Error("Chromium screenshot is not a PNG");
+  let width=0,height=0,bitDepth=0,colorType=0;
+  const imageData=[];
+  for(let offset=8;offset<pngBuffer.length;){
+    const length=pngBuffer.readUInt32BE(offset);
+    const type=pngBuffer.toString("ascii",offset+4,offset+8);
+    const data=pngBuffer.subarray(offset+8,offset+8+length);
+    if(type==="IHDR"){
+      width=data.readUInt32BE(0);
+      height=data.readUInt32BE(4);
+      bitDepth=data[8];
+      colorType=data[9];
+    }else if(type==="IDAT"){
+      imageData.push(data);
+    }else if(type==="IEND")break;
+    offset+=12+length;
+  }
+  if(bitDepth!==8||![2,6].includes(colorType))throw new Error("Unsupported Chromium PNG pixel format");
+  if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=width||y>=height){
+    throw new Error("Requested screenshot pixel is outside the image");
+  }
+  const bytesPerPixel=colorType===6?4:3;
+  const stride=width*bytesPerPixel;
+  const decoded=zlib.inflateSync(Buffer.concat(imageData));
+  let previous=Buffer.alloc(stride);
+  let selected=null;
+  let offset=0;
+  for(let row=0;row<height;row+=1){
+    const filter=decoded[offset++];
+    const current=Buffer.alloc(stride);
+    for(let index=0;index<stride;index+=1){
+      const raw=decoded[offset++];
+      const left=index>=bytesPerPixel?current[index-bytesPerPixel]:0;
+      const above=previous[index];
+      const upperLeft=index>=bytesPerPixel?previous[index-bytesPerPixel]:0;
+      let predictor=0;
+      if(filter===1)predictor=left;
+      else if(filter===2)predictor=above;
+      else if(filter===3)predictor=Math.floor((left+above)/2);
+      else if(filter===4){
+        const base=left+above-upperLeft;
+        const leftDistance=Math.abs(base-left);
+        const aboveDistance=Math.abs(base-above);
+        const diagonalDistance=Math.abs(base-upperLeft);
+        predictor=leftDistance<=aboveDistance&&leftDistance<=diagonalDistance
+          ?left:aboveDistance<=diagonalDistance?above:upperLeft;
+      }else if(filter!==0)throw new Error("Unsupported PNG scanline filter "+filter);
+      current[index]=(raw+predictor)&255;
+    }
+    if(row===y){
+      const pixelOffset=x*bytesPerPixel;
+      selected={
+        red:current[pixelOffset],
+        green:current[pixelOffset+1],
+        blue:current[pixelOffset+2],
+        alpha:bytesPerPixel===4?current[pixelOffset+3]:255
+      };
+    }
+    previous=current;
+  }
+  return {width,height,...selected};
 }
 
 const pageSizesMm={
@@ -719,6 +785,14 @@ test("Chromium loads the selected page of an imported multi-page PDF invoice bac
     assert.ok(Math.abs(frame.height-frame.pageHeight)<1,"the PDF reference must fill the invoice page height");
 
     await page.emulateMedia({media:"print"});
+    const backgroundShot=await page.locator(".design-sheet").screenshot({animations:"disabled"});
+    const backgroundPixel=readPngPixel(
+      backgroundShot,
+      Math.floor(210*96/25.4*0.90),
+      Math.floor(297*96/25.4*0.95)
+    );
+    assert.ok(backgroundPixel.blue>backgroundPixel.red*1.5&&backgroundPixel.blue>backgroundPixel.green*1.3,
+      "the actual print-media render must show the selected second PDF page's blue background, not a blank iframe");
     const output=await page.pdf({
       preferCSSPageSize:true,
       printBackground:true,

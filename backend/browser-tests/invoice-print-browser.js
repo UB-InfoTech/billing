@@ -518,6 +518,10 @@ test("Chromium renders every built-in industry template with complete fields, it
                 secondBlock:second.blockId,
                 firstText:first.text,
                 secondText:second.text,
+                firstTop:Number(first.top.toFixed(2)),
+                firstBottom:Number(first.bottom.toFixed(2)),
+                secondTop:Number(second.top.toFixed(2)),
+                secondBottom:Number(second.bottom.toFixed(2)),
                 overlapWidth:Number(overlapWidth.toFixed(2)),
                 overlapHeight:Number(overlapHeight.toFixed(2))
               });

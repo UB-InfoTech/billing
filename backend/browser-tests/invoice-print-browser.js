@@ -1364,6 +1364,11 @@ test("Chromium keeps very large settlement amounts readable in every built-in in
           text:totals?.textContent?.replace(/\s+/gu," ").trim()||"",
           blockWidth:blockBounds.width,
           blockHeight:blockBounds.height,
+          blockLeft:blockBounds.left,
+          blockRight:blockBounds.right,
+          blockTop:blockBounds.top,
+          blockBottom:blockBounds.bottom,
+          outsideFragments:fragments.filter(fragment=>!fragment.insideBlock),
           totalsWidth:totals?.getBoundingClientRect().width||0,
           totalsHeight:totals?.getBoundingClientRect().height||0,
           settlementScrollWidth:settlement?.scrollWidth||0,
@@ -1382,7 +1387,10 @@ test("Chromium keeps very large settlement amounts readable in every built-in in
       assert.ok(metrics.fragments.length>=10,
         preset.name+" must visibly render every totals label and value");
       assert.ok(metrics.fragments.every(fragment=>fragment.insideBlock),
-        preset.name+" must keep every large totals glyph inside the totals block");
+        preset.name+" must keep every large totals glyph inside the totals block: "+JSON.stringify({
+          bounds:{left:metrics.blockLeft,right:metrics.blockRight,top:metrics.blockTop,bottom:metrics.blockBottom},
+          outside:metrics.outsideFragments
+        }));
       assert.ok(metrics.settlementScrollWidth<=metrics.settlementClientWidth+1,
         preset.name+" must not horizontally clip its large Paid/Due settlement row");
       assert.ok(!metrics.overlapsSignature,

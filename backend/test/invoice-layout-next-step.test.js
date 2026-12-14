@@ -371,7 +371,10 @@ test("rendered print audit exposes page-by-page item counts and reserved closing
  assert.equal(measured.pages[0].estimatedItemRowHeightMm,64.25);
  const audit=analyzeRenderedInvoiceMetrics(measured,{pageSize:"A4",orientation:"portrait"});
  assert.deepEqual(audit.pageLayouts,[{
-  pageNumber:2,itemCount:7,itemCapacityMm:119.65,renderedItemHeightMm:null,itemSpaceUsedPercent:null,
+  pageNumber:2,itemCount:7,
+  previewWidthPx:794,previewHeightPx:1123,
+  printWidthPx:794,printHeightPx:1123,printDimensionsMatch:true,printScaleSafe:true,
+  itemCapacityMm:119.65,renderedItemHeightMm:null,itemSpaceUsedPercent:null,
   reservedClosingSpaceMm:47.55,closingOnly:false,expandedTableForItem:false
  }]);
 });

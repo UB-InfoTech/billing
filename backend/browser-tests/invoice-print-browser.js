@@ -1758,12 +1758,12 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
   let vite=null;
   try{
     const port=4175;
-    const frontendDirectory=path.join(__dirname,"../../frontend");
-    const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+    const frontendRootForVite=path.join(__dirname,"../../frontend");
+    const viteEntry=path.join(frontendRootForVite,"node_modules","vite","bin","vite.js");
     vite=spawn(process.execPath,[
       viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
     ],{
-      cwd:frontendDirectory,
+      cwd:frontendRootForVite,
       stdio:"ignore",
       env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
     });

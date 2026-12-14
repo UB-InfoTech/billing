@@ -159,21 +159,21 @@ function createPrintSheetGeometryState() {
 }
 
 function isZeroTransformLength(value) {
-  const match=String(value||"").trim().match(/^([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(?:px|cm|mm|q|in|pt|pc|em|rem|ex|ch|vw|vh|vmin|vmax|%|deg|grad|rad|turn)?$/iu);
+  const match=String(value||"").trim().match(/^([-+]?(?:\d+(?:\.\d*)?|\.\d+))(?:px|cm|mm|q|in|pt|pc|em|rem|ex|ch|vw|vh|vmin|vmax|%|deg|grad|rad|turn)?$/iu);
   return Boolean(match)&&Math.abs(Number(match[1]))<0.0000001;
 }
 
 function isIdentityTranslate(value) {
   const normalized=String(value||"").trim().toLowerCase();
   if(normalized==="none")return true;
-  const parts=normalized.split(/\\s+/u);
+  const parts=normalized.split(/\s+/u);
   return parts.length>=1&&parts.length<=3&&parts.every(isZeroTransformLength);
 }
 
 function isIdentityRotate(value) {
   const normalized=String(value||"").trim().toLowerCase();
   if(normalized==="none")return true;
-  const parts=normalized.split(/\\s+/u);
+  const parts=normalized.split(/\s+/u);
   return isZeroTransformLength(parts[parts.length-1]);
 }
 

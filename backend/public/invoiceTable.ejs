@@ -141,12 +141,12 @@
   })[character]);
   const renderInvoiceScriptText=value=>{
     const text=String(value??"");
-    return text.split(/([\\u0A80-\\u0AFF]+|[\\u0900-\\u097F]+)/gu).map(segment=>{
+    return text.split(/([\u0A80-\u0AFF]+|[\u0900-\u097F]+)/gu).map(segment=>{
       if(!segment)return "";
-      if(/[\\u0A80-\\u0AFF]/u.test(segment)){
+      if(/[\u0A80-\u0AFF]/u.test(segment)){
         return '<span lang="gu" class="invoice-script-gu" style="font-family:\'Noto Sans Gujarati\',\'Shruti\',\'Nirmala UI\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
       }
-      if(/[\\u0900-\\u097F]/u.test(segment)){
+      if(/[\u0900-\u097F]/u.test(segment)){
         return '<span lang="hi" class="invoice-script-hi" style="font-family:\'Noto Sans Devanagari\',\'Nirmala UI\',\'Noto Sans\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
       }
       return escapeInvoiceText(segment);

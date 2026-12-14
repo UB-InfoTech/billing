@@ -541,3 +541,34 @@ test("required invoice reference failures are reported on the exact affected pag
   assert.ok(result.warnings.some(item=>item.severity==="error"&&item.pageNumber===2));
   assert.ok(result.warnings.some(item=>item.severity==="error"&&item.pageNumber===3));
 });
+
+
+test("effective print resolution follows the visible image size for contained and cropped backgrounds",()=>{
+  const makeImage=({width=794,height=1123,naturalWidth=1200,naturalHeight=1200}={})=>({
+    complete:true,
+    naturalWidth,
+    naturalHeight,
+    currentSrc:"/uploads/reference.jpg",
+    loading:"eager",
+    getAttribute:name=>name==="src"?"/uploads/reference.jpg":name==="alt"?"Imported reference":null,
+    getBoundingClientRect:()=>({width,height})
+  });
+  const documentFor=objectFit=>({
+    defaultView:{getComputedStyle:()=>({display:"block",visibility:"visible",opacity:"1",objectFit})}
+  });
+
+  const contained=measureRenderedInvoiceImageAsset(makeImage(),documentFor("contain"));
+  assert.equal(contained.objectFit,"contain");
+  assert.equal(contained.effectiveDpi,145.2,
+    "a square source contained on portrait A4 should use the actual fitted image width");
+
+  const cropped=measureRenderedInvoiceImageAsset(makeImage(),documentFor("cover"));
+  assert.equal(cropped.objectFit,"cover");
+  assert.equal(cropped.effectiveDpi,102.6,
+    "a square source covering portrait A4 should use the scale that crops the image edges");
+
+  const stretched=measureRenderedInvoiceImageAsset(makeImage(),documentFor("fill"));
+  assert.equal(stretched.objectFit,"fill");
+  assert.equal(stretched.effectiveDpi,102.6,
+    "non-uniform stretching should report the lower effective resolution axis");
+});

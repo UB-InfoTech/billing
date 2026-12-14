@@ -625,6 +625,14 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
         const thead=sheet.querySelector(".design-items thead");
         const title=sheet.querySelector(".design-item-caption-title");
         const meta=sheet.querySelector(".design-item-caption-meta");
+        const itemTable=sheet.querySelector('.design-block[data-block-type="items_table"] .design-items table');
+        const totalsBlock=sheet.querySelector(".design-block[data-block-type="totals"]");
+        const itemTableBounds=itemTable?.getBoundingClientRect();
+        const totalsBounds=totalsBlock?.getBoundingClientRect();
+        const tableTotalsOverlap=itemTableBounds&&totalsBounds
+          ?Math.min(itemTableBounds.right,totalsBounds.right)>Math.max(itemTableBounds.left,totalsBounds.left)+1&&
+            Math.min(itemTableBounds.bottom,totalsBounds.bottom)>Math.max(itemTableBounds.top,totalsBounds.top)+1
+          :null;
         const overflowingCellFragments=Array.from(sheet.querySelectorAll(".design-items tbody td")).flatMap(cell=>{
           const bounds=cell.getBoundingClientRect();
           const content=cell.querySelector(".design-cell-text")||cell;
@@ -648,6 +656,7 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
           header:Boolean(thead&&thead.getBoundingClientRect().height>0)&&getComputedStyle(thead).display==="table-header-group",
           caption:[title?.textContent,meta?.textContent].filter(Boolean).join(" "),
           totals:Boolean(sheet.querySelector(".design-totals .grand b")),
+          tableTotalsOverlap,
           overflowingCellFragments,
           breakAfter:getComputedStyle(sheet).breakAfter
         };
@@ -661,6 +670,8 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
       assert.ok(rendered.slice(1).every(page=>/continued/i.test(page.caption)),
         preset.name+" must mark every continuation page");
       assert.ok(rendered.at(-1).totals,preset.name+" must retain invoice totals on the final page");
+      assert.ok(rendered.every(page=>page.tableTotalsOverlap===null||page.tableTotalsOverlap===false),
+        preset.name+" must keep the final item table separate from the invoice totals panel");
       assert.ok(rendered.slice(0,-1).every(page=>page.breakAfter==="page"),
         preset.name+" must force page breaks between sheets");
       assert.equal(rendered.at(-1).breakAfter,"auto",preset.name+" must not print a trailing blank page");

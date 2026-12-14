@@ -1239,3 +1239,158 @@ test("Imported image backgrounds preserve their aspect ratio instead of stretchi
     await browser.close();
   }
 });
+
+
+test("Chromium keeps very large settlement amounts readable in every built-in invoice template",{
+  timeout:240000
+},async()=>{
+  const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  const {getInvoiceTemplatePreviewData}=await import("../../frontend/src/utils/invoiceTemplatePreviewData.js");
+  const browser=await launchPrintBrowser();
+  try{
+    const page=await browser.newPage({viewport:{width:1400,height:1800}});
+    const items=[{
+      orderName:"Industrial textile order · bulk fabric supply",
+      designNumber:"TX-BULK-001",
+      hsnCode:"5208",
+      quantity:24,
+      qtyUnit:"PCS",
+      cut:5.5,
+      MTR:132,
+      shortPcs:0,
+      unitPrice:987654.32
+    }];
+
+    for(const preset of INVOICE_DESIGN_PRESETS){
+      const sample=getInvoiceTemplatePreviewData(preset.key,new Date(2026,11,14,12,0,0));
+      const template=createInvoiceDesignTemplate("browser-large-settlement-"+preset.key,preset.key);
+      const pages=buildInvoiceDesignPages(template,items,{
+        itemColumns:baseConfig.itemColumns,
+        discountRate:0
+      });
+      assert.equal(pages.length,1,preset.name+" large settlement invoice should fit on one designed sheet");
+      const invoiceConfig={
+        ...baseConfig,
+        pageSize:template.pageSize,
+        invoiceTitle:"TAX INVOICE",
+        design:{enabled:true,activeTemplateId:template.id,templates:[template]}
+      };
+      const html=await ejs.renderFile(templatePath,{
+        ...locals,
+        profileCompanyName:sample.fields.company_name,
+        profileCompanyAddress:sample.fields.company_address,
+        profileGstNumber:sample.fields.company_gstin,
+        profileEmailAddress:sample.fields.company_email,
+        profilePhoneNumber1:sample.fields.company_phone,
+        profileBankName:"Sample Bank",
+        profileAccountNo:"123456",
+        profileBranchName:"",
+        profileIfsc:"BANK0001",
+        clientCompanyName:sample.fields.customer_name,
+        clientAddress:sample.fields.customer_address,
+        clientPhoneNumber:sample.fields.customer_phone,
+        clientGstNumber:sample.fields.customer_gstin,
+        clientState:sample.fields.customer_state,
+        clientChallanNumber:sample.fields.challan_no||"CH-BULK",
+        ewayBillNo:sample.fields.eway_bill||"",
+        orderNumber:"BULK-SETTLEMENT-001",
+        createdAt:sample.fields.invoice_date,
+        dueDate:sample.fields.due_date,
+        subOrders:items,
+        invoiceConfig,
+        invoicePages:pages,
+        orderSubTotal:98765432.10,
+        orderTotalCost:98641975.32,
+        orderDisRate:0,
+        orderDiscountAmount:123456.78,
+        orderTax:9,
+        orderTaxAmount:4438888.89,
+        orderIgstTax:0,
+        orderIgstTaxAmount:0,
+        orderFinalRevenue:107510753.20,
+        orderFinalRevenueRoundOff:0.12,
+        orderFinalRevenueAfterRoundOff:107510753.20,
+        orderFinalRevenueInWords:"Ten crore seventy five lakh ten thousand seven hundred fifty three only",
+        orderPaidAmount:98765432.10,
+        dueAmount:87654321.10,
+        paymentStatus:"Partial"
+      });
+
+      await page.setContent(html,{waitUntil:"load"});
+      await page.evaluate(()=>document.fonts.ready);
+      await page.emulateMedia({media:"print"});
+      const metrics=await page.evaluate(()=>{
+        const sheet=document.querySelector(".design-sheet");
+        const totalsBlock=sheet.querySelector('.design-block[data-block-id="invoice-totals"]');
+        const totals=totalsBlock?.querySelector(".design-totals");
+        const settlement=totals?.querySelector(".settlement");
+        const signature=sheet.querySelector('.design-block[data-block-id="signature"]');
+        const blockBounds=totalsBlock.getBoundingClientRect();
+        const walker=document.createTreeWalker(totals,NodeFilter.SHOW_TEXT);
+        const fragments=[];
+        let node;
+        while((node=walker.nextNode())){
+          if(!String(node.nodeValue||"").trim())continue;
+          const range=document.createRange();
+          range.selectNodeContents(node);
+          for(const rect of range.getClientRects()){
+            if(rect.width>0&&rect.height>0){
+              fragments.push({
+                text:String(node.nodeValue||"").trim(),
+                top:rect.top,bottom:rect.bottom,left:rect.left,right:rect.right,
+                insideBlock:rect.left>=blockBounds.left-1.5&&rect.top>=blockBounds.top-1.5&&
+                  rect.right<=blockBounds.right+1.5&&rect.bottom<=blockBounds.bottom+1.5
+              });
+            }
+          }
+        }
+        const signatureBounds=signature.getBoundingClientRect();
+        const signatureWalker=document.createTreeWalker(signature,NodeFilter.SHOW_TEXT);
+        const signatureRects=[];
+        let signatureNode;
+        while((signatureNode=signatureWalker.nextNode())){
+          if(!String(signatureNode.nodeValue||"").trim())continue;
+          const range=document.createRange();
+          range.selectNodeContents(signatureNode);
+          for(const rect of range.getClientRects()){
+            if(rect.width>0&&rect.height>0)signatureRects.push(rect);
+          }
+        }
+        const overlapsSignature=fragments.some(fragment=>signatureRects.some(rect=>
+          Math.min(fragment.right,rect.right)>Math.max(fragment.left,rect.left)+1&&
+          Math.min(fragment.bottom,rect.bottom)>Math.max(fragment.top,rect.top)+1
+        ));
+        return {
+          text:totals?.textContent?.replace(/\s+/gu," ").trim()||"",
+          blockWidth:blockBounds.width,
+          blockHeight:blockBounds.height,
+          totalsWidth:totals?.getBoundingClientRect().width||0,
+          totalsHeight:totals?.getBoundingClientRect().height||0,
+          settlementScrollWidth:settlement?.scrollWidth||0,
+          settlementClientWidth:settlement?.clientWidth||0,
+          settlementHeight:settlement?.getBoundingClientRect().height||0,
+          fragments,
+          overlapsSignature
+        };
+      });
+      assert.match(metrics.text,/₹\s*98,765,432\.10/u,
+        preset.name+" must retain the large received amount exactly");
+      assert.match(metrics.text,/₹\s*87,654,321\.10/u,
+        preset.name+" must retain the large outstanding amount exactly");
+      assert.ok(metrics.blockWidth>0&&metrics.blockHeight>0&&metrics.totalsWidth>0,
+        preset.name+" must have a measurable totals block");
+      assert.ok(metrics.fragments.length>=10,
+        preset.name+" must visibly render every totals label and value");
+      assert.ok(metrics.fragments.every(fragment=>fragment.insideBlock),
+        preset.name+" must keep every large totals glyph inside the totals block");
+      assert.ok(metrics.settlementScrollWidth<=metrics.settlementClientWidth+1,
+        preset.name+" must not horizontally clip its large Paid/Due settlement row");
+      assert.ok(!metrics.overlapsSignature,
+        preset.name+" must keep the large settlement row separate from the signature");
+      await page.emulateMedia({media:"screen"});
+    }
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});

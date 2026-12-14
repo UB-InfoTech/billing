@@ -397,6 +397,9 @@ test("Chromium renders every built-in industry template with complete fields, it
             blockRect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},
             contentRect:{left:contentRect.left,top:contentRect.top,width:contentRect.width,height:contentRect.height},
             css:{width:style.width,height:style.height,fontSize:style.fontSize,lineHeight:style.lineHeight,overflow:style.overflow,whiteSpace:style.whiteSpace},
+            innerHTML:block.innerHTML,
+            parentTag:block.parentElement?.tagName,
+            childElements:Array.from(block.children).map(child=>({tag:child.tagName,id:child.getAttribute("data-block-id"),text:child.textContent.trim().slice(0,80)})),
             textRects:Array.from(range.getClientRects()).map(item=>({left:item.left,top:item.top,width:item.width,height:item.height}))
           };
         });

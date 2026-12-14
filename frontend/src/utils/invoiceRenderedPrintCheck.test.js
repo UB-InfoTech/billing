@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "./invoiceRenderedPrintCheck.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset} from "./invoiceRenderedPrintCheck.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
   pageNumber,
@@ -277,4 +277,89 @@ test("individual print translate blocks the audit and the automatic size correct
   ));
   assert.equal(audit.pageLayouts[0].printScaleSafe,false);
   assert.equal(buildSafeInvoicePrintGeometryFixPlan(measurements,{pageSize:"A4",orientation:"portrait"}).safe,false);
+});
+
+
+test("image asset measurement distinguishes loaded, missing, broken and pending sources",()=>{
+  const makeImage=({src="/uploads/logo.png",complete=true,naturalWidth=320,naturalHeight=160,rect={width:120,height:60}}={})=>({
+    complete,naturalWidth,naturalHeight,loading:"eager",currentSrc:src,
+    getAttribute:name=>name==="src"?src:name==="alt"?"Business logo":null,
+    getBoundingClientRect:()=>rect
+  });
+  const documentRef={defaultView:{getComputedStyle:()=>({display:"block",visibility:"visible",opacity:"1"})}};
+
+  const loaded=measureRenderedInvoiceImageAsset(makeImage(),documentRef);
+  assert.equal(loaded.loaded,true);
+  assert.equal(loaded.sourceMissing,false);
+  assert.equal(loaded.broken,false);
+  assert.equal(loaded.incomplete,false);
+  assert.equal(loaded.rendered,true);
+
+  const missing=measureRenderedInvoiceImageAsset(makeImage({src:"",naturalWidth:0,naturalHeight:0}),documentRef);
+  assert.equal(missing.sourceMissing,true);
+  assert.equal(missing.broken,false);
+
+  const broken=measureRenderedInvoiceImageAsset(makeImage({complete:true,naturalWidth:0,naturalHeight:0}),documentRef);
+  assert.equal(broken.broken,true);
+  assert.equal(broken.loaded,false);
+
+  const pending=measureRenderedInvoiceImageAsset(makeImage({complete:false,naturalWidth:0,naturalHeight:0}),documentRef);
+  assert.equal(pending.incomplete,true);
+  assert.equal(pending.broken,false);
+});
+
+test("hidden image assets are not reported as missing visible print content",()=>{
+  const image={
+    complete:true,naturalWidth:0,naturalHeight:0,currentSrc:"",
+    getAttribute:name=>name==="alt"?"Decorative image":null,
+    getBoundingClientRect:()=>({width:0,height:0})
+  };
+  const documentRef={defaultView:{getComputedStyle:()=>({display:"none",visibility:"visible",opacity:"1"})}};
+  const measured=measureRenderedInvoiceImageAsset(image,documentRef);
+  assert.equal(measured.rendered,false);
+  const result=audit([page(1,[1],{
+    blocks:[{id:"hidden",type:"image",visible:true,images:[measured],rows:[]}]
+  })]);
+  assert.equal(warning(result,"missing-image-source-1-hidden-0"),undefined);
+});
+
+test("confirmed image source failures are errors while pending images remain warnings",()=>{
+  const result=audit([page(1,[1],{
+    backgroundImages:[
+      {sourceMissing:true,broken:false,incomplete:false,rendered:true},
+      {sourceMissing:false,broken:true,incomplete:false,rendered:true},
+      {sourceMissing:false,broken:false,incomplete:true,rendered:true}
+    ],
+    blocks:[{id:"photo",type:"image",visible:true,rows:[],images:[
+      {sourceMissing:true,broken:false,incomplete:false,rendered:true,alt:"Product photo"},
+      {sourceMissing:false,broken:true,incomplete:false,rendered:true,alt:"Business logo"},
+      {sourceMissing:false,broken:false,incomplete:true,rendered:true,alt:"Signature"}
+    ]}]
+  })]);
+  const missingBackground=warning(result,"missing-source-invoice-background-1-0");
+  const brokenBackground=warning(result,"broken-invoice-background-1-1");
+  const pendingBackground=warning(result,"incomplete-invoice-background-1-2");
+  assert.equal(missingBackground?.severity,"error");
+  assert.equal(brokenBackground?.severity,"error");
+  assert.equal(pendingBackground?.severity,"warning");
+
+  const missingImage=warning(result,"missing-image-source-1-photo-0");
+  const brokenImage=warning(result,"broken-image-1-photo-1");
+  const pendingImage=warning(result,"incomplete-image-1-photo-2");
+  assert.equal(missingImage?.severity,"error");
+  assert.equal(brokenImage?.severity,"error");
+  assert.equal(pendingImage?.severity,"warning");
+});
+
+test("PDF background source absence is an error but inaccessible viewer contents remain a warning",()=>{
+  const result=audit([page(1,[1],{
+    backgroundFrames:[
+      {sourceMissing:true,incomplete:false,unverified:false},
+      {sourceMissing:false,incomplete:false,unverified:true},
+      {sourceMissing:false,incomplete:true,unverified:false}
+    ]
+  })]);
+  assert.equal(warning(result,"missing-invoice-background-frame-1-0")?.severity,"error");
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-1")?.severity,"warning");
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-2")?.severity,"warning");
 });

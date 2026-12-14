@@ -270,3 +270,179 @@ test("Chromium PDF pagination preserves item sequence, continuation headings and
     await browser.close();
   }
 });
+
+test("Chromium renders every built-in industry template with complete fields, item columns and unclipped page content",{
+  timeout:240000
+},async()=>{
+  const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  assert.equal(INVOICE_DESIGN_PRESETS.length,15,"the browser suite must cover the complete built-in template library");
+
+  const browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:1400,height:1800}});
+    const items=[
+      {
+        orderName:"Premium cotton fabric · navy blue",
+        designNumber:"TX-240",
+        hsnCode:"5208",
+        quantity:1,
+        qtyUnit:"PCS",
+        unitPrice:100,
+        shortPcs:0,
+        cut:5.5,
+        MTR:5.5
+      },
+      {
+        orderName:"Printed textile roll · floral pattern",
+        designNumber:"TX-318",
+        hsnCode:"5407",
+        quantity:1,
+        qtyUnit:"PCS",
+        unitPrice:100,
+        shortPcs:0,
+        cut:4.8,
+        MTR:4.8
+      }
+    ];
+
+    for(const preset of INVOICE_DESIGN_PRESETS){
+      const template=createInvoiceDesignTemplate("browser-preset-"+preset.key,preset.key);
+      assert.equal(template.templateKey,preset.key,preset.name+" should create its selected preset");
+      assert.equal(template.pageSize,preset.pageSize,preset.name+" should preserve its paper size");
+      assert.equal(template.orientation,preset.orientation,preset.name+" should preserve its orientation");
+
+      const pages=buildInvoiceDesignPages(template,items,{
+        itemColumns:baseConfig.itemColumns,
+        discountRate:0
+      });
+      assert.equal(pages.length,1,preset.name+" sample invoice should fit on one designed sheet");
+
+      const invoiceConfig={
+        ...baseConfig,
+        pageSize:template.pageSize,
+        invoiceTitle:"TAX INVOICE",
+        design:{enabled:true,activeTemplateId:template.id,templates:[template]}
+      };
+      const presetLocals={
+        ...locals,
+        profileCompanyName:"Shree Textile & Embroidery Works",
+        profileCompanyAddress:"Ring Road, Surat, Gujarat · India",
+        profileGstNumber:"24ABCDE1234F1Z5",
+        profileEmailAddress:"accounts@example.in",
+        profilePhoneNumber1:"+91 98765 43210",
+        clientCompanyName:"Western Trade & Retail House",
+        clientAddress:"Market Yard, Ahmedabad, Gujarat",
+        clientPhoneNumber:"+91 98765 00000",
+        clientGstNumber:"24XYZDE5678F1Z2",
+        clientState:"Gujarat",
+        orderNumber:"INV-"+preset.key.toUpperCase(),
+        createdAt:"14/12/2026",
+        dueDate:"21/12/2026",
+        subOrders:items,
+        invoiceConfig,
+        invoicePages:pages,
+        orderSubTotal:200,
+        orderTotalCost:200,
+        orderDisRate:0,
+        orderDiscountAmount:0,
+        orderTax:9,
+        orderTaxAmount:9,
+        orderIgstTax:0,
+        orderIgstTaxAmount:0,
+        orderFinalRevenue:236,
+        orderFinalRevenueRoundOff:0,
+        orderFinalRevenueAfterRoundOff:236,
+        orderFinalRevenueInWords:"Two hundred thirty six only",
+        orderPaidAmount:50,
+        dueAmount:186
+      };
+      const html=await ejs.renderFile(templatePath,presetLocals);
+
+      await page.setContent(html,{waitUntil:"load"});
+      await page.evaluate(()=>document.fonts.ready);
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
+        .every(image=>image.complete&&image.naturalWidth>0));
+
+      const rendered=await page.evaluate(()=>{
+        const sheet=document.querySelector(".design-sheet");
+        const sheetRect=sheet.getBoundingClientRect();
+        const logo=sheet.querySelector('.design-block[data-block-type="logo"] img');
+        const table=sheet.querySelector(".design-items table");
+        const rows=Array.from(sheet.querySelectorAll(".design-items tbody tr"));
+        const headings=Array.from(sheet.querySelectorAll(".design-items thead th"))
+          .map(cell=>cell.textContent.replace(/\s+/gu," ").trim());
+        const visibleTextBlocks=Array.from(sheet.querySelectorAll(
+          '.design-block[data-block-type="field"],.design-block[data-block-type="text"]'
+        ));
+        const clippedText=visibleTextBlocks.flatMap(block=>{
+          const range=document.createRange();
+          range.selectNodeContents(block);
+          const blockRect=block.getBoundingClientRect();
+          return Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0)
+            .filter(rect=>rect.left<blockRect.left-1||rect.right>blockRect.right+1||
+              rect.top<blockRect.top-1||rect.bottom>blockRect.bottom+1)
+            .map(()=>block.getAttribute("data-block-id"));
+        });
+        return {
+          widthPx:sheetRect.width,
+          heightPx:sheetRect.height,
+          pageNumber:sheet.getAttribute("data-page-number"),
+          pageTotal:sheet.getAttribute("data-page-total-pages"),
+          invoiceNumber:sheet.querySelector('[data-block-id="invoice-number"],[data-block-id="invoice-no"]')?.textContent||"",
+          companyName:sheet.querySelector('[data-block-id="company-name"]')?.textContent||"",
+          customerName:sheet.querySelector('[data-block-id="customer-name"]')?.textContent||"",
+          headings,
+          rowNumbers:rows.map(row=>Number(row.getAttribute("data-item-number"))),
+          logoLoaded:Boolean(logo&&logo.naturalWidth>0&&logo.naturalHeight>0),
+          tableVisible:Boolean(table&&table.getBoundingClientRect().width>0&&table.getBoundingClientRect().height>0),
+          totalText:sheet.querySelector(".design-totals .grand b")?.textContent?.replace(/\s+/gu," ").trim()||"",
+          clippedText:[...new Set(clippedText)]
+        };
+      });
+
+      const dimensions=pageSizesMm[preset.pageSize];
+      const expectedWidthMm=preset.orientation==="landscape"?dimensions.height:dimensions.width;
+      const expectedHeightMm=preset.orientation==="landscape"?dimensions.width:dimensions.height;
+      assert.ok(Math.abs(rendered.widthPx-expectedWidthMm*96/25.4)<1.1,
+        preset.name+" rendered sheet width must match its configured paper");
+      assert.ok(Math.abs(rendered.heightPx-expectedHeightMm*96/25.4)<1.1,
+        preset.name+" rendered sheet height must match its configured paper");
+      assert.equal(rendered.pageNumber,"1",preset.name+" should show its first page");
+      assert.equal(rendered.pageTotal,"1",preset.name+" should show its single-page total");
+      assert.match(rendered.invoiceNumber,new RegExp("INV-"+preset.key.toUpperCase()),
+        preset.name+" must render its actual invoice number");
+      assert.match(rendered.companyName,/Shree Textile & Embroidery Works/u,
+        preset.name+" must render the business name");
+      assert.match(rendered.customerName,/Western Trade & Retail House/u,
+        preset.name+" must render the customer name");
+      assert.deepEqual(rendered.rowNumbers,[1,2],
+        preset.name+" must render every invoice row once and in order");
+      assert.deepEqual(rendered.headings,preset.columns.map(column=>column.label),
+        preset.name+" must render its own configured item columns in order");
+      assert.equal(rendered.logoLoaded,true,preset.name+" must load the business logo");
+      assert.equal(rendered.tableVisible,true,preset.name+" must display the item table");
+      assert.equal(rendered.totalText,"₹ 236.00",
+        preset.name+" must preserve the invoice total in the actual renderer");
+      assert.deepEqual(rendered.clippedText,[],
+        preset.name+" must not clip visible text within a field or text block");
+
+      await page.emulateMedia({media:"print"});
+      const pdf=await page.pdf({
+        preferCSSPageSize:true,
+        printBackground:true,
+        displayHeaderFooter:false
+      });
+      assert.equal(countPdfPages(pdf),1,preset.name+" must produce exactly one PDF page");
+      const mediaBox=readFirstMediaBox(pdf);
+      assert.ok(mediaBox,preset.name+" PDF must declare a physical page size");
+      assert.ok(Math.abs(mediaBox.widthPt/72*25.4-expectedWidthMm)<1.3,
+        preset.name+" PDF width must match its paper");
+      assert.ok(Math.abs(mediaBox.heightPt/72*25.4-expectedHeightMm)<1.3,
+        preset.name+" PDF height must match its paper");
+      await page.emulateMedia({media:"screen"});
+    }
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});

@@ -140,7 +140,7 @@ function extractSelectorRules(cssText) {
 }
 
 function parseCssLengthPixels(value) {
-  const match=String(value||"").trim().match(/^([+-]?(?:\\d+\\.?\\d*|\\.\\d+))\\s*(mm|cm|in|pt|pc|px)$/i);
+  const match=String(value||"").trim().match(/^([+-]?(?:\d+\.?\d*|\.\d+))\s*(mm|cm|in|pt|pc|px)$/i);
   if(!match)return null;
   const millimetres=toMillimetres(match[1],match[2]);
   return millimetres===null?null:millimetres*96/25.4;
@@ -166,13 +166,13 @@ function applyPrintSheetGeometryDeclarations(state,declarations) {
   if(declarations.transform!==undefined){
     state.transformDeclared=true;
     state.transform=String(declarations.transform);
-    state.transformNonIdentity!=="none";
+
     state.transformNonIdentity=state.transform.trim().toLowerCase()!=="none";
   }
   if(declarations.scale!==undefined){
     state.scaleDeclared=true;
     state.scale=String(declarations.scale);
-    const values=state.scale.trim().toLowerCase().split(/\\s+/u);
+    const values=state.scale.trim().toLowerCase().split(/\s+/u);
     state.scaleNonIdentity=values.some(value=>value!=="none"&&Math.abs(Number(value)-1)>0.0001);
   }
   if(declarations.zoom!==undefined){
@@ -186,7 +186,7 @@ function applyPrintSheetGeometryDeclarations(state,declarations) {
 export function measureInvoicePrintSheetGeometry(styles) {
   if(!styles||styles.available===false)return null;
   const cssText=stripCssComments(styles.cssText);
-  const printBodies=collectCssBlocks(cssText,/@media\\s+print\\b[^{}]*\\{/gi);
+  const printBodies=collectCssBlocks(cssText,/@media\s+print\b[^{}]*\{/gi);
   const base=createPrintSheetGeometryState();
   const lastPage=createPrintSheetGeometryState();
   printBodies.flatMap(extractSelectorRules).forEach(rule=>{

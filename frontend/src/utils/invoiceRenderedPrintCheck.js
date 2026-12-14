@@ -1269,19 +1269,19 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     const resolve=key=>last[key+"Declared"]?last[key]:base[key];
     return {
       widthDeclared:Boolean(last.widthDeclared||base.widthDeclared),
-      widthPx:resolve("widthPx"),
-      widthRaw:resolve("widthRaw"),
+      widthPx:last.widthDeclared?last.widthPx:base.widthPx,
+      widthRaw:last.widthDeclared?last.widthRaw:base.widthRaw,
       heightDeclared:Boolean(last.heightDeclared||base.heightDeclared),
-      heightPx:resolve("heightPx"),
-      heightRaw:resolve("heightRaw"),
+      heightPx:last.heightDeclared?last.heightPx:base.heightPx,
+      heightRaw:last.heightDeclared?last.heightRaw:base.heightRaw,
       transformDeclared:Boolean(last.transformDeclared||base.transformDeclared),
-      transform:resolve("transform"),
+      transform:last.transformDeclared?last.transform:base.transform,
       transformNonIdentity:Boolean(last.transformDeclared?last.transformNonIdentity:base.transformNonIdentity),
       scaleDeclared:Boolean(last.scaleDeclared||base.scaleDeclared),
-      scale:resolve("scale"),
+      scale:last.scaleDeclared?last.scale:base.scale,
       scaleNonIdentity:Boolean(last.scaleDeclared?last.scaleNonIdentity:base.scaleNonIdentity),
       zoomDeclared:Boolean(last.zoomDeclared||base.zoomDeclared),
-      zoom:resolve("zoom"),
+      zoom:last.zoomDeclared?last.zoom:base.zoom,
       zoomNonIdentity:Boolean(last.zoomDeclared?last.zoomNonIdentity:base.zoomNonIdentity)
     };
   };

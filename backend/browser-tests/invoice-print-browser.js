@@ -1879,6 +1879,16 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         popplerDiagnostics={error:String(error?.message||error).slice(0,500)};
       }
     }
+    if(process.env.GITHUB_ACTIONS==="true"&&process.platform!=="win32"){
+      assert.equal(popplerDiagnostics?.raw?.gujarati,true,
+        "Poppler raw extraction must preserve the exact Gujarati source text in the exported PDF");
+      assert.equal(popplerDiagnostics?.raw?.devanagari,true,
+        "Poppler raw extraction must preserve the exact Devanagari source text in the exported PDF");
+      assert.equal(popplerDiagnostics?.layout?.gujarati,true,
+        "Poppler layout extraction must preserve the exact Gujarati source text in the exported PDF");
+      assert.equal(popplerDiagnostics?.layout?.devanagari,true,
+        "Poppler layout extraction must preserve the exact Devanagari source text in the exported PDF");
+    }
     const scriptDiagnostics={
       extractedGujarati:[...extractedText].filter(character=>character.codePointAt(0)>=0x0A80&&character.codePointAt(0)<=0x0AFF).length,
       extractedDevanagari:[...extractedText].filter(character=>character.codePointAt(0)>=0x0900&&character.codePointAt(0)<=0x097F).length,
@@ -1967,7 +1977,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       devanagari:normalizedPdfText.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण"))
     };
     if(!unicodeExtractionMatches.gujarati||!unicodeExtractionMatches.devanagari){
-      console.warn("[invoice-pdf-unicode-extraction] The PDF renders both Indic scripts, but its extracted text may not preserve their exact combining-mark order. Visual raster audit: "+JSON.stringify(rasterAudit)+"; PDF.js extraction: "+JSON.stringify(scriptDiagnostics)+"; independent Poppler extraction: "+JSON.stringify(popplerDiagnostics));
+      console.info("[invoice-pdfjs-indic-extraction] PDF.js splits some Indic combining-mark runs; the PDF's visual glyphs pass the raster audit and independent Poppler raw/layout text extraction is checked separately: "+JSON.stringify({rasterAudit,scriptDiagnostics,popplerDiagnostics}));
     }
     assert.ok(extractedText.includes("Two hundred thirty six only"),
       "the actual PDF must retain the amount in words");

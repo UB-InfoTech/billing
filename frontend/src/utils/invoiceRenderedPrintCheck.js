@@ -2069,7 +2069,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         addWarning(warnings,{
           id:(frame.sourceMissing?"missing":"incomplete")+
             "-invoice-background-frame-"+pageNumber+"-"+frameIndex,
-          severity:frame.incomplete||frame.required&&frame.sourceMissing?"error":"warning",
+          severity:frame.incomplete||frame.required&&(frame.sourceMissing||frame.unverified)?"error":"warning",
           title:frame.sourceMissing?"The PDF reference background has no source":
             frame.incomplete?"The PDF reference background is still loading":
             "The PDF reference background could not be verified",
@@ -2079,7 +2079,9 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
               :"The imported PDF background on page "+pageNumber+" has no file source. Re-import it if the background is needed for this invoice."
             :frame.incomplete
               ?"The imported PDF background on page "+pageNumber+" is still loading. Recheck the actual print preview before printing."
-              :"The browser could not confirm the PDF viewer contents. Confirm that the reference background is visible in the preview and in the browser's print preview before printing.",
+              :frame.required
+                ?"This saved PDF reference has no print-ready image yet. Open Invoice Design Builder and save the design to prepare its selected page before printing."
+                :"The browser could not confirm the PDF viewer contents. Confirm that the reference background is visible in the preview and in the browser's print preview before printing.",
           pageNumber,
           blockId:"page-background"
         });

@@ -351,17 +351,22 @@ test("confirmed image source failures are errors while pending images remain war
   assert.equal(pendingImage?.severity,"error");
 });
 
-test("PDF background source absence is an error but inaccessible viewer contents remain a warning",()=>{
+test("legacy PDF viewer is print-blocked when its required page cannot be verified",()=>{
   const result=audit([page(1,[1],{
     backgroundFrames:[
-      {sourceMissing:true,incomplete:false,unverified:false},
-      {sourceMissing:false,incomplete:false,unverified:true},
-      {sourceMissing:false,incomplete:true,unverified:false}
+      {required:true,sourceMissing:true,incomplete:false,unverified:false},
+      {required:true,sourceMissing:false,incomplete:false,unverified:true},
+      {required:false,sourceMissing:false,incomplete:false,unverified:true},
+      {required:true,sourceMissing:false,incomplete:true,unverified:false}
     ]
   })]);
-  assert.equal(warning(result,"missing-invoice-background-frame-1-0")?.severity,"warning");
-  assert.equal(warning(result,"incomplete-invoice-background-frame-1-1")?.severity,"warning");
-  assert.equal(warning(result,"incomplete-invoice-background-frame-1-2")?.severity,"error");
+  assert.equal(warning(result,"missing-invoice-background-frame-1-0")?.severity,"error");
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-1")?.severity,"error");
+  assert.match(warning(result,"incomplete-invoice-background-frame-1-1")?.detail||/./,/Open Invoice Design Builder/);
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-2")?.severity,"warning",
+    "optional legacy viewer references must not be mislabeled as broken");
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-3")?.severity,"error");
+  assert.equal(result.hasErrors,true);
 });
 
 

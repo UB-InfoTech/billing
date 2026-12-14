@@ -80,7 +80,9 @@
     .design-item-caption-meta{display:block;flex:0 0 auto;width:auto!important;color:#64748b;font-size:.84em;font-weight:700;letter-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}
     .design-totals{display:flex;flex-direction:column;width:100%;font-size:inherit;line-height:1.16;font-variant-numeric:tabular-nums}
     .design-totals div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 2px;border-bottom:1px solid #e5eaf0;min-width:0}
-    .design-totals div:not(.grand){padding:1px 2px}
+    .design-totals .settlement{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 2px;border-bottom:1px solid #e5eaf0;min-width:0}
+    .design-totals .settlement>span{display:flex;align-items:baseline;justify-content:space-between;gap:4px;flex:1 1 0;min-width:0;white-space:nowrap;color:#5b6b7e;font-weight:600}
+    .design-totals .settlement>span>b{font-weight:750;color:#172335;text-align:right}
     .design-totals div>span{color:#5b6b7e;font-weight:600}
     .design-totals div>b{font-weight:750;text-align:right;white-space:nowrap}
     .design-totals .grand{font-size:1.18em;font-weight:900;color:#173b5e;background:#f0f5fa;border:1px solid #d9e3ed;border-radius:2px;margin:1.5px 0;padding:3px 4px}
@@ -233,8 +235,10 @@
             <% } %>
             <div><span>Round off</span><b>₹ <%= Number(orderFinalRevenueRoundOff||0).toFixed(2) %></b></div>
             <div class="grand"><span>Invoice total</span><b>₹ <%= Number(orderFinalRevenueAfterRoundOff||0).toFixed(2) %></b></div>
-            <div><span>Paid</span><b>₹ <%= Number(orderPaidAmount||0).toFixed(2) %></b></div>
-            <div><span>Due</span><b>₹ <%= Number(dueAmount||0).toFixed(2) %></b></div>
+            <div class="settlement">
+              <span>Paid <b>₹ <%= Number(orderPaidAmount||0).toFixed(2) %></b></span>
+              <span>Due <b>₹ <%= Number(dueAmount||0).toFixed(2) %></b></span>
+            </div>
           </div>
         <% } %>
       </div>

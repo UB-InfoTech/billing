@@ -1,7 +1,7 @@
 const PAGE_SIZES=new Set(["A4","A5","Letter"]);
 const BLOCK_TYPES=new Set(["field","text","items_table","blank_table","totals","logo","divider","shape","image"]);
 const TEMPLATE_KEYS=new Set(["clean","modern","classic","classic-gst","elegant","compact","retail","premium","minimal","textile-wholesale","garment-workshop","retail-counter","fashion-retail","jewellery-premium","electronics-distribution","pharma-distribution","building-materials","professional-services","transport-logistics","food-catering","gst-wholesale","modern-business","executive-minimal","blank","imported","html-import"]);
-const FONT_FAMILIES=new Set(["Arial","Helvetica","Georgia","Times New Roman","Verdana","Tahoma"]);
+const FONT_FAMILIES=new Set(["Arial","Helvetica","Georgia","Times New Roman","Verdana","Tahoma","Noto Sans","Noto Sans Gujarati","Noto Sans Devanagari","Nirmala UI","Shruti"]);
 const FIELD_KEYS=new Set([
   "company_name","company_address","company_gstin","company_phone","company_email",
   "customer_name","customer_address","customer_phone","customer_gstin","customer_state",

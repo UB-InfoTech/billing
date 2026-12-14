@@ -203,7 +203,7 @@ const FIELD_LABELS={
 };
 const BASE_STYLE=`
   html,body{margin:0!important;padding:0!important;width:__PAGE_WIDTH__!important;min-width:__PAGE_WIDTH__!important;background:#fff!important}
-  body{font-family:Arial,Helvetica,sans-serif!important}
+  body{font-family:Arial,Helvetica,"Noto Sans Gujarati","Noto Sans Devanagari","Nirmala UI","Shruti","Noto Sans",sans-serif!important}
   #invoice-import-page{position:relative!important;width:__PAGE_WIDTH__!important;height:__PAGE_HEIGHT__!important;min-height:__PAGE_HEIGHT__!important;max-height:__PAGE_HEIGHT__!important;overflow:hidden!important;background:#fff!important;box-sizing:border-box!important}
   #invoice-import-page *{box-sizing:border-box}
 `;

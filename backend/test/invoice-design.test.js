@@ -1205,3 +1205,27 @@ test("fixed item-table typography uses a separate closing page instead of shrink
  assert.equal(pages[1].closingOnly,true);
  assert.ok(pages[1].blocks.some(block=>block.type==="totals"));
 });
+
+
+test("invoice design preserves safe Gujarati and Devanagari font choices without accepting CSS injection",()=>{
+  const owner="64b000000000000000000001";
+  const supported=["Noto Sans Gujarati","Noto Sans Devanagari","Nirmala UI","Shruti","Noto Sans"];
+  const blocks=supported.map((fontFamily,index)=>({
+    id:"language-font-"+index,type:"text",text:"ગુજરાતી हिन्दी",x:5,y:5+index*8,w:80,h:5,fontSize:10,fontFamily
+  }));
+  const saved=sanitizeInvoiceDesign({
+    enabled:true,activeTemplateId:"language-fonts",
+    templates:[{id:"language-fonts",name:"Language fonts",blocks}]
+  },owner);
+  assert.deepEqual(saved.templates[0].blocks.map(block=>block.fontFamily),supported);
+
+  const unsafe=sanitizeInvoiceDesign({
+    enabled:true,activeTemplateId:"unsafe-font",
+    templates:[{id:"unsafe-font",blocks:[{
+      id:"unsafe-font-family",type:"text",text:"Invoice",x:5,y:5,w:80,h:5,
+      fontFamily:"Arial; color:red"
+    }]}]
+  },owner);
+  assert.equal(unsafe.templates[0].blocks[0].fontFamily,"Arial",
+    "unknown font declarations must fall back to a known safe family");
+});

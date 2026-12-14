@@ -422,7 +422,8 @@ test("Chromium renders every built-in industry template with complete fields, it
           tableVisible:Boolean(table&&table.getBoundingClientRect().width>0&&table.getBoundingClientRect().height>0),
           totalText:sheet.querySelector(".design-totals .grand b")?.textContent?.replace(/\s+/gu," ").trim()||"",
           overflowingText,
-          overflowingTextFragments
+          overflowingTextFragments,
+          fontFallbackStack:getComputedStyle(sheet.querySelector('[data-block-id="company-name"]')||sheet).fontFamily
         };
       });
 
@@ -453,6 +454,8 @@ test("Chromium renders every built-in industry template with complete fields, it
         preset.name+" must not overflow a clipped field or text block");
       assert.deepEqual(rendered.overflowingTextFragments,[],
         preset.name+" must keep every rendered text fragment inside its field bounds in print media");
+      assert.match(rendered.fontFallbackStack,/Noto Sans Gujarati/);
+      assert.match(rendered.fontFallbackStack,/Noto Sans Devanagari/);
 
       const pdf=await page.pdf({
         preferCSSPageSize:true,
@@ -503,6 +506,22 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
         const thead=sheet.querySelector(".design-items thead");
         const title=sheet.querySelector(".design-item-caption-title");
         const meta=sheet.querySelector(".design-item-caption-meta");
+        const overflowingCellFragments=Array.from(sheet.querySelectorAll(".design-items tbody td")).flatMap(cell=>{
+          const bounds=cell.getBoundingClientRect();
+          const content=cell.querySelector(".design-cell-text")||cell;
+          const range=document.createRange();
+          range.selectNodeContents(content);
+          return Array.from(range.getClientRects())
+            .filter(rect=>rect.width>0&&rect.height>0&&(
+              rect.left<bounds.left-1.5||rect.top<bounds.top-1.5||
+              rect.right>bounds.right+1.5||rect.bottom>bounds.bottom+1.5
+            ))
+            .map(rect=>({
+              itemNumber:Number(cell.closest("tr")?.getAttribute("data-item-number"))||null,
+              column:cell.getAttribute("data-column-label")||cell.getAttribute("data-column-key")||"",
+              text:content.textContent.replace(/\\s+/gu," ").trim().slice(0,80)
+            }));
+        });
         return {
           page:Number(sheet.getAttribute("data-page-number")),
           pages:Number(sheet.getAttribute("data-page-total-pages")),
@@ -510,6 +529,7 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
           header:Boolean(thead&&thead.getBoundingClientRect().height>0)&&getComputedStyle(thead).display==="table-header-group",
           caption:[title?.textContent,meta?.textContent].filter(Boolean).join(" "),
           totals:Boolean(sheet.querySelector(".design-totals .grand b")),
+          overflowingCellFragments,
           breakAfter:getComputedStyle(sheet).breakAfter
         };
       }));
@@ -517,6 +537,8 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
       assert.deepEqual(rendered.flatMap(page=>page.rows),items.map((item,index)=>index+1),
         preset.name+" must preserve all rows exactly once and in order");
       assert.ok(rendered.every(page=>page.header),preset.name+" must repeat the item table header");
+      assert.ok(rendered.every(page=>page.overflowingCellFragments.length===0),
+        preset.name+" must keep every multilingual glyph fragment inside its own printed item cell");
       assert.ok(rendered.slice(1).every(page=>/continued/i.test(page.caption)),
         preset.name+" must mark every continuation page");
       assert.ok(rendered.at(-1).totals,preset.name+" must retain invoice totals on the final page");

@@ -9,37 +9,86 @@ const hasInvoiceBackgroundSignature=(buffer,mimeType)=>{
 };
 
 
+const PNG_CRC_TABLE=Uint32Array.from({length:256},(_,index)=>{
+  let value=index;
+  for(let bit=0;bit<8;bit+=1)value=(value>>>1)^((value&1)?0xedb88320:0);
+  return value>>>0;
+});
+
+const getPngDimensions=buffer=>{
+  let offset=8;
+  let width=0,height=0,hasHeader=false,hasImageData=false;
+  while(offset<buffer.length){
+    if(buffer.length-offset<12)return null;
+    const chunkLength=buffer.readUInt32BE(offset);
+    if(chunkLength>buffer.length-offset-12)return null;
+    const chunkType=buffer.toString("ascii",offset+4,offset+8);
+    const dataStart=offset+8;
+    const crcOffset=dataStart+chunkLength;
+    let crc=0xffffffff;
+    for(let index=offset+4;index<crcOffset;index+=1){
+      crc=PNG_CRC_TABLE[(crc^buffer[index])&0xff]^(crc>>>8);
+    }
+    if(((crc^0xffffffff)>>>0)!==buffer.readUInt32BE(crcOffset))return null;
+
+    if(!hasHeader){
+      if(chunkType!=="IHDR"||chunkLength!==13)return null;
+      width=buffer.readUInt32BE(dataStart);
+      height=buffer.readUInt32BE(dataStart+4);
+      if(width<=0||height<=0)return null;
+      hasHeader=true;
+    }else if(chunkType==="IHDR"){
+      return null;
+    }
+    if(chunkType==="IDAT"&&chunkLength>0)hasImageData=true;
+    if(chunkType==="IEND"){
+      if(chunkLength!==0||!hasImageData||crcOffset+4!==buffer.length)return null;
+      return {width,height};
+    }
+    offset=crcOffset+4;
+  }
+  return null;
+};
+
+const getWebpDimensions=buffer=>{
+  if(buffer.length<20||buffer.readUInt32LE(4)!==buffer.length-8)return null;
+  let offset=12,width=0,height=0,hasImageData=false;
+  while(offset+8<=buffer.length){
+    const chunkType=buffer.toString("ascii",offset,offset+4);
+    const chunkLength=buffer.readUInt32LE(offset+4);
+    const dataStart=offset+8;
+    if(chunkLength>buffer.length-dataStart)return null;
+
+    if(chunkType==="VP8X"&&chunkLength>=10){
+      width=1+buffer[dataStart+4]+(buffer[dataStart+5]<<8)+(buffer[dataStart+6]<<16);
+      height=1+buffer[dataStart+7]+(buffer[dataStart+8]<<8)+(buffer[dataStart+9]<<16);
+    }else if(chunkType==="VP8 "&&chunkLength>=10&&
+      buffer[dataStart+3]===0x9d&&buffer[dataStart+4]===0x01&&buffer[dataStart+5]===0x2a){
+      width=buffer.readUInt16LE(dataStart+6)&0x3fff;
+      height=buffer.readUInt16LE(dataStart+8)&0x3fff;
+      hasImageData=width>0&&height>0;
+    }else if(chunkType==="VP8L"&&chunkLength>=5&&buffer[dataStart]===0x2f){
+      width=1+buffer[dataStart+1]+((buffer[dataStart+2]&0x3f)<<8);
+      height=1+((buffer[dataStart+2]>>6)&0x03)+(buffer[dataStart+3]<<2)+((buffer[dataStart+4]&0x0f)<<10);
+      hasImageData=width>0&&height>0;
+    }
+
+    if((chunkType==="VP8 "||chunkType==="VP8L")&&width>0&&height>0)hasImageData=true;
+    offset=dataStart+chunkLength+(chunkLength%2);
+  }
+  return width>0&&height>0&&hasImageData?{width,height}:null;
+};
+
 const getInvoiceBackgroundImageDimensions=(buffer,mimeType)=>{
   if(!Buffer.isBuffer(buffer))return null;
   const type=String(mimeType||"").toLowerCase();
   if(type==="image/png"){
-    if(buffer.length<24||!buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||
-      buffer.readUInt32BE(8)!==13||buffer.subarray(12,16).toString("ascii")!=="IHDR")return null;
-    const width=buffer.readUInt32BE(16);
-    const height=buffer.readUInt32BE(20);
-    return width>0&&height>0?{width,height}:null;
+    if(buffer.length<8||!buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return null;
+    return getPngDimensions(buffer);
   }
-  if(type!=="image/webp"||buffer.length<25||
-    buffer.subarray(0,4).toString("ascii")!=="RIFF"||
-    buffer.subarray(8,12).toString("ascii")!=="WEBP")return null;
-  const chunk=buffer.subarray(12,16).toString("ascii");
-  const chunkLength=buffer.readUInt32LE(16);
-  if(chunkLength>buffer.length-20)return null;
-  if(chunk==="VP8X"&&chunkLength>=10&&buffer.length>=30){
-    const width=1+buffer[24]+(buffer[25]<<8)+(buffer[26]<<16);
-    const height=1+buffer[27]+(buffer[28]<<8)+(buffer[29]<<16);
-    return {width,height};
-  }
-  if(chunk==="VP8 "&&chunkLength>=10&&buffer.length>=30&&
-    buffer[23]===0x9d&&buffer[24]===0x01&&buffer[25]===0x2a){
-    const width=buffer.readUInt16LE(26)&0x3fff;
-    const height=buffer.readUInt16LE(28)&0x3fff;
-    return width>0&&height>0?{width,height}:null;
-  }
-  if(chunk==="VP8L"&&chunkLength>=5&&buffer.length>=25&&buffer[20]===0x2f){
-    const width=1+buffer[21]+((buffer[22]&0x3f)<<8);
-    const height=1+((buffer[22]>>6)&0x03)+(buffer[23]<<2)+((buffer[24]&0x0f)<<10);
-    return {width,height};
+  if(type==="image/webp"&&buffer.subarray(0,4).toString("ascii")==="RIFF"&&
+    buffer.subarray(8,12).toString("ascii")==="WEBP"){
+    return getWebpDimensions(buffer);
   }
   return null;
 };

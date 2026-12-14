@@ -85,6 +85,16 @@ test("invoice print raster dimensions are read safely for PNG and WebP and cappe
   assert.equal(isInvoicePrintImageWithinLimits({width:2700,height:2701}),false);
   assert.equal(getInvoiceBackgroundImageDimensions(Buffer.from("not an image"),"image/png"),null);
   assert.equal(getInvoiceBackgroundImageDimensions(createPngFixture(0,100),"image/png"),null);
+  assert.equal(getInvoiceBackgroundImageDimensions(portrait.subarray(0,33),"image/png"),null,
+    "an incomplete PNG with a valid IHDR must not be accepted as a printable image");
+  const corruptedPng=Buffer.from(portrait);
+  corruptedPng[29]^=1;
+  assert.equal(getInvoiceBackgroundImageDimensions(corruptedPng,"image/png"),null,
+    "PNG chunk CRCs must be validated before trusting the image header");
+  const corruptedWebp=Buffer.from(webp);
+  corruptedWebp.writeUInt32LE(corruptedWebp.length-7,4);
+  assert.equal(getInvoiceBackgroundImageDimensions(corruptedWebp,"image/webp"),null,
+    "WebP RIFF length must match its uploaded byte length");
 });
 
 test("PDF print-page upload accepts only an authenticated owner's original PDF and writes an atomic page sidecar",{

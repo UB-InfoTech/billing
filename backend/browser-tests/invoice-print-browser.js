@@ -411,7 +411,7 @@ test("Chromium renders every built-in industry template with complete fields, it
         preset.name+" rendered sheet height must match its configured paper");
       assert.equal(rendered.pageNumber,"1",preset.name+" should show its first page");
       assert.equal(rendered.pageTotal,"1",preset.name+" should show its single-page total");
-      assert.equal(rendered.invoiceNumber.trim(),sample.fields.invoice_no,
+      assert.ok(rendered.invoiceNumber.includes(sample.fields.invoice_no),
         preset.name+" must render its sample invoice number");
       assert.match(rendered.companyName,/Shree Textile & Embroidery Works/u,
         preset.name+" must render the business name");

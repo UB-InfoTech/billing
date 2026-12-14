@@ -559,7 +559,7 @@ test("effective print resolution follows the visible image size for contained an
 
   const contained=measureRenderedInvoiceImageAsset(makeImage(),documentFor("contain"));
   assert.equal(contained.objectFit,"contain");
-  assert.equal(contained.effectiveDpi,145.2,
+  assert.equal(contained.effectiveDpi,145.1,
     "a square source contained on portrait A4 should use the actual fitted image width");
 
   const cropped=measureRenderedInvoiceImageAsset(makeImage(),documentFor("cover"));

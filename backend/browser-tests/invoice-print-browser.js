@@ -530,3 +530,77 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
     await browser.close();
   }
 });
+
+
+test("Chromium distinguishes a broken optional logo from a successfully loaded print background",{
+  timeout:180000
+},async()=>{
+  const browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    const backgroundSvg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1697" viewBox="0 0 1200 1697"><rect width="1200" height="1697" fill="#f7fafc"/><path d="M0 0H1200V90H0Z" fill="#dce8f2"/></svg>';
+    const backgroundUrl="data:image/svg+xml;base64,"+Buffer.from(backgroundSvg).toString("base64");
+    template.background={type:"image",url:backgroundUrl,visible:true};
+    const items=makeItems(1);
+    const pages=buildInvoiceDesignPages(template,items,{
+      itemColumns:baseConfig.itemColumns,
+      discountRate:0
+    });
+    const invoiceConfig={
+      ...baseConfig,
+      pageSize:template.pageSize,
+      design:{enabled:true,activeTemplateId:template.id,templates:[template]}
+    };
+    const html=await ejs.renderFile(templatePath,{
+      ...locals,
+      profileLogoUrl:"data:image/png;base64,AAAA",
+      subOrders:items,
+      invoiceConfig,
+      invoicePages:pages
+    });
+
+    await page.setContent(html,{waitUntil:"load"});
+    await page.waitForFunction(()=>{
+      const logo=document.querySelector('.design-block[data-block-type="logo"] img');
+      const background=document.querySelector(".design-background");
+      return Boolean(logo&&background&&logo.complete&&background.complete);
+    });
+    const assets=await page.evaluate(()=>{
+      const sheet=document.querySelector(".design-sheet");
+      const logo=sheet.querySelector('.design-block[data-block-type="logo"] img');
+      const background=sheet.querySelector(".design-background");
+      return {
+        logoComplete:logo.complete,
+        logoNaturalWidth:logo.naturalWidth,
+        backgroundComplete:background.complete,
+        backgroundNaturalWidth:background.naturalWidth,
+        backgroundNaturalHeight:background.naturalHeight,
+        backgroundZIndex:getComputedStyle(background).zIndex,
+        contentZIndex:getComputedStyle(sheet.querySelector(".design-content-area")).zIndex,
+        backgroundCoversSheet:Math.abs(background.getBoundingClientRect().width-sheet.getBoundingClientRect().width)<1&&
+          Math.abs(background.getBoundingClientRect().height-sheet.getBoundingClientRect().height)<1
+      };
+    });
+    assert.equal(assets.logoComplete,true,"a failed optional logo request should settle before print");
+    assert.equal(assets.logoNaturalWidth,0,"the deliberately broken logo must be detectable as a broken image");
+    assert.equal(assets.backgroundComplete,true,"the background image should finish loading");
+    assert.ok(assets.backgroundNaturalWidth>0&&assets.backgroundNaturalHeight>0,
+      "the background should expose real decoded image dimensions");
+    assert.equal(assets.backgroundZIndex,"0","the background must stay behind invoice content");
+    assert.equal(assets.contentZIndex,"1","invoice content must remain above the background");
+    assert.equal(assets.backgroundCoversSheet,true,"the background should cover the complete physical page");
+
+    await page.emulateMedia({media:"print"});
+    const pdf=await page.pdf({
+      preferCSSPageSize:true,
+      printBackground:true,
+      displayHeaderFooter:false
+    });
+    assert.equal(countPdfPages(pdf),1,"a broken optional logo must not create a blank or extra PDF page");
+    assert.ok(readFirstMediaBox(pdf),"the PDF must retain its configured paper dimensions");
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});

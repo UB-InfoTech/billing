@@ -1247,6 +1247,76 @@ function expectedPageDimensions(pageSize,orientation){
   return {widthMm,heightMm,widthPx:widthMm*96/25.4,heightPx:heightMm*96/25.4};
 }
 
+export function buildSafeInvoicePrintGeometryFixPlan(measurements={},expectedPage={}) {
+  const pages=Array.isArray(measurements.pages)?measurements.pages:[];
+  const expected=expectedPageDimensions(expectedPage.pageSize,expectedPage.orientation||"portrait");
+  const geometry=measurements.printSheetGeometry;
+  if(!pages.length||!expected||!geometry?.hasPrintRules||!geometry?.base){
+    return {safe:false,reason:"missing-measurements"};
+  }
+  const firstWidth=Number(pages[0]?.width);
+  const firstHeight=Number(pages[0]?.height);
+  if(!(firstWidth>0&&firstHeight>0))return {safe:false,reason:"unmeasured-preview"};
+  const expectedToleranceWidth=Math.max(2,expected.widthPx*0.015);
+  const expectedToleranceHeight=Math.max(2,expected.heightPx*0.015);
+  if(Math.abs(firstWidth-expected.widthPx)>expectedToleranceWidth||
+    Math.abs(firstHeight-expected.heightPx)>expectedToleranceHeight){
+    return {safe:false,reason:"preview-does-not-match-paper"};
+  }
+  let hasSizeMismatch=false;
+  for(const page of pages){
+    const width=Number(page?.width),height=Number(page?.height);
+    if(!(width>0&&height>0)||
+      Math.abs(width-firstWidth)>Math.max(2,firstWidth*0.01)||
+      Math.abs(height-firstHeight)>Math.max(2,firstHeight*0.01)){
+      return {safe:false,reason:"inconsistent-preview-pages"};
+    }
+    const pageGeometry=page?.isLastPage===true?geometry.lastPage||{}:geometry.base;
+    if(["transform","scale","zoom"].some(key=>
+      pageGeometry[key+"Declared"]&&pageGeometry[key+"NonIdentity"]===true
+    )){
+      return {safe:false,reason:"print-transform-cannot-be-normalized"};
+    }
+    for(const dimension of ["width","height"]){
+      if(!pageGeometry[dimension+"Declared"])continue;
+      const printValue=Number(pageGeometry[dimension+"Px"]);
+      if(!Number.isFinite(printValue)||printValue<=0){
+        return {safe:false,reason:"unmeasurable-print-dimensions"};
+      }
+      const previewValue=dimension==="width"?width:height;
+      if(Math.abs(printValue-previewValue)>Math.max(2,previewValue*0.01)){
+        hasSizeMismatch=true;
+      }
+    }
+  }
+  if(!hasSizeMismatch)return {safe:false,reason:"no-calculable-size-mismatch"};
+  return {
+    safe:true,
+    widthPx:Number(firstWidth.toFixed(2)),
+    heightPx:Number(firstHeight.toFixed(2)),
+    pageCount:pages.length
+  };
+}
+
+export function applySafeInvoicePrintGeometryFix(documentRef,measurements={},expectedPage={}) {
+  const plan=buildSafeInvoicePrintGeometryFixPlan(measurements,expectedPage);
+  if(!plan.safe)return {...plan,applied:false};
+  if(!documentRef?.head||typeof documentRef.createElement!=="function"){
+    return {safe:false,applied:false,reason:"preview-document-unavailable"};
+  }
+  let style=documentRef.querySelector?.('style[data-invoice-safe-print-geometry-fix]')||null;
+  if(!style){
+    style=documentRef.createElement("style");
+    style.setAttribute("data-invoice-safe-print-geometry-fix","true");
+    documentRef.head.appendChild(style);
+  }
+  const width=plan.widthPx+"px";
+  const height=plan.heightPx+"px";
+  style.textContent="@media print{.design-sheet{width:"+width+"!important;height:"+height+
+    "!important}.design-sheet.is-last-page{width:"+width+"!important;height:"+height+"!important}}";
+  return {...plan,applied:true};
+}
+
 export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const pages=Array.isArray(measurements.pages)?measurements.pages:[];
   const warnings=[];

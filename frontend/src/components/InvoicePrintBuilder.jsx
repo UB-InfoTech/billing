@@ -6,7 +6,7 @@ import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
 import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js";
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry,getInvoicePrintableAreaInset,isInvoiceBlockWithinPrintableArea} from "../utils/invoicePrintFit.js";
-import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics} from "../utils/invoiceRenderedPrintCheck.js";
+import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix} from "../utils/invoiceRenderedPrintCheck.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
@@ -698,7 +698,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
             " did not finish decoding within "+assetReadiness.timeoutMs+" ms. Printing is paused until invoice images finish decoding. Wait and recheck the actual print preview."
         });
       }
-      setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error"),measurementPages:measurements.pages});
+      setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error"),measurementPages:measurements.pages,printSheetGeometry:measurements.printSheetGeometry});
       setPrintPreviewReady(true);
     }catch{
       if(!isCurrentCheck())return;
@@ -4022,6 +4022,13 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                         const canReduceText=issueBlock&&issueBlock.visible!==false&&["field","text","totals","blank_table"].includes(issue.blockType)&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
                         const canOptimizeColumn=Boolean(issueBlock&&issueBlock.type==="items_table"&&issue.title==="An invoice item row is taller than planned"&&issue.columnKey&&issue.actualLines>issue.estimatedLines&&buildInvoiceColumnOptimizationPreview(issueBlock,issue,previewColumns));
                         const canRecheckFonts=issue.id==="invoice-fonts-still-loading";
+                        const printGeometryFixPlan=issue.id?.startsWith("print-preview-dimension-mismatch-")
+                          ?buildSafeInvoicePrintGeometryFixPlan({
+                            pages:printPreviewAudit.measurementPages,
+                            printSheetGeometry:printPreviewAudit.printSheetGeometry
+                          },{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation})
+                          :null;
+                        const canFixPrintGeometry=Boolean(printGeometryFixPlan?.safe);
                         return <li key={issue.id||index} className={issue.severity==="error"?"is-error":"is-warning"}>
                           <div className="invoice-builder-rendered-finding-meta">
                             <span className={issue.severity==="error"?"is-error":"is-warning"}>{issue.severity==="error"?"Critical":"Warning"}</span>
@@ -4034,6 +4041,22 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                             {issue.overlappingBlockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.overlappingBlockId);closeActualPrintPreview();}}><i className="bi bi-layers me-1"/>Edit overlapping element</button>}
                             {canReduceText&&<button type="button" className="btn btn-outline-primary" onClick={()=>{const result=reduceInvoiceBlockFontSize(activeTemplate.blocks,issue.blockId,1);if(result.changed){updateActive({blocks:result.blocks});selectSingleBlock(issue.blockId);closeActualPrintPreview();setMessage("Text size reduced by up to 1 pt. Reopen Actual print to check the result. Use Undo to restore the previous size.");}}}><i className="bi bi-type me-1"/>Reduce text by up to 1 pt</button>}
                             {canOptimizeColumn&&<button type="button" className="btn btn-outline-primary" onClick={()=>openColumnOptimizationPreview(issue)}><i className="bi bi-layout-three-columns me-1"/>Compare column widths</button>}
+                            {canFixPrintGeometry&&<button type="button" className="btn btn-outline-primary" onClick={()=>{
+                              const frame=printPreviewFrameRef.current;
+                              const previewDocument=frame?.contentDocument;
+                              const measurements=measureRenderedInvoiceDocument(previewDocument);
+                              const result=applySafeInvoicePrintGeometryFix(previewDocument,measurements,{
+                                pageSize:activeTemplate.pageSize,
+                                orientation:activeTemplate.orientation
+                              });
+                              if(!result.applied){
+                                setPrintPreviewError("The print size could not be corrected safely. The invoice preview or print transform no longer matches the checked layout.");
+                                return;
+                              }
+                              setPrintPreviewError("");
+                              setPrintPreviewReady(false);
+                              void handleActualPreviewLoad({currentTarget:frame});
+                            }} disabled={!printPreviewReady}><i className="bi bi-rulers me-1"/>Match print size to preview</button>}
                             {canRecheckFonts&&<button type="button" className="btn btn-outline-primary" onClick={recheckActualPrintPreview} disabled={!printPreviewReady}><i className="bi bi-arrow-repeat me-1"/>Wait and recheck</button>}
                           </div>
                         </li>;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects} from "./invoiceRenderedPrintCheck.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix} from "./invoiceRenderedPrintCheck.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
   pageNumber,
@@ -140,4 +140,63 @@ test("a visible logo placeholder without an image is reported before printing",(
     blocks:[{id:"business-logo",type:"logo",visible:true,images:[],rows:[]}]
   })]);
   assert.ok(warning(result,"missing-invoice-logo-1-business-logo"));
+});
+
+
+test("print dimensions can be safely corrected only when preview already matches the selected paper",()=>{
+  const measurements={
+    pages:[
+      {pageNumber:1,width:794,height:1123,isLastPage:false},
+      {pageNumber:2,width:794,height:1123,isLastPage:true}
+    ],
+    printSheetGeometry:{
+      available:true,hasPrintRules:true,
+      base:{widthDeclared:true,widthPx:775,heightDeclared:true,heightPx:1123,
+        transformDeclared:false,scaleDeclared:false,zoomDeclared:false},
+      lastPage:{}
+    }
+  };
+  const plan=buildSafeInvoicePrintGeometryFixPlan(measurements,{pageSize:"A4",orientation:"portrait"});
+  assert.equal(plan.safe,true);
+  assert.equal(plan.widthPx,794);
+  assert.equal(plan.heightPx,1123);
+  assert.equal(plan.pageCount,2);
+
+  const wrongPaper=buildSafeInvoicePrintGeometryFixPlan({
+    ...measurements,pages:measurements.pages.map(page=>({...page,width:720}))
+  },{pageSize:"A4",orientation:"portrait"});
+  assert.equal(wrongPaper.safe,false);
+  assert.equal(wrongPaper.reason,"preview-does-not-match-paper");
+
+  const transformed=buildSafeInvoicePrintGeometryFixPlan({
+    ...measurements,
+    printSheetGeometry:{
+      ...measurements.printSheetGeometry,
+      base:{...measurements.printSheetGeometry.base,transformDeclared:true,transformNonIdentity:true}
+    }
+  },{pageSize:"A4",orientation:"portrait"});
+  assert.equal(transformed.safe,false);
+  assert.equal(transformed.reason,"print-transform-cannot-be-normalized");
+});
+
+test("safe print geometry fix changes only the preview print stylesheet",()=>{
+  const appended=[];
+  const documentRef={
+    head:{appendChild:style=>appended.push(style)},
+    createElement:tag=>({tagName:tag,setAttribute(name,value){this[name]=value;},textContent:""}),
+    querySelector:()=>null
+  };
+  const result=applySafeInvoicePrintGeometryFix(documentRef,{
+    pages:[{pageNumber:1,width:794,height:1123,isLastPage:true}],
+    printSheetGeometry:{
+      available:true,hasPrintRules:true,
+      base:{widthDeclared:true,widthPx:775,heightDeclared:true,heightPx:1123,
+        transformDeclared:false,scaleDeclared:false,zoomDeclared:false},
+      lastPage:{}
+    }
+  },{pageSize:"A4",orientation:"portrait"});
+  assert.equal(result.applied,true);
+  assert.equal(appended.length,1);
+  assert.match(appended[0].textContent,/width:794px!important/);
+  assert.match(appended[0].textContent,/height:1123px!important/);
 });

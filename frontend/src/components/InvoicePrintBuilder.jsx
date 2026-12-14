@@ -45,15 +45,44 @@ async function fetchSavedInvoiceBackgroundFile(background,name="Invoice referenc
   return new File([blob],safeName+"."+extension,{type:mimeType});
 }
 
+async function discardInvoiceBackgroundResource(backgroundUrl){
+  if(!backgroundUrl)return;
+  try{
+    await axios.post(API+"/api/invoice-config/background-discard",{backgroundUrl},auth());
+  }catch(error){
+    if(error.response?.status!==409){
+      console.warn("Unable to remove an unused invoice background:",error.response?.data?.message||error.message);
+    }
+  }
+}
+
+async function discardInvoicePdfPrintBackground(backgroundUrl,pageNumber,preferredUrl=""){
+  const preferred=String(preferredUrl||"");
+  if(preferred){
+    await discardInvoiceBackgroundResource(preferred);
+    return;
+  }
+  const base=String(backgroundUrl||"").replace(/\.pdf$/i,"-p"+Math.max(1,Math.floor(Number(pageNumber)||1))+"-print");
+  if(!base||base===backgroundUrl)return;
+  await Promise.all([base+".webp",base+".png"].map(discardInvoiceBackgroundResource));
+}
+
 async function uploadPdfPrintBackgroundImage(rendered,backgroundUrl){
   const form=new FormData();
   form.append("backgroundUrl",String(backgroundUrl||""));
   form.append("pageNumber",String(rendered.pageNumber));
   form.append("preview",rendered.file,rendered.file.name);
-  const response=await axios.post(API+"/api/invoice-config/background-preview",form,auth());
+  let response;
+  try{
+    response=await axios.post(API+"/api/invoice-config/background-preview",form,auth());
+  }catch(error){
+    await discardInvoicePdfPrintBackground(backgroundUrl,rendered.pageNumber);
+    throw error;
+  }
   const result=response.data||{};
   const expectedBase=String(backgroundUrl||"").replace(/\.pdf$/i,"-p"+rendered.pageNumber+"-print");
   if(![expectedBase+".webp",expectedBase+".png"].includes(String(result.url||""))){
+    await discardInvoicePdfPrintBackground(backgroundUrl,rendered.pageNumber,result.url);
     throw new Error("The print-ready PDF page could not be saved for this business.");
   }
   return {...rendered,url:result.url};
@@ -2017,7 +2046,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     if(!acceptedType){setError("Choose a PDF, JPG, PNG or WebP invoice design.");if(importRef.current)importRef.current.value="";return;}
     if(Number(file.size)>12*1024*1024){setError("This file is larger than 12 MB. Please choose a smaller invoice design.");if(importRef.current)importRef.current.value="";return;}
     printBackgroundRequestRef.current+=1;
-    referenceScanRequestRef.current+=1;
+    const importRequestId=++referenceScanRequestRef.current;
     setError("");
     setMessage("");
     setLayoutScan(null);
@@ -2033,12 +2062,18 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     setOcrProgress({stage:"",progress:0});
     setUploading(true);
     let uploadedBackground=null;
+    let uploadedPrintImageUrl="";
     try{
       const data=new FormData();
       data.append("background",file);
       const response=await axios.post(API+"/api/invoice-config/background",data,auth());
       const background=response.data||{};
       uploadedBackground=background;
+      if(importRequestId!==referenceScanRequestRef.current){
+        await discardInvoiceBackgroundResource(background.url);
+        uploadedBackground=null;
+        return;
+      }
       setImportedFile(file);
       setImportedFileUrl(background.url||"");
       setOcrView("suggested");
@@ -2068,6 +2103,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       }catch(error){
         scanError=error.message||"This file could not be scanned automatically. Guided field placement is still available.";
       }
+      if(importRequestId!==referenceScanRequestRef.current){
+        await discardInvoiceBackgroundResource(background.url);
+        uploadedBackground=null;
+        return;
+      }
       const pageCount=Math.max(1,Math.min(9999,Math.floor(Number(scan?.pageCount)||1)));
       let pageNumber=Math.max(1,Math.min(pageCount,Math.floor(Number(scan?.pageNumber)||1)));
       let resolvedPageCount=pageCount;
@@ -2079,6 +2119,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
             "This PDF page could not be prepared for printing. Try a different PDF or export a fresh copy.");
         }
         const printImage=await uploadPdfPrintBackgroundImage(preparedPrintImage,background.url);
+        uploadedPrintImageUrl=printImage.url;
+        if(importRequestId!==referenceScanRequestRef.current){
+          await discardInvoiceBackgroundResource(printImage.url);
+          uploadedPrintImageUrl="";
+          await discardInvoiceBackgroundResource(background.url);
+          uploadedBackground=null;
+          return;
+        }
         pageNumber=printImage.pageNumber;
         resolvedPageCount=printImage.pageCount;
         pageCountKnown=true;
@@ -2108,6 +2156,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         }
       });
       uploadedBackground=null;
+      uploadedPrintImageUrl="";
       setReferencePageCount(resolvedPageCount);
       setReferencePageCountKnown(pageCountKnown);
       setReferencePageInput(String(pageNumber));
@@ -2132,20 +2181,21 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
           :"Your new reference is imported. Existing fields were kept in place and their extra labels hidden; review their positions.");
       }
     }catch(uploadError){
-      if(uploadedBackground?.url){
-        try{
-          await axios.post(API+"/api/invoice-config/background-discard",{
-            backgroundUrl:uploadedBackground.url
-          },auth());
-        }catch(cleanupError){
-          console.warn("Unable to remove the failed invoice reference upload:",cleanupError?.message||cleanupError);
-        }
+      if(uploadedPrintImageUrl){
+        await discardInvoiceBackgroundResource(uploadedPrintImageUrl);
       }
-      setError(uploadError.response?.data?.message||"Unable to import this design. Use a PDF, JPG, PNG or WebP file up to 12 MB.");
+      if(uploadedBackground?.url){
+        await discardInvoiceBackgroundResource(uploadedBackground.url);
+      }
+      if(importRequestId===referenceScanRequestRef.current){
+        setError(uploadError.response?.data?.message||"Unable to import this design. Use a PDF, JPG, PNG or WebP file up to 12 MB.");
+      }
     }finally{
-      setUploading(false);
-      setLayoutScanLoading(false);
-      if(importRef.current)importRef.current.value="";
+      if(importRequestId===referenceScanRequestRef.current){
+        setUploading(false);
+        setLayoutScanLoading(false);
+        if(importRef.current)importRef.current.value="";
+      }
     }
   };
 
@@ -2171,6 +2221,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     setOcrScan(null);
     setOcrError("");
     setHighlightedOcrLineId("");
+    let uploadedPrintImageUrl="";
     try{
       const file=await loadImportedReferenceFile();
       if(requestId!==referenceScanRequestRef.current)return;
@@ -2180,7 +2231,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       const pageCount=Math.max(1,Math.min(9999,Math.floor(Number(scan.pageCount)||1)));
       const pageNumber=Math.max(1,Math.min(pageCount,Math.floor(Number(scan.pageNumber)||requestedPage)));
       const printImage=await uploadPdfPrintBackgroundImage(prepared.printImage,activeTemplate.background.url);
-      if(requestId!==referenceScanRequestRef.current)return;
+      uploadedPrintImageUrl=printImage.url;
+      if(requestId!==referenceScanRequestRef.current){
+        await discardInvoiceBackgroundResource(printImage.url);
+        uploadedPrintImageUrl="";
+        return;
+      }
       updateActive({
         background:{
           ...activeTemplate.background,
@@ -2190,6 +2246,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
           printImageUrl:printImage.url
         }
       });
+      uploadedPrintImageUrl="";
       const resolvedPageNumber=printImage.pageNumber||pageNumber;
       const resolvedPageCount=printImage.pageCount||pageCount;
       setReferencePageCount(resolvedPageCount);
@@ -2205,6 +2262,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         ?"Likely item-table area found. "+pageScope+" Apply the suggested layout and review the editable fields."
         :"No clear item-table grid was found. "+pageScope+" Use the standard layout or guided field placement.");
     }catch(scanError){
+      if(uploadedPrintImageUrl){
+        await discardInvoiceBackgroundResource(uploadedPrintImageUrl);
+      }
       if(requestId===referenceScanRequestRef.current){
         setLayoutScanError(scanError.response?.data?.message||scanError.message||"This PDF page could not be scanned. The locked original remains available.");
       }
@@ -2226,7 +2286,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         const file=await fetchSavedInvoiceBackgroundFile(background,activeTemplate.name);
         if(!active||requestId!==printBackgroundRequestRef.current)return;
         const preview=await createPdfPrintBackgroundImage(file,pageNumber,url);
-        if(!active||requestId!==printBackgroundRequestRef.current)return;
+        if(!active||requestId!==printBackgroundRequestRef.current){
+          await discardInvoiceBackgroundResource(preview.url);
+          return;
+        }
         updateActiveRef.current?.({
           background:{
             ...background,

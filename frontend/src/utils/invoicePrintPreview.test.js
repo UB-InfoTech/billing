@@ -150,3 +150,41 @@ test("saved, reset and discarded invoice designs clean up only unreferenced back
     resetHandler.indexOf("discardUnusedInvoiceDesignBackgroundResources(previousSavedDesign,resetConfig?.design)"),
     "reset should clean previous design resources only after the default configuration is stored");
 });
+
+
+test("superseded invoice PDF imports and page selections discard uncommitted print sidecars",()=>{
+  const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+  const uploadStart=builder.indexOf("const handleUpload=async file=>{");
+  const uploadEnd=builder.indexOf("const applyReferencePageSelection=async()=>{",uploadStart);
+  const upload=builder.slice(uploadStart,uploadEnd);
+  assert.ok(upload.includes("const importRequestId=++referenceScanRequestRef.current;"));
+  assert.ok(upload.includes("if(importRequestId!==referenceScanRequestRef.current){"),
+    "a newer import must invalidate the previous import before it changes the design");
+  const importSidecarUpload=upload.indexOf("const printImage=await uploadPdfPrintBackgroundImage(preparedPrintImage,background.url)");
+  const importStaleCheck=upload.indexOf("if(importRequestId!==referenceScanRequestRef.current){",importSidecarUpload);
+  const importDiscard=upload.indexOf("await discardInvoiceBackgroundResource(printImage.url)",importStaleCheck);
+  const importDesignUpdate=upload.indexOf("updateActive({",importSidecarUpload);
+  assert.ok(importSidecarUpload>=0&&importStaleCheck>importSidecarUpload
+    &&importDiscard>importStaleCheck&&importDesignUpdate>importDiscard,
+    "a superseded import must discard its new page image before changing the active design");
+  assert.ok(upload.includes("if(importRequestId===referenceScanRequestRef.current){"),
+    "an old import must not clear the loading state or error message of the newest import");
+
+  const selectionStart=builder.indexOf("const applyReferencePageSelection=async()=>{");
+  const selectionEnd=builder.indexOf("useEffect(()=>{",selectionStart);
+  const selection=builder.slice(selectionStart,selectionEnd);
+  const selectionUpload=selection.indexOf("const printImage=await uploadPdfPrintBackgroundImage(prepared.printImage,activeTemplate.background.url)");
+  const selectionStale=selection.indexOf("if(requestId!==referenceScanRequestRef.current){",selectionUpload);
+  const selectionDiscard=selection.indexOf("await discardInvoiceBackgroundResource(printImage.url)",selectionStale);
+  const selectionCommit=selection.indexOf("updateActive({",selectionUpload);
+  assert.ok(selectionUpload>=0&&selectionStale>selectionUpload
+    &&selectionDiscard>selectionStale&&selectionCommit>selectionDiscard,
+    "a cancelled page selection must discard its uncommitted image before updating the template");
+  assert.ok(selection.includes("uploadedPrintImageUrl="";"),
+    "a page image becomes draft-owned only after the active template accepts it");
+  const migrationStart=builder.indexOf("const prepareSavedPdfPage=async()=>{");
+  const migrationEnd=builder.indexOf("prepareSavedPdfPage();",migrationStart);
+  const migration=builder.slice(migrationStart,migrationEnd);
+  assert.ok(migration.includes("await discardInvoiceBackgroundResource(preview.url)"),
+    "an old saved-PDF repair must not leave an orphaned raster after its template changes");
+});

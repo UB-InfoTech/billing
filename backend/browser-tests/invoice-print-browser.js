@@ -399,7 +399,7 @@ test("Chromium renders every built-in industry template with complete fields, it
             ))
             .map(rect=>({
               blockId:block.getAttribute("data-block-id"),
-              text:block.textContent.replace(/\\s+/gu," ").trim().slice(0,90),
+              text:block.textContent.replace(/\s+/gu," ").trim().slice(0,90),
               left:Number((rect.left-bounds.left).toFixed(2)),
               top:Number((rect.top-bounds.top).toFixed(2)),
               right:Number((rect.right-bounds.right).toFixed(2)),

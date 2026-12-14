@@ -2062,8 +2062,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       let pageCountKnown=background.type==="pdf"&&Boolean(scan?.pageCount);
       let printImageUrl="";
       if(background.type==="pdf"){
-        const rendered=preparedPrintImage||await renderInvoicePdfPageImage(file,pageNumber);
-        const printImage=await uploadPdfPrintBackgroundImage(rendered,background.url);
+        if(!preparedPrintImage){
+          throw new Error(scanError||
+            "This PDF page could not be prepared for printing. Try a different PDF or export a fresh copy.");
+        }
+        const printImage=await uploadPdfPrintBackgroundImage(preparedPrintImage,background.url);
         pageNumber=printImage.pageNumber;
         resolvedPageCount=printImage.pageCount;
         pageCountKnown=true;

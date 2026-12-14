@@ -98,6 +98,69 @@ test("invoice print raster dimensions are read safely for PNG and WebP and cappe
     "WebP RIFF length must match its uploaded byte length");
 });
 
+
+test("original invoice image uploads validate dimensions before keeping the reference file",{
+  timeout:30000
+},async t=>{
+  const previousSecret=process.env.JWT_SECRET;
+  const secret=previousSecret||"invoice-background-image-upload-test-secret";
+  const ownerId=crypto.randomBytes(12).toString("hex");
+  const uploadedPaths=[];
+  process.env.JWT_SECRET=secret;
+
+  const app=express();
+  app.use("/api/invoice-config",invoiceConfigRoutes);
+  const server=http.createServer(app);
+  await new Promise((resolve,reject)=>{
+    server.once("error",reject);
+    server.listen(0,"127.0.0.1",resolve);
+  });
+  const address=server.address();
+  const token=jwt.sign({user:{id:ownerId}},secret,{expiresIn:"5m"});
+  const request=async bytes=>{
+    const form=new FormData();
+    form.append("background",new Blob([bytes],{type:"image/jpeg"}),"invoice-reference.jpg");
+    const response=await fetch("http://127.0.0.1:"+address.port+"/api/invoice-config/background",{
+      method:"POST",
+      headers:{"x-auth-token":token},
+      body:form
+    });
+    const data=await response.json();
+    if(data.url)uploadedPaths.push(path.join(backgroundDirectory,path.basename(data.url)));
+    return {response,data};
+  };
+
+  t.after(async()=>{
+    await new Promise(resolve=>server.close(resolve));
+    await Promise.all(uploadedPaths.map(file=>fs.promises.unlink(file).catch(()=>{})));
+    if(previousSecret===undefined)delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET=previousSecret;
+  });
+
+  const accepted=await request(createJpegFixture(4960,7016));
+  assert.equal(accepted.response.status,201,
+    "a standard A4 reference at 600 DPI must remain usable");
+  assert.equal(accepted.data.type,"image");
+  assert.ok(fs.existsSync(uploadedPaths[0]),
+    "a validated original reference should remain available to the builder");
+
+  const oversized=await request(createJpegFixture(10001,1000));
+  assert.equal(oversized.response.status,400,
+    "an image with an excessive long edge must be rejected before browser decoding");
+  assert.match(oversized.data.message,/too large to process safely/i);
+
+  const incomplete=await request(createJpegFixture(1600,1200).subarray(0,24));
+  assert.equal(incomplete.response.status,400,
+    "a truncated JPEG that only contains an image header must not be stored");
+  assert.match(incomplete.data.message,/incomplete or has invalid dimensions/i);
+
+  const ownerFiles=(await fs.promises.readdir(backgroundDirectory))
+    .filter(name=>name.startsWith(ownerId+"-"));
+  assert.deepEqual(ownerFiles,[
+    path.basename(uploadedPaths[0])
+  ],"rejected images must be deleted, while the accepted reference remains intact");
+});
+
 test("PDF print-page upload accepts only an authenticated owner's original PDF and writes an atomic page sidecar",{
   timeout:60000
 },async t=>{

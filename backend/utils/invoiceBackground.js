@@ -79,9 +79,52 @@ const getWebpDimensions=buffer=>{
   return width>0&&height>0&&hasImageData?{width,height}:null;
 };
 
+
+const JPEG_FRAME_MARKERS=new Set([
+  0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,
+  0xc9,0xca,0xcb,0xcd,0xce,0xcf
+]);
+
+const getJpegDimensions=buffer=>{
+  if(buffer.length<12||buffer[0]!==0xff||buffer[1]!==0xd8||
+    buffer[buffer.length-2]!==0xff||buffer[buffer.length-1]!==0xd9)return null;
+  let offset=2;
+  let dimensions=null;
+  while(offset<buffer.length-2){
+    if(buffer[offset]!==0xff)return null;
+    while(offset<buffer.length&&buffer[offset]===0xff)offset+=1;
+    if(offset>=buffer.length)return null;
+    const marker=buffer[offset++];
+    if(marker===0x00||marker===0xd9)return null;
+    if(marker===0xda){
+      if(offset+2>buffer.length)return null;
+      const scanLength=buffer.readUInt16BE(offset);
+      if(scanLength<6||offset+scanLength>buffer.length-2)return null;
+      return dimensions;
+    }
+    if(marker===0xd8||marker===0x01||(marker>=0xd0&&marker<=0xd7))continue;
+    if(offset+2>buffer.length)return null;
+    const segmentLength=buffer.readUInt16BE(offset);
+    if(segmentLength<2||offset+segmentLength>buffer.length)return null;
+    if(JPEG_FRAME_MARKERS.has(marker)){
+      if(segmentLength<8)return null;
+      const componentCount=buffer[offset+7];
+      if(componentCount<1||segmentLength<8+componentCount*3)return null;
+      const height=buffer.readUInt16BE(offset+3);
+      const width=buffer.readUInt16BE(offset+5);
+      if(width<=0||height<=0)return null;
+      if(dimensions&&(dimensions.width!==width||dimensions.height!==height))return null;
+      dimensions={width,height};
+    }
+    offset+=segmentLength;
+  }
+  return null;
+};
+
 const getInvoiceBackgroundImageDimensions=(buffer,mimeType)=>{
   if(!Buffer.isBuffer(buffer))return null;
   const type=String(mimeType||"").toLowerCase();
+  if(type==="image/jpeg")return getJpegDimensions(buffer);
   if(type==="image/png"){
     if(buffer.length<8||!buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return null;
     return getPngDimensions(buffer);
@@ -93,6 +136,15 @@ const getInvoiceBackgroundImageDimensions=(buffer,mimeType)=>{
   return null;
 };
 
+const isInvoiceBackgroundImageWithinLimits=dimensions=>{
+  const width=Number(dimensions?.width);
+  const height=Number(dimensions?.height);
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0)return false;
+  const longEdge=Math.max(width,height);
+  const shortEdge=Math.min(width,height);
+  return longEdge<=10000&&shortEdge<=8000&&width*height<=50_000_000;
+};
+
 const isInvoicePrintImageWithinLimits=dimensions=>{
   const width=Number(dimensions?.width);
   const height=Number(dimensions?.height);
@@ -102,5 +154,5 @@ const isInvoicePrintImageWithinLimits=dimensions=>{
   return longEdge<=3600&&shortEdge<=2600&&width*height<=3600*2600;
 };
 
-module.exports={hasInvoiceBackgroundSignature,getInvoiceBackgroundImageDimensions,isInvoicePrintImageWithinLimits};
+module.exports={hasInvoiceBackgroundSignature,getInvoiceBackgroundImageDimensions,isInvoiceBackgroundImageWithinLimits,isInvoicePrintImageWithinLimits};
 

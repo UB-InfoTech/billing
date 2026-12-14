@@ -14,6 +14,7 @@ const {getSafeUploadExtension}=require("../utils/uploadFileTypes");
 const {
   hasInvoiceBackgroundSignature,
   getInvoiceBackgroundImageDimensions,
+  isInvoiceBackgroundImageWithinLimits,
   isInvoicePrintImageWithinLimits
 }=require("../utils/invoiceBackground");
 const {createDefaultInvoiceDesign,sanitizeInvoiceDesign}=require("../utils/invoiceDesign");
@@ -81,15 +82,26 @@ const receiveBackground=(req,res,next)=>{
     }
     if(!req.file)return res.status(400).json({message:"Choose a PDF or image first."});
     let valid=false;
+    let validationMessage="This file does not match a supported PDF or image format.";
     try{
       const buffer=await fs.promises.readFile(req.file.path);
       valid=hasInvoiceBackgroundSignature(buffer,req.file.mimetype);
+      if(valid&&String(req.file.mimetype||"").toLowerCase().startsWith("image/")){
+        const dimensions=getInvoiceBackgroundImageDimensions(buffer,req.file.mimetype);
+        if(!dimensions){
+          valid=false;
+          validationMessage="This image is incomplete or has invalid dimensions. Choose a different file.";
+        }else if(!isInvoiceBackgroundImageWithinLimits(dimensions)){
+          valid=false;
+          validationMessage="This image is too large to process safely. Use an image up to 10,000 pixels on its long edge and 50 megapixels.";
+        }
+      }
     }catch(readError){
       console.warn("Unable to verify invoice background:",readError.message);
     }
     if(!valid){
       await fs.promises.unlink(req.file.path).catch(()=>{});
-      return res.status(400).json({message:"This file does not match a supported PDF or image format."});
+      return res.status(400).json({message:validationMessage});
     }
     return next();
   });

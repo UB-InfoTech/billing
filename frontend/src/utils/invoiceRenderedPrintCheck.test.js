@@ -443,7 +443,7 @@ test("a mismatched invoice background ratio warns about distortion, cropping or 
   })]);
   const warningContain=warning(contained,"invoice-background-aspect-ratio-1-0");
   assert.equal(warningContain?.severity,"warning");
-  assert.match(warningContain?.detail||/./,/contained without stretching/);
+  assert.match(warningContain?.detail||/./,/full reference stays visible without stretching/);
   assert.ok(warningContain.aspectDeviationPercent>2.5);
   assert.equal(contained.hasErrors,false,"paper-proportion warnings must not block printing by themselves");
 

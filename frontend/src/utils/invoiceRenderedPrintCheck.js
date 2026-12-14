@@ -654,7 +654,7 @@ function addInvoiceBackgroundAspectRatioWarning(warnings,image,{id,pageNumber,pa
   if(deviation<=0.025)return;
   const fit=String(image?.objectFit||"fill").toLowerCase();
   const fitDetail=fit==="contain"
-    ?"The reference is contained without stretching, so blank margins will appear on the shorter axis."
+    ?"The full reference stays visible without stretching, so blank space will remain around the image."
     :fit==="cover"
       ?"The reference is cropped to fill the page, so content near its edges may be cut off."
       :"The reference is stretched to fill the page, so circles, logos and text may look distorted.";

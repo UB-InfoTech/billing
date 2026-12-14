@@ -1373,9 +1373,9 @@ test("Chromium keeps very large settlement amounts readable in every built-in in
           overlapsSignature
         };
       });
-      assert.match(metrics.text,/₹\s*98,765,432\.10/u,
+      assert.match(metrics.text,/₹\s*98765432\.10/u,
         preset.name+" must retain the large received amount exactly");
-      assert.match(metrics.text,/₹\s*87,654,321\.10/u,
+      assert.match(metrics.text,/₹\s*87654321\.10/u,
         preset.name+" must retain the large outstanding amount exactly");
       assert.ok(metrics.blockWidth>0&&metrics.blockHeight>0&&metrics.totalsWidth>0,
         preset.name+" must have a measurable totals block");

@@ -202,3 +202,19 @@ test("image imports verify that the original background can decode before the de
     "a scan failure must be distinguished from an undecodable background before saving the imported design");
   assert.ok(handler.includes('if(background.type==="image"&&!scan)'));
 });
+
+
+test("background print findings let the user replace the reference instead of selecting a nonexistent element",()=>{
+  const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+  const warningStart=builder.indexOf("{visiblePrintWarnings.length>0?(");
+  const actionsStart=builder.indexOf('<div className="invoice-builder-rendered-finding-actions">',warningStart);
+  const actionsEnd=builder.indexOf("</div>",actionsStart);
+  const actions=builder.slice(actionsStart,actionsEnd);
+  assert.ok(actions.includes('issue.blockId==="page-background"'),
+    "a page-background finding should get its own action");
+  assert.ok(actions.includes("closeActualPrintPreview();importRef.current?.click();"),
+    "choosing a replacement should close the print check and open the existing PDF/image importer");
+  assert.ok(actions.includes("Choose another reference"));
+  assert.ok(actions.includes('issue.blockId!=="page-background"'),
+    "only real editable blocks should show the Edit element action");
+});

@@ -371,38 +371,12 @@ test("Chromium renders every built-in industry template with complete fields, it
         const rows=Array.from(sheet.querySelectorAll(".design-items tbody tr"));
         const headings=Array.from(sheet.querySelectorAll(".design-items thead th"))
           .map(cell=>cell.textContent.replace(/\s+/gu," ").trim());
-        const contentArea=sheet.querySelector(".design-content-area");
-        const contentRect=contentArea.getBoundingClientRect();
         const visibleTextBlocks=Array.from(sheet.querySelectorAll(
           '.design-block[data-block-type="field"],.design-block[data-block-type="text"]'
         ));
         const overflowingText=visibleTextBlocks
           .filter(block=>block.scrollWidth>block.clientWidth+1||block.scrollHeight>block.clientHeight+1)
-          .map(block=>({
-            id:block.getAttribute("data-block-id"),
-            scrollWidth:block.scrollWidth,
-            clientWidth:block.clientWidth,
-            scrollHeight:block.scrollHeight,
-            clientHeight:block.clientHeight
-          }));
-        const layoutDebug=["company-name","invoice-details-label","customer-name"].map(id=>{
-          const block=sheet.querySelector('[data-block-id="'+id+'"]');
-          if(!block)return {id,missing:true};
-          const rect=block.getBoundingClientRect();
-          const style=getComputedStyle(block);
-          const range=document.createRange();
-          range.selectNodeContents(block);
-          return {
-            id,text:block.textContent.trim(),
-            blockRect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},
-            contentRect:{left:contentRect.left,top:contentRect.top,width:contentRect.width,height:contentRect.height},
-            css:{width:style.width,height:style.height,fontSize:style.fontSize,lineHeight:style.lineHeight,overflow:style.overflow,whiteSpace:style.whiteSpace},
-            innerHTML:block.innerHTML,
-            parentTag:block.parentElement?.tagName,
-            childElements:Array.from(block.children).map(child=>({tag:child.tagName,id:child.getAttribute("data-block-id"),text:child.textContent.trim().slice(0,80)})),
-            textRects:Array.from(range.getClientRects()).map(item=>({left:item.left,top:item.top,width:item.width,height:item.height}))
-          };
-        });
+          .map(block=>block.getAttribute("data-block-id"));
         return {
           widthPx:sheetRect.width,
           heightPx:sheetRect.height,
@@ -416,8 +390,7 @@ test("Chromium renders every built-in industry template with complete fields, it
           logoLoaded:Boolean(logo&&logo.naturalWidth>0&&logo.naturalHeight>0),
           tableVisible:Boolean(table&&table.getBoundingClientRect().width>0&&table.getBoundingClientRect().height>0),
           totalText:sheet.querySelector(".design-totals .grand b")?.textContent?.replace(/\s+/gu," ").trim()||"",
-          overflowingText,
-          layoutDebug
+          overflowingText
         };
       });
 
@@ -445,7 +418,7 @@ test("Chromium renders every built-in industry template with complete fields, it
       assert.equal(rendered.totalText,"₹ 236.00",
         preset.name+" must preserve the invoice total in the actual renderer");
       assert.deepEqual(rendered.overflowingText,[],
-        preset.name+" must not overflow a clipped field or text block. Geometry: "+JSON.stringify(rendered.layoutDebug));
+        preset.name+" must not overflow a clipped field or text block");
 
       await page.emulateMedia({media:"print"});
       const pdf=await page.pdf({

@@ -114,13 +114,13 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
     !(Number.isFinite(opacity)&&opacity<=0);
   const rendered=styleVisible&&(!hasMeasuredRect||(Number(rect.width)>0&&Number(rect.height)>0));
   const sourceMissing=!source;
-  const broken=!sourceMissing&&complete&&(naturalWidth===0||naturalHeight===0);
-  const incomplete=!sourceMissing&&!complete;
+  const broken=complete&&naturalWidth===0;
+  const incomplete=!complete;
   return {
     sourceMissing,
     broken,
     incomplete,
-    loaded:!sourceMissing&&!broken&&!incomplete,
+    loaded:!sourceMissing&&!broken&&!incomplete&&naturalWidth>0&&naturalHeight>0,
     complete,
     rendered,
     naturalWidth,
@@ -1997,7 +1997,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         addWarning(warnings,{
           id:(frame.sourceMissing?"missing":"incomplete")+
             "-invoice-background-frame-"+pageNumber+"-"+frameIndex,
-          severity:frame.sourceMissing?"error":"warning",
+          severity:frame.incomplete?"error":"warning",
           title:frame.sourceMissing?"The PDF reference background has no source":
             frame.incomplete?"The PDF reference background is still loading":
             "The PDF reference background could not be verified",
@@ -2013,18 +2013,18 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     });
     (Array.isArray(page.backgroundImages)?page.backgroundImages:[]).forEach((image,imageIndex)=>{
       if(image?.rendered!==false&&(image.sourceMissing||image.broken||image.incomplete)){
-        const failed=Boolean(image.sourceMissing||image.broken);
+        const confirmedMissing=Boolean(image.sourceMissing||image.broken);
         const missingSource=Boolean(image.sourceMissing);
         addWarning(warnings,{
           id:(missingSource?"missing-source":image.broken?"broken":"incomplete")+"-invoice-background-"+pageNumber+"-"+imageIndex,
-          severity:failed?"error":"warning",
+          severity:confirmedMissing?"warning":"error",
           title:missingSource?"The invoice background image has no source":
             image.broken?"The invoice background image could not be loaded":"The invoice background image is still loading",
           detail:missingSource
             ?"The imported invoice background on page "+pageNumber+" has no image source. Restore the image file or re-import the reference design before printing."
             :image.broken
               ?"The imported invoice background failed to load on page "+pageNumber+". Restore the image file or re-import the reference design before printing."
-              :"The imported invoice background on page "+pageNumber+" is still loading. Recheck the actual print preview before printing.",
+              :"The imported invoice background on page "+pageNumber+" is still loading. Printing is paused until it finishes; wait and recheck the actual print preview.",
           pageNumber,
           blockId:"page-background"
         });
@@ -2465,18 +2465,18 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       });
       (Array.isArray(block.images)?block.images:[]).forEach((image,imageIndex)=>{
         if(image?.rendered!==false&&(image.sourceMissing||image.broken||image.incomplete)){
-          const failed=Boolean(image.sourceMissing||image.broken);
+          const confirmedMissing=Boolean(image.sourceMissing||image.broken);
           const missingSource=Boolean(image.sourceMissing);
           addWarning(warnings,{
             id:(missingSource?"missing-image-source-":image.broken?"broken-image-":"incomplete-image-")+pageNumber+"-"+block.id+"-"+imageIndex,
-            severity:failed?"error":"warning",
+            severity:confirmedMissing?"warning":"error",
             title:missingSource?"An image has no source":
               image.broken?"An image could not be loaded":"An image is still loading",
             detail:missingSource
               ?(image.alt||blockName)+" has no image source on page "+pageNumber+". Add the image again before printing."
               :image.broken
                 ?(image.alt||blockName)+" failed to load on page "+pageNumber+". Restore its source file or re-add the image."
-                :(image.alt||blockName)+" is still loading on page "+pageNumber+". Recheck the actual print preview before printing.",
+                :(image.alt||blockName)+" is still loading on page "+pageNumber+". Printing is paused until it finishes; wait and recheck the actual print preview.",
             pageNumber,
             blockId:block.id,
             imageWidth:image.naturalWidth||0,

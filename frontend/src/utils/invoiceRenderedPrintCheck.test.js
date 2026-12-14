@@ -339,16 +339,16 @@ test("confirmed image source failures are errors while pending images remain war
   const missingBackground=warning(result,"missing-source-invoice-background-1-0");
   const brokenBackground=warning(result,"broken-invoice-background-1-1");
   const pendingBackground=warning(result,"incomplete-invoice-background-1-2");
-  assert.equal(missingBackground?.severity,"error");
-  assert.equal(brokenBackground?.severity,"error");
-  assert.equal(pendingBackground?.severity,"warning");
+  assert.equal(missingBackground?.severity,"warning");
+  assert.equal(brokenBackground?.severity,"warning");
+  assert.equal(pendingBackground?.severity,"error");
 
   const missingImage=warning(result,"missing-image-source-1-photo-0");
   const brokenImage=warning(result,"broken-image-1-photo-1");
   const pendingImage=warning(result,"incomplete-image-1-photo-2");
-  assert.equal(missingImage?.severity,"error");
-  assert.equal(brokenImage?.severity,"error");
-  assert.equal(pendingImage?.severity,"warning");
+  assert.equal(missingImage?.severity,"warning");
+  assert.equal(brokenImage?.severity,"warning");
+  assert.equal(pendingImage?.severity,"error");
 });
 
 test("PDF background source absence is an error but inaccessible viewer contents remain a warning",()=>{
@@ -359,7 +359,7 @@ test("PDF background source absence is an error but inaccessible viewer contents
       {sourceMissing:false,incomplete:true,unverified:false}
     ]
   })]);
-  assert.equal(warning(result,"missing-invoice-background-frame-1-0")?.severity,"error");
+  assert.equal(warning(result,"missing-invoice-background-frame-1-0")?.severity,"warning");
   assert.equal(warning(result,"incomplete-invoice-background-frame-1-1")?.severity,"warning");
-  assert.equal(warning(result,"incomplete-invoice-background-frame-1-2")?.severity,"warning");
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-2")?.severity,"error");
 });

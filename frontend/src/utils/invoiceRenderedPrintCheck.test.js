@@ -426,3 +426,48 @@ test("high-resolution and hidden images do not create print-resolution warnings"
   assert.equal(warning(result,"low-resolution-invoice-background-1-0"),undefined);
   assert.equal(warning(result,"low-resolution-image-1-hidden-image-0"),undefined);
 });
+
+
+test("a mismatched invoice background ratio warns about distortion, cropping or letterboxing without blocking print",()=>{
+  const contained=audit([page(1,[1],{
+    width:794,height:1123,
+    backgroundImages:[{
+      rendered:true,naturalWidth:1200,naturalHeight:600,
+      objectFit:"contain",effectiveDpi:300
+    }]
+  })]);
+  const warningContain=warning(contained,"invoice-background-aspect-ratio-1-0");
+  assert.equal(warningContain?.severity,"warning");
+  assert.match(warningContain?.detail||/./,/contained without stretching/);
+  assert.ok(warningContain.aspectDeviationPercent>2.5);
+  assert.equal(contained.hasErrors,false,"paper-proportion warnings must not block printing by themselves");
+
+  const cropped=audit([page(1,[1],{
+    width:794,height:1123,
+    backgroundImages:[{
+      rendered:true,naturalWidth:1200,naturalHeight:600,
+      objectFit:"cover",effectiveDpi:300
+    }]
+  })]);
+  assert.match(warning(cropped,"invoice-background-aspect-ratio-1-0")?.detail||/./,/cropped to fill the page/);
+
+  const stretched=audit([page(1,[1],{
+    width:794,height:1123,
+    backgroundImages:[{
+      rendered:true,naturalWidth:1200,naturalHeight:600,
+      objectFit:"fill",effectiveDpi:300
+    }]
+  })]);
+  assert.match(warning(stretched,"invoice-background-aspect-ratio-1-0")?.detail||/./,/stretched to fill the page/);
+});
+
+test("matching imported background ratios do not create a paper-proportions warning",()=>{
+  const result=audit([page(1,[1],{
+    width:794,height:1123,
+    backgroundImages:[{
+      rendered:true,naturalWidth:2100,naturalHeight:2970,
+      objectFit:"contain",effectiveDpi:300
+    }]
+  })]);
+  assert.equal(warning(result,"invoice-background-aspect-ratio-1-0"),undefined);
+});

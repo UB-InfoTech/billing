@@ -638,6 +638,40 @@ function addLowResolutionImageWarning(warnings,image,{id,pageNumber,blockId,labe
   });
 }
 
+function addInvoiceBackgroundAspectRatioWarning(warnings,image,{id,pageNumber,pageWidth,pageHeight,pageSize,orientation}={}){
+  if(image?.rendered===false||image?.sourceMissing||image?.broken||image?.incomplete)return;
+  const naturalWidth=Number(image?.naturalWidth);
+  const naturalHeight=Number(image?.naturalHeight);
+  const targetWidth=Number(pageWidth);
+  const targetHeight=Number(pageHeight);
+  if(![naturalWidth,naturalHeight,targetWidth,targetHeight].every(Number.isFinite)||
+    naturalWidth<=0||naturalHeight<=0||targetWidth<=0||targetHeight<=0)return;
+  const sourceAspect=naturalWidth/naturalHeight;
+  const targetAspect=targetWidth/targetHeight;
+  const deviation=Math.abs(sourceAspect-targetAspect)/targetAspect;
+  if(deviation<=0.025)return;
+  const fit=String(image?.objectFit||"fill").toLowerCase();
+  const fitDetail=fit==="contain"
+    ?"The reference is contained without stretching, so blank margins will appear on the shorter axis."
+    :fit==="cover"
+      ?"The reference is cropped to fill the page, so content near its edges may be cut off."
+      :"The reference is stretched to fill the page, so circles, logos and text may look distorted.";
+  addWarning(warnings,{
+    id,
+    severity:"warning",
+    title:"The imported background does not match the paper proportions",
+    detail:"The background image is "+sourceAspect.toFixed(3)+":1, while the selected "+
+      (pageSize||"paper")+" "+(orientation||"portrait")+" page is "+targetAspect.toFixed(3)+":1. "+
+      fitDetail+" Choose matching paper proportions or review the page edges in print preview.",
+    pageNumber,
+    blockId:"page-background",
+    sourceAspectRatio:Number(sourceAspect.toFixed(4)),
+    pageAspectRatio:Number(targetAspect.toFixed(4)),
+    aspectDeviationPercent:Number((deviation*100).toFixed(1)),
+    objectFit:fit
+  });
+}
+
 function auditInvoiceTableHeaderHeight(table,page,pageNumber,warnings){
   const estimatedHeightMm=Number(page?.estimatedHeaderHeightMm);
   const renderedHeightMm=Number(table?.headerHeightPx)*25.4/96;
@@ -2048,6 +2082,14 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       }
     });
     (Array.isArray(page.backgroundImages)?page.backgroundImages:[]).forEach((image,imageIndex)=>{
+      addInvoiceBackgroundAspectRatioWarning(warnings,image,{
+        id:"invoice-background-aspect-ratio-"+pageNumber+"-"+imageIndex,
+        pageNumber,
+        pageWidth:expected?.widthPx||page.width,
+        pageHeight:expected?.heightPx||page.height,
+        pageSize:pageSpec.pageSize,
+        orientation:pageSpec.orientation||"portrait"
+      });
       addLowResolutionImageWarning(warnings,image,{
         id:"low-resolution-invoice-background-"+pageNumber+"-"+imageIndex,
         pageNumber,

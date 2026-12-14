@@ -51,7 +51,9 @@ async function renderInvoicePdfPage(file,pageNumber=1){
     try{
       if(pdfDocument)await pdfDocument.destroy();
       else await loadingTask.destroy();
-    }catch{}
+    }catch(cleanupError){
+      console.warn("Unable to release PDF.js resources after import:",cleanupError?.message||cleanupError);
+    }
   }
 }
 
@@ -145,7 +147,9 @@ async function prepareInvoicePdfPage(file,pageNumber=1){
     try{
       if(pdfDocument)await pdfDocument.destroy();
       else await loadingTask.destroy();
-    }catch{}
+    }catch(cleanupError){
+      console.warn("Unable to release PDF.js resources after import:",cleanupError?.message||cleanupError);
+    }
   }
 }
 

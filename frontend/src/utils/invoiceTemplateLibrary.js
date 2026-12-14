@@ -81,7 +81,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   // the line-item table. A5 keeps a deliberately compact table and a larger
   // closing area; portrait A4 balances both without compressing the totals.
   const tableTop=landscape?40.8:45.5;
-  const tableHeight=landscape?35.5:compact?27:35.5;
+  const tableHeight=landscape?35.5:compact?22:35.5;
   const footerTop=tableTop+tableHeight+1;
   const footerHeight=100-footerTop-1;
   const itemFont=compact?11.5:landscape?12.4:12.8;

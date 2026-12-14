@@ -210,3 +210,37 @@ test("the actual print audit blocks print-only dimensions that differ from the m
   assert.equal(issue.severity,"error");
   assert.equal(result.pageLayouts[0].printDimensionsMatch,false);
 });
+
+
+test("print sheet geometry detects individual translate and rotate properties conservatively",()=>{
+  const geometry=measureInvoicePrintSheetGeometry({
+    available:true,
+    cssText:`
+      @media print {
+        .design-sheet { width: 210mm; height: 297mm; translate: 0 3px; rotate: 0deg; }
+        .design-sheet.is-last-page { translate: 0 0; rotate: 2deg; }
+      }
+    `
+  });
+  assert.equal(geometry.base.translateDeclared,true);
+  assert.equal(geometry.base.translateNonIdentity,true);
+  assert.equal(geometry.base.rotateDeclared,true);
+  assert.equal(geometry.base.rotateNonIdentity,false);
+  assert.equal(geometry.lastPage.translateDeclared,true);
+  assert.equal(geometry.lastPage.translateNonIdentity,false);
+  assert.equal(geometry.lastPage.rotateDeclared,true);
+  assert.equal(geometry.lastPage.rotateNonIdentity,true);
+});
+
+test("zero-valued individual transform properties do not create false print warnings",()=>{
+  const geometry=measureInvoicePrintSheetGeometry({
+    available:true,
+    cssText:`
+      @media print {
+        .design-sheet { translate: 0px 0%; rotate: 0deg; }
+      }
+    `
+  });
+  assert.equal(geometry.base.translateNonIdentity,false);
+  assert.equal(geometry.base.rotateNonIdentity,false);
+});

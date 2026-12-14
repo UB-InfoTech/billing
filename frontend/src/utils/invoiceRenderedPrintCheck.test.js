@@ -255,3 +255,26 @@ test("safe text-box expansion refuses horizontal overflow, missing measurements 
     target,{id:"other",type:"field",x:20,y:12,w:15,h:5,visible:true}
   ],{blockId:"note",blockType:"text",axes:["height"]},pages).reason,"existing-element-overlap");
 });
+
+
+test("individual print translate blocks the audit and the automatic size correction",()=>{
+  const measurements={
+    printStyles:{available:true,cssText:"",unreadableStyleSheetCount:0},
+    printSheetGeometry:{
+      available:true,hasPrintRules:true,
+      base:{
+        widthDeclared:true,widthPx:205*96/25.4,
+        heightDeclared:true,heightPx:297*96/25.4,
+        translateDeclared:true,translate:"0 2mm",translateNonIdentity:true
+      },
+      lastPage:{}
+    },
+    pages:[{pageNumber:1,isLastPage:true,width:794,height:1123,blocks:[]}]
+  };
+  const audit=analyzeRenderedInvoiceMetrics(measurements,{pageSize:"A4",orientation:"portrait"});
+  assert.ok(audit.warnings.some(issue=>
+    issue.id==="print-preview-scale-mismatch-1"&&issue.severity==="error"
+  ));
+  assert.equal(audit.pageLayouts[0].printScaleSafe,false);
+  assert.equal(buildSafeInvoicePrintGeometryFixPlan(measurements,{pageSize:"A4",orientation:"portrait"}).safe,false);
+});

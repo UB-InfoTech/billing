@@ -151,9 +151,30 @@ function createPrintSheetGeometryState() {
     widthDeclared:false,widthPx:null,widthRaw:null,
     heightDeclared:false,heightPx:null,heightRaw:null,
     transformDeclared:false,transform:null,transformNonIdentity:false,
+    translateDeclared:false,translate:null,translateNonIdentity:false,
+    rotateDeclared:false,rotate:null,rotateNonIdentity:false,
     scaleDeclared:false,scale:null,scaleNonIdentity:false,
     zoomDeclared:false,zoom:null,zoomNonIdentity:false
   };
+}
+
+function isZeroTransformLength(value) {
+  const match=String(value||"").trim().match(/^([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(?:px|cm|mm|q|in|pt|pc|em|rem|ex|ch|vw|vh|vmin|vmax|%|deg|grad|rad|turn)?$/iu);
+  return Boolean(match)&&Math.abs(Number(match[1]))<0.0000001;
+}
+
+function isIdentityTranslate(value) {
+  const normalized=String(value||"").trim().toLowerCase();
+  if(normalized==="none")return true;
+  const parts=normalized.split(/\\s+/u);
+  return parts.length>=1&&parts.length<=3&&parts.every(isZeroTransformLength);
+}
+
+function isIdentityRotate(value) {
+  const normalized=String(value||"").trim().toLowerCase();
+  if(normalized==="none")return true;
+  const parts=normalized.split(/\\s+/u);
+  return isZeroTransformLength(parts[parts.length-1]);
 }
 
 function applyPrintSheetGeometryDeclarations(state,declarations) {
@@ -168,6 +189,16 @@ function applyPrintSheetGeometryDeclarations(state,declarations) {
     state.transform=String(declarations.transform);
 
     state.transformNonIdentity=state.transform.trim().toLowerCase()!=="none";
+  }
+  if(declarations.translate!==undefined){
+    state.translateDeclared=true;
+    state.translate=String(declarations.translate);
+    state.translateNonIdentity=!isIdentityTranslate(state.translate);
+  }
+  if(declarations.rotate!==undefined){
+    state.rotateDeclared=true;
+    state.rotate=String(declarations.rotate);
+    state.rotateNonIdentity=!isIdentityRotate(state.rotate);
   }
   if(declarations.scale!==undefined){
     state.scaleDeclared=true;

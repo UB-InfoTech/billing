@@ -1380,7 +1380,7 @@ export function buildSafeInvoicePrintGeometryFixPlan(measurements={},expectedPag
     const pageGeometry={...(geometry.base||{})};
     if(page?.isLastPage===true){
       const lastPageGeometry=geometry.lastPage||{};
-      ["width","height","transform","scale","zoom"].forEach(key=>{
+      ["width","height","transform","translate","rotate","scale","zoom"].forEach(key=>{
         if(lastPageGeometry[key+"Declared"]!==true)return;
         pageGeometry[key+"Declared"]=true;
         if(key==="width"||key==="height")pageGeometry[key+"Px"]=lastPageGeometry[key+"Px"];
@@ -1390,7 +1390,7 @@ export function buildSafeInvoicePrintGeometryFixPlan(measurements={},expectedPag
         }
       });
     }
-    if(["transform","scale","zoom"].some(key=>
+    if(["transform","translate","rotate","scale","zoom"].some(key=>
       pageGeometry[key+"Declared"]&&pageGeometry[key+"NonIdentity"]===true
     )){
       return {safe:false,reason:"print-transform-cannot-be-normalized"};
@@ -1464,6 +1464,12 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       transformDeclared:Boolean(last.transformDeclared||base.transformDeclared),
       transform:last.transformDeclared?last.transform:base.transform,
       transformNonIdentity:Boolean(last.transformDeclared?last.transformNonIdentity:base.transformNonIdentity),
+      translateDeclared:Boolean(last.translateDeclared||base.translateDeclared),
+      translate:last.translateDeclared?last.translate:base.translate,
+      translateNonIdentity:Boolean(last.translateDeclared?last.translateNonIdentity:base.translateNonIdentity),
+      rotateDeclared:Boolean(last.rotateDeclared||base.rotateDeclared),
+      rotate:last.rotateDeclared?last.rotate:base.rotate,
+      rotateNonIdentity:Boolean(last.rotateDeclared?last.rotateNonIdentity:base.rotateNonIdentity),
       scaleDeclared:Boolean(last.scaleDeclared||base.scaleDeclared),
       scale:last.scaleDeclared?last.scale:base.scale,
       scaleNonIdentity:Boolean(last.scaleDeclared?last.scaleNonIdentity:base.scaleNonIdentity),
@@ -1941,13 +1947,15 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       });
     }
     if((printGeometry.transformDeclared&&printGeometry.transformNonIdentity)||
+      (printGeometry.translateDeclared&&printGeometry.translateNonIdentity)||
+      (printGeometry.rotateDeclared&&printGeometry.rotateNonIdentity)||
       (printGeometry.scaleDeclared&&printGeometry.scaleNonIdentity)||
       (printGeometry.zoomDeclared&&printGeometry.zoomNonIdentity)){
       addWarning(warnings,{
         id:"print-preview-scale-mismatch-"+pageNumber,
         severity:"error",
         title:"Print-only scaling or positioning changes the invoice",
-        detail:"A transform, scale or zoom rule changes the invoice sheet only when printing. This can make the printed result differ from the measured preview. Remove the print-only transform or use the same geometry in both views.",
+        detail:"A transform, translate, rotate, scale or zoom rule changes the invoice sheet only when printing. This can make the printed result differ from the measured preview. Remove the print-only position or scale change or use the same geometry in both views.",
         pageNumber,
         transform:printGeometry.transform||null,
         scale:printGeometry.scale||null,
@@ -2607,6 +2615,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       printDimensionsMatch,
       printScaleSafe:!(
         (printGeometry.transformDeclared&&printGeometry.transformNonIdentity)||
+        (printGeometry.translateDeclared&&printGeometry.translateNonIdentity)||
+        (printGeometry.rotateDeclared&&printGeometry.rotateNonIdentity)||
         (printGeometry.scaleDeclared&&printGeometry.scaleNonIdentity)||
         (printGeometry.zoomDeclared&&printGeometry.zoomNonIdentity)
       ),

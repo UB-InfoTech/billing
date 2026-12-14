@@ -142,19 +142,19 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     blocks.push(logo("business-logo",5,landscape?2.4:2.8,11.5,landscape?10.2:11.8,{
       backgroundColor:"#ffffff",borderColor:preset.border,borderWidth:.5,borderRadius:2
     }));
-    blocks.push(field("company-name","company_name",19,landscape?2.2:2.6,61,compact?6.0:landscape?4.1:4.8,{
-      fontSize:compact?18.5:landscape?20:21,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
+    blocks.push(field("company-name","company_name",19,landscape?2.2:2.6,61,compact?6.8:landscape?4.1:4.8,{
+      fontSize:compact?20.5:landscape?20:21,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
     }));
-    blocks.push(field("company-address","company_address",19.2,landscape?6.4:compact?8.9:7.6,60,landscape?2.1:compact?3.7:2.8,{
+    blocks.push(field("company-address","company_address",19.2,landscape?6.4:compact?9.6:7.6,60,landscape?2.1:compact?3.7:2.8,{
       fontSize:10.8,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-phone","company_phone",19.2,landscape?9.1:compact?12.7:10.7,27,2,{
+    blocks.push(field("company-phone","company_phone",19.2,landscape?9.1:compact?13.5:10.7,27,compact?1.8:2,{
       fontSize:10.4,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-email","company_email",47,landscape?9.1:compact?12.7:10.7,32,2,{
+    blocks.push(field("company-email","company_email",47,landscape?9.1:compact?13.5:10.7,32,compact?1.8:2,{
       fontSize:10.1,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-gstin","company_gstin",19.2,landscape?11.7:compact?15:13.3,60,2.1,{
+    blocks.push(field("company-gstin","company_gstin",19.2,landscape?11.7:compact?15.5:13.3,60,compact?2:2.1,{
       fontSize:10.2,bold:true,color:preset.accent,showLabel:true
     }));
   }else if(isCenter){

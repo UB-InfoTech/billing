@@ -973,9 +973,11 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
             portrait:{
               width:portraitPrepared.printImage.width,
               height:portraitPrepared.printImage.height,
-              effectiveDpi:portraitPrepared.printImage.effectiveDpi
+              effectiveDpi:portraitPrepared.printImage.effectiveDpi,
+              pageGeometry:portraitPrepared.pageGeometry
             },
             pageNumber:pageImage.pageNumber,
+            pageGeometry:prepared.pageGeometry,
             pageCount:pageImage.pageCount,
             rotationDegrees:prepared.rotationDegrees,
             scanSource:scan.source,
@@ -1003,6 +1005,8 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     assert.equal(rendered.pageCount,2,"the PDF page count must be preserved");
     assert.equal(rendered.rotationDegrees,90,
       "PDF.js must honor the selected PDF page's embedded 90-degree rotation");
+    assert.deepEqual(rendered.portrait.pageGeometry,{widthMm:209.9,heightMm:297.04,orientation:"portrait",pageSize:"A4"});
+    assert.deepEqual(rendered.pageGeometry,{widthMm:297.04,heightMm:209.9,orientation:"landscape",pageSize:"A4"});
     assert.equal(rendered.scanSource,"pdf");
     assert.equal(rendered.scanPageNumber,2,"the layout scan should come from the same selected PDF page");
     assert.equal(rendered.scanPageCount,2);

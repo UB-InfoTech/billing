@@ -2045,10 +2045,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       let scan=null;
       let scanError="";
       let preparedPrintImage=null;
+      let importedPageGeometry=null;
       try{
         if(background.type==="pdf"){
           const prepared=await prepareInvoicePdfPage(file,1);
           preparedPrintImage=prepared.printImage;
+          importedPageGeometry=prepared.pageGeometry;
           scan=scanInvoicePdfPagePixels(prepared.scan);
         }else{
           scan=await scanImportedInvoiceLayout(file,1);
@@ -2072,8 +2074,17 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         pageCountKnown=true;
         printImageUrl=printImage.url;
       }
+      const inferredOrientation=scan?.page?.width&&scan?.page?.height
+        ?(Number(scan.page.width)>Number(scan.page.height)?"landscape":"portrait")
+        :activeTemplate.orientation;
+      const importedPaperMatch=isUntouchedStarter&&scan?.page
+        ?{
+          pageSize:importedPageGeometry?.pageSize||activeTemplate.pageSize,
+          orientation:importedPageGeometry?.orientation||inferredOrientation
+        }:{};
       updateActive({
         templateKey:"imported",
+        ...importedPaperMatch,
         ...(isUntouchedStarter?{name:file.name.replace(/\.[^.]+$/,"").slice(0,60)||"Imported invoice"}:{}),
         blocks:importedBlocks,
         background:{
@@ -2092,9 +2103,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       setReferencePageInput(String(pageNumber));
       if(scan){
         setLayoutScan(scan);
-        const pageScope=resolvedPageCount>1
+        const pageScope=(resolvedPageCount>1
           ?" Page "+pageNumber+" of "+resolvedPageCount+" was scanned; choose another page to inspect a different part of the PDF."
-          :"";
+          :"")+(Object.keys(importedPaperMatch).length
+            ?" The starter design was matched to "+(importedPaperMatch.pageSize?importedPaperMatch.pageSize+" ":"")+importedPaperMatch.orientation+"."
+            :"");
         setMessage(scan.table
           ?"Scan complete. A likely invoice item-table area was found. Apply the suggested layout and review the editable fields."+pageScope
           :"Scan complete. No clear item-table grid was found, so the assistant will use a standard layout as a starting point."+pageScope);

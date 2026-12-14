@@ -1,8 +1,8 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import "./InvoicePrintBuilder.css";
-import {buildInvoiceSmartLayout,scanImportedInvoiceLayout} from "../utils/invoiceLayoutScanner.js";
-import {renderInvoicePdfPageImage} from "../utils/invoicePdfPageScanner.js";
+import {buildInvoiceSmartLayout,scanImportedInvoiceLayout,scanInvoicePdfPagePixels} from "../utils/invoiceLayoutScanner.js";
+import {renderInvoicePdfPageImage,prepareInvoicePdfPage} from "../utils/invoicePdfPageScanner.js";
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
 import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js";
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
@@ -44,8 +44,7 @@ async function fetchSavedInvoiceBackgroundFile(background,name="Invoice referenc
   return new File([blob],safeName+"."+extension,{type:mimeType});
 }
 
-async function createPdfPrintBackgroundImage(file,pageNumber,backgroundUrl){
-  const rendered=await renderInvoicePdfPageImage(file,pageNumber);
+async function uploadPdfPrintBackgroundImage(rendered,backgroundUrl){
   const form=new FormData();
   form.append("backgroundUrl",String(backgroundUrl||""));
   form.append("pageNumber",String(rendered.pageNumber));
@@ -57,6 +56,11 @@ async function createPdfPrintBackgroundImage(file,pageNumber,backgroundUrl){
     throw new Error("The print-ready PDF page could not be saved for this business.");
   }
   return {...rendered,url:result.url};
+}
+
+async function createPdfPrintBackgroundImage(file,pageNumber,backgroundUrl){
+  const rendered=await renderInvoicePdfPageImage(file,pageNumber);
+  return uploadPdfPrintBackgroundImage(rendered,backgroundUrl);
 }
 
 const FIELD_GROUPS=[
@@ -2040,8 +2044,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       setLayoutScanLoading(true);
       let scan=null;
       let scanError="";
+      let preparedPrintImage=null;
       try{
-        scan=await scanImportedInvoiceLayout(file,1);
+        if(background.type==="pdf"){
+          const prepared=await prepareInvoicePdfPage(file,1);
+          preparedPrintImage=prepared.printImage;
+          scan=scanInvoicePdfPagePixels(prepared.scan);
+        }else{
+          scan=await scanImportedInvoiceLayout(file,1);
+        }
       }catch(error){
         scanError=error.message||"This file could not be scanned automatically. Guided field placement is still available.";
       }
@@ -2051,7 +2062,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       let pageCountKnown=background.type==="pdf"&&Boolean(scan?.pageCount);
       let printImageUrl="";
       if(background.type==="pdf"){
-        const printImage=await createPdfPrintBackgroundImage(file,pageNumber,background.url);
+        const rendered=preparedPrintImage||await renderInvoicePdfPageImage(file,pageNumber);
+        const printImage=await uploadPdfPrintBackgroundImage(rendered,background.url);
         pageNumber=printImage.pageNumber;
         resolvedPageCount=printImage.pageCount;
         pageCountKnown=true;
@@ -2123,11 +2135,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     try{
       const file=await loadImportedReferenceFile();
       if(requestId!==referenceScanRequestRef.current)return;
-      const scan=await scanImportedInvoiceLayout(file,requestedPage);
+      const prepared=await prepareInvoicePdfPage(file,requestedPage);
       if(requestId!==referenceScanRequestRef.current)return;
+      const scan=scanInvoicePdfPagePixels(prepared.scan);
       const pageCount=Math.max(1,Math.min(9999,Math.floor(Number(scan.pageCount)||1)));
       const pageNumber=Math.max(1,Math.min(pageCount,Math.floor(Number(scan.pageNumber)||requestedPage)));
-      const printImage=await createPdfPrintBackgroundImage(file,pageNumber,activeTemplate.background.url);
+      const printImage=await uploadPdfPrintBackgroundImage(prepared.printImage,activeTemplate.background.url);
       if(requestId!==referenceScanRequestRef.current)return;
       updateActive({
         background:{

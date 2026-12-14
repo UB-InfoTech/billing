@@ -928,12 +928,15 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
     const pdfBase64=createTwoPagePdfFixture().toString("base64");
     const rendered=await page.evaluate(async({pdfBase64})=>{
-      const {renderInvoicePdfPageImage}=await import("/src/utils/invoicePdfPageScanner.js");
+      const {prepareInvoicePdfPage}=await import("/src/utils/invoicePdfPageScanner.js");
+      const {scanInvoicePdfPagePixels}=await import("/src/utils/invoiceLayoutScanner.js");
       const {measureRenderedInvoiceImageAsset}=await import("/src/utils/invoiceRenderedPrintCheck.js");
       const binary=atob(pdfBase64);
       const bytes=Uint8Array.from(binary,character=>character.charCodeAt(0));
       const source=new File([bytes],"two-page-invoice.pdf",{type:"application/pdf"});
-      const pageImage=await renderInvoicePdfPageImage(source,2);
+      const prepared=await prepareInvoicePdfPage(source,2);
+      const pageImage=prepared.printImage;
+      const scan=scanInvoicePdfPagePixels(prepared.scan);
       const objectUrl=URL.createObjectURL(pageImage.file);
       const printImage=document.createElement("img");
       printImage.src=objectUrl;
@@ -953,6 +956,11 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
           return {
             pageNumber:pageImage.pageNumber,
             pageCount:pageImage.pageCount,
+            scanSource:scan.source,
+            scanPageNumber:scan.pageNumber,
+            scanPageCount:scan.pageCount,
+            scanWidth:scan.page.width,
+            scanHeight:scan.page.height,
             width:pageImage.width,
             height:pageImage.height,
             effectiveDpi:pageImage.effectiveDpi,
@@ -971,6 +979,11 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     },{pdfBase64});
     assert.equal(rendered.pageNumber,2,"the selected page number must be preserved");
     assert.equal(rendered.pageCount,2,"the PDF page count must be preserved");
+    assert.equal(rendered.scanSource,"pdf");
+    assert.equal(rendered.scanPageNumber,2,"the layout scan should come from the same selected PDF page");
+    assert.equal(rendered.scanPageCount,2);
+    assert.ok(rendered.scanWidth<=900&&rendered.scanHeight<=1250,
+      "the layout scan render should remain bounded to its lightweight analysis resolution");
     assert.ok(rendered.width>=2400&&rendered.height>=3300,
       "the PDF page should render at close to A4/Letter 300-DPI pixel dimensions");
     assert.ok(rendered.effectiveDpi>=299,

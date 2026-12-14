@@ -79,9 +79,7 @@ function analyzeInvoicePixels({width,height,data}={}){
   };
 }
 
-async function scanPdfFile(file,pageNumber=1){
-  const {renderInvoicePdfPage}=await import("./invoicePdfPageScanner.js");
-  const rendered=await renderInvoicePdfPage(file,pageNumber);
+function scanInvoicePdfPagePixels(rendered){
   return {
     ...analyzeInvoicePixels(rendered),
     source:"pdf",
@@ -89,6 +87,12 @@ async function scanPdfFile(file,pageNumber=1){
     pageNumber:rendered.pageNumber,
     pageCount:rendered.pageCount
   };
+}
+
+async function scanPdfFile(file,pageNumber=1){
+  const {renderInvoicePdfPage}=await import("./invoicePdfPageScanner.js");
+  const rendered=await renderInvoicePdfPage(file,pageNumber);
+  return scanInvoicePdfPagePixels(rendered);
 }
 
 async function scanImportedInvoiceLayout(file,pageNumber=1){
@@ -146,4 +150,4 @@ function buildInvoiceSmartLayout(scan){
   return {blocks,tableDetected:Boolean(scan?.table)};
 }
 
-export {analyzeInvoicePixels,buildInvoiceSmartLayout,findTableRegion,scanImportedInvoiceLayout};
+export {analyzeInvoicePixels,buildInvoiceSmartLayout,findTableRegion,scanImportedInvoiceLayout,scanInvoicePdfPagePixels};

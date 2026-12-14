@@ -223,14 +223,15 @@ test("Chromium PDF pagination preserves item sequence, continuation headings and
         pageCount:sheets.length,
         pageData:sheets.map(sheet=>{
           const rows=Array.from(sheet.querySelectorAll(".design-items tbody tr"));
-          const caption=sheet.querySelector(".design-item-caption-meta");
+          const captionTitle=sheet.querySelector(".design-item-caption-title");
+          const captionMeta=sheet.querySelector(".design-item-caption-meta");
           const tableHeader=sheet.querySelector(".design-items thead");
           const totals=sheet.querySelector(".design-totals .grand b");
           return {
             itemNumbers:rows.map(row=>Number(row.getAttribute("data-item-number"))),
             headerVisible:Boolean(tableHeader&&tableHeader.getBoundingClientRect().height>0),
             headerDisplay:tableHeader?getComputedStyle(tableHeader).display:"",
-            caption:caption?.textContent?.replace(/\s+/gu," ").trim()||"",
+            caption:[captionTitle?.textContent,captionMeta?.textContent].filter(Boolean).join(" ").replace(/\s+/gu," ").trim(),
             totalsText:totals?.textContent?.replace(/\s+/gu," ").trim()||"",
             breakAfter:getComputedStyle(sheet).breakAfter
           };

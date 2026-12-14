@@ -276,24 +276,28 @@ test("discarding a failed PDF import removes only its own unused source and page
 
   InvoiceConfiguration.findOne=()=>({
     select:()=>({lean:async()=>({design:{templates:[{
-      background:{url:"/uploads/invoice-designs/unused.pdf",
-        printImageUrl:"/uploads/invoice-designs/"+sidecarNames[0]}
+      background:{url:"/uploads/invoice-designs/"+sourceName,
+        printImageUrl:"/uploads/invoice-designs/"+sidecarNames[1]}
     }]}})})
   });
-  const referencedSidecar=await request("/uploads/invoice-designs/"+sourceName);
+  const referencedSidecar=await request("/uploads/invoice-designs/"+sidecarNames[1]);
   assert.equal(referencedSidecar.response.status,409,
-    "page images must remain when a saved invoice still references one of their sidecars");
-  assert.equal(fs.existsSync(sourcePath),true);
-  assert.equal(fs.existsSync(path.join(backgroundDirectory,sidecarNames[0])),true);
+    "a page image used by a saved design must not be discarded");
+  const staleSidecar=await request("/uploads/invoice-designs/"+sidecarNames[0]);
+  assert.equal(staleSidecar.response.status,200,
+    "a page image no longer used by any saved design can be cleaned up separately");
+  assert.deepEqual(staleSidecar.data,{deleted:true,deletedPrintPages:0});
+  assert.equal(fs.existsSync(path.join(backgroundDirectory,sidecarNames[0])),false);
+  assert.equal(fs.existsSync(sourcePath),true,
+    "removing one old page image must not remove the original PDF");
 
   InvoiceConfiguration.findOne=()=>({
     select:()=>({lean:async()=>({design:{templates:[]}})})
   });
   const discarded=await request("/uploads/invoice-designs/"+sourceName);
   assert.equal(discarded.response.status,200);
-  assert.deepEqual(discarded.data,{deleted:true,deletedPrintPages:2},
-    "an unused PDF and all of its page images can be discarded after a failed import");
-
+  assert.deepEqual(discarded.data,{deleted:true,deletedPrintPages:1},
+    "discarding the unused PDF should also remove its remaining page images");
   const wrongOwner=await request(
     "/uploads/invoice-designs/"+otherOwnerId+"-"+fileToken+".pdf"
   );

@@ -157,12 +157,15 @@ router.post("/background",auth,receiveBackground,async(req,res)=>{
 router.post("/background-discard",auth,async(req,res)=>{
   const accountId=owner(req);
   const backgroundUrl=String(req.body?.backgroundUrl||"");
-  const match=backgroundUrl.match(/^\/uploads\/invoice-designs\/([a-f0-9]{24})-([a-f0-9]{24})\.(pdf|jpe?g|png|webp)$/i);
+  const sourceMatch=backgroundUrl.match(/^\/uploads\/invoice-designs\/([a-f0-9]{24})-([a-f0-9]{24})\.(pdf|jpe?g|png|webp)$/i);
+  const pageMatch=backgroundUrl.match(/^\/uploads\/invoice-designs\/([a-f0-9]{24})-([a-f0-9]{24})-p([1-9][0-9]{0,3})-print\.(png|webp)$/i);
+  const match=sourceMatch||pageMatch;
   if(!/^[a-f0-9]{24}$/i.test(accountId)||!match||match[1].toLowerCase()!==accountId.toLowerCase()){
     return res.status(400).json({message:"Choose an uploaded reference from this business first."});
   }
   const token=match[2].toLowerCase();
   const sourcePrefix="/uploads/invoice-designs/"+accountId+"-"+token;
+  const requestedPath=backgroundUrl;
   try{
     const saved=await InvoiceConfiguration.findOne({
       createdBy:new mongoose.Types.ObjectId(accountId)
@@ -175,11 +178,30 @@ router.post("/background-discard",auth,async(req,res)=>{
       try{return new URL(String(value||""),"http://invoice-local").pathname;}
       catch{return "";}
     }).filter(Boolean);
-    if(references.some(reference=>reference===backgroundUrl||reference.startsWith(sourcePrefix+"-p"))){
+
+    if(pageMatch){
+      if(references.includes(requestedPath)){
+        return res.status(409).json({message:"This PDF page image is still used by a saved invoice design and cannot be removed yet."});
+      }
+      const pageNumber=Number(pageMatch[3]);
+      const extension=pageMatch[4].toLowerCase();
+      const filename=accountId+"-"+token+"-p"+pageNumber+"-print."+extension;
+      const filePath=path.join(backgroundDirectory,filename);
+      let deleted=false;
+      try{
+        await fs.promises.unlink(filePath);
+        deleted=true;
+      }catch(error){
+        if(error.code!=="ENOENT")throw error;
+      }
+      return res.json({deleted,deletedPrintPages:0});
+    }
+
+    if(references.some(reference=>reference===requestedPath||reference.startsWith(sourcePrefix+"-p"))){
       return res.status(409).json({message:"This reference is still used by a saved invoice design and cannot be removed yet."});
     }
 
-    const filename=accountId+"-"+token+"."+match[3].toLowerCase();
+    const filename=accountId+"-"+token+"."+sourceMatch[3].toLowerCase();
     const sourcePath=path.join(backgroundDirectory,filename);
     let deleted=false;
     try{
@@ -190,8 +212,8 @@ router.post("/background-discard",auth,async(req,res)=>{
     }
 
     let deletedPrintPages=0;
-    if(match[3].toLowerCase()==="pdf"){
-      const pagePattern=new RegExp("^"+accountId+"-"+token+"-p[1-9][0-9]{0,3}-print\\.(?:png|webp)$","i");
+    if(sourceMatch[3].toLowerCase()==="pdf"){
+      const pagePattern=new RegExp("^"+accountId+"-"+token+"-p[1-9][0-9]{0,3}-print\\\\.(?:png|webp)$","i");
       const files=await fs.promises.readdir(backgroundDirectory);
       const sidecars=files.filter(name=>pagePattern.test(name));
       for(const sidecar of sidecars){

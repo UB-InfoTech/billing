@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {
   buildInvoiceDesignDraft,
+  getInvoiceBackgroundResourcesToDiscard,
+  getInvoiceDesignBackgroundResourceUrls,
   getInvoiceBuilderCloseAction,
   hasUnsavedInvoiceDesignChanges,
   restoreSavedInvoiceDesign,
@@ -160,4 +162,51 @@ test("restoring a missing saved design explicitly clears the draft design",()=>{
   const draft={pageSize:"A4",design:{blocks:[{id:"new"}]}};
   assert.deepEqual(restoreSavedInvoiceDesign(draft,null),{pageSize:"A4",design:null});
   assert.equal(restoreSavedInvoiceDesign(null,{blocks:[]}),null);
+});
+
+
+test("invoice design resource collection includes unique owned source files and PDF page images",()=>{
+  const design={templates:[
+    {background:{
+      url:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb.pdf",
+      printImageUrl:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.webp"
+    }},
+    {background:{
+      url:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb.pdf",
+      printImageUrl:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p3-print.png"
+    }},
+    {background:{url:"https://example.com/reference.pdf",printImageUrl:""}},
+    {background:{url:"",printImageUrl:"/uploads/invoice-designs/short-p1-print.png"}}
+  ]};
+  assert.deepEqual(getInvoiceDesignBackgroundResourceUrls(design),[
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb.pdf",
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.webp",
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p3-print.png"
+  ]);
+});
+
+test("only background files no longer referenced by any remaining template are marked for discard",()=>{
+  const source={templates:[
+    {background:{
+      url:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb.pdf",
+      printImageUrl:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p1-print.png"
+    }},
+    {background:{
+      url:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-cccccccccccccccccccccccc.png",
+      printImageUrl:""
+    }}
+  ]};
+  const retained={templates:[
+    {background:{
+      url:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb.pdf",
+      printImageUrl:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.webp"
+    }}
+  ]};
+  assert.deepEqual(getInvoiceBackgroundResourcesToDiscard(source,retained),[
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p1-print.png",
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-cccccccccccccccccccccccc.png"
+  ]);
+  assert.deepEqual(getInvoiceBackgroundResourcesToDiscard(retained,source),[
+    "/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.webp"
+  ]);
 });

@@ -13,11 +13,25 @@ import {
   workflowActionFieldsFor
 } from "../config/noCodeCatalog";
 import {useSoftwareConfiguration} from "../hooks/useSoftwareConfiguration";
-import {buildInvoiceDesignDraft,getInvoiceBuilderCloseAction,hasUnsavedInvoiceDesignChanges,restoreSavedInvoiceDesign,snapshotInvoiceDesign} from "../utils/invoiceDesignDraft";
+import {buildInvoiceDesignDraft,getInvoiceBackgroundResourcesToDiscard,getInvoiceBuilderCloseAction,hasUnsavedInvoiceDesignChanges,restoreSavedInvoiceDesign,snapshotInvoiceDesign} from "../utils/invoiceDesignDraft";
 const InvoicePrintBuilder=lazy(()=>import("../components/InvoicePrintBuilder"));
 
 const apiBase=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
 const auth=()=>({headers:{"x-auth-token":localStorage.getItem("token")||""}});
+
+async function discardUnusedInvoiceDesignBackgroundResources(sourceDesign,retainedDesign){
+  const resources=getInvoiceBackgroundResourcesToDiscard(sourceDesign,retainedDesign);
+  await Promise.all(resources.map(async backgroundUrl=>{
+    try{
+      await axios.post(apiBase+"/api/invoice-config/background-discard",{backgroundUrl},auth());
+    }catch(error){
+      if(error.response?.status!==409){
+        console.warn("Unable to clean up an unused invoice design file:",error.response?.data?.message||error.message);
+      }
+    }
+  }));
+}
+
 
 const defaultWorkflow={
   name:"",
@@ -372,8 +386,10 @@ export default function Settings(){
     try{
       setInvoiceSaving(true);
       setInvoiceError("");
+      const previousSavedDesign=invoiceSavedDesignRef.current;
       const response=await axios.put(apiBase+"/api/invoice-config",invoiceConfig,auth());
       const savedConfig=response.data||invoiceConfig;
+      await discardUnusedInvoiceDesignBackgroundResources(previousSavedDesign,savedConfig?.design);
       invoiceSavedDesignRef.current=snapshotInvoiceDesign(savedConfig?.design);
       setInvoiceConfig(savedConfig);
       return true;
@@ -387,8 +403,10 @@ export default function Settings(){
     try{
       setInvoiceSaving(true);
       setInvoiceError("");
+      const previousSavedDesign=invoiceSavedDesignRef.current;
       const response=await axios.post(apiBase+"/api/invoice-config/reset",{},auth());
       const resetConfig=response.data||null;
+      await discardUnusedInvoiceDesignBackgroundResources(previousSavedDesign,resetConfig?.design);
       invoiceSavedDesignRef.current=snapshotInvoiceDesign(resetConfig?.design);
       setInvoiceConfig(resetConfig);
     }catch(resetError){
@@ -409,7 +427,10 @@ export default function Settings(){
   };
 
   const discardInvoiceBuilderChanges=()=>{
-    setInvoiceConfig(current=>restoreSavedInvoiceDesign(current,invoiceSavedDesignRef.current));
+    const discardedDraft=snapshotInvoiceDesign(invoiceConfig?.design);
+    const savedDesign=invoiceSavedDesignRef.current;
+    void discardUnusedInvoiceDesignBackgroundResources(discardedDraft,savedDesign);
+    setInvoiceConfig(current=>restoreSavedInvoiceDesign(current,savedDesign));
     setInvoiceDiscardPending(false);
     setInvoiceBuilderOpen(false);
   };
@@ -1343,10 +1364,12 @@ export default function Settings(){
               try{
                 setInvoiceSaving(true);
                 setInvoiceError("");
+                const previousSavedDesign=invoiceSavedDesignRef.current;
                 const nextConfig=buildInvoiceDesignDraft(invoiceConfig,design);
                 setInvoiceConfig(nextConfig);
                 const response=await axios.put(apiBase+"/api/invoice-config",nextConfig,auth());
                 const savedConfig=response.data||nextConfig;
+                await discardUnusedInvoiceDesignBackgroundResources(previousSavedDesign,savedConfig?.design);
                 invoiceSavedDesignRef.current=snapshotInvoiceDesign(savedConfig?.design);
                 setInvoiceConfig(savedConfig);
                 setInvoiceDiscardPending(false);

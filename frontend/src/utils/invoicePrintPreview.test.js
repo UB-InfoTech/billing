@@ -115,3 +115,38 @@ test("actual and proposed print previews restore focus and trap only the active 
   assert.ok(builder.includes('focusInvoiceDialog(coordinatedPrintPreviewDialogRef.current,"[data-invoice-coordinated-preview-initial-focus]");'));
   assert.ok(builder.includes("restoreInvoiceDialogFocus(coordinatedPrintPreviewOpenerRef.current,printPreviewDialogRef.current);"));
 });
+
+
+test("saved, reset and discarded invoice designs clean up only unreferenced background resources",()=>{
+  const settings=readFileSync(new URL("../pages/Settings.jsx",import.meta.url),"utf8");
+  const saveStart=settings.indexOf("onSave={async design=>");
+  const saveEnd=settings.indexOf("onClose={closeInvoiceBuilder}",saveStart);
+  const saveHandler=settings.slice(saveStart,saveEnd);
+  const persistence=saveHandler.indexOf('axios.put(apiBase+"/api/invoice-config"');
+  const cleanup=saveHandler.indexOf("discardUnusedInvoiceDesignBackgroundResources(previousSavedDesign,savedConfig?.design)");
+  assert.ok(persistence>=0&&cleanup>persistence,
+    "older design resources must not be discarded until the replacement design has been saved");
+
+  const cleanupHelper=settings.slice(
+    settings.indexOf("async function discardUnusedInvoiceDesignBackgroundResources"),
+    settings.indexOf("const defaultWorkflow")
+  );
+  assert.ok(cleanupHelper.includes("getInvoiceBackgroundResourcesToDiscard(sourceDesign,retainedDesign)"));
+  assert.ok(cleanupHelper.includes('"/api/invoice-config/background-discard"'));
+  assert.ok(cleanupHelper.includes("Promise.all"));
+
+  const discardStart=settings.indexOf("const discardInvoiceBuilderChanges=");
+  const discardEnd=settings.indexOf("const invoiceDesign=",discardStart);
+  const discardHandler=settings.slice(discardStart,discardEnd);
+  assert.ok(discardHandler.includes("discardedDraft"));
+  assert.ok(discardHandler.includes("savedDesign"));
+  assert.ok(discardHandler.includes("discardUnusedInvoiceDesignBackgroundResources(discardedDraft,savedDesign)"),
+    "discarding unsaved imported references should clean their files without touching the saved design");
+
+  const resetStart=settings.indexOf("const resetInvoiceConfig=");
+  const resetEnd=settings.indexOf("const closeInvoiceBuilder=",resetStart);
+  const resetHandler=settings.slice(resetStart,resetEnd);
+  assert.ok(resetHandler.indexOf('axios.post(apiBase+"/api/invoice-config/reset"')<
+    resetHandler.indexOf("discardUnusedInvoiceDesignBackgroundResources(previousSavedDesign,resetConfig?.design)"),
+    "reset should clean previous design resources only after the default configuration is stored");
+});

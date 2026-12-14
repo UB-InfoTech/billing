@@ -724,7 +724,40 @@ function createTwoPagePdfFixture(){
   return Buffer.from(source,"latin1");
 }
 
-test("Chromium loads the selected page of an imported multi-page PDF invoice background",{
+
+function createSolidPng(red,green,blue){
+  const crc32=buffer=>{
+    let crc=0xffffffff;
+    for(const byte of buffer){
+      crc^=byte;
+      for(let bit=0;bit<8;bit+=1)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+    }
+    return (crc^0xffffffff)>>>0;
+  };
+  const chunk=(type,data)=>{
+    const typeBuffer=Buffer.from(type);
+    const payload=Buffer.concat([typeBuffer,data]);
+    const output=Buffer.alloc(data.length+12);
+    output.writeUInt32BE(data.length,0);
+    payload.copy(output,4);
+    output.writeUInt32BE(crc32(payload),payload.length+4);
+    return output;
+  };
+  const header=Buffer.alloc(13);
+  header.writeUInt32BE(1,0);
+  header.writeUInt32BE(1,4);
+  header[8]=8;
+  header[9]=2;
+  const pixel=zlib.deflateSync(Buffer.from([0,red,green,blue]));
+  return Buffer.concat([
+    Buffer.from([137,80,78,71,13,10,26,10]),
+    chunk("IHDR",header),
+    chunk("IDAT",pixel),
+    chunk("IEND",Buffer.alloc(0))
+  ]);
+}
+
+test("Chromium prints the selected page of an imported multi-page PDF using its raster companion",{
   timeout:180000
 },async()=>{
   const pdfFixture=createTwoPagePdfFixture();
@@ -736,6 +769,12 @@ test("Chromium loads the selected page of an imported multi-page PDF invoice bac
         "cache-control":"no-store"
       });
       response.end(pdfFixture);
+      return;
+    }
+    if(request.url==="/invoice-background-p2-print.png"){
+      const png=createSolidPng(26,82,173);
+      response.writeHead(200,{"content-type":"image/png","content-length":png.length});
+      response.end(png);
       return;
     }
     response.writeHead(404,{"content-type":"text/plain"});
@@ -755,6 +794,8 @@ test("Chromium loads the selected page of an imported multi-page PDF invoice bac
       url:"http://127.0.0.1:"+address.port+"/invoice-background.pdf",
       pageNumber:2,
       pageCount:2,
+      pageCountKnown:true,
+      printImageUrl:"http://127.0.0.1:"+address.port+"/invoice-background-p2-print.png",
       visible:true,
       locked:true
     };
@@ -762,27 +803,38 @@ test("Chromium loads the selected page of an imported multi-page PDF invoice bac
     assert.equal(pages.length,1);
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
     const responsePromise=page.waitForResponse(response=>
-      response.url().includes("/invoice-background.pdf")
+      response.url().includes("/invoice-background-p2-print.png")
     );
     await page.setContent(html,{waitUntil:"load"});
     const response=await responsePromise;
-    assert.equal(response.status(),200,"the stored PDF reference must be requested successfully");
-    assert.match(response.headers()["content-type"]||"",/application\/pdf/i);
+    assert.equal(response.status(),200,"the selected PDF page's print-ready image must load");
+    assert.match(response.headers()["content-type"]||"",/image\/png/i);
+    const originalPdfResponse=await page.request.get("http://127.0.0.1:"+address.port+"/invoice-background.pdf");
+    assert.equal(originalPdfResponse.status(),200,"the original uploaded PDF must remain available as the locked reference");
+    assert.match(originalPdfResponse.headers()["content-type"]||"",/application\/pdf/i);
 
-    const frame=await page.locator(".design-background-frame").evaluate(element=>{
+    const background=await page.locator(".design-background").evaluate(element=>{
       const rect=element.getBoundingClientRect();
       const sheet=document.querySelector(".design-sheet").getBoundingClientRect();
       return {
         src:element.getAttribute("src"),
+        complete:element.complete,
+        naturalWidth:element.naturalWidth,
+        naturalHeight:element.naturalHeight,
         width:rect.width,
         height:rect.height,
         pageWidth:sheet.width,
         pageHeight:sheet.height
       };
     });
-    assert.match(frame.src,/#page=2(?:&|$)/,"the saved PDF page number must be passed to the browser viewer");
-    assert.ok(Math.abs(frame.width-frame.pageWidth)<1,"the PDF reference must fill the invoice page width");
-    assert.ok(Math.abs(frame.height-frame.pageHeight)<1,"the PDF reference must fill the invoice page height");
+    assert.match(background.src,/invoice-background-p2-print\.png$/,
+      "the selected page's raster must be used instead of the native PDF viewer iframe");
+    assert.equal(background.complete,true);
+    assert.ok(background.naturalWidth>0&&background.naturalHeight>0,"the print background must be decoded as a real image");
+    assert.ok(Math.abs(background.width-background.pageWidth)<1,"the raster reference must fill the invoice page width");
+    assert.ok(Math.abs(background.height-background.pageHeight)<1,"the raster reference must fill the invoice page height");
+    assert.equal(await page.locator(".design-background-frame").count(),0,
+      "the PDF viewer iframe must not be used by the print renderer");
 
     await page.emulateMedia({media:"print"});
     const backgroundShot=await page.locator(".design-sheet").screenshot({animations:"disabled"});
@@ -792,7 +844,7 @@ test("Chromium loads the selected page of an imported multi-page PDF invoice bac
       Math.floor(297*96/25.4*0.95)
     );
     assert.ok(backgroundPixel.blue>backgroundPixel.red*1.5&&backgroundPixel.blue>backgroundPixel.green*1.3,
-      "the actual print-media render must show the selected second PDF page's blue background, not a blank iframe");
+      "the actual print-media render must show the selected second PDF page's raster background");
     const output=await page.pdf({
       preferCSSPageSize:true,
       printBackground:true,

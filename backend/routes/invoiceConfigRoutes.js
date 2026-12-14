@@ -41,6 +41,30 @@ const backgroundUpload=multer({
   }
 });
 
+
+const backgroundPreviewUpload=multer({
+  storage:multer.memoryStorage(),
+  limits:{files:1,fileSize:10*1024*1024},
+  fileFilter:(_,file,callback)=>{
+    if(!["image/webp","image/png"].includes(String(file.mimetype||"").toLowerCase())){
+      return callback(new Error("The print-ready PDF page must be a WebP or PNG image."));
+    }
+    return callback(null,true);
+  }
+});
+
+const receiveBackgroundPreview=(req,res,next)=>{
+  backgroundPreviewUpload.single("preview")(req,res,error=>{
+    if(!error)return next();
+    const status=error.code==="LIMIT_FILE_SIZE"?413:400;
+    return res.status(status).json({
+      message:error.code==="LIMIT_FILE_SIZE"
+        ?"The print-ready invoice page must be 10 MB or smaller."
+        :error.message||"Unable to upload the print-ready invoice page."
+    });
+  });
+};
+
 const receiveBackground=(req,res,next)=>{
   backgroundUpload.single("background")(req,res,async error=>{
     if(error){
@@ -122,6 +146,54 @@ router.post("/background",auth,receiveBackground,async(req,res)=>{
     type,
     name:clean(req.file.originalname,120)||"Imported invoice design"
   });
+});
+
+
+router.post("/background-preview",auth,receiveBackgroundPreview,async(req,res)=>{
+  const accountId=owner(req);
+  const backgroundUrl=String(req.body?.backgroundUrl||"");
+  const match=backgroundUrl.match(/^\/uploads\/invoice-designs\/([a-f0-9]{24})-([a-f0-9]{24})\.pdf$/i);
+  if(!/^[a-f0-9]{24}$/i.test(accountId)||!match||match[1].toLowerCase()!==accountId.toLowerCase()){
+    return res.status(400).json({message:"Choose a saved PDF reference from this business first."});
+  }
+  if(!req.file||!Buffer.isBuffer(req.file.buffer)){
+    return res.status(400).json({message:"A print-ready page image is required."});
+  }
+  const mimeType=String(req.file.mimetype||"").toLowerCase();
+  if(!hasInvoiceBackgroundSignature(req.file.buffer,mimeType)){
+    return res.status(400).json({message:"The print-ready page is not a valid WebP or PNG image."});
+  }
+  const pageNumber=Number(req.body?.pageNumber);
+  if(!Number.isInteger(pageNumber)||pageNumber<1||pageNumber>9999){
+    return res.status(400).json({message:"Choose a valid PDF page number."});
+  }
+  const sourceName=accountId+"-"+match[2]+".pdf";
+  const sourcePath=path.join(backgroundDirectory,sourceName);
+  try{
+    const sourceStat=await fs.promises.stat(sourcePath);
+    if(!sourceStat.isFile()||sourceStat.size<5||sourceStat.size>12*1024*1024){
+      return res.status(404).json({message:"The saved PDF reference could not be found."});
+    }
+  }catch{
+    return res.status(404).json({message:"The saved PDF reference could not be found."});
+  }
+  const extension=mimeType==="image/webp"?".webp":".png";
+  const previewName=accountId+"-"+match[2]+"-p"+pageNumber+"-print"+extension;
+  const destination=path.join(backgroundDirectory,previewName);
+  const temporary=destination+"."+crypto.randomBytes(6).toString("hex")+".tmp";
+  try{
+    await fs.promises.writeFile(temporary,req.file.buffer,{flag:"wx",mode:0o644});
+    await fs.promises.rename(temporary,destination);
+    return res.status(201).json({
+      url:"/uploads/invoice-designs/"+previewName,
+      type:extension.slice(1),
+      pageNumber
+    });
+  }catch(error){
+    await fs.promises.unlink(temporary).catch(()=>{});
+    console.error("Unable to save invoice print reference:",error.message);
+    return res.status(500).json({message:"Unable to save the print-ready PDF page."});
+  }
 });
 
 router.get("/preview-records",auth,async(req,res)=>{

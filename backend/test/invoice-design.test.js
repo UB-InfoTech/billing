@@ -1229,3 +1229,21 @@ test("invoice design preserves safe Gujarati and Devanagari font choices without
   assert.equal(unsafe.templates[0].blocks[0].fontFamily,"Arial",
     "unknown font declarations must fall back to a known safe family");
 });
+
+
+test("invoice PDF background keeps only its owner-matched print image for the selected page",()=>{
+  const owner="64b000000000000000000001";
+  const token="0123456789abcdef01234567";
+  const pdfUrl="/uploads/invoice-designs/"+owner+"-"+token+".pdf";
+  const pageTwoImage="/uploads/invoice-designs/"+owner+"-"+token+"-p2-print.webp";
+  const save=printImageUrl=>sanitizeInvoiceDesign({
+    enabled:true,activeTemplateId:"pdf-reference",
+    templates:[{id:"pdf-reference",background:{
+      url:pdfUrl,type:"pdf",pageNumber:2,pageCount:4,pageCountKnown:true,printImageUrl
+    },blocks:[]}]
+  },owner).templates[0].background;
+  assert.equal(save(pageTwoImage).printImageUrl,pageTwoImage);
+  assert.equal(save("/uploads/invoice-designs/"+owner+"-"+token+"-p3-print.webp").printImageUrl,"");
+  assert.equal(save("/uploads/invoice-designs/64b000000000000000000002-"+token+"-p2-print.webp").printImageUrl,"");
+  assert.equal(save("https://example.com/page.webp").printImageUrl,"");
+});

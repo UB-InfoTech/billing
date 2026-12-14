@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import "./InvoicePrintBuilder.css";
 import {buildInvoiceSmartLayout,scanImportedInvoiceLayout} from "../utils/invoiceLayoutScanner.js";
+import {renderInvoicePdfPageImage} from "../utils/invoicePdfPageScanner.js";
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
 import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js";
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
@@ -23,6 +24,41 @@ import {focusInvoiceDialog,handleInvoiceDialogKeyDown,restoreInvoiceDialogFocus}
 
 const API=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
 const auth=()=>({headers:{"x-auth-token":localStorage.getItem("token")||""}});
+
+async function fetchSavedInvoiceBackgroundFile(background,name="Invoice reference"){
+  const url=String(background?.url||"");
+  const match=url.match(/^\/uploads\/invoice-designs\/[a-f0-9]{24}-[a-f0-9]{24}\.(pdf|jpe?g|png|webp)$/i);
+  if(!match)throw new Error("This saved reference could not be loaded. Import the original file again.");
+  const extension=match[1].toLowerCase();
+  const isPdf=extension==="pdf";
+  if((isPdf&&background?.type!=="pdf")||(!isPdf&&background?.type!=="image")){
+    throw new Error("The saved reference file type does not match its design settings.");
+  }
+  const response=await axios.get(API+url,{...auth(),responseType:"blob"});
+  const blob=response.data;
+  if(!blob||!Number(blob.size))throw new Error("The saved reference file is empty or unavailable.");
+  if(Number(blob.size)>12*1024*1024)throw new Error("This saved reference is larger than the 12 MB import limit.");
+  if(typeof File==="undefined")throw new Error("This browser cannot reopen the saved reference automatically.");
+  const mimeType=isPdf?"application/pdf":extension==="png"?"image/png":extension==="webp"?"image/webp":"image/jpeg";
+  const safeName=String(name||"Invoice reference").replace(/[^a-z0-9_-]+/gi,"-").replace(/^-+|-+$/g,"").slice(0,50)||"Invoice-reference";
+  return new File([blob],safeName+"."+extension,{type:mimeType});
+}
+
+async function createPdfPrintBackgroundImage(file,pageNumber,backgroundUrl){
+  const rendered=await renderInvoicePdfPageImage(file,pageNumber);
+  const form=new FormData();
+  form.append("backgroundUrl",String(backgroundUrl||""));
+  form.append("pageNumber",String(rendered.pageNumber));
+  form.append("preview",rendered.file,rendered.file.name);
+  const response=await axios.post(API+"/api/invoice-config/background-preview",form,auth());
+  const result=response.data||{};
+  const expectedBase=String(backgroundUrl||"").replace(/\.pdf$/i,"-p"+rendered.pageNumber+"-print");
+  if(![expectedBase+".webp",expectedBase+".png"].includes(String(result.url||""))){
+    throw new Error("The print-ready PDF page could not be saved for this business.");
+  }
+  return {...rendered,url:result.url};
+}
+
 const FIELD_GROUPS=[
   {title:"Business details",items:[
     ["company_name","Business name"],["company_address","Business address"],["company_gstin","Business GSTIN"],["company_phone","Business phone"],["company_email","Business email"],["logo","Business logo"]
@@ -399,6 +435,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const previewRequestRef=useRef(0);
   const starterTemplateSnapshotRef=useRef(null);
   const referenceScanRequestRef=useRef(0);
+  const printBackgroundRequestRef=useRef(0);
+  const updateActiveRef=useRef(null);
 
   useEffect(()=>{
     let active=true;
@@ -870,6 +908,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
 
   const printActualInvoice=()=>{
+    if(activeTemplate.background?.type==="pdf"&&!activeTemplate.background?.printImageUrl){
+      setError("The imported PDF page is still being prepared. Printing is available once it is ready.");
+      return;
+    }
     const frameWindow=printPreviewFrameRef.current?.contentWindow;
     if(!frameWindow||!printPreviewReady||!printPreviewAudit?.pageCount||printPreviewAudit?.hasErrors)return;
     frameWindow.focus();
@@ -1300,6 +1342,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const updateActive=(patch,options={})=>{
     updateDesign({...localDesign,templates:localDesign.templates.map(template=>template.id===activeTemplate.id?{...template,...patch}:template)},options);
   };
+  updateActiveRef.current=updateActive;
   const updateBlock=(blockId,patch,options={})=>{
     updateActive({blocks:activeTemplate.blocks.map(block=>block.id===blockId?{...block,...patch}:block)},options);
   };
@@ -1896,32 +1939,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     const background=activeTemplate.background||{};
     const url=String(background.url||"");
     if(importedFile&&importedFileUrl===url)return importedFile;
-    const match=url.match(/^\/uploads\/invoice-designs\/[a-f0-9]{24}-[a-f0-9]{24}\.(pdf|jpe?g|png|webp)$/i);
-    if(!match){
-      throw new Error("This saved reference could not be loaded. Import the original file again to continue.");
-    }
-    const extension=match[1].toLowerCase();
-    const isPdf=extension==="pdf";
-    if((isPdf&&background.type!=="pdf")||(!isPdf&&background.type!=="image")){
-      throw new Error("The saved reference file type does not match its design settings.");
-    }
-    const response=await axios.get(API+url,{...auth(),responseType:"blob"});
-    const blob=response.data;
-    if(!blob||!Number(blob.size)){
-      throw new Error("The saved reference file is empty or unavailable.");
-    }
-    if(Number(blob.size)>12*1024*1024){
-      throw new Error("This saved reference is larger than the 12 MB import limit.");
-    }
-    if(typeof File==="undefined"){
-      throw new Error("This browser cannot reopen the saved reference automatically. Import the original file again.");
-    }
-    const mimeType=isPdf?"application/pdf":
-      extension==="png"?"image/png":
-      extension==="webp"?"image/webp":"image/jpeg";
-    const safeName=String(activeTemplate.name||"Invoice reference")
-      .replace(/[^a-z0-9_-]+/gi,"-").replace(/^-+|-+$/g,"").slice(0,50)||"Invoice-reference";
-    const file=new File([blob],safeName+"."+extension,{type:mimeType});
+    const file=await fetchSavedInvoiceBackgroundFile(background,activeTemplate.name);
     setImportedFile(file);
     setImportedFileUrl(url);
     return file;
@@ -2027,7 +2045,17 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         scanError=error.message||"This file could not be scanned automatically. Guided field placement is still available.";
       }
       const pageCount=Math.max(1,Math.min(9999,Math.floor(Number(scan?.pageCount)||1)));
-      const pageNumber=Math.max(1,Math.min(pageCount,Math.floor(Number(scan?.pageNumber)||1)));
+      let pageNumber=Math.max(1,Math.min(pageCount,Math.floor(Number(scan?.pageNumber)||1)));
+      let resolvedPageCount=pageCount;
+      let pageCountKnown=background.type==="pdf"&&Boolean(scan?.pageCount);
+      let printImageUrl="";
+      if(background.type==="pdf"){
+        const printImage=await createPdfPrintBackgroundImage(file,pageNumber,background.url);
+        pageNumber=printImage.pageNumber;
+        resolvedPageCount=printImage.pageCount;
+        pageCountKnown=true;
+        printImageUrl=printImage.url;
+      }
       updateActive({
         templateKey:"imported",
         ...(isUntouchedStarter?{name:file.name.replace(/\.[^.]+$/,"").slice(0,60)||"Imported invoice"}:{}),
@@ -2038,17 +2066,18 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
           locked:true,
           visible:true,
           pageNumber,
-          pageCount,
-          pageCountKnown:background.type==="pdf"&&Boolean(scan?.pageCount)
+          pageCount:resolvedPageCount,
+          pageCountKnown,
+          printImageUrl
         }
       });
-      setReferencePageCount(pageCount);
-      setReferencePageCountKnown(background.type==="pdf"&&Boolean(scan?.pageCount));
+      setReferencePageCount(resolvedPageCount);
+      setReferencePageCountKnown(pageCountKnown);
       setReferencePageInput(String(pageNumber));
       if(scan){
         setLayoutScan(scan);
-        const pageScope=pageCount>1
-          ?" Page "+pageNumber+" of "+pageCount+" was scanned; choose another page to inspect a different part of the PDF."
+        const pageScope=resolvedPageCount>1
+          ?" Page "+pageNumber+" of "+resolvedPageCount+" was scanned; choose another page to inspect a different part of the PDF."
           :"";
         setMessage(scan.table
           ?"Scan complete. A likely invoice item-table area was found. Apply the suggested layout and review the editable fields."+pageScope
@@ -2096,17 +2125,27 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       if(requestId!==referenceScanRequestRef.current)return;
       const pageCount=Math.max(1,Math.min(9999,Math.floor(Number(scan.pageCount)||1)));
       const pageNumber=Math.max(1,Math.min(pageCount,Math.floor(Number(scan.pageNumber)||requestedPage)));
+      const printImage=await createPdfPrintBackgroundImage(file,pageNumber,activeTemplate.background.url);
+      if(requestId!==referenceScanRequestRef.current)return;
       updateActive({
-        background:{...activeTemplate.background,pageNumber,pageCount,pageCountKnown:true}
+        background:{
+          ...activeTemplate.background,
+          pageNumber:printImage.pageNumber,
+          pageCount:printImage.pageCount||pageCount,
+          pageCountKnown:true,
+          printImageUrl:printImage.url
+        }
       });
-      setReferencePageCount(pageCount);
+      const resolvedPageNumber=printImage.pageNumber||pageNumber;
+      const resolvedPageCount=printImage.pageCount||pageCount;
+      setReferencePageCount(resolvedPageCount);
       setReferencePageCountKnown(true);
-      setReferencePageInput(String(pageNumber));
+      setReferencePageInput(String(resolvedPageNumber));
       setLayoutScan(scan);
-      const pageScope=pageNumber!==requestedPage
-        ?"This PDF has "+pageCount+" pages, so page "+pageNumber+" is the last available page."
-        :pageCount>1
-          ?"Page "+pageNumber+" of "+pageCount+" was scanned."
+      const pageScope=resolvedPageNumber!==requestedPage
+        ?"This PDF has "+resolvedPageCount+" pages, so page "+resolvedPageNumber+" is the last available page."
+        :resolvedPageCount>1
+          ?"Page "+resolvedPageNumber+" of "+resolvedPageCount+" was scanned."
           :"The only PDF page was scanned.";
       setMessage(scan.table
         ?"Likely item-table area found. "+pageScope+" Apply the suggested layout and review the editable fields."
@@ -2119,6 +2158,53 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       if(requestId===referenceScanRequestRef.current)setLayoutScanLoading(false);
     }
   };
+  useEffect(()=>{
+    const background=activeTemplate.background||{};
+    const url=String(background.url||"");
+    const pageNumber=Math.max(1,Math.floor(Number(background.pageNumber)||1));
+    if(background.type!=="pdf"||!url||background.printImageUrl)return undefined;
+    const requestId=++printBackgroundRequestRef.current;
+    let active=true;
+    const prepareSavedPdfPage=async()=>{
+      setUploading(true);
+      setError("");
+      try{
+        const file=await fetchSavedInvoiceBackgroundFile(background,activeTemplate.name);
+        if(!active||requestId!==printBackgroundRequestRef.current)return;
+        const preview=await createPdfPrintBackgroundImage(file,pageNumber,url);
+        if(!active||requestId!==printBackgroundRequestRef.current)return;
+        updateActiveRef.current?.({
+          background:{
+            ...background,
+            pageNumber:preview.pageNumber,
+            pageCount:preview.pageCount,
+            pageCountKnown:true,
+            printImageUrl:preview.url
+          }
+        });
+        setMessage("The imported PDF page is ready for printing.");
+      }catch(error){
+        if(active&&requestId===printBackgroundRequestRef.current){
+          setError(error.response?.data?.message||error.message||"The imported PDF page could not be prepared for printing.");
+        }
+      }finally{
+        if(active&&requestId===printBackgroundRequestRef.current)setUploading(false);
+      }
+    };
+    prepareSavedPdfPage();
+    return ()=>{
+      active=false;
+      if(printBackgroundRequestRef.current===requestId)printBackgroundRequestRef.current+=1;
+    };
+  },[
+    activeTemplate.id,
+    activeTemplate.name,
+    activeTemplate.background?.url,
+    activeTemplate.background?.type,
+    activeTemplate.background?.pageNumber,
+    activeTemplate.background?.printImageUrl
+  ]);
+
   const runOcrScan=async()=>{
     if(!activeTemplate.background?.url){
       setOcrError("Import a PDF or image reference before reading printed text.");

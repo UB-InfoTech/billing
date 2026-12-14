@@ -158,6 +158,15 @@ function sanitizeTemplate(template,index,ownerId){
   const backgroundPageNumber=safeBackground&&extension==="pdf"
     ?Math.floor(clamp(rawBackground.pageNumber,1,backgroundPageCountKnown?backgroundPageCount:9999,1))
     :1;
+
+  const expectedPrintPreviewBase=safeBackground&&extension==="pdf"
+    ?safeBackground.replace(/\.pdf$/i,"-p"+backgroundPageNumber+"-print")
+    :"";
+  const rawPrintImageUrl=String(rawBackground.printImageUrl||"");
+  const safePrintImageUrl=expectedPrintPreviewBase&&[
+    expectedPrintPreviewBase+".webp",
+    expectedPrintPreviewBase+".png"
+  ].includes(rawPrintImageUrl)?rawPrintImageUrl:"";
   return {
     id,
     name:cleanString(template.name,60,"My invoice design")||"My invoice design",
@@ -173,7 +182,8 @@ function sanitizeTemplate(template,index,ownerId){
       visible:rawBackground.visible!==false,
       pageNumber:backgroundPageNumber,
       pageCount:backgroundPageCount,
-      pageCountKnown:backgroundPageCountKnown
+      pageCountKnown:backgroundPageCountKnown,
+      printImageUrl:safePrintImageUrl
     },
     blocks:(Array.isArray(template.blocks)?template.blocks:DEFAULT_BLOCKS).slice(0,elementLimit).map((block,blockIndex)=>sanitizeBlock(block,blockIndex,Boolean(safeBackground))).filter(Boolean)
   };

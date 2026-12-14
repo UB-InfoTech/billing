@@ -1,6 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const http=require("node:http");
+const fs=require("node:fs");
 const path=require("node:path");
 const {spawn,execFileSync}=require("node:child_process");
 const zlib=require("node:zlib");
@@ -205,6 +206,169 @@ const pageSizesMm={
   A5:{width:148,height:210},
   Letter:{width:215.9,height:279.4}
 };
+
+test("Invoice builder remains usable without horizontal overflow on phone and tablet screens",{
+  timeout:240000
+},async()=>{
+  const port=4176;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const fixtureToken=""+process.pid+"-"+Date.now();
+  const fixtureHtmlName="invoice-builder-mobile-"+fixtureToken+".html";
+  const fixtureJsName="__invoice_builder_mobile_"+fixtureToken+".jsx";
+  const fixtureHtmlPath=path.join(frontendDirectory,fixtureHtmlName);
+  const fixtureJsPath=path.join(frontendDirectory,"src",fixtureJsName);
+  const fixtureJs=`import React from "react";
+import {createRoot} from "react-dom/client";
+import InvoicePrintBuilder from "./components/InvoicePrintBuilder.jsx";
+import {createInvoiceDesignTemplate} from "./utils/invoiceTemplateLibrary.js";
+const template=createInvoiceDesignTemplate("mobile-browser-fixture","modern-business");
+const root=createRoot(document.getElementById("root"));
+root.render(React.createElement(InvoicePrintBuilder,{
+  design:{enabled:true,activeTemplateId:template.id,templates:[template]},
+  onChange:()=>{},
+  onSave:()=>{},
+  onClose:()=>{}
+}));
+window.__invoiceBuilderMobileFixture={root};
+`;
+  const fixtureHtml='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Invoice builder mobile regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
+  fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
+  const vite=spawn(process.execPath,[
+    viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  const browser=await launchPrintBrowser();
+  try{
+    await waitForHttp(baseUrl,vite);
+    const page=await browser.newPage({
+      viewport:{width:390,height:844},
+      deviceScaleFactor:2,
+      isMobile:true,
+      hasTouch:true
+    });
+    await page.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    await page.waitForSelector(".invoice-builder-overlay");
+    await page.waitForFunction(()=>Boolean(document.querySelector(".invoice-builder-mobile-tabs")));
+
+    const sizes=[
+      {width:320,height:740},
+      {width:360,height:800},
+      {width:390,height:844},
+      {width:430,height:932},
+      {width:768,height:1024}
+    ];
+    for(const size of sizes){
+      await page.setViewportSize(size);
+      await page.waitForTimeout(80);
+      const layout=await page.evaluate(()=>{
+        const visible=element=>{
+          if(!element)return false;
+          const style=getComputedStyle(element);
+          const rect=element.getBoundingClientRect();
+          return style.display!=="none"&&style.visibility!=="hidden"&&rect.width>0&&rect.height>0;
+        };
+        const rect=element=>{
+          const box=element?.getBoundingClientRect();
+          return box?{
+            left:Number(box.left.toFixed(1)),
+            right:Number(box.right.toFixed(1)),
+            top:Number(box.top.toFixed(1)),
+            bottom:Number(box.bottom.toFixed(1)),
+            width:Number(box.width.toFixed(1)),
+            height:Number(box.height.toFixed(1))
+          }:null;
+        };
+        const overlay=document.querySelector(".invoice-builder-overlay");
+        const app=document.querySelector(".invoice-builder-app");
+        const header=document.querySelector(".invoice-builder-topbar");
+        const back=header?.querySelector("button");
+        const save=header?.querySelector(".btn-primary");
+        const tabs=document.querySelector(".invoice-builder-mobile-tabs");
+        const workspace=document.querySelector(".invoice-builder-workspace");
+        const fields=document.querySelector(".invoice-builder-fields");
+        const center=document.querySelector(".invoice-builder-center");
+        const properties=document.querySelector(".invoice-builder-properties");
+        const page=document.querySelector(".invoice-builder-page");
+        const scroll=document.querySelector(".invoice-builder-canvas-scroll");
+        const outOfViewport=[overlay,app,header,back,save,tabs,workspace,fields,center,properties]
+          .filter(visible)
+          .map(element=>({className:String(element.className||element.tagName),...rect(element)}))
+          .filter(box=>box.left<-.75||box.right>innerWidth+.75);
+        return {
+          viewport:{width:innerWidth,height:innerHeight},
+          document:{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},
+          body:{width:document.body.scrollWidth,height:document.body.scrollHeight},
+          overlay:rect(overlay),app:rect(app),header:rect(header),
+          back:rect(back),save:rect(save),tabs:rect(tabs),workspace:rect(workspace),
+          fieldsVisible:visible(fields),centerVisible:visible(center),propertiesVisible:visible(properties),
+          page:rect(page),scroll:rect(scroll),
+          outOfViewport
+        };
+      });
+      assert.ok(layout.document.width<=size.width+1,
+        "document must not develop horizontal overflow at "+size.width+"px: "+JSON.stringify(layout.document));
+      assert.ok(layout.body.width<=size.width+1,
+        "body must not develop horizontal overflow at "+size.width+"px: "+JSON.stringify(layout.body));
+      assert.ok(layout.overlay&&Math.abs(layout.overlay.width-size.width)<1.5,
+        "the builder overlay must fill the viewport at "+size.width+"px: "+JSON.stringify(layout.overlay));
+      assert.ok(layout.header&&layout.back&&layout.save,
+        "Back and Save must remain visible at "+size.width+"px");
+      assert.ok(layout.back.left>=0&&layout.save.right<=size.width,
+        "Back and Save controls must remain inside the screen at "+size.width+"px");
+      assert.deepEqual(layout.outOfViewport,[],
+        "visible primary editor panels and actions must not extend outside the viewport at "+size.width+"px");
+      if(size.width<=760){
+        assert.ok(layout.tabs&&Math.abs(layout.tabs.width-size.width)<1.5,
+          "mobile panel navigation must span the available width at "+size.width+"px");
+        assert.ok(layout.fieldsVisible&&!layout.centerVisible&&!layout.propertiesVisible,
+          "the default mobile panel must start on Add at "+size.width+"px");
+        const tabTargets=await page.locator(".invoice-builder-mobile-tabs button").evaluateAll(buttons=>
+          buttons.map(button=>{
+            const box=button.getBoundingClientRect();
+            return {width:box.width,height:box.height,pressed:button.getAttribute("aria-pressed")};
+          })
+        );
+        assert.equal(tabTargets.length,3);
+        assert.ok(tabTargets.every(target=>target.width>=80&&target.height>=40),
+          "mobile panel tabs must be large enough to tap at "+size.width+"px");
+        await page.getByRole("button",{name:/Page/}).click();
+        const pageVisible=await page.locator(".invoice-builder-center").evaluate(element=>{
+          const rect=element.getBoundingClientRect();
+          return getComputedStyle(element).display!=="none"&&rect.width>0&&rect.height>0;
+        });
+        assert.equal(pageVisible,true,"Page panel must open on "+size.width+"px");
+        await page.getByRole("button",{name:/Edit/}).click();
+        const editVisible=await page.locator(".invoice-builder-properties").evaluate(element=>{
+          const rect=element.getBoundingClientRect();
+          return getComputedStyle(element).display!=="none"&&rect.width>0&&rect.height>0;
+        });
+        assert.equal(editVisible,true,"Edit panel must open on "+size.width+"px");
+        await page.getByRole("button",{name:/Add/}).click();
+      }else{
+        assert.equal(await page.locator(".invoice-builder-mobile-tabs").evaluate(element=>getComputedStyle(element).display), "none",
+          "the mobile-only tabs should give way to the desktop layout on tablets wider than 760px");
+      }
+    }
+    await page.close();
+  }finally{
+    await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+    fs.unlinkSync(fixtureJsPath);
+    fs.unlinkSync(fixtureHtmlPath);
+  }
+});
 
 test("Chromium print output matches invoice page geometry across supported paper sizes and orientations",{
   timeout:180000

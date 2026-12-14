@@ -107,9 +107,9 @@ jobs:
         run: npm install --no-save --no-package-lock playwright@1.56.1
       - name: Install frontend packages for the real PDF.js browser test
         run: npm --prefix ../frontend install --no-audit --no-fund
-      - name: Install Indic fonts used in invoice exports
+      - name: Install Indic fonts and independent PDF text tools
         run: |
-          sudo apt-get install -y fonts-noto-core
+          sudo apt-get install -y fonts-noto-core poppler-utils
           fc-cache -f
       - name: Install Chromium and operating-system dependencies
         run: npx playwright install chromium

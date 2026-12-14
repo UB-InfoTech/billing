@@ -2,7 +2,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const http=require("node:http");
 const path=require("node:path");
-const {spawn}=require("node:child_process");
+const {spawn,execFileSync}=require("node:child_process");
 const zlib=require("node:zlib");
 const ejs=require("ejs");
 const {chromium}=require("playwright");
@@ -1849,6 +1849,36 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     }
     const extractedText=extractedPages.join("\n").replace(/\\s+/gu," ").trim();
     const normalizedPdfText=normalizeExtractedText(extractedText);
+    let popplerDiagnostics=null;
+    if(process.platform!=="win32"){
+      const readWithPoppler=mode=>execFileSync("pdftotext",[
+        "-enc","UTF-8","-nopgbrk",mode,"-","-"
+      ],{
+        input:Buffer.from(exportedPdf),
+        encoding:"utf8",
+        maxBuffer:16*1024*1024
+      });
+      try{
+        const popplerRaw=readWithPoppler("-raw");
+        const popplerLayout=readWithPoppler("-layout");
+        const normalizedPopplerRaw=normalizeExtractedText(popplerRaw);
+        const normalizedPopplerLayout=normalizeExtractedText(popplerLayout);
+        popplerDiagnostics={
+          raw:{
+            gujarati:normalizedPopplerRaw.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
+            devanagari:normalizedPopplerRaw.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
+            preview:popplerRaw.slice(0,1000)
+          },
+          layout:{
+            gujarati:normalizedPopplerLayout.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
+            devanagari:normalizedPopplerLayout.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
+            preview:popplerLayout.slice(0,1000)
+          }
+        };
+      }catch(error){
+        popplerDiagnostics={error:String(error?.message||error).slice(0,500)};
+      }
+    }
     const scriptDiagnostics={
       extractedGujarati:[...extractedText].filter(character=>character.codePointAt(0)>=0x0A80&&character.codePointAt(0)<=0x0AFF).length,
       extractedDevanagari:[...extractedText].filter(character=>character.codePointAt(0)>=0x0900&&character.codePointAt(0)<=0x097F).length,
@@ -1937,7 +1967,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       devanagari:normalizedPdfText.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण"))
     };
     if(!unicodeExtractionMatches.gujarati||!unicodeExtractionMatches.devanagari){
-      console.warn("[invoice-pdf-unicode-extraction] The PDF renders both Indic scripts, but PDF.js text extraction does not preserve their exact combining-mark order. Visual raster audit: "+JSON.stringify(rasterAudit)+"; extraction: "+JSON.stringify(scriptDiagnostics));
+      console.warn("[invoice-pdf-unicode-extraction] The PDF renders both Indic scripts, but its extracted text may not preserve their exact combining-mark order. Visual raster audit: "+JSON.stringify(rasterAudit)+"; PDF.js extraction: "+JSON.stringify(scriptDiagnostics)+"; independent Poppler extraction: "+JSON.stringify(popplerDiagnostics));
     }
     assert.ok(extractedText.includes("Two hundred thirty six only"),
       "the actual PDF must retain the amount in words");

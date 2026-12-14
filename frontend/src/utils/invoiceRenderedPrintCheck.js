@@ -264,6 +264,42 @@ function measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx)
     :{actualLines:null,lineCountSource:null,renderedTextBounds:null,rangeOverflowAxes:[]};
 }
 
+function measureRenderedTextContent(documentRef,element) {
+  if(!String(element?.textContent||"").trim())return null;
+  let range=null;
+  try{
+    range=documentRef?.createRange?.();
+    if(!range?.selectNodeContents||!range?.getClientRects)return null;
+    range.selectNodeContents(element);
+    const fragments=Array.from(range.getClientRects()||[]);
+    const rect=element.getBoundingClientRect?.();
+    if(!fragments.length||!rect)return null;
+    const clientLeft=Number(element.clientLeft)||0;
+    const clientTop=Number(element.clientTop)||0;
+    const clientWidth=Number(element.clientWidth)||Math.max(0,Number(rect.width)||0);
+    const clientHeight=Number(element.clientHeight)||Math.max(0,Number(rect.height)||0);
+    const contentRect={
+      left:Number(rect.left)+clientLeft,
+      top:Number(rect.top)+clientTop,
+      right:Number(rect.left)+clientLeft+clientWidth,
+      bottom:Number(rect.top)+clientTop+clientHeight
+    };
+    const geometry=measureRenderedTextBoundsFromRects(fragments,contentRect);
+    if(!geometry)return null;
+    return {
+      measured:true,
+      textLength:String(element.textContent||"").trim().length,
+      actualLines:countRenderedTextLinesFromRects(fragments),
+      bounds:geometry.bounds,
+      overflowAxes:geometry.overflowAxes
+    };
+  }catch{
+    return null;
+  }finally{
+    try{range?.detach?.();}catch(error){void error;}
+  }
+}
+
 function measureClippedTextElements(documentRef,block){
   return Array.from(block?.querySelectorAll?.("*")||[]).flatMap((element,elementIndex)=>{
     if(!String(element?.textContent||"").trim())return [];
@@ -341,6 +377,9 @@ export function measureRenderedInvoiceDocument(documentRef){
           blockDisplay!=="none"&&blockVisibility!=="hidden"&&blockVisibility!=="collapse"&&
           !(Number.isFinite(blockOpacity)&&blockOpacity<=0));
         const type=block.getAttribute("data-block-type")||"";
+        const textMetrics=["field","text","totals"].includes(type)
+          ?measureRenderedTextContent(documentRef,block)
+          :null;
         const table=block.querySelector(".design-items");
         const renderedTable=table?.querySelector?.("table");
         const tableBounds=getRect(renderedTable,sheetRect);
@@ -476,6 +515,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           fontFamily:String(blockStyle?.fontFamily||""),
           fontSizePx:Number.parseFloat(blockStyle?.fontSize)||0,
           fontWeight:String(blockStyle?.fontWeight||""),
+          textMetrics,
           bounds,
           tableBounds:type==="items_table"?tableBounds:undefined,
           tablePresent:type==="items_table"?Boolean(table):undefined,
@@ -2041,6 +2081,28 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     pageBlocks.forEach(block=>{
       const bounds=block.bounds||{};
       const blockName=block.label||block.id||"Invoice element";
+      const textOverflowAxes=Array.isArray(block.textMetrics?.overflowAxes)
+        ?block.textMetrics.overflowAxes:[];
+      if(textOverflowAxes.length){
+        const criticalText=block.type==="totals"||
+          (block.type==="field"&&CRITICAL_PRINT_FIELD_KEYS.has(String(block.fieldKey||"").trim().toLowerCase()));
+        addWarning(warnings,{
+          id:"rendered-text-overflow-"+pageNumber+"-"+block.id,
+          severity:criticalText?"error":"warning",
+          title:criticalText?"Critical invoice text extends beyond its box":"Invoice text extends beyond its box",
+          detail:blockName+" has browser-measured text extending beyond its available "+
+            textOverflowAxes.join(" and ")+" area on page "+pageNumber+
+            ". Increase the element's available space or adjust its typography. The printed wording and financial values have not been changed.",
+          pageNumber,
+          blockId:block.id,
+          blockType:block.type,
+          fieldKey:block.fieldKey||null,
+          axes:textOverflowAxes,
+          measuredTextLength:Number(block.textMetrics?.textLength)||null,
+          measuredLines:Number(block.textMetrics?.actualLines)||null,
+          renderedTextBounds:block.textMetrics?.bounds||null
+        });
+      }
       if(block.type==="logo"&&block.visible===true&&
         !(Array.isArray(block.images)&&block.images.length)){
         addWarning(warnings,{

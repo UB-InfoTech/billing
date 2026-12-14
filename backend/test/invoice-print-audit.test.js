@@ -371,3 +371,71 @@ test("actual print audit flags item text below a readable 9 pt print size",async
  assert.equal(warning.fontSizePt,7.5);
  assert.equal(warning.recommendedFontSizePt,9);
 });
+
+
+test("browser measurement captures Gujarati text fragments outside a field or note box",async()=>{
+ const {measureRenderedInvoiceDocument}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const rect=(left,top,right,bottom)=>({left,top,right,bottom,width:right-left,height:bottom-top});
+ const block={
+  textContent:"ગુજરાતી નોંધ – ગ્રાહકનું સરનામું",
+  clientLeft:0,clientTop:0,clientWidth:100,clientHeight:24,
+  getBoundingClientRect:()=>rect(10,10,110,34),
+  getAttribute:key=>({"data-block-id":"gujarati-note","data-block-type":"text","data-block-label":"Gujarati note"}[key]||null),
+  querySelector:()=>null,
+  querySelectorAll:()=>[]
+ };
+ const sheet={
+  clientWidth:794,clientHeight:1123,
+  getBoundingClientRect:()=>rect(0,0,794,1123),
+  getAttribute:key=>key==="data-page-number"?"1":null,
+  classList:{contains:key=>key==="is-last-page"},
+  querySelector:()=>null,
+  querySelectorAll:selector=>selector===".design-block"?[block]:[]
+ };
+ const documentRef={
+  documentElement:{},styleSheets:[],
+  querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+  defaultView:{getComputedStyle:()=>({display:"block",visibility:"visible",opacity:"1",fontFamily:"Noto Sans Gujarati",fontSize:"11px"})},
+  createRange:()=>({
+   selectNodeContents:()=>{},
+   getClientRects:()=>[rect(10,10,126,28)],
+   detach:()=>{}
+  })
+ };
+ const measured=measureRenderedInvoiceDocument(documentRef);
+ const metrics=measured.pages[0].blocks[0].textMetrics;
+ assert.equal(metrics.measured,true);
+ assert.deepEqual(metrics.overflowAxes,["width"]);
+ assert.equal(metrics.textLength,"ગુજરાતી નોંધ – ગ્રાહકનું સરનામું".length);
+ assert.equal(metrics.bounds.right,126);
+});
+
+test("rendered overflow in GST fields and totals blocks printing, while descriptive text remains a warning",async()=>{
+ const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const base={
+  pageNumber:1,width:794,height:1123,
+  blocks:[{
+   id:"gst",type:"field",fieldKey:"company_gstin",label:"GSTIN",
+   bounds:{left:10,top:10,right:110,bottom:34},
+   textMetrics:{measured:true,textLength:15,actualLines:1,bounds:{left:10,top:10,right:126,bottom:28,width:116,height:18},overflowAxes:["width"]},
+   images:[],rows:[]
+  }]
+ };
+ const critical=analyzeRenderedInvoiceMetrics({pages:[base]},{pageSize:"A4",orientation:"portrait"});
+ const issue=critical.warnings.find(item=>item.id==="rendered-text-overflow-1-gst");
+ assert.ok(issue);
+ assert.equal(issue.severity,"error");
+ assert.equal(critical.hasErrors,true);
+
+ const descriptive=analyzeRenderedInvoiceMetrics({pages:[{
+  ...base,
+  blocks:[{
+   ...base.blocks[0],id:"note",type:"text",fieldKey:"",
+   textMetrics:{...base.blocks[0].textMetrics,overflowAxes:["height"]}
+  }]
+ }]},{pageSize:"A4",orientation:"portrait"});
+ const noteIssue=descriptive.warnings.find(item=>item.id==="rendered-text-overflow-1-note");
+ assert.ok(noteIssue);
+ assert.equal(noteIssue.severity,"warning");
+ assert.equal(descriptive.hasErrors,false);
+});

@@ -2,6 +2,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const http=require("node:http");
 const path=require("node:path");
+const {spawn}=require("node:child_process");
 const zlib=require("node:zlib");
 const ejs=require("ejs");
 const {chromium}=require("playwright");
@@ -757,6 +758,25 @@ function createSolidPng(red,green,blue){
   ]);
 }
 
+
+async function waitForHttp(url,processRef,timeoutMs=90000){
+  const deadline=Date.now()+timeoutMs;
+  let lastError=null;
+  while(Date.now()<deadline){
+    if(processRef.exitCode!==null){
+      throw new Error("Vite exited before the PDF.js test started (code "+processRef.exitCode+").");
+    }
+    try{
+      const response=await fetch(url);
+      if(response.ok)return;
+    }catch(error){
+      lastError=error;
+    }
+    await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  throw new Error("Vite did not become ready for the PDF.js browser test."+(lastError?(" "+lastError.message):""));
+}
+
 test("Chromium prints the selected page of an imported multi-page PDF using its raster companion",{
   timeout:180000
 },async()=>{
@@ -858,5 +878,78 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
   }finally{
     await browser.close();
     await new Promise(resolve=>server.close(resolve));
+  }
+});
+
+
+test("PDF.js converts the selected imported PDF page into a 300-DPI print image",{
+  timeout:240000
+},async()=>{
+  const port=4174;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const vite=spawn("npm",[
+    "run","dev","--","--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  const browser=await chromium.launch({headless:true});
+  try{
+    await waitForHttp(baseUrl,vite);
+    const page=await browser.newPage({viewport:{width:1280,height:900}});
+    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+    const pdfBase64=createTwoPagePdfFixture().toString("base64");
+    const rendered=await page.evaluate(async({pdfBase64})=>{
+      const {renderInvoicePdfPageImage}=await import("/src/utils/invoicePdfPageScanner.js");
+      const binary=atob(pdfBase64);
+      const bytes=Uint8Array.from(binary,character=>character.charCodeAt(0));
+      const source=new File([bytes],"two-page-invoice.pdf",{type:"application/pdf"});
+      const pageImage=await renderInvoicePdfPageImage(source,2);
+      const bitmap=await createImageBitmap(pageImage.file);
+      try{
+        const canvas=document.createElement("canvas");
+        canvas.width=bitmap.width;
+        canvas.height=bitmap.height;
+        const context=canvas.getContext("2d",{willReadFrequently:true});
+        context.drawImage(bitmap,0,0);
+        const pixel=context.getImageData(bitmap.width-10,bitmap.height-10,1,1).data;
+        return {
+          pageNumber:pageImage.pageNumber,
+          pageCount:pageImage.pageCount,
+          width:pageImage.width,
+          height:pageImage.height,
+          effectiveDpi:pageImage.effectiveDpi,
+          mimeType:pageImage.file.type,
+          bytes:pageImage.file.size,
+          pixel:[pixel[0],pixel[1],pixel[2],pixel[3]]
+        };
+      }finally{
+        bitmap.close();
+      }
+    },{pdfBase64});
+    assert.equal(rendered.pageNumber,2,"the selected page number must be preserved");
+    assert.equal(rendered.pageCount,2,"the PDF page count must be preserved");
+    assert.ok(rendered.width>=2400&&rendered.height>=3300,
+      "the PDF page should render at close to A4/Letter 300-DPI pixel dimensions");
+    assert.ok(rendered.effectiveDpi>=299,
+      "the raster companion should preserve 300-DPI print resolution");
+    assert.ok(["image/webp","image/png"].includes(rendered.mimeType),
+      "the print companion must use a supported raster format");
+    assert.ok(rendered.bytes>0&&rendered.bytes<10*1024*1024,
+      "the print companion must remain within the upload size limit");
+    assert.ok(rendered.pixel[2]>rendered.pixel[0]*1.5&&rendered.pixel[2]>rendered.pixel[1]*1.3,
+      "the raster must contain pixels from selected PDF page two, not page one");
+    await page.close();
+  }finally{
+    await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
   }
 });

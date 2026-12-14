@@ -9,7 +9,11 @@ const express=require("express");
 const jwt=require("jsonwebtoken");
 const invoiceConfigRoutes=require("../routes/invoiceConfigRoutes");
 const InvoiceConfiguration=require("../models/InvoiceConfiguration");
-const {getInvoiceBackgroundImageDimensions,isInvoicePrintImageWithinLimits}=require("../utils/invoiceBackground");
+const {
+  getInvoiceBackgroundImageDimensions,
+  isInvoiceBackgroundImageWithinLimits,
+  isInvoicePrintImageWithinLimits
+}=require("../utils/invoiceBackground");
 
 const backgroundDirectory=path.join(__dirname,"../public/uploads/invoice-designs");
 
@@ -59,6 +63,30 @@ function createPngFixture(width,height,fill=255){
   ]);
 }
 
+
+function createJpegFixture(width,height,marker=0xc0){
+  const sofData=Buffer.from([
+    8,(height>>8)&0xff,height&0xff,
+    (width>>8)&0xff,width&0xff,
+    3,1,0x11,0,2,0x11,0,3,0x11,0
+  ]);
+  const sof=Buffer.alloc(4+sofData.length);
+  sof[0]=0xff;
+  sof[1]=marker;
+  sof.writeUInt16BE(sofData.length+2,2);
+  sofData.copy(sof,4);
+  const scan=Buffer.from([
+    0xff,0xda,0x00,0x0c,3,1,0,2,0x11,3,0x11,0,0x3f,0,
+    0x01,0x02,0x03
+  ]);
+  return Buffer.concat([
+    Buffer.from([0xff,0xd8]),
+    sof,
+    scan,
+    Buffer.from([0xff,0xd9])
+  ]);
+}
+
 function createWebpVp8Fixture(width,height){
   const buffer=Buffer.alloc(30);
   buffer.write("RIFF",0,"ascii");
@@ -86,6 +114,20 @@ test("invoice print raster dimensions are read safely for PNG and WebP and cappe
   assert.equal(isInvoicePrintImageWithinLimits({width:2700,height:2701}),false);
   assert.equal(getInvoiceBackgroundImageDimensions(Buffer.from("not an image"),"image/png"),null);
   assert.equal(getInvoiceBackgroundImageDimensions(createPngFixture(0,100),"image/png"),null);
+  const baselineJpeg=createJpegFixture(4960,7016);
+  const progressiveJpeg=createJpegFixture(4960,7016,0xc2);
+  assert.deepEqual(getInvoiceBackgroundImageDimensions(baselineJpeg,"image/jpeg"),{width:4960,height:7016});
+  assert.deepEqual(getInvoiceBackgroundImageDimensions(progressiveJpeg,"image/jpeg"),{width:4960,height:7016});
+  assert.equal(getInvoiceBackgroundImageDimensions(baselineJpeg.subarray(0,baselineJpeg.length-2),"image/jpeg"),null,
+    "a JPEG without its terminal marker must not be accepted as complete");
+  assert.equal(getInvoiceBackgroundImageDimensions(createJpegFixture(0,7016),"image/jpeg"),null,
+    "zero-width JPEG frames must be rejected");
+  assert.equal(isInvoiceBackgroundImageWithinLimits({width:4960,height:7016}),true,
+    "an A4 reference at 600 DPI must remain importable");
+  assert.equal(isInvoiceBackgroundImageWithinLimits({width:10001,height:1000}),false,
+    "extremely long images must be rejected before the browser decodes them");
+  assert.equal(isInvoiceBackgroundImageWithinLimits({width:8000,height:7000}),false,
+    "images above 50 megapixels must be rejected before browser decoding");
   assert.equal(getInvoiceBackgroundImageDimensions(portrait.subarray(0,33),"image/png"),null,
     "an incomplete PNG with a valid IHDR must not be accepted as a printable image");
   const corruptedPng=Buffer.from(portrait);

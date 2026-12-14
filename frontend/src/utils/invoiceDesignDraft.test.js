@@ -201,6 +201,7 @@ test("only background files no longer referenced by any remaining template are m
   const retained={templates:[
     {background:{
       url:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb.pdf",
+      pageNumber:2,
       printImageUrl:"/uploads/invoice-designs/aaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbb-p2-print.webp"
     }}
   ]};

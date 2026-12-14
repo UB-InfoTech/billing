@@ -1532,11 +1532,54 @@ test("Chromium keeps long business and customer identities inside every built-in
             }))
           };
         });
-        return measurements;
+        const textFragments=requiredFields.flatMap(id=>{
+          const block=sheet.querySelector('.design-block[data-block-id="'+id+'"]');
+          if(!block)return [];
+          const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);
+          const fragments=[];
+          let textNode;
+          while((textNode=walker.nextNode())){
+            if(!String(textNode.nodeValue||"").trim())continue;
+            const range=document.createRange();
+            range.selectNodeContents(textNode);
+            Array.from(range.getClientRects())
+              .filter(rect=>rect.width>0&&rect.height>0)
+              .forEach(rect=>fragments.push({
+                blockId:id,
+                text:String(textNode.nodeValue||"").replace(/\\s+/gu," ").trim().slice(0,80),
+                left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom
+              }));
+          }
+          return fragments;
+        });
+        const collisions=[];
+        for(let firstIndex=0;firstIndex<textFragments.length;firstIndex+=1){
+          const first=textFragments[firstIndex];
+          for(let secondIndex=firstIndex+1;secondIndex<textFragments.length;secondIndex+=1){
+            const second=textFragments[secondIndex];
+            if(first.blockId===second.blockId)continue;
+            const overlapWidth=Math.min(first.right,second.right)-Math.max(first.left,second.left);
+            const overlapHeight=Math.min(first.bottom,second.bottom)-Math.max(first.top,second.top);
+            if(overlapWidth>1&&overlapHeight>1&&overlapWidth*overlapHeight>4){
+              collisions.push({
+                firstBlock:first.blockId,
+                secondBlock:second.blockId,
+                firstText:first.text,
+                secondText:second.text,
+                overlapWidth:Number(overlapWidth.toFixed(2)),
+                overlapHeight:Number(overlapHeight.toFixed(2))
+              });
+            }
+          }
+        }
+        return {measurements,collisions};
       },requiredFields);
-      const missing=audit.filter(item=>item.missing);
+      const missing=audit.measurements.filter(item=>item.missing);
       assert.deepEqual(missing,[],preset.name+" must provide all key identity fields in its template");
-      const overflow=audit.filter(item=>
+      assert.deepEqual(audit.collisions,[],
+        preset.name+" must not let long multilingual identity text collide with adjacent fields: "+
+          JSON.stringify(audit.collisions));
+      const overflow=audit.measurements.filter(item=>
         item.outside.length||
         item.scrollWidth>item.clientWidth+1||
         item.scrollHeight>item.clientHeight+1

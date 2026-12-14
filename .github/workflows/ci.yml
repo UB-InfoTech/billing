@@ -112,6 +112,32 @@ jobs:
       - name: Render invoice templates and create print PDFs in Chromium
         run: node --test browser-tests/invoice-print-browser.js
 
+  invoice-print-edge:
+    name: Invoice print Microsoft Edge checks
+    runs-on: windows-latest
+    env:
+      INVOICE_PRINT_BROWSER_CHANNEL: msedge
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm install --no-audit --no-fund
+      - name: Install pinned Playwright test runner
+        run: npm install --no-save --no-package-lock playwright@1.56.1
+      - name: Install frontend packages for the real PDF.js browser test
+        run: npm --prefix ../frontend install --no-audit --no-fund
+      - name: Install Microsoft Edge
+        run: npx playwright install msedge
+      - name: Render invoice templates and create print PDFs in Microsoft Edge
+        run: node --test browser-tests/invoice-print-browser.js
+
+
   frontend:
     name: Frontend checks
     runs-on: ubuntu-latest

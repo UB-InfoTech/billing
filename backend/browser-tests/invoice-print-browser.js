@@ -6,6 +6,15 @@ const {spawn}=require("node:child_process");
 const zlib=require("node:zlib");
 const ejs=require("ejs");
 const {chromium}=require("playwright");
+
+async function launchPrintBrowser(){
+  const options={headless:true};
+  if(process.env.INVOICE_PRINT_BROWSER_CHANNEL){
+    options.channel=process.env.INVOICE_PRINT_BROWSER_CHANNEL;
+  }
+  return chromium.launch(options);
+}
+
 const {buildInvoiceDesignPages}=require("../utils/invoiceDesignPagination");
 
 const templatePath=path.join(__dirname,"../public/invoiceTable.ejs");
@@ -191,7 +200,7 @@ const pageSizesMm={
 test("Chromium print output matches invoice page geometry across supported paper sizes and orientations",{
   timeout:180000
 },async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await launchPrintBrowser();
   try{
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
     for(const [pageSize,orientation] of [
@@ -273,7 +282,7 @@ test("Chromium print output matches invoice page geometry across supported paper
 test("Chromium PDF pagination preserves item sequence, continuation headings and invoice totals",{
   timeout:180000
 },async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await launchPrintBrowser();
   try{
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
     const template=makeTemplate("A4","portrait");
@@ -348,7 +357,7 @@ test("Chromium renders every built-in industry template with complete fields, it
   const {getInvoiceTemplatePreviewData}=await import("../../frontend/src/utils/invoiceTemplatePreviewData.js");
   assert.equal(INVOICE_DESIGN_PRESETS.length,15,"the browser suite must cover the complete built-in template library");
 
-  const browser=await chromium.launch({headless:true});
+  const browser=await launchPrintBrowser();
   try{
     const page=await browser.newPage({viewport:{width:1400,height:1800}});
     const items=[
@@ -550,7 +559,7 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
 },async()=>{
   const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
   const items=makeItems(36,{longDescriptions:true,multilingual:true});
-  const browser=await chromium.launch({headless:true});
+  const browser=await launchPrintBrowser();
   try{
     const page=await browser.newPage({viewport:{width:1400,height:1800}});
     for(const preset of INVOICE_DESIGN_PRESETS){
@@ -627,7 +636,7 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
 test("Chromium distinguishes a broken optional logo from a successfully loaded print background",{
   timeout:180000
 },async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await launchPrintBrowser();
   try{
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
     const template=makeTemplate("A4","portrait");
@@ -805,7 +814,7 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
     server.listen(0,"127.0.0.1",resolve);
   });
 
-  const browser=await chromium.launch({headless:true});
+  const browser=await launchPrintBrowser();
   try{
     const address=server.address();
     const template=makeTemplate("A4","portrait");
@@ -888,14 +897,15 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
   const port=4174;
   const baseUrl="http://127.0.0.1:"+port;
   const frontendDirectory=path.join(__dirname,"../../frontend");
-  const vite=spawn("npm",[
-    "run","dev","--","--host","127.0.0.1","--port",String(port),"--strictPort"
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  const vite=spawn(process.execPath,[
+    viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
   ],{
     cwd:frontendDirectory,
     stdio:"ignore",
     env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
   });
-  const browser=await chromium.launch({headless:true});
+  const browser=await launchPrintBrowser();
   try{
     await waitForHttp(baseUrl,vite);
     const page=await browser.newPage({viewport:{width:1280,height:900}});

@@ -2006,6 +2006,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     const acceptedType=fileType==="application/pdf"||["image/jpeg","image/png","image/webp"].includes(fileType)||supportedExtension;
     if(!acceptedType){setError("Choose a PDF, JPG, PNG or WebP invoice design.");if(importRef.current)importRef.current.value="";return;}
     if(Number(file.size)>12*1024*1024){setError("This file is larger than 12 MB. Please choose a smaller invoice design.");if(importRef.current)importRef.current.value="";return;}
+    printBackgroundRequestRef.current+=1;
     referenceScanRequestRef.current+=1;
     setError("");
     setMessage("");
@@ -2111,6 +2112,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       setLayoutScanError("");
       return;
     }
+    printBackgroundRequestRef.current+=1;
     const requestId=++referenceScanRequestRef.current;
     setLayoutScanLoading(true);
     setLayoutScanError("");
@@ -2194,7 +2196,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     prepareSavedPdfPage();
     return ()=>{
       active=false;
-      if(printBackgroundRequestRef.current===requestId)printBackgroundRequestRef.current+=1;
+      if(printBackgroundRequestRef.current===requestId){
+        printBackgroundRequestRef.current+=1;
+        setUploading(false);
+      }
     };
   },[
     activeTemplate.id,

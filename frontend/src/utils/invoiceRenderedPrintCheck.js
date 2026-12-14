@@ -1,4 +1,4 @@
-import {collectInvoicePrintStyles,analyzeInvoicePrintStyles} from "./invoicePrintStyles.js";
+import {collectInvoicePrintStyles,analyzeInvoicePrintStyles,measureInvoicePrintSheetGeometry} from "./invoicePrintStyles.js";
 
 const RECT_TOLERANCE_PX=2;
 const PAGE_DIMENSIONS_MM={
@@ -111,7 +111,29 @@ function measureImageAsset(image){
     naturalWidth,
     naturalHeight,
     alt:image?.getAttribute?.("alt")||"",
-    loading:String(image?.loading||"").toLowerCase()
+    loading:String(image?.loading||"").toLowerCase(),
+    source:String(image?.currentSrc||image?.getAttribute?.("src")||"").trim()
+  };
+}
+
+function measureBackgroundFrame(frame){
+  const source=String(frame?.getAttribute?.("src")||frame?.src||"").trim();
+  let documentAccessible=false;
+  let readyState=null;
+  try{
+    const frameDocument=frame?.contentDocument;
+    documentAccessible=Boolean(frameDocument);
+    readyState=String(frameDocument?.readyState||"").toLowerCase()||null;
+  }catch{
+    documentAccessible=false;
+  }
+  return {
+    source,
+    sourceMissing:!source||source==="about:blank",
+    documentAccessible,
+    readyState,
+    incomplete:documentAccessible&&readyState!==null&&readyState!=="complete",
+    unverified:Boolean(source&&source!=="about:blank"&&!documentAccessible)
   };
 }
 
@@ -175,6 +197,44 @@ export function countRenderedTextLinesFromRects(rectangles=[]){
   return lines.length;
 }
 
+export function measureRenderedTextBoundsFromRects(rectangles=[],containerRect=null,tolerancePx=1.25) {
+  const fragments=(Array.isArray(rectangles)?rectangles:[])
+    .map(rect=>{
+      const left=Number(rect?.left),top=Number(rect?.top);
+      const right=Number.isFinite(Number(rect?.right))?Number(rect.right):left+Number(rect?.width);
+      const bottom=Number.isFinite(Number(rect?.bottom))?Number(rect.bottom):top+Number(rect?.height);
+      return {left,top,right,bottom};
+    })
+    .filter(rect=>[rect.left,rect.top,rect.right,rect.bottom].every(Number.isFinite)&&
+      rect.right>rect.left&&rect.bottom>rect.top);
+  if(!fragments.length)return null;
+  const bounds={
+    left:Math.min(...fragments.map(rect=>rect.left)),
+    top:Math.min(...fragments.map(rect=>rect.top)),
+    right:Math.max(...fragments.map(rect=>rect.right)),
+    bottom:Math.max(...fragments.map(rect=>rect.bottom))
+  };
+  bounds.width=bounds.right-bounds.left;
+  bounds.height=bounds.bottom-bounds.top;
+  const container={
+    left:Number(containerRect?.left),top:Number(containerRect?.top),
+    right:Number(containerRect?.right),bottom:Number(containerRect?.bottom)
+  };
+  const hasContainer=Object.values(container).every(Number.isFinite);
+  const tolerance=Math.max(0,Number(tolerancePx)||0);
+  const overflowAxes=[];
+  if(hasContainer&&(bounds.left<container.left-tolerance||bounds.right>container.right+tolerance)){
+    overflowAxes.push("width");
+  }
+  if(hasContainer&&(bounds.top<container.top-tolerance||bounds.bottom>container.bottom+tolerance)){
+    overflowAxes.push("height");
+  }
+  return {
+    bounds:Object.fromEntries(Object.entries(bounds).map(([key,value])=>[key,Number(value.toFixed(2))])),
+    overflowAxes
+  };
+}
+
 function measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx){
   if(!String(textElement?.textContent||"").trim())return {actualLines:null,lineCountSource:null};
   let range=null;
@@ -184,7 +244,13 @@ function measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx)
       range.selectNodeContents(textElement);
       const rects=Array.from(range.getClientRects()||[]);
       const actualLines=countRenderedTextLinesFromRects(rects);
-      if(actualLines>0)return {actualLines,lineCountSource:"range"};
+      const renderedGeometry=measureRenderedTextBoundsFromRects(rects,textElement?.getBoundingClientRect?.());
+      if(actualLines>0)return {
+        actualLines,
+        lineCountSource:"range",
+        renderedTextBounds:renderedGeometry?.bounds||null,
+        rangeOverflowAxes:renderedGeometry?.overflowAxes||[]
+      };
     }
   }catch{
     // Fall back to the element's rendered height where Range APIs are unavailable.
@@ -194,8 +260,8 @@ function measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx)
   const height=Number(textRect?.height)||0;
   const lineHeight=Math.max(0,Number(lineHeightPx)||0);
   return height>0&&lineHeight>0
-    ?{actualLines:Math.max(1,Math.round(height/lineHeight)),lineCountSource:"height"}
-    :{actualLines:null,lineCountSource:null};
+    ?{actualLines:Math.max(1,Math.round(height/lineHeight)),lineCountSource:"height",renderedTextBounds:null,rangeOverflowAxes:[]}
+    :{actualLines:null,lineCountSource:null,renderedTextBounds:null,rangeOverflowAxes:[]};
 }
 
 function measureClippedTextElements(documentRef,block){
@@ -251,19 +317,29 @@ export function measureRenderedInvoiceDocument(documentRef){
   }catch{
     fontFaces=[];
   }
+  const printStyles=collectInvoicePrintStyles(documentRef);
   return {
     fontSetStatus:String(documentRef.fonts?.status||"").toLowerCase()||null,
     fontFaces,
-    printStyles:collectInvoicePrintStyles(documentRef),
+    printStyles,
+    printSheetGeometry:measureInvoicePrintSheetGeometry(printStyles),
     pages:sheets.map((sheet,pageIndex)=>{
       const sheetRect=sheet.getBoundingClientRect();
       const contentArea=sheet.querySelector?.(".design-content-area");
       const contentAreaRect=contentArea?.getBoundingClientRect?.();
       const backgroundImages=Array.from(sheet.querySelectorAll?.(".design-background")||[])
         .map(measureImageAsset);
+      const backgroundFrames=Array.from(sheet.querySelectorAll?.(".design-background-frame")||[])
+        .map(measureBackgroundFrame);
       const blocks=Array.from(sheet.querySelectorAll(".design-block")).map((block,blockIndex)=>{
         const bounds=getRect(block,sheetRect);
         const blockStyle=getElementStyle(documentRef,block);
+        const blockDisplay=String(blockStyle?.display||"").toLowerCase();
+        const blockVisibility=String(blockStyle?.visibility||"").toLowerCase();
+        const blockOpacity=Number.parseFloat(blockStyle?.opacity);
+        const blockVisible=Boolean(bounds&&bounds.width>0&&bounds.height>0&&
+          blockDisplay!=="none"&&blockVisibility!=="hidden"&&blockVisibility!=="collapse"&&
+          !(Number.isFinite(blockOpacity)&&blockOpacity<=0));
         const type=block.getAttribute("data-block-type")||"";
         const table=block.querySelector(".design-items");
         const renderedTable=table?.querySelector?.("table");
@@ -315,7 +391,9 @@ export function measureRenderedInvoiceDocument(documentRef){
             textHeightPx:Number(textRect?.height)||0,
             lineHeightPx,
             actualLines:lineMetrics.actualLines,
-            lineCountSource:lineMetrics.lineCountSource
+            lineCountSource:lineMetrics.lineCountSource,
+            renderedTextBounds:lineMetrics.renderedTextBounds,
+            rangeOverflowAxes:lineMetrics.rangeOverflowAxes
           };
         }):[];
         const rows=table?Array.from(table.querySelectorAll("tbody tr")).map((row,index)=>{
@@ -344,6 +422,8 @@ export function measureRenderedInvoiceDocument(documentRef){
               lineCountSource:lineMetrics.lineCountSource,
               textHeightPx,
               lineHeightPx,
+              renderedTextBounds:lineMetrics.renderedTextBounds,
+              rangeOverflowAxes:lineMetrics.rangeOverflowAxes,
               fontSizePx,
               fontFamily:String(textStyle?.fontFamily||""),
               fontWeight:String(textStyle?.fontWeight||""),
@@ -376,7 +456,10 @@ export function measureRenderedInvoiceDocument(documentRef){
             renderedFragmentCount:renderedFragments?.length??null,
             breakInside:String(rowStyle?.breakInside||"").toLowerCase(),
             pageBreakInside:String(rowStyle?.pageBreakInside||"").toLowerCase(),
-            cellOverflowAxes:getCellOverflowAxes(cells),
+            cellOverflowAxes:Array.from(new Set([
+              ...getCellOverflowAxes(cells),
+              ...cellMeasurements.flatMap(cell=>Array.isArray(cell.rangeOverflowAxes)?cell.rangeOverflowAxes:[])
+            ])),
             cells:cellMeasurements,
             cellCount:cells.length
           };
@@ -386,6 +469,7 @@ export function measureRenderedInvoiceDocument(documentRef){
         return {
           id:block.getAttribute("data-block-id")||("page-"+(pageIndex+1)+"-block-"+(blockIndex+1)),
           type,
+          visible:blockVisible,
           fieldKey:block.getAttribute("data-field-key")||"",
           label:block.getAttribute("data-block-label")||"",
           hasContent:String(block.textContent||"").trim().length>0,
@@ -440,6 +524,10 @@ export function measureRenderedInvoiceDocument(documentRef){
         height:Number(sheet.clientHeight)||sheetRect.height,
         contentAreaHeightPx:Number(contentAreaRect?.height)||null,
         backgroundImages,
+        backgroundFrames,
+        visibilityMeasured:true,
+        visibleBlockCount:blocks.filter(block=>block.visible===true).length,
+        backgroundFrameCount:backgroundFrames.length,
         blocks
       };
     })
@@ -1118,6 +1206,19 @@ function auditInvoiceTableFormatting(table,pageNumber,warnings){
       });
     }
   });
+  (Array.isArray(table.headerCells)?table.headerCells:[]).forEach((cell,index)=>{
+    const axes=Array.isArray(cell?.rangeOverflowAxes)?cell.rangeOverflowAxes:[];
+    if(!axes.length)return;
+    addWarning(warnings,{
+      id:"table-header-text-overflow-"+pageNumber+"-"+table.id+"-"+(Number(cell.columnIndex)||index),
+      severity:"error",
+      title:"An item-table heading extends outside its text area",
+      detail:"The browser-measured text for the "+(cell.label||"item")+" heading extends beyond its available "+axes.join(" and ")+". Increase the column space or adjust the heading style; the wording itself has not been changed.",
+      pageNumber,blockId:table.id,blockType:table.type,
+      columnIndex:Number(cell.columnIndex)||index,
+      axes
+    });
+  });
   const headerSizes=(Array.isArray(table.headerCells)?table.headerCells:[])
     .map(cell=>Number(cell?.fontSizePx)||0).filter(value=>value>0).sort((a,b)=>a-b);
   const bodySizes=Array.from(columns.values()).flatMap(column=>column.cells).sort((a,b)=>a-b);
@@ -1161,6 +1262,29 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   analyzeInvoicePrintStyles(measurements.printStyles,pageSpec).forEach(issue=>addWarning(warnings,issue));
   const expected=expectedPageDimensions(pageSpec.pageSize,pageSpec.orientation||"portrait");
   const printMargins=pageSpec.printMargins||{};
+  const printSheetGeometry=measurements.printSheetGeometry||null;
+  const getEffectivePrintGeometry=page=>{
+    const base=printSheetGeometry?.base||{};
+    const last=page?.isLastPage===true?printSheetGeometry?.lastPage||{}:{};
+    const resolve=key=>last[key+"Declared"]?last[key]:base[key];
+    return {
+      widthDeclared:Boolean(last.widthDeclared||base.widthDeclared),
+      widthPx:resolve("widthPx"),
+      widthRaw:resolve("widthRaw"),
+      heightDeclared:Boolean(last.heightDeclared||base.heightDeclared),
+      heightPx:resolve("heightPx"),
+      heightRaw:resolve("heightRaw"),
+      transformDeclared:Boolean(last.transformDeclared||base.transformDeclared),
+      transform:resolve("transform"),
+      transformNonIdentity:Boolean(last.transformDeclared?last.transformNonIdentity:base.transformNonIdentity),
+      scaleDeclared:Boolean(last.scaleDeclared||base.scaleDeclared),
+      scale:resolve("scale"),
+      scaleNonIdentity:Boolean(last.scaleDeclared?last.scaleNonIdentity:base.scaleNonIdentity),
+      zoomDeclared:Boolean(last.zoomDeclared||base.zoomDeclared),
+      zoom:resolve("zoom"),
+      zoomNonIdentity:Boolean(last.zoomDeclared?last.zoomNonIdentity:base.zoomNonIdentity)
+    };
+  };
   const marginAuditEnabled=["top","right","bottom","left"].some(key=>printMargins[key]!==undefined);
   const firstPage=pages[0];
   const hasDeclaration=value=>value!==null&&value!==undefined&&value!=="";
@@ -1596,6 +1720,53 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         });
       }
     }
+    const printGeometry=getEffectivePrintGeometry(page);
+    const printWidth=printGeometry.widthDeclared?Number(printGeometry.widthPx):pageWidth;
+    const printHeight=printGeometry.heightDeclared?Number(printGeometry.heightPx):pageHeight;
+    const declaredButUnmeasurable=(printGeometry.widthDeclared&&!Number.isFinite(printWidth))||
+      (printGeometry.heightDeclared&&!Number.isFinite(printHeight));
+    if(declaredButUnmeasurable){
+      addWarning(warnings,{
+        id:"print-preview-dimensions-unmeasurable-"+pageNumber,
+        severity:"error",
+        title:"Print-only page dimensions cannot be calculated",
+        detail:"A print stylesheet changes the invoice sheet to a dimension the audit cannot safely convert. Use a fixed physical unit such as mm, cm, in or px so the printed sheet can be compared with its preview.",
+        pageNumber,
+        printWidth:printGeometry.widthRaw||null,
+        printHeight:printGeometry.heightRaw||null
+      });
+    }else if((printGeometry.widthDeclared||printGeometry.heightDeclared)&&pageWidth&&pageHeight&&
+      (Math.abs(printWidth-pageWidth)>Math.max(2,pageWidth*0.01)||
+       Math.abs(printHeight-pageHeight)>Math.max(2,pageHeight*0.01))){
+      addWarning(warnings,{
+        id:"print-preview-dimension-mismatch-"+pageNumber,
+        severity:"error",
+        title:"Print dimensions do not match the invoice preview",
+        detail:"Page "+pageNumber+" measures "+(pageWidth*25.4/96).toFixed(1)+" × "+
+          (pageHeight*25.4/96).toFixed(1)+" mm in the preview, but print-only CSS changes it to "+
+          (printWidth*25.4/96).toFixed(1)+" × "+(printHeight*25.4/96).toFixed(1)+
+          " mm. Remove the print-only size override or make it match the preview before printing.",
+        pageNumber,
+        previewWidthPx:pageWidth,
+        previewHeightPx:pageHeight,
+        printWidthPx:printWidth,
+        printHeightPx:printHeight
+      });
+    }
+    if((printGeometry.transformDeclared&&printGeometry.transformNonIdentity)||
+      (printGeometry.scaleDeclared&&printGeometry.scaleNonIdentity)||
+      (printGeometry.zoomDeclared&&printGeometry.zoomNonIdentity)){
+      addWarning(warnings,{
+        id:"print-preview-scale-mismatch-"+pageNumber,
+        severity:"error",
+        title:"Print-only scaling or positioning changes the invoice",
+        detail:"A transform, scale or zoom rule changes the invoice sheet only when printing. This can make the printed result differ from the measured preview. Remove the print-only transform or use the same geometry in both views.",
+        pageNumber,
+        transform:printGeometry.transform||null,
+        scale:printGeometry.scale||null,
+        zoom:printGeometry.zoom||null
+      });
+    }
     if(pageIndex>0&&firstPage){
       const firstWidth=Math.max(0,Number(firstPage.width)||0);
       const firstHeight=Math.max(0,Number(firstPage.height)||0);
@@ -1609,6 +1780,25 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         });
       }
     }
+    (Array.isArray(page.backgroundFrames)?page.backgroundFrames:[]).forEach((frame,frameIndex)=>{
+      if(frame.sourceMissing||frame.incomplete||frame.unverified){
+        addWarning(warnings,{
+          id:(frame.sourceMissing?"missing":"incomplete")+
+            "-invoice-background-frame-"+pageNumber+"-"+frameIndex,
+          severity:frame.incomplete?"error":"warning",
+          title:frame.sourceMissing?"The PDF reference background has no source":
+            frame.incomplete?"The PDF reference background is still loading":
+            "The PDF reference background could not be verified",
+          detail:frame.sourceMissing
+            ?"The imported PDF background on page "+pageNumber+" has no file source. Restore or re-import the reference PDF before printing."
+            :frame.incomplete
+              ?"The imported PDF background on page "+pageNumber+" has not finished loading. Wait and recheck the actual print preview before printing."
+              :"The browser did not expose the PDF frame contents to the print check. Confirm that the reference background is visible in the preview and in the browser's print preview before printing.",
+          pageNumber,
+          blockId:"page-background"
+        });
+      }
+    });
     (Array.isArray(page.backgroundImages)?page.backgroundImages:[]).forEach((image,imageIndex)=>{
       if(image.broken||image.incomplete){
         const failed=image.broken;
@@ -1625,6 +1815,17 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       }
     });
     const pageBlocks=Array.isArray(page.blocks)?page.blocks:[];
+    if(pages.length>1&&page.visibilityMeasured===true&&Number(page.visibleBlockCount)===0&&
+      !(Array.isArray(page.backgroundImages)&&page.backgroundImages.length)&&
+      !(Number(page.backgroundFrameCount)>0)){
+      addWarning(warnings,{
+        id:"unexpected-blank-page-"+pageNumber,
+        severity:"error",
+        title:"An invoice page is unexpectedly blank",
+        detail:"Page "+pageNumber+" contains no visible invoice elements or reference background. Remove the empty page or correct the page break before printing.",
+        pageNumber
+      });
+    }
     const pageNumberLabel=page?.pageNumberLabel||{};
     const pageLabelBounds=pageNumberLabel.source==="badge"&&pageNumberLabel.visible===true
       ?pageNumberLabel.bounds||null:null;
@@ -1759,6 +1960,18 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     pageBlocks.forEach(block=>{
       const bounds=block.bounds||{};
       const blockName=block.label||block.id||"Invoice element";
+      if(block.type==="logo"&&block.visible===true&&
+        !(Array.isArray(block.images)&&block.images.length)){
+        addWarning(warnings,{
+          id:"missing-invoice-logo-"+pageNumber+"-"+(block.id||"logo"),
+          severity:"warning",
+          title:"A visible logo area has no logo image",
+          detail:"The logo element on page "+pageNumber+" is visible but contains no image. Add the business logo or hide the empty logo element before printing.",
+          pageNumber,
+          blockId:block.id,
+          blockType:block.type
+        });
+      }
       if(pageWidth&&pageHeight&&bounds&&
         (Number(bounds.left)<-RECT_TOLERANCE_PX||Number(bounds.top)<-RECT_TOLERANCE_PX||
          Number(bounds.right)>pageWidth+RECT_TOLERANCE_PX||Number(bounds.bottom)>pageHeight+RECT_TOLERANCE_PX)){
@@ -2149,6 +2362,17 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     const hasItemRange=Number.isInteger(firstItemNumber)&&firstItemNumber>0&&
       Number.isInteger(lastItemNumber)&&lastItemNumber>=firstItemNumber;
     const pageNumber=Number(page.pageNumber)||index+1;
+    const previewWidthPx=Number(page.width)>0?Number(page.width):null;
+    const previewHeightPx=Number(page.height)>0?Number(page.height):null;
+    const printGeometry=getEffectivePrintGeometry(page);
+    const printWidthPx=printGeometry.widthDeclared?Number(printGeometry.widthPx):previewWidthPx;
+    const printHeightPx=printGeometry.heightDeclared?Number(printGeometry.heightPx):previewHeightPx;
+    const printDimensionsMeasurable=Number.isFinite(printWidthPx)&&Number.isFinite(printHeightPx)&&
+      printWidthPx>0&&printHeightPx>0;
+    const printDimensionsMatch=printDimensionsMeasurable&&previewWidthPx!==null&&previewHeightPx!==null
+      ?Math.abs(printWidthPx-previewWidthPx)<=Math.max(2,previewWidthPx*0.01)&&
+        Math.abs(printHeightPx-previewHeightPx)<=Math.max(2,previewHeightPx*0.01)
+      :null;
     const pageNumberLabel=page.pageNumberLabel||{};
     const pageNumberLabelChecked=pageNumberLabel.measured===true;
     const pageNumberLabelCorrect=pageNumberLabelChecked&&pageNumberLabel.visible===true&&
@@ -2167,6 +2391,16 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     return {
       pageNumber,
       itemCount,
+      previewWidthPx,
+      previewHeightPx,
+      printWidthPx:printDimensionsMeasurable?Number(printWidthPx.toFixed(2)):null,
+      printHeightPx:printDimensionsMeasurable?Number(printHeightPx.toFixed(2)):null,
+      printDimensionsMatch,
+      printScaleSafe:!(
+        (printGeometry.transformDeclared&&printGeometry.transformNonIdentity)||
+        (printGeometry.scaleDeclared&&printGeometry.scaleNonIdentity)||
+        (printGeometry.zoomDeclared&&printGeometry.zoomNonIdentity)
+      ),
       ...(hasItemRange?{firstItemNumber,lastItemNumber}:{}),
       itemCapacityMm:Number.isFinite(itemCapacityMm)?itemCapacityMm:null,
       renderedItemHeightMm,

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   analyzeInvoicePrintStyles,
-  collectInvoicePrintStyles
+  collectInvoicePrintStyles,
+  measureInvoicePrintSheetGeometry
 } from "./invoicePrintStyles.js";
 import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument} from "./invoiceRenderedPrintCheck.js";
 
@@ -167,4 +168,45 @@ test("the rendered invoice audit includes the print stylesheet used by the actua
   assert.equal(invalidAudit.hasErrors, true);
   assert.ok(invalidAudit.warnings.some(issue => issue.id === "invoice-print-paper-size-mismatch"));
   assert.ok(invalidAudit.warnings.some(issue => issue.id === "invoice-print-page-break-missing"));
+});
+
+
+test("print-only page dimensions and scale are measured separately from the screen preview",()=>{
+  const geometry=measureInvoicePrintSheetGeometry({
+    available:true,
+    cssText:`
+      @media print {
+        .design-sheet { width: 205mm; height: 297mm; transform: scale(.98); }
+        .design-sheet.is-last-page { height: 296mm; }
+      }
+    `
+  });
+  assert.equal(geometry.available,true);
+  assert.equal(geometry.base.widthDeclared,true);
+  assert.ok(Math.abs(geometry.base.widthPx-(205*96/25.4))<0.01);
+  assert.equal(geometry.base.heightDeclared,true);
+  assert.equal(geometry.base.transformNonIdentity,true);
+  assert.equal(geometry.lastPage.heightDeclared,true);
+  assert.ok(Math.abs(geometry.lastPage.heightPx-(296*96/25.4))<0.01);
+});
+
+test("the actual print audit blocks print-only dimensions that differ from the measured preview",()=>{
+  const cssText=`@page { size: A4 portrait; margin: 0; }
+    @media print {
+      .design-sheet { width: 205mm; height: 297mm; break-after: page; }
+      .design-sheet.is-last-page { break-after: auto; }
+    }`;
+  const printStyles={available:true,cssText,unreadableStyleSheetCount:0};
+  const printSheetGeometry=measureInvoicePrintSheetGeometry(printStyles);
+  const result=analyzeRenderedInvoiceMetrics({
+    printStyles,printSheetGeometry,
+    pages:[{
+      pageNumber:1,isLastPage:true,width:794,height:1123,
+      blocks:[]
+    }]
+  },{pageSize:"A4",orientation:"portrait"});
+  const issue=result.warnings.find(item=>item.id==="print-preview-dimension-mismatch-1");
+  assert.ok(issue);
+  assert.equal(issue.severity,"error");
+  assert.equal(result.pageLayouts[0].printDimensionsMatch,false);
 });

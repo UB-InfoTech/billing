@@ -139,6 +139,72 @@ function extractSelectorRules(cssText) {
   return rules;
 }
 
+function parseCssLengthPixels(value) {
+  const match=String(value||"").trim().match(/^([+-]?(?:\\d+\\.?\\d*|\\.\\d+))\\s*(mm|cm|in|pt|pc|px)$/i);
+  if(!match)return null;
+  const millimetres=toMillimetres(match[1],match[2]);
+  return millimetres===null?null:millimetres*96/25.4;
+}
+
+function createPrintSheetGeometryState() {
+  return {
+    widthDeclared:false,widthPx:null,widthRaw:null,
+    heightDeclared:false,heightPx:null,heightRaw:null,
+    transformDeclared:false,transform:null,transformNonIdentity:false,
+    scaleDeclared:false,scale:null,scaleNonIdentity:false,
+    zoomDeclared:false,zoom:null,zoomNonIdentity:false
+  };
+}
+
+function applyPrintSheetGeometryDeclarations(state,declarations) {
+  ["width","height"].forEach(property=>{
+    if(declarations[property]===undefined)return;
+    state[property+"Declared"]=true;
+    state[property+"Raw"]=String(declarations[property]);
+    state[property+"Px"]=parseCssLengthPixels(declarations[property]);
+  });
+  if(declarations.transform!==undefined){
+    state.transformDeclared=true;
+    state.transform=String(declarations.transform);
+    state.transformNonIdentity!=="none";
+    state.transformNonIdentity=state.transform.trim().toLowerCase()!=="none";
+  }
+  if(declarations.scale!==undefined){
+    state.scaleDeclared=true;
+    state.scale=String(declarations.scale);
+    const values=state.scale.trim().toLowerCase().split(/\\s+/u);
+    state.scaleNonIdentity=values.some(value=>value!=="none"&&Math.abs(Number(value)-1)>0.0001);
+  }
+  if(declarations.zoom!==undefined){
+    state.zoomDeclared=true;
+    state.zoom=String(declarations.zoom);
+    const normalized=state.zoom.trim().toLowerCase();
+    state.zoomNonIdentity=!["normal","1","1.0","1.00","100%"].includes(normalized);
+  }
+}
+
+export function measureInvoicePrintSheetGeometry(styles) {
+  if(!styles||styles.available===false)return null;
+  const cssText=stripCssComments(styles.cssText);
+  const printBodies=collectCssBlocks(cssText,/@media\\s+print\\b[^{}]*\\{/gi);
+  const base=createPrintSheetGeometryState();
+  const lastPage=createPrintSheetGeometryState();
+  printBodies.flatMap(extractSelectorRules).forEach(rule=>{
+    const selectors=String(rule.selector||"").split(",");
+    const appliesToSheet=selectors.some(selector=>selector.includes(".design-sheet"));
+    if(!appliesToSheet)return;
+    const appliesToRegularPage=selectors.some(selector=>
+      selector.includes(".design-sheet")&&!selector.includes(".is-last-page")
+    );
+    const appliesToLastPage=selectors.some(selector=>
+      selector.includes(".design-sheet")&&selector.includes(".is-last-page")
+    );
+    if(appliesToRegularPage)applyPrintSheetGeometryDeclarations(base,rule.declarations);
+    if(appliesToLastPage)applyPrintSheetGeometryDeclarations(lastPage,rule.declarations);
+  });
+  return {available:true,hasPrintRules:printBodies.length>0,base,lastPage};
+}
+
 function hasPageBreak(declarations) {
   return String(declarations["break-after"] || "").toLowerCase().split(/\s+/).includes("page") ||
     String(declarations["page-break-after"] || "").toLowerCase() === "always";

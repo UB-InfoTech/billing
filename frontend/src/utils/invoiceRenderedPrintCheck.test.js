@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeRenderedInvoiceMetrics} from "./invoiceRenderedPrintCheck.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects} from "./invoiceRenderedPrintCheck.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
   pageNumber,
@@ -108,4 +108,36 @@ test("fully optional pagination metadata remains optional when every page omits 
   assert.equal(warning(result,"missing-declared-invoice-item-counts"),undefined);
   assert.equal(warning(result,"missing-page-item-counts"),undefined);
   assert.equal(warning(result,"missing-page-item-ranges"),undefined);
+});
+
+
+
+
+
+test("multilingual rendered text bounds detect glyph fragments beyond the available text box",()=>{
+  const measured=measureRenderedTextBoundsFromRects([
+    {left:12,top:10,right:98,bottom:28,width:86,height:18},
+    {left:12,top:27,right:106,bottom:49,width:94,height:22}
+  ],{left:12,top:10,right:100,bottom:46},1);
+  assert.deepEqual(measured.overflowAxes,["width","height"]);
+  assert.equal(measured.bounds.right,106);
+  assert.equal(measured.bounds.bottom,49);
+});
+
+test("a measured empty sheet in a multipage invoice is reported as an unexpected blank page",()=>{
+  const result=audit([
+    page(1,[1],{visibilityMeasured:true,visibleBlockCount:1,backgroundImages:[],backgroundFrameCount:0}),
+    page(2,[],{visibilityMeasured:true,visibleBlockCount:0,backgroundImages:[],backgroundFrameCount:0})
+  ]);
+  assert.ok(warning(result,"unexpected-blank-page-2"));
+  assert.equal(result.hasErrors,true);
+});
+
+test("a visible logo placeholder without an image is reported before printing",()=>{
+  const result=audit([page(1,[1],{
+    visibilityMeasured:true,
+    visibleBlockCount:1,
+    blocks:[{id:"business-logo",type:"logo",visible:true,images:[],rows:[]}]
+  })]);
+  assert.ok(warning(result,"missing-invoice-logo-1-business-logo"));
 });

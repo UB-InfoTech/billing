@@ -309,7 +309,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   // below it rather than squeezing it into the calculation area.
   const wordsTop=footerTop+.6;
   const bankTop=footerTop+4.8;
-  const termsTitleTop=footerTop+8.0;
+  const termsTitleTop=footerTop+7.8;
   const termsTop=footerTop+9.7;
   const totalsPanelHeight=Math.max(10,footerHeight-3.6);
   const totalsTop=footerTop+.2;
@@ -328,7 +328,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(field("bank-details","bank_details",5.5,bankTop,54,2.8,{
     fontSize:smallFont,color:"#536477",lineHeight:1.16
   }));
-  blocks.push(text("terms-heading","TERMS & CONDITIONS",5.5,termsTitleTop,54,1.5,{
+  blocks.push(text("terms-heading","TERMS & CONDITIONS",5.5,termsTitleTop,54,1.7,{
     fontSize:9.6,bold:true,color:preset.accent,letterSpacing:.3
   }));
   blocks.push(field("terms","terms",5.5,termsTop,54,termsHeight,{

@@ -413,9 +413,9 @@ test("Chromium renders every built-in industry template with complete fields, it
       assert.equal(rendered.pageTotal,"1",preset.name+" should show its single-page total");
       assert.ok(rendered.invoiceNumber.includes(sample.fields.invoice_no),
         preset.name+" must render its sample invoice number");
-      assert.match(rendered.companyName,/Shree Textile & Embroidery Works/u,
+      assert.ok(rendered.companyName.includes(sample.fields.company_name),
         preset.name+" must render the business name");
-      assert.match(rendered.customerName,/Western Trade & Retail House/u,
+      assert.ok(rendered.customerName.includes(sample.fields.customer_name),
         preset.name+" must render the customer name");
       assert.deepEqual(rendered.rowNumbers,[1,2],
         preset.name+" must render every invoice row once and in order");

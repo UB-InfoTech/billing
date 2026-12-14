@@ -1165,6 +1165,36 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const firstPage=pages[0];
   const hasDeclaration=value=>value!==null&&value!==undefined&&value!=="";
   const pageLabel=(page,index)=>Number(page?.pageNumber)||index+1;
+  const pageNumbers=pages.map(pageLabel);
+  const seenPageNumbers=new Set();
+  const duplicatePageNumbers=new Set();
+  pageNumbers.forEach(number=>{
+    if(seenPageNumbers.has(number))duplicatePageNumbers.add(number);
+    seenPageNumbers.add(number);
+  });
+  if(duplicatePageNumbers.size){
+    const duplicates=Array.from(duplicatePageNumbers).sort((a,b)=>a-b);
+    addWarning(warnings,{
+      id:"duplicate-rendered-page-numbers",
+      severity:"error",
+      title:"Two or more invoice pages have the same page number",
+      detail:"Page number"+(duplicates.length===1?" ":"s ")+duplicates.join(", ")+" appear more than once in the actual preview. Correct the page numbering before printing so customers can identify every page in order.",
+      pageNumbers:duplicates
+    });
+  }else{
+    const outOfSequence=pageNumbers
+      .map((number,index)=>({number,expected:index+1}))
+      .filter(item=>item.number!==item.expected);
+    if(outOfSequence.length){
+      addWarning(warnings,{
+        id:"rendered-page-number-sequence",
+        severity:"error",
+        title:"Invoice page numbers are not in sequence",
+        detail:"The actual preview should number pages consecutively from 1. Found "+outOfSequence.map(item=>"page "+item.expected+" labelled "+item.number).join("; ")+". Correct the page numbering before printing.",
+        pageNumbers:outOfSequence
+      });
+    }
+  }
   const declaredPageCounts=pages
     .map(page=>page?.expectedPageCount)
     .filter(value=>hasDeclaration(value)&&Number.isFinite(Number(value)))

@@ -54,6 +54,30 @@ test("an incomplete first-or-last item range is reported even when the other bou
   assert.deepEqual(warning(result,"missing-page-item-ranges")?.affectedPages,[2]);
 });
 
+test("duplicate rendered page numbers block a misleading multipage preview",()=>{
+  const result=audit([
+    page(1,[1]),
+    page(1,[2]),
+    page(3,[3])
+  ]);
+  assert.deepEqual(warning(result,"duplicate-rendered-page-numbers")?.pageNumbers,[1]);
+  assert.equal(result.hasErrors,true);
+});
+
+test("gaps and reordered rendered page numbers are reported",()=>{
+  const result=audit([
+    page(1,[1]),
+    page(3,[2]),
+    page(2,[3])
+  ]);
+  assert.equal(warning(result,"duplicate-rendered-page-numbers"),undefined);
+  assert.deepEqual(
+    warning(result,"rendered-page-number-sequence")?.pageNumbers,
+    [{number:3,expected:2},{number:2,expected:3}]
+  );
+  assert.equal(result.hasErrors,true);
+});
+
 test("fully optional pagination metadata remains optional when every page omits it",()=>{
   const result=audit([
     page(1,[1]),

@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import "./InvoicePrintBuilder.css";
 import {buildInvoiceSmartLayout,scanImportedInvoiceLayout,scanInvoicePdfPagePixels} from "../utils/invoiceLayoutScanner.js";
-import {renderInvoicePdfPageImage,prepareInvoicePdfPage} from "../utils/invoicePdfPageScanner.js";
+import {prepareInvoicePdfPage} from "../utils/invoicePdfPageScanner.js";
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
 import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js";
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
@@ -59,8 +59,8 @@ async function uploadPdfPrintBackgroundImage(rendered,backgroundUrl){
 }
 
 async function createPdfPrintBackgroundImage(file,pageNumber,backgroundUrl){
-  const rendered=await renderInvoicePdfPageImage(file,pageNumber);
-  return uploadPdfPrintBackgroundImage(rendered,backgroundUrl);
+  const prepared=await prepareInvoicePdfPage(file,pageNumber);
+  return uploadPdfPrintBackgroundImage(prepared.printImage,backgroundUrl);
 }
 
 const FIELD_GROUPS=[

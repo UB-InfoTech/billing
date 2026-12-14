@@ -113,6 +113,23 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
     !["hidden","collapse"].includes(String(style?.visibility||"").toLowerCase())&&
     !(Number.isFinite(opacity)&&opacity<=0);
   const rendered=styleVisible&&(!hasMeasuredRect||(Number(rect.width)>0&&Number(rect.height)>0));
+  const renderedWidthPx=hasMeasuredRect?Number(rect.width):null;
+  const renderedHeightPx=hasMeasuredRect?Number(rect.height):null;
+  const objectFit=String(style?.objectFit||"fill").toLowerCase();
+  let effectiveDpi=null;
+  if(naturalWidth>0&&naturalHeight>0&&renderedWidthPx>0&&renderedHeightPx>0){
+    const containScale=Math.min(renderedWidthPx/naturalWidth,renderedHeightPx/naturalHeight);
+    const coverScale=Math.max(renderedWidthPx/naturalWidth,renderedHeightPx/naturalHeight);
+    let imageScale=null;
+    if(objectFit==="contain")imageScale=containScale;
+    else if(objectFit==="cover")imageScale=coverScale;
+    else if(objectFit==="none")imageScale=1;
+    else if(objectFit==="scale-down")imageScale=Math.min(1,containScale);
+    else imageScale=Math.max(renderedWidthPx/naturalWidth,renderedHeightPx/naturalHeight);
+    if(Number.isFinite(imageScale)&&imageScale>0){
+      effectiveDpi=Number((96/imageScale).toFixed(1));
+    }
+  }
   const sourceMissing=!source;
   const broken=complete&&naturalWidth===0;
   const incomplete=!complete;
@@ -125,8 +142,10 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
     rendered,
     naturalWidth,
     naturalHeight,
-    renderedWidthPx:hasMeasuredRect?Number(rect.width):null,
-    renderedHeightPx:hasMeasuredRect?Number(rect.height):null,
+    renderedWidthPx,
+    renderedHeightPx,
+    objectFit,
+    effectiveDpi,
     alt:image?.getAttribute?.("alt")||"",
     loading:String(image?.loading||"").toLowerCase(),
     source
@@ -601,6 +620,23 @@ function addWarning(warnings,warning){
   if(!warnings.some(item=>item.id===warning.id))warnings.push(warning);
 }
 
+const MIN_PRINT_IMAGE_DPI=150;
+
+function addLowResolutionImageWarning(warnings,image,{id,pageNumber,blockId,label}={}){
+  const dpi=Number(image?.effectiveDpi);
+  if(image?.rendered===false||!Number.isFinite(dpi)||dpi<=0||dpi>=MIN_PRINT_IMAGE_DPI)return;
+  addWarning(warnings,{
+    id,
+    severity:"warning",
+    title:"An image may look blurry when printed",
+    detail:(label||image?.alt||"An image")+" on page "+pageNumber+" is measured at about "+Math.round(dpi)+" DPI at its current size. Use a higher-resolution image for sharper print quality; around 300 DPI is a good target for detailed artwork.",
+    pageNumber,
+    blockId:blockId||null,
+    effectiveDpi:dpi,
+    imageWidth:Number(image?.naturalWidth)||0,
+    imageHeight:Number(image?.naturalHeight)||0
+  });
+}
 
 function auditInvoiceTableHeaderHeight(table,page,pageNumber,warnings){
   const estimatedHeightMm=Number(page?.estimatedHeaderHeightMm);
@@ -2012,6 +2048,12 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       }
     });
     (Array.isArray(page.backgroundImages)?page.backgroundImages:[]).forEach((image,imageIndex)=>{
+      addLowResolutionImageWarning(warnings,image,{
+        id:"low-resolution-invoice-background-"+pageNumber+"-"+imageIndex,
+        pageNumber,
+        blockId:"page-background",
+        label:"The imported invoice background"
+      });
       if(image?.rendered!==false&&(image.sourceMissing||image.broken||image.incomplete)){
         const confirmedMissing=Boolean(image.sourceMissing||image.broken);
         const missingSource=Boolean(image.sourceMissing);
@@ -2464,6 +2506,12 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         }
       });
       (Array.isArray(block.images)?block.images:[]).forEach((image,imageIndex)=>{
+        addLowResolutionImageWarning(warnings,image,{
+          id:"low-resolution-image-"+pageNumber+"-"+block.id+"-"+imageIndex,
+          pageNumber,
+          blockId:block.id,
+          label:image?.alt||blockName
+        });
         if(image?.rendered!==false&&(image.sourceMissing||image.broken||image.incomplete)){
           const confirmedMissing=Boolean(image.sourceMissing||image.broken);
           const missingSource=Boolean(image.sourceMissing);

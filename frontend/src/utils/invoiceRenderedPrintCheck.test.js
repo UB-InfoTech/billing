@@ -363,3 +363,65 @@ test("PDF background source absence is an error but inaccessible viewer contents
   assert.equal(warning(result,"incomplete-invoice-background-frame-1-1")?.severity,"warning");
   assert.equal(warning(result,"incomplete-invoice-background-frame-1-2")?.severity,"error");
 });
+
+
+test("image asset measurement calculates effective print resolution at its rendered size",()=>{
+  const makeImage=({width=120,height=60,naturalWidth=1200,naturalHeight=600,objectFit="fill"}={})=>({
+    complete:true,naturalWidth,naturalHeight,loading:"eager",currentSrc:"/uploads/photo.png",
+    getAttribute:name=>name==="src"?"/uploads/photo.png":name==="alt"?"Product photo":null,
+    getBoundingClientRect:()=>({width,height})
+  });
+  const documentFor=objectFit=>({
+    defaultView:{getComputedStyle:()=>({display:"block",visibility:"visible",opacity:"1",objectFit})}
+  });
+
+  const highResolution=measureRenderedInvoiceImageAsset(makeImage(),documentFor("fill"));
+  assert.equal(highResolution.effectiveDpi,960);
+  assert.equal(highResolution.objectFit,"fill");
+
+  const lowResolution=measureRenderedInvoiceImageAsset(makeImage({
+    width:240,height:120,naturalWidth:120,naturalHeight:60
+  }),documentFor("fill"));
+  assert.equal(lowResolution.effectiveDpi,48);
+
+  const contained=measureRenderedInvoiceImageAsset(makeImage({
+    width:240,height:120,naturalWidth:120,height:60
+  }),documentFor("contain"));
+  assert.equal(contained.effectiveDpi,48);
+});
+
+test("low-resolution images create review warnings without blocking printing",()=>{
+  const result=audit([page(1,[1],{
+    backgroundImages:[{
+      rendered:true,sourceMissing:false,broken:false,incomplete:false,
+      naturalWidth:120,naturalHeight:60,renderedWidthPx:240,renderedHeightPx:120,effectiveDpi:48
+    }],
+    blocks:[{
+      id:"business-logo",type:"logo",visible:true,rows:[],
+      images:[{
+        rendered:true,sourceMissing:false,broken:false,incomplete:false,
+        naturalWidth:180,naturalHeight:90,renderedWidthPx:240,renderedHeightPx:120,effectiveDpi:72,alt:"Business logo"
+      }]
+    }]
+  })]);
+  const background=warning(result,"low-resolution-invoice-background-1-0");
+  const logo=warning(result,"low-resolution-image-1-business-logo-0");
+  assert.equal(background?.severity,"warning");
+  assert.equal(logo?.severity,"warning");
+  assert.match(logo?.detail||"",/300 DPI/);
+  assert.equal(result.hasErrors,false);
+});
+
+test("high-resolution and hidden images do not create print-resolution warnings",()=>{
+  const result=audit([page(1,[1],{
+    backgroundImages:[{
+      rendered:true,effectiveDpi:300,naturalWidth:3000,naturalHeight:1500
+    }],
+    blocks:[{
+      id:"hidden-image",type:"image",visible:true,rows:[],
+      images:[{rendered:false,effectiveDpi:40,naturalWidth:40,naturalHeight:20}]
+    }]
+  })]);
+  assert.equal(warning(result,"low-resolution-invoice-background-1-0"),undefined);
+  assert.equal(warning(result,"low-resolution-image-1-hidden-image-0"),undefined);
+});

@@ -275,6 +275,7 @@ test("Chromium renders every built-in industry template with complete fields, it
   timeout:240000
 },async()=>{
   const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  const {getInvoiceTemplatePreviewData}=await import("../../frontend/src/utils/invoiceTemplatePreviewData.js");
   assert.equal(INVOICE_DESIGN_PRESETS.length,15,"the browser suite must cover the complete built-in template library");
 
   const browser=await chromium.launch({headless:true});
@@ -306,6 +307,7 @@ test("Chromium renders every built-in industry template with complete fields, it
     ];
 
     for(const preset of INVOICE_DESIGN_PRESETS){
+      const sample=getInvoiceTemplatePreviewData(preset.key,new Date(2026,11,14,12,0,0));
       const template=createInvoiceDesignTemplate("browser-preset-"+preset.key,preset.key);
       assert.equal(template.templateKey,preset.key,preset.name+" should create its selected preset");
       assert.equal(template.pageSize,preset.pageSize,preset.name+" should preserve its paper size");
@@ -325,19 +327,25 @@ test("Chromium renders every built-in industry template with complete fields, it
       };
       const presetLocals={
         ...locals,
-        profileCompanyName:"Shree Textile & Embroidery Works",
-        profileCompanyAddress:"Ring Road, Surat, Gujarat · India",
-        profileGstNumber:"24ABCDE1234F1Z5",
-        profileEmailAddress:"accounts@example.in",
-        profilePhoneNumber1:"+91 98765 43210",
-        clientCompanyName:"Western Trade & Retail House",
-        clientAddress:"Market Yard, Ahmedabad, Gujarat",
-        clientPhoneNumber:"+91 98765 00000",
-        clientGstNumber:"24XYZDE5678F1Z2",
-        clientState:"Gujarat",
-        orderNumber:"INV-"+preset.key.toUpperCase(),
-        createdAt:"14/12/2026",
-        dueDate:"21/12/2026",
+        profileCompanyName:sample.fields.company_name,
+        profileCompanyAddress:sample.fields.company_address,
+        profileGstNumber:sample.fields.company_gstin,
+        profileEmailAddress:sample.fields.company_email,
+        profilePhoneNumber1:sample.fields.company_phone,
+        profileBankName:"Sample Bank",
+        profileAccountNo:"123456",
+        profileBranchName:"",
+        profileIfsc:"BANK0001",
+        clientCompanyName:sample.fields.customer_name,
+        clientAddress:sample.fields.customer_address,
+        clientPhoneNumber:sample.fields.customer_phone,
+        clientGstNumber:sample.fields.customer_gstin,
+        clientState:sample.fields.customer_state,
+        clientChallanNumber:sample.fields.challan_no||"CH-001",
+        ewayBillNo:sample.fields.eway_bill||"",
+        orderNumber:sample.fields.invoice_no,
+        createdAt:sample.fields.invoice_date,
+        dueDate:sample.fields.due_date,
         subOrders:items,
         invoiceConfig,
         invoicePages:pages,
@@ -403,8 +411,8 @@ test("Chromium renders every built-in industry template with complete fields, it
         preset.name+" rendered sheet height must match its configured paper");
       assert.equal(rendered.pageNumber,"1",preset.name+" should show its first page");
       assert.equal(rendered.pageTotal,"1",preset.name+" should show its single-page total");
-      assert.match(rendered.invoiceNumber,new RegExp("INV-"+preset.key.toUpperCase()),
-        preset.name+" must render its actual invoice number");
+      assert.equal(rendered.invoiceNumber.trim(),sample.fields.invoice_no,
+        preset.name+" must render its sample invoice number");
       assert.match(rendered.companyName,/Shree Textile & Embroidery Works/u,
         preset.name+" must render the business name");
       assert.match(rendered.customerName,/Western Trade & Retail House/u,

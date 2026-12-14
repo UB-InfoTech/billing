@@ -1439,6 +1439,12 @@ test("Chromium keeps long business and customer identities inside every built-in
       "company-name","company-address","company-phone","company-email","company-gstin",
       "customer-name","customer-address","customer-phone","customer-gstin","customer-state"
     ];
+    const requiredFieldGroups=[
+      ["invoice-no","invoice-number"],
+      ["challan-no"],
+      ["eway-bill"],
+      ["amount-in-words"]
+    ];
 
     for(const preset of INVOICE_DESIGN_PRESETS){
       const sample=getInvoiceTemplatePreviewData(preset.key,new Date(2026,11,14,12,0,0));
@@ -1500,9 +1506,16 @@ test("Chromium keeps long business and customer identities inside every built-in
         .every(image=>image.complete&&image.naturalWidth>0));
       await page.emulateMedia({media:"print"});
 
-      const audit=await page.evaluate(requiredFields=>{
+      const audit=await page.evaluate(({requiredFields,requiredFieldGroups})=>{
         const sheet=document.querySelector(".design-sheet");
-        const measurements=requiredFields.map(id=>{
+        const missingRequiredGroups=requiredFieldGroups.filter(group=>
+          !group.some(id=>sheet.querySelector('.design-block[data-block-id="'+id+'"]'))
+        );
+        const additionalRequiredFields=requiredFieldGroups
+          .map(group=>group.find(id=>sheet.querySelector('.design-block[data-block-id="'+id+'"]')))
+          .filter(Boolean);
+        const requiredFieldIds=[...requiredFields,...additionalRequiredFields];
+        const measurements=requiredFieldIds.map(id=>{
           const block=sheet.querySelector('.design-block[data-block-id="'+id+'"]');
           if(!block)return {id,missing:true};
           const bounds=block.getBoundingClientRect();
@@ -1532,7 +1545,7 @@ test("Chromium keeps long business and customer identities inside every built-in
             }))
           };
         });
-        const textFragments=requiredFields.flatMap(id=>{
+        const textFragments=requiredFieldIds.flatMap(id=>{
           const block=sheet.querySelector('.design-block[data-block-id="'+id+'"]');
           if(!block)return [];
           const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);
@@ -1640,10 +1653,12 @@ test("Chromium keeps long business and customer identities inside every built-in
             }
           }
         }
-        return {measurements,collisions,identityContentCollisions,otherContentCollisions};
-      },requiredFields);
+        return {measurements,collisions,identityContentCollisions,otherContentCollisions,missingRequiredGroups};
+      },{requiredFields,requiredFieldGroups});
       const missing=audit.measurements.filter(item=>item.missing);
       assert.deepEqual(missing,[],preset.name+" must provide all key identity fields in its template");
+      assert.deepEqual(audit.missingRequiredGroups,[],
+        preset.name+" must include an invoice number, challan reference, e-way bill and amount-in-words field");
       assert.deepEqual(audit.collisions,[],
         preset.name+" must not let long multilingual identity text collide with adjacent fields: "+
           JSON.stringify(audit.collisions));

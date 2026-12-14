@@ -949,6 +949,13 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       const binary=atob(pdfBase64);
       const bytes=Uint8Array.from(binary,character=>character.charCodeAt(0));
       const source=new File([bytes],"two-page-invoice.pdf",{type:"application/pdf"});
+      let invalidPdfError="";
+      try{
+        const invalidPdf=new File([new Uint8Array([1,2,3,4,5])],"invalid-invoice.pdf",{type:"application/pdf"});
+        await prepareInvoicePdfPage(invalidPdf,1);
+      }catch(error){
+        invalidPdfError=String(error?.message||error);
+      }
       const portraitPrepared=await prepareInvoicePdfPage(source,1);
       const prepared=await prepareInvoicePdfPage(source,2);
       const pageImage=prepared.printImage;
@@ -970,6 +977,7 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
           context.drawImage(bitmap,0,0);
           const pixel=context.getImageData(bitmap.width-10,bitmap.height-10,1,1).data;
           return {
+            invalidPdfError,
             portrait:{
               width:portraitPrepared.printImage.width,
               height:portraitPrepared.printImage.height,
@@ -1001,6 +1009,8 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
         URL.revokeObjectURL(objectUrl);
       }
     },{pdfBase64});
+    assert.match(rendered.invalidPdfError,/could not be prepared for scanning and printing/i,
+      "a malformed PDF should return a safe import error after the PDF.js loading task is cleaned up");
     assert.equal(rendered.pageNumber,2,"the selected page number must be preserved");
     assert.equal(rendered.pageCount,2,"the PDF page count must be preserved");
     assert.equal(rendered.rotationDegrees,90,

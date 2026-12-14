@@ -17,9 +17,10 @@ async function renderInvoicePdfPage(file,pageNumber=1){
     useSystemFonts:true,
     isEvalSupported:false
   });
-  const pdfDocument=await loadingTask.promise;
+  let pdfDocument=null;
   let canvas=null;
   try{
+    pdfDocument=await loadingTask.promise;
     if(!pdfDocument.numPages)throw new Error("This PDF has no readable pages.");
     const safePageNumber=normalizeInvoicePdfPageNumber(pageNumber,pdfDocument.numPages);
     const page=await pdfDocument.getPage(safePageNumber);
@@ -47,7 +48,10 @@ async function renderInvoicePdfPage(file,pageNumber=1){
     throw new Error("This PDF page could not be rendered for layout scanning. The locked reference and guided placement are still available.");
   }finally{
     if(canvas){canvas.width=0;canvas.height=0;}
-    await pdfDocument.destroy();
+    try{
+      if(pdfDocument)await pdfDocument.destroy();
+      else await loadingTask.destroy();
+    }catch{}
   }
 }
 
@@ -66,9 +70,10 @@ async function prepareInvoicePdfPage(file,pageNumber=1){
     useSystemFonts:true,
     isEvalSupported:false
   });
-  const pdfDocument=await loadingTask.promise;
+  let pdfDocument=null;
   let canvas=null;
   try{
+    pdfDocument=await loadingTask.promise;
     if(!pdfDocument.numPages)throw new Error("This PDF has no readable pages.");
     const safePageNumber=normalizeInvoicePdfPageNumber(pageNumber,pdfDocument.numPages);
     const page=await pdfDocument.getPage(safePageNumber);
@@ -137,7 +142,10 @@ async function prepareInvoicePdfPage(file,pageNumber=1){
     throw new Error("This PDF page could not be prepared for scanning and printing. The original reference remains unchanged.");
   }finally{
     if(canvas){canvas.width=0;canvas.height=0;}
-    await pdfDocument.destroy();
+    try{
+      if(pdfDocument)await pdfDocument.destroy();
+      else await loadingTask.destroy();
+    }catch{}
   }
 }
 

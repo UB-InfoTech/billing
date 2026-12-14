@@ -180,7 +180,7 @@ test("superseded invoice PDF imports and page selections discard uncommitted pri
   assert.ok(selectionUpload>=0&&selectionStale>selectionUpload
     &&selectionDiscard>selectionStale&&selectionCommit>selectionDiscard,
     "a cancelled page selection must discard its uncommitted image before updating the template");
-  assert.ok(selection.includes("uploadedPrintImageUrl="";"),
+  assert.ok(selection.includes('uploadedPrintImageUrl="";'),
     "a page image becomes draft-owned only after the active template accepts it");
   const migrationStart=builder.indexOf("const prepareSavedPdfPage=async()=>{");
   const migrationEnd=builder.indexOf("prepareSavedPdfPage();",migrationStart);

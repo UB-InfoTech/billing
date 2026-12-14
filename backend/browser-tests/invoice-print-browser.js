@@ -549,7 +549,7 @@ test("Chromium renders every built-in industry template with complete fields, it
           logoLoaded:Boolean(logo&&logo.naturalWidth>0&&logo.naturalHeight>0),
           tableVisible:Boolean(table&&table.getBoundingClientRect().width>0&&table.getBoundingClientRect().height>0),
           totalText:sheet.querySelector(".design-totals .grand b")?.textContent?.replace(/\s+/gu," ").trim()||"",
-          totalsText:sheet.querySelector(".design-totals")?.textContent?.replace(/\\s+/gu," ").trim()||"",
+          totalsText:sheet.querySelector(".design-totals")?.textContent?.replace(/\s+/gu," ").trim()||"",
           overflowingText,
           overflowingTextFragments,
           textCollisions,
@@ -580,9 +580,9 @@ test("Chromium renders every built-in industry template with complete fields, it
       assert.equal(rendered.tableVisible,true,preset.name+" must display the item table");
       assert.equal(rendered.totalText,"₹ 236.00",
         preset.name+" must preserve the invoice total in the actual renderer");
-      assert.match(rendered.totalsText,/Paid.*₹ 50\\.00/u,
+      assert.match(rendered.totalsText,/Paid\s+₹\s*50\.00/u,
         preset.name+" must retain the received amount in the settlement summary");
-      assert.match(rendered.totalsText,/Due.*₹ 186\\.00/u,
+      assert.match(rendered.totalsText,/Due\s+₹\s*186\.00/u,
         preset.name+" must retain the outstanding amount in the settlement summary");
       assert.deepEqual(rendered.overflowingText,[],
         preset.name+" must not overflow a clipped field or text block");

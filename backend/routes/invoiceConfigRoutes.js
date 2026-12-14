@@ -11,7 +11,11 @@ const Client=require("../models/Client");
 const {buildInvoicePrintPreview}=require("../utils/invoicePrintPreview");
 const auth=require("../middleware/auth");
 const {getSafeUploadExtension}=require("../utils/uploadFileTypes");
-const {hasInvoiceBackgroundSignature}=require("../utils/invoiceBackground");
+const {
+  hasInvoiceBackgroundSignature,
+  getInvoiceBackgroundImageDimensions,
+  isInvoicePrintImageWithinLimits
+}=require("../utils/invoiceBackground");
 const {createDefaultInvoiceDesign,sanitizeInvoiceDesign}=require("../utils/invoiceDesign");
 
 const router=express.Router();
@@ -162,6 +166,13 @@ router.post("/background-preview",auth,receiveBackgroundPreview,async(req,res)=>
   const mimeType=String(req.file.mimetype||"").toLowerCase();
   if(!hasInvoiceBackgroundSignature(req.file.buffer,mimeType)){
     return res.status(400).json({message:"The print-ready page is not a valid WebP or PNG image."});
+  }
+  const imageDimensions=getInvoiceBackgroundImageDimensions(req.file.buffer,mimeType);
+  if(!imageDimensions){
+    return res.status(400).json({message:"The print-ready page is incomplete or has invalid image dimensions."});
+  }
+  if(!isInvoicePrintImageWithinLimits(imageDimensions)){
+    return res.status(400).json({message:"The print-ready page must fit within 3600 pixels on its long edge and 2600 pixels on its short edge."});
   }
   const pageNumber=Number(req.body?.pageNumber);
   if(!Number.isInteger(pageNumber)||pageNumber<1||pageNumber>9999){

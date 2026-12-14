@@ -4,9 +4,11 @@ const crypto=require("node:crypto");
 const fs=require("node:fs");
 const path=require("node:path");
 const http=require("node:http");
+const zlib=require("node:zlib");
 const express=require("express");
 const jwt=require("jsonwebtoken");
 const invoiceConfigRoutes=require("../routes/invoiceConfigRoutes");
+const {getInvoiceBackgroundImageDimensions,isInvoicePrintImageWithinLimits}=require("../utils/invoiceBackground");
 
 const backgroundDirectory=path.join(__dirname,"../public/uploads/invoice-designs");
 
@@ -19,6 +21,71 @@ function createPreviewForm(backgroundUrl,pageNumber,pngBytes,mimeType="image/png
   ));
   return form;
 }
+
+
+function pngCrc32(buffer){
+  let crc=0xffffffff;
+  for(const byte of buffer){
+    crc^=byte;
+    for(let bit=0;bit<8;bit+=1)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+  }
+  return (crc^0xffffffff)>>>0;
+}
+
+function pngChunk(type,data){
+  const payload=Buffer.concat([Buffer.from(type),data]);
+  const output=Buffer.alloc(payload.length+8);
+  output.writeUInt32BE(data.length,0);
+  payload.copy(output,4);
+  output.writeUInt32BE(pngCrc32(payload),payload.length+4);
+  return output;
+}
+
+function createPngFixture(width,height,fill=255){
+  const header=Buffer.alloc(13);
+  header.writeUInt32BE(width,0);
+  header.writeUInt32BE(height,4);
+  header[8]=8;
+  header[9]=2;
+  const stride=width*3;
+  const raw=Buffer.alloc(height*(stride+1),fill);
+  for(let row=0;row<height;row+=1)raw[row*(stride+1)]=0;
+  return Buffer.concat([
+    Buffer.from([137,80,78,71,13,10,26,10]),
+    pngChunk("IHDR",header),
+    pngChunk("IDAT",zlib.deflateSync(raw)),
+    pngChunk("IEND",Buffer.alloc(0))
+  ]);
+}
+
+function createWebpVp8Fixture(width,height){
+  const buffer=Buffer.alloc(30);
+  buffer.write("RIFF",0,"ascii");
+  buffer.writeUInt32LE(buffer.length-8,4);
+  buffer.write("WEBP",8,"ascii");
+  buffer.write("VP8 ",12,"ascii");
+  buffer.writeUInt32LE(10,16);
+  buffer[23]=0x9d;
+  buffer[24]=0x01;
+  buffer[25]=0x2a;
+  buffer.writeUInt16LE(width,26);
+  buffer.writeUInt16LE(height,28);
+  return buffer;
+}
+
+test("invoice print raster dimensions are read safely for PNG and WebP and capped to the PDF renderer output",()=>{
+  const portrait=createPngFixture(2480,3508);
+  const landscape=createPngFixture(3508,2480);
+  const webp=createWebpVp8Fixture(3508,2480);
+  assert.deepEqual(getInvoiceBackgroundImageDimensions(portrait,"image/png"),{width:2480,height:3508});
+  assert.deepEqual(getInvoiceBackgroundImageDimensions(landscape,"image/png"),{width:3508,height:2480});
+  assert.deepEqual(getInvoiceBackgroundImageDimensions(webp,"image/webp"),{width:3508,height:2480});
+  assert.equal(isInvoicePrintImageWithinLimits({width:3508,height:2480}),true);
+  assert.equal(isInvoicePrintImageWithinLimits({width:3601,height:1000}),false);
+  assert.equal(isInvoicePrintImageWithinLimits({width:2000,height:2601}),false);
+  assert.equal(getInvoiceBackgroundImageDimensions(Buffer.from("not an image"),"image/png"),null);
+  assert.equal(getInvoiceBackgroundImageDimensions(createPngFixture(0,100),"image/png"),null);
+});
 
 test("PDF print-page upload accepts only an authenticated owner's original PDF and writes an atomic page sidecar",{
   timeout:60000
@@ -33,7 +100,7 @@ test("PDF print-page upload accepts only an authenticated owner's original PDF a
   const sourcePath=path.join(backgroundDirectory,sourceName);
   const previewName=ownerId+"-"+fileToken+"-p2-print.png";
   const previewPath=path.join(backgroundDirectory,previewName);
-  const pngSignature=Buffer.from([137,80,78,71,13,10,26,10]);
+  const pngSignature=createPngFixture(1,1);
   await fs.promises.mkdir(backgroundDirectory,{recursive:true});
   await fs.promises.writeFile(sourcePath,Buffer.from("%PDF-1.4\nfixture\n"));
 
@@ -84,6 +151,10 @@ test("PDF print-page upload accepts only an authenticated owner's original PDF a
   assert.equal(oversized.response.status,413,
     "print sidecars larger than the 10 MB limit must be rejected cleanly");
 
+  const oversizedDimensions=await request(backgroundUrl,2,createPngFixture(3601,1));
+  assert.equal(oversizedDimensions.response.status,400,
+    "image dimensions beyond the 300-DPI print renderer limit must be rejected");
+
   const accepted=await request(backgroundUrl,2);
   assert.equal(accepted.response.status,201);
   assert.deepEqual(accepted.data,{
@@ -94,7 +165,7 @@ test("PDF print-page upload accepts only an authenticated owner's original PDF a
   assert.deepEqual(await fs.promises.readFile(previewPath),pngSignature,
     "the page-specific sidecar must be written to the public invoice-design folder");
 
-  const replacement=Buffer.concat([pngSignature,Buffer.from("replacement-preview")]);
+  const replacement=createPngFixture(2,1,180);
   const replaced=await request(backgroundUrl,2,replacement);
   assert.equal(replaced.response.status,201,"replacing a selected page must be supported");
   assert.deepEqual(await fs.promises.readFile(previewPath),replacement,

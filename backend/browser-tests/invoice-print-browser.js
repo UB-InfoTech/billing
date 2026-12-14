@@ -470,6 +470,9 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
       await page.setContent(html,{waitUntil:"load"});
       await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
         .every(image=>image.complete&&image.naturalWidth>0));
+      // Page-break rules are intentionally print-only. Inspect their computed
+      // values under print media rather than the screen stylesheet.
+      await page.emulateMedia({media:"print"});
       const rendered=await page.evaluate(()=>Array.from(document.querySelectorAll(".design-sheet")).map(sheet=>{
         const rows=Array.from(sheet.querySelectorAll(".design-items tbody tr"));
         const thead=sheet.querySelector(".design-items thead");
@@ -495,7 +498,6 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
       assert.ok(rendered.slice(0,-1).every(page=>page.breakAfter==="page"),
         preset.name+" must force page breaks between sheets");
       assert.equal(rendered.at(-1).breakAfter,"auto",preset.name+" must not print a trailing blank page");
-      await page.emulateMedia({media:"print"});
       const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
       assert.equal(countPdfPages(pdf),pages.length,preset.name+" PDF page count must match the invoice model");
       await page.emulateMedia({media:"screen"});

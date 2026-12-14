@@ -1271,7 +1271,19 @@ export function buildSafeInvoicePrintGeometryFixPlan(measurements={},expectedPag
       Math.abs(height-firstHeight)>Math.max(2,firstHeight*0.01)){
       return {safe:false,reason:"inconsistent-preview-pages"};
     }
-    const pageGeometry=page?.isLastPage===true?geometry.lastPage||{}:geometry.base;
+    const pageGeometry={...(geometry.base||{})};
+    if(page?.isLastPage===true){
+      const lastPageGeometry=geometry.lastPage||{};
+      ["width","height","transform","scale","zoom"].forEach(key=>{
+        if(lastPageGeometry[key+"Declared"]!==true)return;
+        pageGeometry[key+"Declared"]=true;
+        if(key==="width"||key==="height")pageGeometry[key+"Px"]=lastPageGeometry[key+"Px"];
+        else{
+          pageGeometry[key]=lastPageGeometry[key];
+          pageGeometry[key+"NonIdentity"]=lastPageGeometry[key+"NonIdentity"];
+        }
+      });
+    }
     if(["transform","scale","zoom"].some(key=>
       pageGeometry[key+"Declared"]&&pageGeometry[key+"NonIdentity"]===true
     )){

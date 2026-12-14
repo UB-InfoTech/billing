@@ -200,3 +200,18 @@ test("safe print geometry fix changes only the preview print stylesheet",()=>{
   assert.match(appended[0].textContent,/width:794px!important/);
   assert.match(appended[0].textContent,/height:1123px!important/);
 });
+
+
+test("safe print-size correction also checks base dimensions on a single final page",()=>{
+  const result=buildSafeInvoicePrintGeometryFixPlan({
+    pages:[{pageNumber:1,width:794,height:1123,isLastPage:true}],
+    printSheetGeometry:{
+      available:true,hasPrintRules:true,
+      base:{widthDeclared:true,widthPx:775,heightDeclared:true,heightPx:1123,
+        transformDeclared:false,scaleDeclared:false,zoomDeclared:false},
+      lastPage:{}
+    }
+  },{pageSize:"A4",orientation:"portrait"});
+  assert.equal(result.safe,true);
+  assert.equal(result.widthPx,794);
+});

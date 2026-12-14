@@ -85,6 +85,7 @@ function makeTemplate(pageSize="A4",orientation="portrait"){
         ]
       },
       {id:"totals",type:"totals",x:65,y:78,w:30,h:12,fontSize:9,visible:true},
+      {id:"amount-words",type:"field",fieldKey:"amount_words",label:"Amount in words",x:5,y:78,w:55,h:7,fontSize:8,visible:true},
       {id:"gujarati-note",type:"text",text:"ગુજરાતી નોંધ · Thank you for your business",label:"Note",x:5,y:93,w:58,h:4,fontSize:9,visible:true}
     ]
   };

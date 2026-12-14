@@ -1266,7 +1266,6 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const getEffectivePrintGeometry=page=>{
     const base=printSheetGeometry?.base||{};
     const last=page?.isLastPage===true?printSheetGeometry?.lastPage||{}:{};
-    const resolve=key=>last[key+"Declared"]?last[key]:base[key];
     return {
       widthDeclared:Boolean(last.widthDeclared||base.widthDeclared),
       widthPx:last.widthDeclared?last.widthPx:base.widthPx,

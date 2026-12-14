@@ -963,3 +963,57 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     }
   }
 });
+
+test("Imported image backgrounds preserve their aspect ratio instead of stretching to the invoice page",{
+  timeout:180000
+},async()=>{
+  const browser=await launchPrintBrowser();
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    template.blocks=[];
+    const squareSvg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200"><rect width="1200" height="1200" fill="#1a52ad"/></svg>';
+    const backgroundUrl="data:image/svg+xml;base64,"+Buffer.from(squareSvg).toString("base64");
+    template.background={type:"image",url:backgroundUrl,visible:true,locked:true};
+    const {html,pages}=await renderInvoice(template,makeItems(1));
+    assert.equal(pages.length,1);
+    await page.setContent(html,{waitUntil:"load"});
+    await page.waitForFunction(()=>{
+      const image=document.querySelector(".design-background");
+      return Boolean(image&&image.complete&&image.naturalWidth>0);
+    });
+    const metrics=await page.locator(".design-background").evaluate(image=>{
+      const sheet=document.querySelector(".design-sheet");
+      const style=getComputedStyle(image);
+      return {
+        objectFit:style.objectFit,
+        naturalWidth:image.naturalWidth,
+        naturalHeight:image.naturalHeight,
+        frameWidth:image.getBoundingClientRect().width,
+        frameHeight:image.getBoundingClientRect().height,
+        pageWidth:sheet.getBoundingClientRect().width,
+        pageHeight:sheet.getBoundingClientRect().height
+      };
+    });
+    assert.equal(metrics.objectFit,"contain",
+      "a locked background must fit inside the physical page without being stretched");
+    assert.equal(metrics.naturalWidth,1200);
+    assert.equal(metrics.naturalHeight,1200);
+    assert.ok(Math.abs(metrics.frameWidth-metrics.pageWidth)<1);
+    assert.ok(Math.abs(metrics.frameHeight-metrics.pageHeight)<1);
+
+    await page.emulateMedia({media:"print"});
+    const screenshot=await page.locator(".design-sheet").screenshot({animations:"disabled"});
+    const topPixel=readPngPixel(screenshot,Math.floor(metrics.pageWidth/2),8);
+    const centerPixel=readPngPixel(screenshot,Math.floor(metrics.pageWidth/2),Math.floor(metrics.pageHeight/2));
+    assert.ok(topPixel.red>220&&topPixel.green>220&&topPixel.blue>220,
+      "the unused letterbox area should remain white instead of stretching the square reference");
+    assert.ok(centerPixel.blue>centerPixel.red*1.5&&centerPixel.blue>centerPixel.green*1.3,
+      "the complete source image should remain visible in the center of the invoice sheet");
+    const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
+    assert.equal(countPdfPages(pdf),1,"preserving the background aspect ratio must not change pagination");
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});

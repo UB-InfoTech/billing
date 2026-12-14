@@ -78,6 +78,27 @@ test("gaps and reordered rendered page numbers are reported",()=>{
   assert.equal(result.hasErrors,true);
 });
 
+test("visible page counters must show the actual page and total page count",()=>{
+  const result=audit([
+    page(1,[1],{pageNumberLabel:{measured:true,visible:true,pageNumber:1,totalPages:2,text:"Page 1 of 2",source:"caption"}}),
+    page(2,[2],{pageNumberLabel:{measured:true,visible:true,pageNumber:2,totalPages:3,text:"Page 2 of 3",source:"caption"}})
+  ]);
+  const issue=warning(result,"page-number-label-mismatch-2");
+  assert.ok(issue);
+  assert.equal(issue.expectedTotalPages,2);
+  assert.equal(issue.measuredTotalPages,3);
+});
+
+test("a hidden page counter is reported when actual page indicators are measured",()=>{
+  const result=audit([
+    page(1,[1],{pageNumberLabel:{measured:true,visible:true,pageNumber:1,totalPages:2,text:"Page 1 of 2",source:"caption"}}),
+    page(2,[2],{pageNumberLabel:{measured:true,visible:false,pageNumber:2,totalPages:2,text:"",source:"caption"}})
+  ]);
+  const issue=warning(result,"page-number-label-mismatch-2");
+  assert.ok(issue);
+  assert.match(issue.detail,/does not show a visible/);
+});
+
 test("fully optional pagination metadata remains optional when every page omits it",()=>{
   const result=audit([
     page(1,[1]),

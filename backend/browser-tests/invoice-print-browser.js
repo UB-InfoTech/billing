@@ -448,3 +448,60 @@ test("Chromium renders every built-in industry template with complete fields, it
     await browser.close();
   }
 });
+
+test("Chromium preserves long-invoice pagination in every built-in template",{
+  timeout:240000
+},async()=>{
+  const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  const items=makeItems(36,{longDescriptions:true});
+  const browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:1400,height:1800}});
+    for(const preset of INVOICE_DESIGN_PRESETS){
+      const template=createInvoiceDesignTemplate("browser-long-"+preset.key,preset.key);
+      const pages=buildInvoiceDesignPages(template,items,{itemColumns:baseConfig.itemColumns,discountRate:0});
+      assert.ok(pages.length>1,preset.name+" long invoice must paginate");
+      const invoiceConfig={...baseConfig,pageSize:template.pageSize,design:{enabled:true,activeTemplateId:template.id,templates:[template]}};
+      const html=await ejs.renderFile(templatePath,{
+        ...locals,profileCompanyName:"Sample Business",profileBankName:"Sample Bank",profileAccountNo:"123456",
+        profileIfsc:"BANK0001",clientCompanyName:"Sample Customer",orderNumber:"INV-01",
+        subOrders:items,invoiceConfig,invoicePages:pages
+      });
+      await page.setContent(html,{waitUntil:"load"});
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
+        .every(image=>image.complete&&image.naturalWidth>0));
+      const rendered=await page.evaluate(()=>Array.from(document.querySelectorAll(".design-sheet")).map(sheet=>{
+        const rows=Array.from(sheet.querySelectorAll(".design-items tbody tr"));
+        const thead=sheet.querySelector(".design-items thead");
+        const title=sheet.querySelector(".design-item-caption-title");
+        const meta=sheet.querySelector(".design-item-caption-meta");
+        return {
+          page:Number(sheet.getAttribute("data-page-number")),
+          pages:Number(sheet.getAttribute("data-page-total-pages")),
+          rows:rows.map(row=>Number(row.getAttribute("data-item-number"))),
+          header:Boolean(thead&&thead.getBoundingClientRect().height>0)&&getComputedStyle(thead).display==="table-header-group",
+          caption:[title?.textContent,meta?.textContent].filter(Boolean).join(" "),
+          totals:Boolean(sheet.querySelector(".design-totals .grand b")),
+          breakAfter:getComputedStyle(sheet).breakAfter
+        };
+      }));
+      assert.equal(rendered.length,pages.length,preset.name+" DOM page count must match the page model");
+      assert.deepEqual(rendered.flatMap(page=>page.rows),items.map((item,index)=>index+1),
+        preset.name+" must preserve all rows exactly once and in order");
+      assert.ok(rendered.every(page=>page.header),preset.name+" must repeat the item table header");
+      assert.ok(rendered.slice(1).every(page=>/continued/i.test(page.caption)),
+        preset.name+" must mark every continuation page");
+      assert.ok(rendered.at(-1).totals,preset.name+" must retain invoice totals on the final page");
+      assert.ok(rendered.slice(0,-1).every(page=>page.breakAfter==="page"),
+        preset.name+" must force page breaks between sheets");
+      assert.equal(rendered.at(-1).breakAfter,"auto",preset.name+" must not print a trailing blank page");
+      await page.emulateMedia({media:"print"});
+      const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
+      assert.equal(countPdfPages(pdf),pages.length,preset.name+" PDF page count must match the invoice model");
+      await page.emulateMedia({media:"screen"});
+    }
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});

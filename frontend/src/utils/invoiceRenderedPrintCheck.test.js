@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix} from "./invoiceRenderedPrintCheck.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "./invoiceRenderedPrintCheck.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
   pageNumber,
@@ -214,4 +214,44 @@ test("safe print-size correction also checks base dimensions on a single final p
   },{pageSize:"A4",orientation:"portrait"});
   assert.equal(result.safe,true);
   assert.equal(result.widthPx,794);
+});
+
+
+test("safe text-box expansion uses measured overflow and only free space below the target",()=>{
+  const blocks=[
+    {id:"note",type:"text",x:10,y:10,w:35,h:5,visible:true},
+    {id:"side",type:"field",x:55,y:10,w:30,h:10,visible:true},
+    {id:"next",type:"field",x:10,y:25,w:35,h:8,visible:true}
+  ];
+  const pages=[{blocks:[{
+    id:"note",
+    textMetrics:{measured:true,containerHeightPx:24,contentHeightPx:48}
+  }]}];
+  const plan=buildSafeInvoiceTextBoxExpansionPlan(blocks,{
+    blockId:"note",blockType:"text",axes:["height"]
+  },pages);
+  assert.equal(plan.safe,true);
+  assert.equal(plan.currentHeight,5);
+  assert.ok(plan.nextHeight>10);
+  assert.ok(plan.nextHeight<15);
+
+  const crowded=buildSafeInvoiceTextBoxExpansionPlan([
+    blocks[0],{...blocks[2],y:19}
+  ],{blockId:"note",blockType:"text",axes:["height"]},pages);
+  assert.equal(crowded.safe,false);
+  assert.equal(crowded.reason,"not-enough-empty-space");
+});
+
+test("safe text-box expansion refuses horizontal overflow, missing measurements and existing overlaps",()=>{
+  const target={id:"note",type:"text",x:10,y:10,w:35,h:5,visible:true};
+  const pages=[{blocks:[{id:"note",textMetrics:{measured:true,containerHeightPx:24,contentHeightPx:48}}]}];
+  assert.equal(buildSafeInvoiceTextBoxExpansionPlan([target],{
+    blockId:"note",blockType:"text",axes:["width"]
+  },pages).safe,false);
+  assert.equal(buildSafeInvoiceTextBoxExpansionPlan([target],{
+    blockId:"note",blockType:"text",axes:["height"]
+  },[]).reason,"insufficient-rendered-measurements");
+  assert.equal(buildSafeInvoiceTextBoxExpansionPlan([
+    target,{id:"other",type:"field",x:20,y:12,w:15,h:5,visible:true}
+  ],{blockId:"note",blockType:"text",axes:["height"]},pages).reason,"existing-element-overlap");
 });

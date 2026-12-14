@@ -286,10 +286,16 @@ function measureRenderedTextContent(documentRef,element) {
     };
     const geometry=measureRenderedTextBoundsFromRects(fragments,contentRect);
     if(!geometry)return null;
+    const contentWidthPx=Math.max(clientWidth,Number(element.scrollWidth)||0);
+    const contentHeightPx=Math.max(clientHeight,Number(element.scrollHeight)||0);
     return {
       measured:true,
       textLength:String(element.textContent||"").trim().length,
       actualLines:countRenderedTextLinesFromRects(fragments),
+      containerWidthPx:clientWidth,
+      containerHeightPx:clientHeight,
+      contentWidthPx,
+      contentHeightPx,
       bounds:geometry.bounds,
       overflowAxes:geometry.overflowAxes
     };
@@ -1285,6 +1291,66 @@ function expectedPageDimensions(pageSize,orientation){
   const widthMm=landscape?size.height:size.width;
   const heightMm=landscape?size.width:size.height;
   return {widthMm,heightMm,widthPx:widthMm*96/25.4,heightPx:heightMm*96/25.4};
+}
+
+export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurementPages=[]) {
+  if(!Array.isArray(blocks)||!Array.isArray(measurementPages)||
+    !["field","text"].includes(String(issue?.blockType||""))){
+    return {safe:false,reason:"unsupported-element"};
+  }
+  const axes=Array.isArray(issue?.axes)?issue.axes:[];
+  if(axes.length!==1||axes[0]!=="height"){
+    return {safe:false,reason:"horizontal-overflow-not-safe"};
+  }
+  const target=blocks.find(block=>block?.id===issue.blockId);
+  if(!target||target.visible===false)return {safe:false,reason:"element-not-found"};
+  const x=Number(target.x),y=Number(target.y),width=Number(target.w),height=Number(target.h);
+  if(![x,y,width,height].every(Number.isFinite)||x<0||y<0||width<=0||height<=0||
+    x+width>100||y+height>100){
+    return {safe:false,reason:"invalid-element-bounds"};
+  }
+  const measuredBlock=measurementPages
+    .flatMap(page=>Array.isArray(page?.blocks)?page.blocks:[])
+    .find(block=>block?.id===target.id);
+  const metrics=measuredBlock?.textMetrics;
+  const containerHeight=Number(metrics?.containerHeightPx);
+  const contentHeight=Number(metrics?.contentHeightPx);
+  if(metrics?.measured!==true||!Number.isFinite(containerHeight)||containerHeight<=0||
+    !Number.isFinite(contentHeight)||contentHeight<=containerHeight+2){
+    return {safe:false,reason:"insufficient-rendered-measurements"};
+  }
+  const requiredHeight=height*(contentHeight/containerHeight)*1.05;
+  const minimumIncrease=Math.max(0.5,height*0.05);
+  const nextHeight=Math.max(height+minimumIncrease,requiredHeight);
+  let availableHeight=100-y;
+  for(const other of blocks){
+    if(!other||other.id===target.id||other.visible===false)continue;
+    const otherX=Number(other.x),otherY=Number(other.y);
+    const otherWidth=Number(other.w),otherHeight=Number(other.h);
+    if(![otherX,otherY,otherWidth,otherHeight].every(Number.isFinite)||
+      otherWidth<=0||otherHeight<=0)continue;
+    const horizontalOverlap=x<otherX+otherWidth-0.05&&x+width>otherX+0.05;
+    if(!horizontalOverlap)continue;
+    const verticalOverlap=y<otherY+otherHeight-0.05&&y+height>otherY+0.05;
+    if(verticalOverlap)return {safe:false,reason:"existing-element-overlap"};
+    if(otherY>=y+height-0.05)availableHeight=Math.min(availableHeight,otherY-y);
+  }
+  if(nextHeight>availableHeight-0.25){
+    return {
+      safe:false,
+      reason:"not-enough-empty-space",
+      requiredHeight:Number(nextHeight.toFixed(2)),
+      availableHeight:Number(availableHeight.toFixed(2))
+    };
+  }
+  return {
+    safe:true,
+    blockId:target.id,
+    currentHeight:height,
+    nextHeight:Number(nextHeight.toFixed(2)),
+    addedHeight:Number((nextHeight-height).toFixed(2)),
+    availableHeight:Number(availableHeight.toFixed(2))
+  };
 }
 
 export function buildSafeInvoicePrintGeometryFixPlan(measurements={},expectedPage={}) {

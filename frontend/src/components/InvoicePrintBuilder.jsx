@@ -6,7 +6,7 @@ import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
 import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js";
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry,getInvoicePrintableAreaInset,isInvoiceBlockWithinPrintableArea} from "../utils/invoicePrintFit.js";
-import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix} from "../utils/invoiceRenderedPrintCheck.js";
+import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
@@ -4029,6 +4029,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                           },{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation})
                           :null;
                         const canFixPrintGeometry=Boolean(printGeometryFixPlan?.safe);
+                        const textBoxExpansionPlan=issue.title==="Invoice text extends beyond its box"
+                          ?buildSafeInvoiceTextBoxExpansionPlan(
+                            activeTemplate.blocks,
+                            issue,
+                            printPreviewAudit.measurementPages||[]
+                          )
+                          :null;
+                        const canExpandTextBox=Boolean(textBoxExpansionPlan?.safe);
                         return <li key={issue.id||index} className={issue.severity==="error"?"is-error":"is-warning"}>
                           <div className="invoice-builder-rendered-finding-meta">
                             <span className={issue.severity==="error"?"is-error":"is-warning"}>{issue.severity==="error"?"Critical":"Warning"}</span>
@@ -4041,6 +4049,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                             {issue.overlappingBlockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.overlappingBlockId);closeActualPrintPreview();}}><i className="bi bi-layers me-1"/>Edit overlapping element</button>}
                             {canReduceText&&<button type="button" className="btn btn-outline-primary" onClick={()=>{const result=reduceInvoiceBlockFontSize(activeTemplate.blocks,issue.blockId,1);if(result.changed){updateActive({blocks:result.blocks});selectSingleBlock(issue.blockId);closeActualPrintPreview();setMessage("Text size reduced by up to 1 pt. Reopen Actual print to check the result. Use Undo to restore the previous size.");}}}><i className="bi bi-type me-1"/>Reduce text by up to 1 pt</button>}
                             {canOptimizeColumn&&<button type="button" className="btn btn-outline-primary" onClick={()=>openColumnOptimizationPreview(issue)}><i className="bi bi-layout-three-columns me-1"/>Compare column widths</button>}
+                            {canExpandTextBox&&<button type="button" className="btn btn-outline-primary" onClick={()=>{
+                              const nextBlocks=activeTemplate.blocks.map(block=>block.id===textBoxExpansionPlan.blockId
+                                ?{...block,h:textBoxExpansionPlan.nextHeight}
+                                :block);
+                              updateActive({blocks:nextBlocks});
+                              selectSingleBlock(textBoxExpansionPlan.blockId);
+                              closeActualPrintPreview();
+                              setMessage("Expanded the text area into verified empty space. Its wording and all invoice and financial values remain unchanged. Reopen Actual print to verify the result; use Undo to restore the previous size.");
+                            }} disabled={!printPreviewReady}><i className="bi bi-arrows-expand-vertical me-1"/>Expand text area safely</button>}
                             {canFixPrintGeometry&&<button type="button" className="btn btn-outline-primary" onClick={()=>{
                               const frame=printPreviewFrameRef.current;
                               const previewDocument=frame?.contentDocument;

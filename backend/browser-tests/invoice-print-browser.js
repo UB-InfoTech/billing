@@ -1794,14 +1794,19 @@ test("Chromium PDF export preserves invoice text and totals when extracted from 
       extractedPages.push(content.items.map(item=>String(item.str||"")).join(" "));
     }
     const extractedText=extractedPages.join("\n").replace(/\\s+/gu," ").trim();
+    const normalizeExtractedText=value=>String(value||"").normalize("NFC")
+      .replaceAll(" ","").replaceAll("\n","").replaceAll("\r","").replaceAll("\t","")
+      .replaceAll("\u00a0","").replaceAll("\u200b","").replaceAll("\u200c","").replaceAll("\u200d","")
+      .replaceAll("\ufeff","").replaceAll("\u200e","").replaceAll("\u200f","");
+    const normalizedPdfText=normalizeExtractedText(extractedText);
     assert.ok(extractedText.includes("INV-PRINT-001"),
       "the actual PDF must retain the invoice number");
     assert.ok(extractedText.includes("Premium embroidered cotton fabric"),
       "the actual PDF must retain the full item description");
-    assert.ok(extractedText.includes("ગુજરાતી કાપડની વિગતો"),
-      "the actual PDF must retain Gujarati item text");
-    assert.ok(extractedText.includes("हिन्दी में उत्पाद विवरण"),
-      "the actual PDF must retain Devanagari item text");
+    assert.ok(normalizedPdfText.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
+      "the actual PDF must retain every Gujarati item character even when PDF.js splits shaping runs");
+    assert.ok(normalizedPdfText.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
+      "the actual PDF must retain every Devanagari item character even when PDF.js splits shaping runs");
     assert.ok(extractedText.includes("Two hundred thirty six only"),
       "the actual PDF must retain the amount in words");
     assert.ok(extractedText.includes("236.00"),

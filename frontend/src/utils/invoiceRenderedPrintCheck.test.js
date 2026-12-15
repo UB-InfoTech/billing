@@ -605,7 +605,7 @@ test("horizontal text expansion refuses occupied space, unverified edge directio
  const target={id:"note",type:"text",x:10,y:10,w:35,h:8,visible:true};
  const metrics={
   measured:true,containerWidthPx:200,contentWidthPx:260,
-  overflowAxes:["width"],overflowEdges:["right"]
+  overflowAxes:["width"],overflowEdges:["right"],leftAligned:true
  };
  const pages=[{blocks:[{id:"note",textMetrics:metrics}]}];
  const issue={blockId:"note",blockType:"text",axes:["width"]};

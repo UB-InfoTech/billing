@@ -3626,3 +3626,72 @@ test("invalid PDF page dimensions do not create guessed paper settings",async()=
     }),{});
   }
 });
+
+
+test("zero and non-numeric visible item-column widths are warned and safely repaired even when the other widths total 100%",()=>{
+ const hidden={key:"internal",label:"Internal",width:0,visible:false,order:4};
+ const blocks=[{
+  id:"items",type:"items_table",x:0,y:20,w:100,h:40,visible:true,
+  amount:1250,tax:18,due:500,
+  columns:[
+   {key:"quantity",label:"Quantity",width:0,visible:true,order:0},
+   {key:"description",label:"Description",width:"invalid",visible:true,order:1},
+   {key:"rate",label:"Rate",width:60,visible:true,order:2},
+   {key:"amount",label:"Amount",width:40,visible:true,order:3},
+   hidden
+  ]
+ }];
+ const warnings=analyzeInvoiceLayout(blocks);
+ const warning=warnings.find(issue=>issue.title==="Visible item columns have invalid widths");
+ assert.ok(warning);
+ assert.equal(warning.severity,"warning");
+ assert.equal(warning.fixable,true);
+ assert.deepEqual(warning.columnKeys,["quantity","description"]);
+
+ const suggestions=buildInvoiceLayoutOptimizationSuggestions(blocks);
+ const suggestion=suggestions.find(issue=>issue.action==="normalize-item-columns");
+ assert.ok(suggestion);
+ assert.match(suggestion.title,/Repair invalid/);
+ const preview=buildInvoiceLayoutOptimizationPlanPreview(blocks,[suggestion]);
+ assert.ok(preview);
+ assert.equal(preview.appliedCount,1);
+ const repaired=preview.blocks[0].columns;
+ const visible=repaired.filter(column=>column.visible!==false);
+ assert.ok(visible.every(column=>Number.isFinite(Number(column.width))&&Number(column.width)>0));
+ assert.ok(visible.every(column=>Number(column.width)>=3));
+ assert.ok(Math.abs(visible.reduce((sum,column)=>sum+Number(column.width),0)-100)<=0.01);
+ assert.deepEqual(repaired.map(column=>column.key),blocks[0].columns.map(column=>column.key));
+ assert.deepEqual(repaired[4],hidden,"hidden columns and their width are preserved");
+ assert.equal(preview.blocks[0].amount,1250);
+ assert.equal(preview.blocks[0].tax,18);
+ assert.equal(preview.blocks[0].due,500);
+ assert.equal(blocks[0].columns[0].width,0,"preview does not mutate the saved design");
+ assert.equal(blocks[0].columns[1].width,"invalid");
+});
+
+test("safe bulk layout repair fixes zero-width columns but leaves hidden and stale columns untouched",()=>{
+ const blocks=[{
+  id:"items",type:"items_table",visible:true,
+  columns:[
+   {key:"description",width:0,visible:true},
+   {key:"rate",width:60,visible:true},
+   {key:"amount",width:40,visible:true},
+   {key:"hidden",width:0,visible:false}
+  ]
+ }];
+ const fixed=applySafeInvoiceLayoutFixes(blocks);
+ assert.equal(fixed.changed,true);
+ const visible=fixed.blocks[0].columns.filter(column=>column.visible!==false);
+ assert.ok(visible.every(column=>Number.isFinite(Number(column.width))&&Number(column.width)>0));
+ assert.ok(Math.abs(visible.reduce((sum,column)=>sum+Number(column.width),0)-100)<=0.01);
+ assert.equal(fixed.blocks[0].columns[3].width,0);
+ assert.equal(blocks[0].columns[0].width,0,"bulk repair does not mutate the source design");
+
+ const suggestion=buildInvoiceLayoutOptimizationSuggestions(blocks).find(issue=>issue.action==="normalize-item-columns");
+ assert.ok(suggestion);
+ const edited=[{...blocks[0],columns:blocks[0].columns.map((column,index)=>index===0?{...column,width:1}:column)}];
+ const stale=applyInvoiceLayoutOptimizationSuggestion(edited,suggestion);
+ assert.equal(stale.changed,false);
+ assert.match(stale.reason,/changed after this suggestion/);
+ assert.equal(edited[0].columns[0].width,1);
+});

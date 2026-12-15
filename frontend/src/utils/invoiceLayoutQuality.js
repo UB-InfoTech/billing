@@ -3,8 +3,11 @@ const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 const labelFor=block=>block?.label||block?.type||"Element";
 
 function normalizeVisibleColumns(columns){
- const visible=columns.filter(column=>column.visible!==false);
- if(!visible.length)return columns;
+ const source=Array.isArray(columns)?columns:[];
+ const visible=source.filter(column=>column&&column.visible!==false);
+ // A 3% minimum is part of this repair strategy. If there are too many
+ // columns to honour that minimum, leave the design untouched for manual review.
+ if(!visible.length||visible.length*3>100)return source;
  const distributable=100-3*visible.length;
  const extraTotal=visible.reduce((sum,column)=>sum+Math.max(0,numberOr(column.width,3)-3),0);
  const normalized=visible.map(column=>({
@@ -12,7 +15,7 @@ function normalizeVisibleColumns(columns){
   width:3+(extraTotal?Math.max(0,numberOr(column.width,3)-3)/extraTotal*distributable:distributable/visible.length)
  }));
  let index=0;
- return columns.map(column=>column.visible===false?column:normalized[index++]);
+ return source.map(column=>!column||column.visible===false?column:normalized[index++]);
 }
 
 export function analyzeInvoiceLayout(blocks=[],defaultColumns=[]){
@@ -33,10 +36,24 @@ export function analyzeInvoiceLayout(blocks=[],defaultColumns=[]){
    issues.push({severity:"warning",title:"Element may be too small",detail:label+" may be hard to read when printed.",fixable:true,blockId:block.id});
   }
   if(block.type==="items_table"){
-   const source=Array.isArray(block.columns)?block.columns:defaultColumns;
+   const source=Array.isArray(block.columns)?block.columns:(Array.isArray(defaultColumns)?defaultColumns:[]);
    const columns=(Array.isArray(source)?source:[]).filter(column=>column&&column.visible!==false);
-   const sum=columns.reduce((total,column)=>total+Math.max(0,numberOr(column.width,0)),0);
-   if(columns.length&&Math.abs(sum-100)>1){
+   const invalidWidthColumns=columns.filter(column=>{
+    const width=Number(column.width);
+    return !Number.isFinite(width)||width<=0;
+   });
+   const sum=columns.reduce((total,column=>total+Math.max(0,numberOr(column.width,0)),0);
+   if(invalidWidthColumns.length){
+    const names=invalidWidthColumns.map(column=>column.label||column.key||"Unnamed column");
+    issues.push({
+     severity:"warning",
+     title:"Visible item columns have invalid widths",
+     detail:names.join(", ")+ (names.length===1?" has":" have")+" a zero or invalid width. This can hide item information in print. Repair the visible column widths before printing.",
+     fixable:true,
+     blockId:block.id,
+     columnKeys:invalidWidthColumns.map(column=>column.key).filter(Boolean)
+    });
+   }else if(columns.length&&Math.abs(sum-100)>1){
     issues.push({severity:"warning",title:sum>100?"Item table columns exceed 100%":"Item table columns leave unused width",detail:sum>100?"Visible column widths total "+sum.toFixed(1)+"%. They may overflow the table.":"Visible column widths total "+sum.toFixed(1)+"%. The table may not use its full width.",fixable:true,blockId:block.id});
    }
   }
@@ -84,11 +101,24 @@ export function applySafeInvoiceLayoutFixes(blocks=[],defaultColumns=[]){
   const x=clamp(numberOr(b.x,0),0,100-width),y=clamp(numberOr(b.y,0),0,100-height);
   if(width!==b.w||height!==b.h||x!==b.x||y!==b.y){Object.assign(b,{x,y,w:width,h:height});changed=true;}
   if(b.type==="items_table"){
-   const source=Array.isArray(b.columns)?b.columns:defaultColumns;
+   const source=Array.isArray(b.columns)?b.columns:(Array.isArray(defaultColumns)?defaultColumns:[]);
    const visible=(Array.isArray(source)?source:[]).filter(column=>column&&column.visible!==false);
+   const hasInvalidWidth=visible.some(column=>{
+    const value=Number(column.width);
+    return !Number.isFinite(value)||value<=0;
+   });
    const total=visible.reduce((sum,column)=>sum+Math.max(0,numberOr(column.width,3)),0);
-   if(visible.length&&Math.abs(total-100)>1){
-    b.columns=normalizeVisibleColumns(Array.isArray(source)?source:[]);changed=true;
+   if(visible.length&&(hasInvalidWidth||Math.abs(total-100)>1)){
+    const normalized=normalizeVisibleColumns(source);
+    const nextVisible=normalized.filter(column=>column&&column.visible!==false);
+    const nextTotal=nextVisible.reduce((sum,column)=>sum+Number(column.width),0);
+    const isSafe=nextVisible.length===visible.length&&
+     nextVisible.every(column=>Number.isFinite(Number(column.width))&&Number(column.width)>0)&&
+     Math.abs(nextTotal-100)<=0.01;
+    if(isSafe){
+     b.columns=normalized;
+     changed=true;
+    }
    }
   }
   return b;
@@ -141,6 +171,12 @@ function findClearVerticalLayoutPosition(block,blocks,minimumY,gap=0.6){
 
 function sameNumber(a,b) {
  return Number.isFinite(Number(a))&&Number.isFinite(Number(b))&&Math.abs(Number(a)-Number(b))<0.001;
+}
+
+function sameColumnWidth(a,b) {
+ const first=Number(a),second=Number(b);
+ if(Number.isFinite(first)&&Number.isFinite(second))return Math.abs(first-second)<0.001;
+ return Object.is(a,b);
 }
 
 const isLayoutDecoration=block=>["shape","divider"].includes(block?.type);
@@ -261,19 +297,35 @@ export function buildInvoiceLayoutOptimizationSuggestions(blocks=[],defaultColum
   }
 
   if(block.type==="items_table"){
-   const columns=Array.isArray(block.columns)?block.columns:defaultColumns;
+   const columns=Array.isArray(block.columns)?block.columns:(Array.isArray(defaultColumns)?defaultColumns:[]);
    const visible=columns.filter(column=>column&&column.visible!==false);
-   const widthsAreValid=visible.length&&visible.every(column=>Number.isFinite(Number(column.width))&&Number(column.width)>0);
+   const hasInvalidWidths=visible.some(column=>{
+    const width=Number(column.width);
+    return !Number.isFinite(width)||width<=0;
+   });
+   const widthsAreValid=visible.length>0&&!hasInvalidWidths;
    const total=widthsAreValid?visible.reduce((sum,column)=>sum+Number(column.width),0):0;
-   if(widthsAreValid&&total>0&&Math.abs(total-100)>1){
-    const nextColumns=normalizeColumnsForSuggestion(columns);
-    if(nextColumns){
+   const needsNormalization=visible.length>0&&(
+    hasInvalidWidths||(widthsAreValid&&total>0&&Math.abs(total-100)>1)
+   );
+   if(needsNormalization){
+    const nextColumns=hasInvalidWidths
+     ?normalizeVisibleColumns(columns)
+     :normalizeColumnsForSuggestion(columns);
+    const nextVisible=Array.isArray(nextColumns)?nextColumns.filter(column=>column&&column.visible!==false):[];
+    const nextTotal=nextVisible.reduce((sum,column)=>sum+Number(column.width),0);
+    const nextIsSafe=nextVisible.length===visible.length&&
+     nextVisible.every(column=>Number.isFinite(Number(column.width))&&Number(column.width)>0)&&
+     Math.abs(nextTotal-100)<=0.01;
+    if(nextIsSafe){
      suggestions.push({
       id:"columns-"+block.id,
       action:"normalize-item-columns",
       blockId:block.id,
-      title:"Fit visible item columns to the table width",
-      detail:"Redistribute the visible column widths proportionally to total 100%. Hidden columns and column order stay unchanged.",
+      title:hasInvalidWidths?"Repair invalid item-column widths":"Fit visible item columns to the table width",
+      detail:hasInvalidWidths
+       ?"Give every visible item column a positive width and redistribute the remaining space to fill the table. Hidden columns and column order stay unchanged."
+       :"Redistribute the visible column widths proportionally to total 100%. Hidden columns and column order stay unchanged.",
       expectedColumns:columns.map(column=>column?{...column}:column),
       nextColumns
      });
@@ -694,10 +746,21 @@ export function applyInvoiceLayoutOptimizationSuggestion(blocks=[],suggestion,de
   const expected=suggestion.expectedColumns||[];
   if(columns.length!==expected.length||columns.some((column,columnIndex)=>{
    const original=expected[columnIndex];
-   return !column||!original||column.key!==original.key||column.visible!==original.visible||!sameNumber(column.width,original.width);
+   return !column||!original||column.key!==original.key||column.visible!==original.visible||!sameColumnWidth(column.width,original.width);
   }))return {blocks:source,changed:false,reason:"The item columns changed after this suggestion was created."};
   if(!Array.isArray(suggestion.nextColumns)||suggestion.nextColumns.length!==columns.length)return {blocks:source,changed:false,reason:"The suggested column layout is invalid."};
-  patch={columns:suggestion.nextColumns.map((column,columnIndex)=>column?.visible===false?columns[columnIndex]:{...columns[columnIndex],width:Number(column.width)})};
+  const nextColumnsMatch=suggestion.nextColumns.every((column,columnIndex)=>
+   column&&columns[columnIndex]&&column.key===columns[columnIndex].key&&column.visible===columns[columnIndex].visible
+  );
+  const nextVisible=suggestion.nextColumns.filter(column=>column&&column.visible!==false);
+  const nextWidths=nextVisible.map(column=>Number(column.width));
+  const nextTotal=nextWidths.reduce((sum,width)=>sum+width,0);
+  if(!nextColumnsMatch||!nextWidths.length||
+    !nextWidths.every(width=>Number.isFinite(width)&&width>0)||
+    Math.abs(nextTotal-100)>0.01){
+   return {blocks:source,changed:false,reason:"The suggested visible columns do not form a valid 100% table layout."};
+  }
+  patch={columns:suggestion.nextColumns.map((column,columnIndex)=>column.visible===false?columns[columnIndex]:{...columns[columnIndex],width:Number(column.width)})};
  }else if(suggestion.action==="optimize-item-column"){
   if(current.type!=="items_table")return {blocks:source,changed:false,reason:"This is no longer an item table."};
   const columns=Array.isArray(current.columns)&&current.columns.length?current.columns:defaultColumns;

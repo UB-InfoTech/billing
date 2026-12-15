@@ -581,7 +581,8 @@ test("safe text-box expansion uses actual right-edge measurements to widen multi
   containerWidthPx:200,
   contentWidthPx:260,
   overflowAxes:["width"],
-  overflowEdges:["right"]
+  overflowEdges:["right"],
+  leftAligned:true
  };
  const pages=[{blocks:[{id:"address",textMetrics:metrics}]}];
  const blocks=[
@@ -631,4 +632,19 @@ test("horizontal text expansion refuses occupied space, unverified edge directio
  assert.equal(buildSafeInvoiceTextBoxExpansionPlan([target],{
   ...issue,axes:["width","height"]
  },pages).reason,"multi-axis-overflow-not-safe");
+});
+
+
+test("horizontal expansion is not offered for centered, right-aligned or right-to-left text",()=>{
+ const target={id:"label",type:"text",x:10,y:10,w:35,h:8,visible:true};
+ const metrics={
+  measured:true,containerWidthPx:200,contentWidthPx:260,
+  overflowAxes:["width"],overflowEdges:["right"],leftAligned:false
+ };
+ const pages=[{blocks:[{id:"label",textMetrics:metrics}]}];
+ const plan=buildSafeInvoiceTextBoxExpansionPlan([target],{
+  blockId:"label",blockType:"text",axes:["width"]
+ },pages);
+ assert.equal(plan.safe,false);
+ assert.equal(plan.reason,"horizontal-overflow-direction-unverified");
 });

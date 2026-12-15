@@ -336,6 +336,13 @@ function measureRenderedTextContent(documentRef,element) {
     if(geometry.bounds.right>contentRect.right+RECT_TOLERANCE_PX)overflowEdges.push("right");
     if(geometry.bounds.top<contentRect.top-RECT_TOLERANCE_PX)overflowEdges.push("top");
     if(geometry.bounds.bottom>contentRect.bottom+RECT_TOLERANCE_PX)overflowEdges.push("bottom");
+    const textNodes=[element,...Array.from(element.querySelectorAll?.("*")||[])].filter(node=>String(node?.textContent||"").trim());
+    const leftAligned=textNodes.length>0&&textNodes.every(node=>{
+      const style=getElementStyle(documentRef,node);
+      const align=String(style?.textAlign||"").toLowerCase();
+      const direction=String(style?.direction||"").toLowerCase();
+      return align==="left"||(align==="start"&&direction!=="rtl");
+    });
     return {
       measured:true,
       textLength:String(element.textContent||"").trim().length,
@@ -346,7 +353,8 @@ function measureRenderedTextContent(documentRef,element) {
       contentHeightPx,
       bounds:geometry.bounds,
       overflowAxes:Array.from(overflowAxes),
-      overflowEdges
+      overflowEdges,
+      leftAligned
     };
   }catch{
     return null;
@@ -1422,7 +1430,8 @@ export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurem
     const containerWidth=Number(metrics.containerWidthPx);
     const contentWidth=Number(metrics.contentWidthPx);
     if(!metrics.overflowAxes?.includes("width")||overflowEdges.length!==1||
-      overflowEdges[0]!=="right"||!Number.isFinite(containerWidth)||containerWidth<=0||
+      overflowEdges[0]!=="right"||metrics.leftAligned!==true||
+      !Number.isFinite(containerWidth)||containerWidth<=0||
       !Number.isFinite(contentWidth)||contentWidth<=containerWidth+2){
       return {safe:false,reason:"horizontal-overflow-direction-unverified"};
     }

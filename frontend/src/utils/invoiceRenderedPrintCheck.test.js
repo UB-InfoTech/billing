@@ -572,3 +572,63 @@ test("effective print resolution follows the visible image size for contained an
   assert.equal(stretched.effectiveDpi,102.6,
     "non-uniform stretching should report the lower effective resolution axis");
 });
+
+
+test("safe text-box expansion uses actual right-edge measurements to widen multilingual text without collisions",()=>{
+ const target={id:"address",type:"field",x:10,y:10,w:35,h:8,visible:true};
+ const metrics={
+  measured:true,
+  containerWidthPx:200,
+  contentWidthPx:260,
+  overflowAxes:["width"],
+  overflowEdges:["right"]
+ };
+ const pages=[{blocks:[{id:"address",textMetrics:metrics}]}];
+ const blocks=[
+  target,
+  {id:"right",type:"field",x:60,y:10,w:20,h:8,visible:true},
+  {id:"below",type:"text",x:10,y:25,w:35,h:8,visible:true}
+ ];
+ const plan=buildSafeInvoiceTextBoxExpansionPlan(blocks,{
+  blockId:"address",blockType:"field",axes:["width"]
+ },pages);
+ assert.equal(plan.safe,true);
+ assert.equal(plan.axis,"width");
+ assert.equal(plan.currentWidth,35);
+ assert.ok(plan.nextWidth>35);
+ assert.ok(plan.nextWidth<50,"the suggested width stays clear of the next element");
+ assert.equal(plan.availableWidth,50);
+});
+
+test("horizontal text expansion refuses occupied space, unverified edge direction and protected elements",()=>{
+ const target={id:"note",type:"text",x:10,y:10,w:35,h:8,visible:true};
+ const metrics={
+  measured:true,containerWidthPx:200,contentWidthPx:260,
+  overflowAxes:["width"],overflowEdges:["right"]
+ };
+ const pages=[{blocks:[{id:"note",textMetrics:metrics}]}];
+ const issue={blockId:"note",blockType:"text",axes:["width"]};
+ const occupied=buildSafeInvoiceTextBoxExpansionPlan([
+  target,{id:"overlap",type:"field",x:30,y:12,w:15,h:5,visible:true}
+ ],issue,pages);
+ assert.equal(occupied.safe,false);
+ assert.equal(occupied.reason,"existing-element-overlap");
+
+ const edge=buildSafeInvoiceTextBoxExpansionPlan([target,{
+  id:"right-edge",type:"field",x:47,y:10,w:20,h:8,visible:true
+ }],issue,pages);
+ assert.equal(edge.safe,false);
+ assert.equal(edge.reason,"not-enough-empty-space");
+
+ const unknownDirection=buildSafeInvoiceTextBoxExpansionPlan([target],issue,[
+  {blocks:[{id:"note",textMetrics:{...metrics,overflowEdges:["left"]}}]}
+ ]);
+ assert.equal(unknownDirection.safe,false);
+ assert.equal(unknownDirection.reason,"horizontal-overflow-direction-unverified");
+
+ assert.equal(buildSafeInvoiceTextBoxExpansionPlan([{...target,locked:true}],issue,pages).reason,"element-is-protected");
+ assert.equal(buildSafeInvoiceTextBoxExpansionPlan([{...target,groupId:"group-1"}],issue,pages).reason,"element-is-protected");
+ assert.equal(buildSafeInvoiceTextBoxExpansionPlan([target],{
+  ...issue,axes:["width","height"]
+ },pages).reason,"multi-axis-overflow-not-safe");
+});

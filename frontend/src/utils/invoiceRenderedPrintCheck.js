@@ -324,8 +324,18 @@ function measureRenderedTextContent(documentRef,element) {
     };
     const geometry=measureRenderedTextBoundsFromRects(fragments,contentRect);
     if(!geometry)return null;
-    const contentWidthPx=Math.max(clientWidth,Number(element.scrollWidth)||0);
-    const contentHeightPx=Math.max(clientHeight,Number(element.scrollHeight)||0);
+    const scrollWidth=Math.max(0,Number(element.scrollWidth)||0);
+    const scrollHeight=Math.max(0,Number(element.scrollHeight)||0);
+    const contentWidthPx=Math.max(clientWidth,scrollWidth,geometry.bounds.width);
+    const contentHeightPx=Math.max(clientHeight,scrollHeight,geometry.bounds.height);
+    const overflowAxes=new Set(geometry.overflowAxes);
+    if(scrollWidth>clientWidth+RECT_TOLERANCE_PX)overflowAxes.add("width");
+    if(scrollHeight>clientHeight+RECT_TOLERANCE_PX)overflowAxes.add("height");
+    const overflowEdges=[];
+    if(geometry.bounds.left<contentRect.left-RECT_TOLERANCE_PX)overflowEdges.push("left");
+    if(geometry.bounds.right>contentRect.right+RECT_TOLERANCE_PX)overflowEdges.push("right");
+    if(geometry.bounds.top<contentRect.top-RECT_TOLERANCE_PX)overflowEdges.push("top");
+    if(geometry.bounds.bottom>contentRect.bottom+RECT_TOLERANCE_PX)overflowEdges.push("bottom");
     return {
       measured:true,
       textLength:String(element.textContent||"").trim().length,
@@ -335,7 +345,8 @@ function measureRenderedTextContent(documentRef,element) {
       contentWidthPx,
       contentHeightPx,
       bounds:geometry.bounds,
-      overflowAxes:geometry.overflowAxes
+      overflowAxes:Array.from(overflowAxes),
+      overflowEdges
     };
   }catch{
     return null;
@@ -1388,11 +1399,13 @@ export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurem
     return {safe:false,reason:"unsupported-element"};
   }
   const axes=Array.isArray(issue?.axes)?issue.axes:[];
-  if(axes.length!==1||axes[0]!=="height"){
-    return {safe:false,reason:"horizontal-overflow-not-safe"};
+  if(axes.length!==1||!["height","width"].includes(axes[0])){
+    return {safe:false,reason:"multi-axis-overflow-not-safe"};
   }
+  const axis=axes[0];
   const target=blocks.find(block=>block?.id===issue.blockId);
   if(!target||target.visible===false)return {safe:false,reason:"element-not-found"};
+  if(target.locked===true||target.groupId)return {safe:false,reason:"element-is-protected"};
   const x=Number(target.x),y=Number(target.y),width=Number(target.w),height=Number(target.h);
   if(![x,y,width,height].every(Number.isFinite)||x<0||y<0||width<=0||height<=0||
     x+width>100||y+height>100){
@@ -1402,9 +1415,55 @@ export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurem
     .flatMap(page=>Array.isArray(page?.blocks)?page.blocks:[])
     .find(block=>block?.id===target.id);
   const metrics=measuredBlock?.textMetrics;
-  const containerHeight=Number(metrics?.containerHeightPx);
-  const contentHeight=Number(metrics?.contentHeightPx);
-  if(metrics?.measured!==true||!Number.isFinite(containerHeight)||containerHeight<=0||
+  if(metrics?.measured!==true)return {safe:false,reason:"insufficient-rendered-measurements"};
+
+  if(axis==="width"){
+    const overflowEdges=Array.isArray(metrics.overflowEdges)?metrics.overflowEdges:[];
+    const containerWidth=Number(metrics.containerWidthPx);
+    const contentWidth=Number(metrics.contentWidthPx);
+    if(!metrics.overflowAxes?.includes("width")||overflowEdges.length!==1||
+      overflowEdges[0]!=="right"||!Number.isFinite(containerWidth)||containerWidth<=0||
+      !Number.isFinite(contentWidth)||contentWidth<=containerWidth+2){
+      return {safe:false,reason:"horizontal-overflow-direction-unverified"};
+    }
+    const requiredWidth=width*(contentWidth/containerWidth)*1.05;
+    const minimumIncrease=Math.max(0.5,width*0.05);
+    const nextWidth=Math.max(width+minimumIncrease,requiredWidth);
+    let availableWidth=100-x;
+    for(const other of blocks){
+      if(!other||other.id===target.id||other.visible===false)continue;
+      const otherX=Number(other.x),otherY=Number(other.y);
+      const otherWidth=Number(other.w),otherHeight=Number(other.h);
+      if(![otherX,otherY,otherWidth,otherHeight].every(Number.isFinite)||
+        otherWidth<=0||otherHeight<=0)continue;
+      const verticalOverlap=y<otherY+otherHeight-0.05&&y+height>otherY+0.05;
+      if(!verticalOverlap)continue;
+      const horizontalOverlap=x<otherX+otherWidth-0.05&&x+width>otherX+0.05;
+      if(horizontalOverlap)return {safe:false,reason:"existing-element-overlap"};
+      if(otherX>=x+width-0.05)availableWidth=Math.min(availableWidth,otherX-x);
+    }
+    if(nextWidth>availableWidth-0.25){
+      return {
+        safe:false,
+        reason:"not-enough-empty-space",
+        requiredWidth:Number(nextWidth.toFixed(2)),
+        availableWidth:Number(availableWidth.toFixed(2))
+      };
+    }
+    return {
+      safe:true,
+      axis:"width",
+      blockId:target.id,
+      currentWidth:width,
+      nextWidth:Number(nextWidth.toFixed(2)),
+      addedWidth:Number((nextWidth-width).toFixed(2)),
+      availableWidth:Number(availableWidth.toFixed(2))
+    };
+  }
+
+  const containerHeight=Number(metrics.containerHeightPx);
+  const contentHeight=Number(metrics.contentHeightPx);
+  if(!Number.isFinite(containerHeight)||containerHeight<=0||
     !Number.isFinite(contentHeight)||contentHeight<=containerHeight+2){
     return {safe:false,reason:"insufficient-rendered-measurements"};
   }
@@ -1434,6 +1493,7 @@ export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurem
   }
   return {
     safe:true,
+    axis:"height",
     blockId:target.id,
     currentHeight:height,
     nextHeight:Number(nextHeight.toFixed(2)),

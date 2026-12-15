@@ -4254,7 +4254,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                           },{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation})
                           :null;
                         const canFixPrintGeometry=Boolean(printGeometryFixPlan?.safe);
-                        const textBoxExpansionPlan=issue.title==="Invoice text extends beyond its box"
+                        const textBoxExpansionPlan=issue.id?.startsWith("rendered-text-overflow-")&&
+                          ["field","text"].includes(issue.blockType)
                           ?buildSafeInvoiceTextBoxExpansionPlan(
                             activeTemplate.blocks,
                             issue,
@@ -4277,13 +4278,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                             {canOptimizeColumn&&<button type="button" className="btn btn-outline-primary" onClick={()=>openColumnOptimizationPreview(issue)}><i className="bi bi-layout-three-columns me-1"/>Compare column widths</button>}
                             {canExpandTextBox&&<button type="button" className="btn btn-outline-primary" onClick={()=>{
                               const nextBlocks=activeTemplate.blocks.map(block=>block.id===textBoxExpansionPlan.blockId
-                                ?{...block,h:textBoxExpansionPlan.nextHeight}
+                                ?textBoxExpansionPlan.axis==="width"
+                                  ?{...block,w:textBoxExpansionPlan.nextWidth}
+                                  :{...block,h:textBoxExpansionPlan.nextHeight}
                                 :block);
                               updateActive({blocks:nextBlocks});
                               selectSingleBlock(textBoxExpansionPlan.blockId);
                               closeActualPrintPreview();
                               setMessage("Expanded the text area into verified empty space. Its wording and all invoice and financial values remain unchanged. Reopen Actual print to verify the result; use Undo to restore the previous size.");
-                            }} disabled={!printPreviewReady}><i className="bi bi-arrows-expand-vertical me-1"/>Expand text area safely</button>}
+                            }} disabled={!printPreviewReady}><i className="bi bi-arrows-expand me-1"/>Expand text area safely</button>}
                             {canFixPrintGeometry&&<button type="button" className="btn btn-outline-primary" onClick={()=>{
                               const frame=printPreviewFrameRef.current;
                               const previewDocument=frame?.contentDocument;

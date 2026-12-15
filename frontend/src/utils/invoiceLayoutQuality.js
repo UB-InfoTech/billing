@@ -42,7 +42,7 @@ export function analyzeInvoiceLayout(blocks=[],defaultColumns=[]){
     const width=Number(column.width);
     return !Number.isFinite(width)||width<=0;
    });
-   const sum=columns.reduce((total,column=>total+Math.max(0,numberOr(column.width,0)),0);
+   const sum=columns.reduce((total,column)=>total+Math.max(0,numberOr(column.width,0)),0);
    if(invalidWidthColumns.length){
     const names=invalidWidthColumns.map(column=>column.label||column.key||"Unnamed column");
     issues.push({

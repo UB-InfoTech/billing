@@ -371,7 +371,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const [snapGridStep,setSnapGridStep]=useState(2);
   const [touchMoveMode,setTouchMoveMode]=useState(false);
   const [multiSelectMode,setMultiSelectMode]=useState(false);
-  const [mobilePanel,setMobilePanel]=useState("design");
+  const [mobilePanel,setMobilePanel]=useState("fields");
   const switchMobilePanel=panel=>{
     setTouchMoveMode(false);
     setMultiSelectMode(false);

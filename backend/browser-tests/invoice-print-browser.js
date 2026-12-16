@@ -2782,81 +2782,102 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       width:currentViewport.width,
       height:sourceViewportHeight
     });
-    const sourcePageTop=await page.locator(".invoice").evaluate(invoice=>
-      invoice.getBoundingClientRect().top+window.scrollY
-    );
-    const sourcePageScreenshots=[];
-    for(let pageIndex=0;pageIndex<exportedPageCount;pageIndex+=1){
-      const pageTop=sourcePageTop+pageIndex*firstPageContentHeight;
-      assert.ok(pageTop>=-1&&
-        pageTop+firstPageContentHeight<=sourceViewportHeight+2,
-      "each source-page region must fit inside the expanded browser viewport: "+
-        JSON.stringify({pageIndex,pageTop,pageHeight:firstPageContentHeight,viewportHeight:sourceViewportHeight}));
-      const screenshot=await page.screenshot({
-        clip:{
-          x:invoiceBounds.x,
-          y:Math.max(0,pageTop),
-          width:invoiceBounds.width,
-          height:firstPageContentHeight
-        },
+    const scriptSpanLocator=page.locator(".invoice .invoice-script-gu, .invoice .invoice-script-hi");
+    assert.equal(await scriptSpanLocator.count(),sourceLayout.length,
+      "every measured Indic text run must have a matching browser screenshot target");
+    const sourceSpanScreenshots=[];
+    for(let spanIndex=0;spanIndex<sourceLayout.length;spanIndex+=1){
+      const screenshot=await scriptSpanLocator.nth(spanIndex).screenshot({
         animations:"disabled"
       });
-      sourcePageScreenshots.push(screenshot.toString("base64"));
+      sourceSpanScreenshots.push(screenshot.toString("base64"));
     }
     const rasterAudit=await page.evaluate(async({
-      pdfBase64,sourcePagePngBase64,sourceLayout,invoiceWidthCss,sourcePageHeightCss,pageCount
+      pdfBase64,sourceSpanPngBase64,sourceLayout,invoiceWidthCss,sourcePageHeightCss,pageCount
     })=>{
       const {prepareInvoicePdfPage}=await import("/src/utils/invoicePdfPageScanner.js");
       const bytes=Uint8Array.from(atob(pdfBase64),character=>character.charCodeAt(0));
       const pdfFile=new File([bytes],"legacy-invoice.pdf",{type:"application/pdf"});
       const pageResults=[];
       for(let pageNumber=1;pageNumber<=pageCount;pageNumber+=1){
-        const sourceBytes=Uint8Array.from(atob(sourcePagePngBase64[pageNumber-1]||""),character=>character.charCodeAt(0));
-        if(!sourceBytes.length){
-          pageResults.push({pageNumber,error:"The source screenshot for this PDF page is missing."});
-          continue;
-        }
-        const sourceBitmap=await createImageBitmap(new Blob([sourceBytes],{type:"image/png"}));
         const prepared=await prepareInvoicePdfPage(pdfFile,pageNumber);
         const pdfBitmap=await createImageBitmap(prepared.printImage.file);
         try{
-          const width=sourceBitmap.width,height=sourceBitmap.height;
-          const sourceScaleX=width/Math.max(1,Number(invoiceWidthCss)||width);
-          const sourceScaleY=height/Math.max(1,Number(sourcePageHeightCss)||height);
+          const width=pdfBitmap.width,height=pdfBitmap.height;
+          const pdfScaleX=width/Math.max(1,Number(invoiceWidthCss)||width);
+          const pdfScaleY=height/Math.max(1,Number(sourcePageHeightCss)||height);
           const pdfCanvas=document.createElement("canvas");
           pdfCanvas.width=width;pdfCanvas.height=height;
           const pdfContext=pdfCanvas.getContext("2d",{willReadFrequently:true});
           pdfContext.imageSmoothingEnabled=true;
           pdfContext.imageSmoothingQuality="high";
           pdfContext.drawImage(pdfBitmap,0,0,width,height);
-          const sourceCanvas=document.createElement("canvas");
-          sourceCanvas.width=width;sourceCanvas.height=height;
-          const sourceContext=sourceCanvas.getContext("2d",{willReadFrequently:true});
-          sourceContext.drawImage(sourceBitmap,0,0);
-          const sourcePixels=sourceContext.getImageData(0,0,width,height).data;
           const pdfPixels=pdfContext.getImageData(0,0,width,height).data;
           const counts={gu:{source:0,pdf:0},hi:{source:0,pdf:0}};
-          for(const span of sourceLayout){
+          let inspectedFragments=0;
+          for(let spanIndex=0;spanIndex<sourceLayout.length;spanIndex+=1){
+            const span=sourceLayout[spanIndex];
             const key=span.language==="gu"?"gu":span.language==="hi"?"hi":null;
             if(!key)continue;
-            for(const fragment of (Array.isArray(span.fragments)?span.fragments:[])){
-              const fragmentPage=Math.floor((fragment.y+0.5)/sourcePageHeightCss);
-              if(fragmentPage!==pageNumber-1)continue;
-              const x0=Math.max(0,Math.floor(fragment.x*sourceScaleX)-2);
-              const y0=Math.max(0,Math.floor((fragment.y-fragmentPage*sourcePageHeightCss)*sourceScaleY)-2);
-              const x1=Math.min(width,Math.ceil((fragment.x+fragment.width)*sourceScaleX)+2);
-              const y1=Math.min(height,Math.ceil((fragment.y-fragmentPage*sourcePageHeightCss+fragment.height)*sourceScaleY)+2);
-              for(let y=y0;y<y1;y+=1){
-                for(let x=x0;x<x1;x+=1){
-                  const index=(y*width+x)*4;
-                  if(sourcePixels[index]+sourcePixels[index+1]+sourcePixels[index+2]<610){
-                    counts[key].source+=1;
+            const fragments=(Array.isArray(span.fragments)?span.fragments:[]).filter(fragment=>
+              Math.floor((fragment.y+0.5)/sourcePageHeightCss)===pageNumber-1
+            );
+            if(!fragments.length)continue;
+            const sourceBase64=sourceSpanPngBase64[spanIndex]||"";
+            if(!sourceBase64){
+              pageResults.push({pageNumber,error:"A measured Indic text run has no browser screenshot."});
+              continue;
+            }
+            const sourceBytes=Uint8Array.from(atob(sourceBase64),character=>character.charCodeAt(0));
+            const sourceBitmap=await createImageBitmap(new Blob([sourceBytes],{type:"image/png"}));
+            try{
+              const sourceCanvas=document.createElement("canvas");
+              sourceCanvas.width=sourceBitmap.width;
+              sourceCanvas.height=sourceBitmap.height;
+              const sourceContext=sourceCanvas.getContext("2d",{willReadFrequently:true});
+              sourceContext.fillStyle="#fff";
+              sourceContext.fillRect(0,0,sourceCanvas.width,sourceCanvas.height);
+              sourceContext.drawImage(sourceBitmap,0,0);
+              const sourcePixels=sourceContext.getImageData(0,0,sourceCanvas.width,sourceCanvas.height).data;
+              const sourceScaleX=sourceBitmap.width/Math.max(1,Number(span.width)||sourceBitmap.width);
+              const sourceScaleY=sourceBitmap.height/Math.max(1,Number(span.height)||sourceBitmap.height);
+              for(const fragment of fragments){
+                const sourceX0=Math.max(0,Math.floor((fragment.x-span.x)*sourceScaleX)-2);
+                const sourceY0=Math.max(0,Math.floor((fragment.y-span.y)*sourceScaleY)-2);
+                const sourceX1=Math.min(sourceBitmap.width,
+                  Math.ceil((fragment.x+fragment.width-span.x)*sourceScaleX)+2);
+                const sourceY1=Math.min(sourceBitmap.height,
+                  Math.ceil((fragment.y+fragment.height-span.y)*sourceScaleY)+2);
+                const pdfX0=Math.max(0,Math.floor(fragment.x*pdfScaleX)-2);
+                const pdfY0=Math.max(0,Math.floor(
+                  (fragment.y-(pageNumber-1)*sourcePageHeightCss)*pdfScaleY
+                )-2);
+                const pdfX1=Math.min(width,Math.ceil((fragment.x+fragment.width)*pdfScaleX)+2);
+                const pdfY1=Math.min(height,Math.ceil(
+                  (fragment.y-(pageNumber-1)*sourcePageHeightCss+fragment.height)*pdfScaleY
+                )+2);
+                if(sourceX1<=sourceX0||sourceY1<=sourceY0||
+                  pdfX1<=pdfX0||pdfY1<=pdfY0)continue;
+                inspectedFragments+=1;
+                for(let y=sourceY0;y<sourceY1;y+=1){
+                  for(let x=sourceX0;x<sourceX1;x+=1){
+                    const index=(y*sourceBitmap.width+x)*4;
+                    if(sourcePixels[index]+sourcePixels[index+1]+sourcePixels[index+2]<610){
+                      counts[key].source+=1;
+                    }
                   }
-                  if(pdfPixels[index]+pdfPixels[index+1]+pdfPixels[index+2]<610){
-                    counts[key].pdf+=1;
+                }
+                for(let y=pdfY0;y<pdfY1;y+=1){
+                  for(let x=pdfX0;x<pdfX1;x+=1){
+                    const index=(y*width+x)*4;
+                    if(pdfPixels[index]+pdfPixels[index+1]+pdfPixels[index+2]<610){
+                      counts[key].pdf+=1;
+                    }
                   }
                 }
               }
+            }finally{
+              sourceBitmap.close();
             }
           }
           const activeScripts=["gu","hi"].filter(key=>counts[key].source>0);
@@ -2865,6 +2886,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
             pageWidth:width,
             pageHeight:height,
             effectiveDpi:prepared.printImage.effectiveDpi,
+            inspectedFragments,
             counts,
             activeScripts,
             ratios:{
@@ -2874,13 +2896,12 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
           });
         }finally{
           pdfBitmap.close();
-          sourceBitmap.close();
         }
       }
       return {pageCount:pageResults.length,pages:pageResults};
     },{
       pdfBase64:pdf.toString("base64"),
-      sourcePagePngBase64:sourcePageScreenshots,
+      sourceSpanPngBase64:sourceSpanScreenshots,
       sourceLayout,
       invoiceWidthCss:invoiceBounds.width,
       sourcePageHeightCss:firstPageContentHeight,

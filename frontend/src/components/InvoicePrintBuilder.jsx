@@ -4244,14 +4244,16 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                       <ul>{(showAllPrintWarnings?visiblePrintWarnings:visiblePrintWarnings.slice(0,8)).map((issue,index)=>{
                         const issueBlock=activeTemplate.blocks.find(block=>block.id===issue.blockId);
                         const shrinkableWarnings=["Text or totals may be clipped","Item table may be too wide","Item-table heading text may be clipped","An item cell is clipped","An item row is taller than planned","An item row overlaps invoice closing details","An item row exceeds the table area","An item row extends beyond the page","Blank table content may be clipped","Blank-table cell text may be clipped","Invoice items exceed their allocated page space"];
-                        const canReduceText=issueBlock&&issueBlock.visible!==false&&(
-                          ["field","text","totals","blank_table"].includes(issue.blockType)||
-                          (issue.blockType==="items_table"&&issue.title==="Item-table heading text may be clipped")
-                        )&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
                         const canOptimizeColumn=Boolean(issueBlock&&issueBlock.type==="items_table"&&
                           ["An invoice item row is taller than planned","An item cell is clipped"].includes(issue.title)&&
                           issue.columnKey&&issue.actualLines>issue.estimatedLines&&
                           buildInvoiceColumnOptimizationPreview(issueBlock,issue,previewColumns));
+                        const canReduceText=issueBlock&&issueBlock.visible!==false&&(
+                          ["field","text","totals","blank_table"].includes(issue.blockType)||
+                          (issue.blockType==="items_table"&&
+                            ["Item-table heading text may be clipped","An item cell is clipped"].includes(issue.title)&&
+                            (!canOptimizeColumn||issue.title==="Item-table heading text may be clipped"))
+                        )&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
                         const canRecheckFonts=issue.id==="invoice-fonts-still-loading";
                         const printGeometryFixPlan=issue.id?.startsWith("print-preview-dimension-mismatch-")
                           ?buildSafeInvoicePrintGeometryFixPlan({

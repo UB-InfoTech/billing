@@ -83,7 +83,7 @@ test("item-table headings and data cells identify their exact overflowing column
     renderedFragmentCount:1,cellOverflowAxes:["height"],
     cells:[
      {columnIndex:0,columnKey:"description",columnLabel:"Description",textLength:12,cellTextMetrics:{textLength:12,overflowAxes:[]},rangeOverflowAxes:[]},
-     {columnIndex:1,columnKey:"hsnCode",columnLabel:"HSN",textLength:8,cellTextMetrics:{textLength:8,overflowAxes:["height"]},rangeOverflowAxes:[]}
+     {columnIndex:1,columnKey:"hsnCode",columnLabel:"HSN",textLength:8,estimatedLines:1,actualLines:2,cellTextMetrics:{textLength:8,overflowAxes:["height"]},rangeOverflowAxes:[]}
     ]
    }]
   }]
@@ -95,6 +95,10 @@ test("item-table headings and data cells identify their exact overflowing column
  assert.deepEqual(heading.axes,["width"]);
  assert.deepEqual(value.axes,["height"]);
  assert.match(value.detail,/HSN cell/);
+ assert.equal(value.columnKey,"hsnCode");
+ assert.equal(value.columnLabel,"HSN");
+ assert.equal(value.estimatedLines,1);
+ assert.equal(value.actualLines,2);
  assert.equal(warning(result,"item-cell-overflow-1-invoice-items-1"),undefined,
   "specific column warnings replace a duplicate row-level warning");
 });

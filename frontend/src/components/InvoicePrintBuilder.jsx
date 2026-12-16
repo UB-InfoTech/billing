@@ -473,6 +473,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const importRef=useRef(null);
   const htmlImportRef=useRef(null);
   const elementImageRef=useRef(null);
+  const imageReplacementTargetRef=useRef("");
   const currentDesignRef=useRef(localDesign);
   const historyRef=useRef(history);
   const shortcutActionsRef=useRef(null);
@@ -2035,16 +2036,43 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
 
   const handleElementImageUpload=file=>{
+    const replacementTargetId=imageReplacementTargetRef.current;
+    imageReplacementTargetRef.current="";
     if(!file)return;
+    setError("");setMessage("");
     const allowed=["image/png","image/jpeg","image/webp","image/gif"];
-    if(!allowed.includes(String(file.type||"").toLowerCase())){setError("Choose a PNG, JPG, WebP or GIF image.");return;}
-    if(Number(file.size)>180*1024){setError("Images added as editable elements must be 180 KB or smaller. For larger artwork, import it as a PDF or image reference.");return;}
+    if(!allowed.includes(String(file.type||"").toLowerCase())){
+      setError("Choose a PNG, JPG, WebP or GIF image.");
+      return;
+    }
+    if(Number(file.size)>180*1024){
+      setError("Images added as editable elements must be 180 KB or smaller. For larger artwork, import it as a PDF or image reference.");
+      return;
+    }
     const reader=new FileReader();
     setElementImageLoading(true);
     reader.onload=()=>{
       try{
         const imageUrl=String(reader.result||"");
-        if(!imageUrl.startsWith("data:image/")){setError("This image could not be read.");return;}
+        if(!imageUrl.startsWith("data:image/")){
+          setError("This image could not be read.");
+          return;
+        }
+        if(replacementTargetId){
+          const target=activeTemplate.blocks.find(block=>block.id===replacementTargetId&&block.type==="image");
+          if(!target){
+            setError("That image element is no longer in this design. Select it again before replacing the image.");
+            return;
+          }
+          updateBlock(replacementTargetId,{
+            imageUrl,
+            label:file.name||target.label||"Image"
+          });
+          selectSingleBlock(replacementTargetId);
+          closeActualPrintPreview();
+          setMessage("Image replaced. Reopen Actual print to confirm its quality and placement; use Undo to restore the previous image.");
+          return;
+        }
         addBlock("image","",findOpenPalettePosition(20,14),{w:20,h:14},{imageUrl,label:file.name||"Image",padding:0});
       }finally{
         setElementImageLoading(false);
@@ -3069,7 +3097,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                 <button type="button" className="btn btn-sm btn-light border" onClick={()=>addBlock("text","")}><i className="bi bi-fonts me-1"/>Text</button>
                 <button type="button" className="btn btn-sm btn-light border" onClick={()=>addBlock("divider","")}><i className="bi bi-dash-lg me-1"/>Divider</button>
                 <button type="button" className="btn btn-sm btn-light border" onClick={()=>addBlock("shape","",{x:8,y:40},{w:34,h:7})}><i className="bi bi-square me-1"/>Accent box</button>
-                <button type="button" className="btn btn-sm btn-light border" onClick={()=>elementImageRef.current?.click()}><i className="bi bi-image me-1"/>Image</button>
+                <button type="button" className="btn btn-sm btn-light border" onClick={()=>{imageReplacementTargetRef.current="";elementImageRef.current?.click();}}><i className="bi bi-image me-1"/>Image</button>
                 <input ref={elementImageRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={event=>handleElementImageUpload(event.target.files?.[0])}/>
               </div>
             </details>
@@ -4280,6 +4308,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                             ["Item-table heading text may be clipped","An item cell is clipped"].includes(issue.title)&&
                             !canOptimizeColumn)
                         )&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
+                        const canReplaceImage=issueBlock?.type==="image"&&
+                          /^(missing-image-source|broken-image|low-resolution-image)-/.test(String(issue.id||""));
                         const canRecheckFonts=issue.id==="invoice-fonts-still-loading";
                         const printGeometryFixPlan=issue.id?.startsWith("print-preview-dimension-mismatch-")
                           ?buildSafeInvoicePrintGeometryFixPlan({
@@ -4307,6 +4337,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                             {Number(issue.pageNumber)>0&&<button type="button" className="btn btn-light border" onClick={()=>{setSelectedPrintIssuePage(Number(issue.pageNumber));showInvoicePreviewPage(issue.pageNumber);}}><i className="bi bi-file-earmark-text me-1"/>View page {issue.pageNumber}</button>}
                             {issue.blockId==="page-background"&&<button type="button" className="btn btn-light border" onClick={()=>{closeActualPrintPreview();importRef.current?.click();}}><i className="bi bi-image me-1"/>Choose another reference</button>}
                             {issue.blockId&&activeTemplate.blocks.some(block=>block.id===issue.blockId)&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.blockId);closeActualPrintPreview();}}><i className="bi bi-pencil me-1"/>Edit element</button>}
+                            {canReplaceImage&&<button type="button" className="btn btn-outline-primary" onClick={()=>{imageReplacementTargetRef.current=issue.blockId;selectSingleBlock(issue.blockId);closeActualPrintPreview();elementImageRef.current?.click();}} disabled={!printPreviewReady||elementImageLoading}><i className="bi bi-arrow-repeat me-1"/>Replace image</button>}
                             {issue.overlappingBlockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.overlappingBlockId);closeActualPrintPreview();}}><i className="bi bi-layers me-1"/>Edit overlapping element</button>}
                             {canReduceText&&<button type="button" className="btn btn-outline-primary" onClick={()=>{const result=reduceInvoiceBlockFontSize(activeTemplate.blocks,issue.blockId,1);if(result.changed){updateActive({blocks:result.blocks});selectSingleBlock(issue.blockId);closeActualPrintPreview();setMessage("Text size reduced by up to 1 pt. Reopen Actual print to check the result. Use Undo to restore the previous size.");}}}><i className="bi bi-type me-1"/>Reduce text by up to 1 pt</button>}
                             {canOptimizeColumn&&<button type="button" className="btn btn-outline-primary" onClick={()=>openColumnOptimizationPreview(issue)}><i className="bi bi-layout-three-columns me-1"/>Compare column widths</button>}

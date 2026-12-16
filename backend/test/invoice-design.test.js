@@ -495,7 +495,7 @@ test("legacy invoice template renders Gujarati and Devanagari text with safe scr
   paymentTerm:"",
   ewayBillNo:"",
   subOrders:[{
-   orderName:"કોટન કાપડ / सूती कपड़ा",
+   orderName:"કોટન કાપડ / सूती कपड़ा <script>invoice-xss-probe</script>",
    designNumber:"डिज़ाइन-01",
    hsnCode:"5208",
    quantity:2,
@@ -528,8 +528,10 @@ test("legacy invoice template renders Gujarati and Devanagari text with safe scr
  assert.ok(html.includes(">વસ્તુ</span>"));
  assert.ok(html.includes(">ગુજરાતી</span>"));
  assert.ok(html.includes(">બેંક</span>"));
- assert.ok(html.includes("&lt;")===false,
-  "the fixture's intended text should remain visible without stray entity escaping");
+ assert.ok(html.includes("&lt;script&gt;invoice-xss-probe&lt;/script&gt;"),
+  "customer-provided HTML in an item description must be rendered as visible text");
+ assert.equal(html.includes("<script>invoice-xss-probe</script>"),false,
+  "customer-provided item text must never become executable markup");
 });
 
 test("custom and legacy invoice print template compiles as valid EJS",()=>{

@@ -2754,8 +2754,12 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             blockType:block.type,
             itemNumber:row.itemNumber,
             columnIndex:columnNumber-1,
+            columnKey:String(cell?.columnKey||"")||null,
+            columnLabel:String(cell?.columnLabel||"")||null,
             axes,
-            textLength:Number(cell?.cellTextMetrics?.textLength)||Number(cell?.textLength)||null
+            textLength:Number(cell?.cellTextMetrics?.textLength)||Number(cell?.textLength)||null,
+            estimatedLines:Number.isFinite(Number(cell?.estimatedLines))?Number(cell.estimatedLines):null,
+            actualLines:Number.isFinite(Number(cell?.actualLines))?Number(cell.actualLines):null
           });
         });
         if(Array.isArray(row.cellOverflowAxes)&&row.cellOverflowAxes.length&&!overflowingItemCells.length){

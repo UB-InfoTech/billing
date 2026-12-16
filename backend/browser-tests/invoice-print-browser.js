@@ -613,6 +613,41 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
     });
     assert.equal(countPdfPages(pdf),2,
       "the actual exported PDF must contain precisely two pages");
+
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(
+      frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs"
+    );
+    const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
+    const pdfLoadingTask=pdfjs.getDocument({
+      data:new Uint8Array(pdf),
+      useSystemFonts:true,
+      isEvalSupported:false
+    });
+    const pdfDocument=await pdfLoadingTask.promise;
+    try{
+      assert.equal(pdfDocument.numPages,2,
+        "PDF.js must independently confirm the physical two-page export");
+      const pageText=[];
+      for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
+        const pdfPage=await pdfDocument.getPage(pageNumber);
+        const textContent=await pdfPage.getTextContent();
+        pageText.push(textContent.items.map(item=>String(item.str||"")).join(" ")
+          .replace(/\\s+/gu," ").trim());
+      }
+      assert.match(pageText[0],/Product 1/,
+        "the first PDF page must contain the invoice item");
+      assert.doesNotMatch(pageText[0],/236\\.00/,
+        "the first PDF page must not contain the totals section");
+      assert.match(pageText[1],/INVOICE SUMMARY/i,
+        "the second PDF page must carry the closing-only summary heading");
+      assert.match(pageText[1],/Page 2 of 2/,
+        "the second PDF page must carry its correct printed page counter");
+      assert.match(pageText[1],/236\\.00/,
+        "the second PDF page must contain the invoice grand total");
+    }finally{
+      await pdfDocument.destroy();
+    }
     await page.close();
   }finally{
     await browserInstance.close();

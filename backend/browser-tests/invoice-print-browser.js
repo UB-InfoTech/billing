@@ -140,10 +140,6 @@ function readFirstMediaBox(pdfBuffer){
   return readAllMediaBoxes(pdfBuffer)[0]||null;
 }
 
-function readFirstMediaBox(pdfBuffer){
-  return readAllMediaBoxes(pdfBuffer)[0]||null;
-}
-
 function readPngPixel(pngBuffer,x,y){
   const signature=pngBuffer.subarray(0,8).toString("hex");
   if(signature!=="89504e470d0a1a0a")throw new Error("Chromium screenshot is not a PNG");

@@ -525,11 +525,15 @@ export function measureRenderedInvoiceDocument(documentRef){
             columnIndex,
             ...measureRenderedInvoiceTableCellText(documentRef,cell)
           })):[]; 
+        const blankTableHeaderLabels=blankTableHeaderCells.map(cell=>
+          String(cell?.text||"").replace(/\s+/gu," ").trim()
+        );
         const blankTableRows=blankTableElement
           ?Array.from(blankTableElement.querySelectorAll?.("tbody tr")||[]).map((row,rowIndex)=>({
             rowNumber:rowIndex+1,
             cells:Array.from(row.querySelectorAll?.("th,td")||[]).map((cell,columnIndex)=>({
               columnIndex,
+              columnLabel:blankTableHeaderLabels[columnIndex]||"",
               ...measureRenderedInvoiceTableCellText(documentRef,cell)
             }))
           })):[]; 
@@ -2579,7 +2583,12 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         const tableWidthOverflow=Number(tableMetrics.scrollWidth)>Number(tableMetrics.clientWidth)+RECT_TOLERANCE_PX;
         const tableHeightOverflow=Number(tableMetrics.scrollHeight)>Number(tableMetrics.clientHeight)+RECT_TOLERANCE_PX;
         const overflowingBlankCells=[
-          ...(Array.isArray(metrics.headerCells)?metrics.headerCells.map(cell=>({...cell,location:"header row",rowNumber:null})):[]),
+          ...(Array.isArray(metrics.headerCells)?metrics.headerCells.map(cell=>({
+            ...cell,
+            columnLabel:String(cell?.columnLabel||cell?.text||"").trim(),
+            location:"header row",
+            rowNumber:null
+          })):[]),
           ...(Array.isArray(metrics.rows)?metrics.rows.flatMap(row=>
             (Array.isArray(row?.cells)?row.cells:[]).map(cell=>({
               ...cell,
@@ -2590,17 +2599,22 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         ].filter(cell=>Array.isArray(cell?.overflowAxes)&&cell.overflowAxes.length);
         overflowingBlankCells.forEach(cell=>{
           const columnNumber=(Number(cell.columnIndex)||0)+1;
+          const columnLabel=String(cell.columnLabel||"").trim();
+          const columnDescription=columnLabel
+            ?"column "+columnNumber+" (“"+columnLabel+"”)"
+            :"column "+columnNumber;
           const rowKey=Number.isInteger(cell.rowNumber)?"row-"+cell.rowNumber:"header";
           addWarning(warnings,{
             id:"blank-table-cell-overflow-"+pageNumber+"-"+block.id+"-"+rowKey+"-column-"+columnNumber,
             severity:"warning",
             title:"Blank-table cell text may be clipped",
-            detail:"The text in "+cell.location+", column "+columnNumber+" of "+blockName+" extends beyond its cell on page "+pageNumber+" ("+cell.overflowAxes.join(" and ")+"). Adjust the cell width, text wrapping or row height so the full wording is visible.",
+            detail:"The text in "+cell.location+", "+columnDescription+" of "+blockName+" extends beyond its cell on page "+pageNumber+" ("+cell.overflowAxes.join(" and ")+"). Adjust the cell width, text wrapping or row height so the full wording is visible.",
             pageNumber,
             blockId:block.id,
             blockType:block.type,
             axes:cell.overflowAxes,
             columnIndex:Number(cell.columnIndex)||0,
+            columnLabel:columnLabel||null,
             textLength:Number(cell.textLength)||null
           });
         });

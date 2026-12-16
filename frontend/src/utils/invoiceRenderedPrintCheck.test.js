@@ -113,10 +113,13 @@ test("blank-table audit pinpoints an overflowing heading and the exact data row 
    blankTableMetrics:{
     wrapper:{scrollWidth:190,clientWidth:190,scrollHeight:160,clientHeight:160},
     table:{scrollWidth:190,clientWidth:190,scrollHeight:160,clientHeight:160},
-    headerCells:[{columnIndex:0,text:"A very long heading",textLength:19,overflowAxes:["width"]}],
+    headerCells:[
+     {columnIndex:0,text:"Customer",textLength:8,overflowAxes:["width"]},
+     {columnIndex:1,text:"Description",textLength:11,overflowAxes:[]}
+    ],
     rows:[{rowNumber:2,cells:[
-     {columnIndex:0,text:"Okay",textLength:4,overflowAxes:[]},
-     {columnIndex:1,text:"A long customer note",textLength:20,overflowAxes:["height"]}
+     {columnIndex:0,columnLabel:"Customer",text:"Okay",textLength:4,overflowAxes:[]},
+     {columnIndex:1,columnLabel:"Description",text:"A long customer note",textLength:20,overflowAxes:["height"]}
     ]}]
    }
   }]
@@ -127,7 +130,8 @@ test("blank-table audit pinpoints an overflowing heading and the exact data row 
  assert.ok(value);
  assert.deepEqual(heading.axes,["width"]);
  assert.deepEqual(value.axes,["height"]);
- assert.match(value.detail,/row 2, column 2/);
+ assert.equal(value.columnLabel,"Description");
+ assert.match(value.detail,/row 2, column 2 \(“Description”\)/);
  assert.equal(warning(result,"blank-table-overflow-1-notes-grid"),undefined,
   "specific cell warnings replace a duplicate generic warning");
 });

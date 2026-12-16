@@ -2537,6 +2537,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
           pageHeight:height,
           printDpi:prepared.printImage.effectiveDpi,
           counts,
+          conjuncts,
           ratios:{
             gu:counts.gu.source?Number((counts.gu.pdf/counts.gu.source).toFixed(3)):0,
             hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0
@@ -2803,7 +2804,6 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
           pageHeight:height,
           effectiveDpi:prepared.printImage.effectiveDpi,
           counts,
-          conjuncts,
           ratios:{
             gu:counts.gu.source?Number((counts.gu.pdf/counts.gu.source).toFixed(3)):0,
             hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0

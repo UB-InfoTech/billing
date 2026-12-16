@@ -572,13 +572,22 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
     await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
       .every(image=>image.complete&&image.naturalWidth>0));
     await page.emulateMedia({media:"print"});
-    const rendered=await page.evaluate(()=>Array.from(document.querySelectorAll(".design-sheet")).map(sheet=>({
-      itemNumbers:Array.from(sheet.querySelectorAll(".design-items tbody tr"))
-        .map(row=>Number(row.getAttribute("data-item-number"))),
-      hasItemTable:Boolean(sheet.querySelector(".design-items")),
-      hasTotals:Boolean(sheet.querySelector(".design-totals .grand")),
-      breakAfter:getComputedStyle(sheet).breakAfter
-    })));
+    const rendered=await page.evaluate(()=>Array.from(document.querySelectorAll(".design-sheet")).map(sheet=>{
+      const captionTitle=sheet.querySelector(".design-item-caption-title");
+      const captionMeta=sheet.querySelector(".design-item-caption-meta");
+      return {
+        pageNumber:Number(sheet.getAttribute("data-page-number")),
+        totalPages:Number(sheet.getAttribute("data-page-total-pages")),
+        closingOnly:sheet.getAttribute("data-page-closing-only")==="true",
+        captionTitle:captionTitle?.textContent?.replace(/\\s+/gu," ").trim()||"",
+        captionMeta:captionMeta?.textContent?.replace(/\\s+/gu," ").trim()||"",
+        itemNumbers:Array.from(sheet.querySelectorAll(".design-items tbody tr"))
+          .map(row=>Number(row.getAttribute("data-item-number"))),
+        hasItemTable:Boolean(sheet.querySelector(".design-items")),
+        hasTotals:Boolean(sheet.querySelector(".design-totals .grand")),
+        breakAfter:getComputedStyle(sheet).breakAfter
+      };
+    }));
     assert.equal(rendered.length,2,
       "the rendered invoice must contain exactly the item page and closing-only page");
     assert.deepEqual(rendered.map(sheet=>sheet.itemNumbers),[[1],[]]);
@@ -586,6 +595,13 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
       "totals must not appear on the item page or disappear from the closing page");
     assert.deepEqual(rendered.map(sheet=>sheet.hasItemTable),[true,false],
       "the closing-only page must not create an empty item-table heading");
+    assert.deepEqual(rendered.map(sheet=>sheet.closingOnly),[false,true]);
+    assert.deepEqual(rendered.map(sheet=>sheet.pageNumber),[1,2]);
+    assert.deepEqual(rendered.map(sheet=>sheet.totalPages),[2,2]);
+    assert.equal(rendered[1].captionTitle,"INVOICE SUMMARY",
+      "the closing-only page must use a summary heading instead of a continuation heading");
+    assert.ok(rendered.every((sheet,index)=>sheet.captionMeta.includes("Page "+(index+1)+" of 2")),
+      "both pages must expose the correct printed page counter");
     assert.equal(rendered[0].breakAfter,"page");
     assert.equal(rendered[1].breakAfter,"auto",
       "the closing-only page must not leave a trailing blank page");

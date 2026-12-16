@@ -112,6 +112,8 @@
   </style>
 </head>
 <body>
+<%
+%>
 <% if(useCustomDesign){ 
   const activeBlocks=(activeDesignTemplate.blocks||[]).filter(block=>block.visible!==false);
   const designPages=typeof invoicePages!=="undefined"&&Array.isArray(invoicePages)&&invoicePages.length?invoicePages:[{pageNumber:1,totalPages:1,firstItemNumber:(subOrders||[]).length?1:0,lastItemNumber:(subOrders||[]).length,blocks:activeBlocks,rows:(subOrders||[]).map((item,index)=>({item,itemNumber:index+1}))}];
@@ -294,25 +296,25 @@
 
   <div class="header">
     <% if(profileLogoUrl) { %><img class="organization-logo" src="<%= profileLogoUrl %>" alt="Organization logo"><% } %>
-    <% if(invoiceConfig.header.showHeaderTitle){ %><div class="header-title"><%= profileHeaderTitle %></div><% } %>
-    <% if(invoiceConfig.header.showCompanyName){ %><div class="company-name"><%= profileCompanyName %></div><% } %>
+    <% if(invoiceConfig.header.showHeaderTitle){ %><div class="header-title"><%- renderInvoiceScriptText(profileHeaderTitle) %></div><% } %>
+    <% if(invoiceConfig.header.showCompanyName){ %><div class="company-name"><%- renderInvoiceScriptText(profileCompanyName) %></div><% } %>
     <% if(invoiceConfig.header.showGST){ %><div class="gst">GSTIN: <%= profileGstNumber %></div><% } %>
     <% if(invoiceConfig.header.showPhones || invoiceConfig.header.showAddress){ %>
       <div class="contact-row">
         <% if(invoiceConfig.header.showPhones){ %><span class="nowrap">+91-<%= profilePhoneNumber1 %></span><% } else { %><span></span><% } %>
-        <% if(invoiceConfig.header.showAddress){ %><span class="address"><%= profileCompanyAddress %></span><% } %>
+        <% if(invoiceConfig.header.showAddress){ %><span class="address"><%- renderInvoiceScriptText(profileCompanyAddress) %></span><% } %>
         <% if(invoiceConfig.header.showPhones){ %><span class="nowrap">+91-<%= profilePhoneNumber2 %></span><% } else { %><span></span><% } %>
       </div>
     <% } %>
     <% if(profileEmailAddress || profileWebsite) { %>
       <div class="contact-extra">
-        <% if(profileEmailAddress) { %><span>Email: <%= profileEmailAddress %></span><% } %>
-        <% if(profileWebsite) { %><span><%= profileWebsite %></span><% } %>
+        <% if(profileEmailAddress) { %><span>Email: <%- renderInvoiceScriptText(profileEmailAddress) %></span><% } %>
+        <% if(profileWebsite) { %><span><%- renderInvoiceScriptText(profileWebsite) %></span><% } %>
       </div>
     <% } %>
   </div>
 
-  <div class="doc-title"># <%= invoiceConfig.invoiceTitle %> #</div>
+  <div class="doc-title"># <%- renderInvoiceScriptText(invoiceConfig.invoiceTitle) %> #</div>
 
   <table>
     <tr>
@@ -321,10 +323,10 @@
     </tr>
     <tr>
       <td colspan="5">
-        <% if(invoiceConfig.receiver.showName){ %><span class="label">Name:</span> <span class="value"><%= clientCompanyName %></span><br><% } %>
-        <% if(invoiceConfig.receiver.showAddress){ %><span class="label">Address:</span> <%= clientAddress %><br><% } %>
+        <% if(invoiceConfig.receiver.showName){ %><span class="label">Name:</span> <span class="value"><%- renderInvoiceScriptText(clientCompanyName) %></span><br><% } %>
+        <% if(invoiceConfig.receiver.showAddress){ %><span class="label">Address:</span> <%- renderInvoiceScriptText(clientAddress) %><br><% } %>
         <% if(invoiceConfig.receiver.showMobile){ %><span class="label">Mobile:</span> +91 <%= clientPhoneNumber %><br><% } %>
-        <% if(invoiceConfig.receiver.showState){ %><span class="label">State:</span> <%= clientState %><br><% } %>
+        <% if(invoiceConfig.receiver.showState){ %><span class="label">State:</span> <%- renderInvoiceScriptText(clientState) %><br><% } %>
         <% if(invoiceConfig.receiver.showGSTIN){ %><span class="label">GSTIN:</span> <%= clientGstNumber %><% } %>
       </td>
       <td colspan="7">
@@ -344,7 +346,7 @@
     </colgroup>
     <thead>
       <tr>
-        <% itemColumns.forEach(column=>{ %><th><%= column.label %></th><% }) %>
+        <% itemColumns.forEach(column=>{ %><th><%- renderInvoiceScriptText(column.label) %></th><% }) %>
       </tr>
     </thead>
     <tbody>
@@ -376,7 +378,7 @@
               case "discount": value=Number(orderDisRate||0).toFixed(2)+"%"; break;
               case "taxable": value=Number(taxable||0).toFixed(2); break;
             }
-          %><td class="<%= itemCellClass(column.key) %>"><%= value %></td><% }) %>
+          %><td class="<%= itemCellClass(column.key) %>"><%- renderInvoiceScriptText(value) %></td><% }) %>
         </tr>
       <% } %>
       <% for(let i=subOrders.length;i<10;i++){ %>
@@ -390,7 +392,7 @@
     <tr>
       <td colspan="9" class="words">
         <div>Amount (in words)</div>
-        <div><%= orderFinalRevenueInWords %></div>
+        <div><%- renderInvoiceScriptText(orderFinalRevenueInWords) %></div>
       </td>
       <td colspan="2"><b>Total</b></td>
       <td class="right"><b><%= orderSubTotal %></b></td>
@@ -409,9 +411,9 @@
           <b>Supplier &amp; Bank Details</b><br>
           GSTIN: <%= profileGstNumber %><br>
           PAN: <%= profilePanNumber %><br>
-          Bank Name: <%= profileBankName %><br>
+          Bank Name: <%- renderInvoiceScriptText(profileBankName) %><br>
           Account No.: <%= profileAccountNo %><br>
-          Branch Name: <%= profileBranchName %><br>
+          Branch Name: <%- renderInvoiceScriptText(profileBranchName) %><br>
           IFSC: <%= profileIfsc %>
         <% } %>
       </td>
@@ -441,7 +443,7 @@
         Receiver's Sign. ______________________________
       </td>
       <td colspan="3" class="center">
-        For, <%= profileCompanyName %><br><br><br>
+        For, <%- renderInvoiceScriptText(profileCompanyName) %><br><br><br>
         Authorised Signatory<br>
         ______________________________
       </td>

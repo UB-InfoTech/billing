@@ -453,6 +453,83 @@ test("single-page and empty-item invoices retain all visible design blocks",()=>
   assert.deepEqual(empty[0].blocks.map(block=>block.id),["header","items","totals"]);
 });
 
+test("legacy invoice template renders Gujarati and Devanagari text with safe script-specific font runs",async()=>{
+ const html=await ejs.renderFile(path.join(__dirname,"../public/invoiceTable.ejs"),{
+  useCustomDesign:false,
+  invoiceConfig:{
+   invoiceTitle:"ગુજરાતી TAX INVOICE",
+   accentColor:"#172335",
+   header:{showHeaderTitle:true,showCompanyName:true,showGST:true,showPhones:false,showAddress:true},
+   receiver:{showName:true,showAddress:true,showMobile:false,showState:true,showGSTIN:false},
+   invoiceDetails:{showChallan:false,showInvoiceNo:true,showInvoiceDate:true,showDueDate:false,showPaymentTerms:false,showEwayBill:false},
+   summary:{showDiscount:false,showTax:false,showRoundOff:false,showBankDetails:true,showTerms:false,showWebCredit:false},
+   itemColumns:[
+    {key:"sr",label:"#",visible:true,order:0,width:8},
+    {key:"description",label:"વસ્તુ / विवरण",visible:true,order:1,width:70},
+    {key:"amount",label:"Amount",visible:true,order:2,width:22}
+   ]
+  },
+  profileLogoUrl:"",
+  profileHeaderTitle:"GST બિલ",
+  profileCompanyName:"સુરત કપડાં ઘર",
+  profileCompanyAddress:"રિંગ રોડ, સુરત",
+  profileEmailAddress:"billing@example.in",
+  profileWebsite:"",
+  profilePhoneNumber1:"9876543210",
+  profilePhoneNumber2:"",
+  profileGstNumber:"24ABCDE1234F1Z5",
+  profilePanNumber:"",
+  profileBankName:"ગુજરાતી બેંક",
+  profileAccountNo:"123456",
+  profileBranchName:"સુરત મુખ્ય શાખા",
+  profileIfsc:"EXAMPLE0001",
+  clientChallanNumber:"",
+  clientCompanyName:"श्री गणेश ट्रेडर्स",
+  clientAddress:"મહિધરપુરા, સુરત",
+  clientPhoneNumber:"",
+  clientGstNumber:"",
+  clientState:"ગુજરાત",
+  orderNumber:"INV-LEGACY-001",
+  createdAt:"16/12/2026",
+  dueDate:"",
+  paymentTerm:"",
+  ewayBillNo:"",
+  subOrders:[{
+   orderName:"કોટન કાપડ / सूती कपड़ा",
+   designNumber:"डिज़ाइन-01",
+   hsnCode:"5208",
+   quantity:2,
+   qtyUnit:"PCS",
+   unitPrice:100
+  }],
+  orderDisRate:0,
+  orderSubTotal:200,
+  orderDiscountAmount:0,
+  orderTotalCost:200,
+  orderTax:0,
+  orderTaxAmount:0,
+  orderIgstTax:0,
+  orderIgstTaxAmount:0,
+  orderFinalRevenue:200,
+  orderFinalRevenueRoundOff:0,
+  orderFinalRevenueAfterRoundOff:200,
+  orderFinalRevenueInWords:"Two hundred only"
+ });
+ assert.match(html,/lang="gu" class="invoice-script-gu"/,
+  "Gujarati legacy invoice content must use an explicit language and font run");
+ assert.match(html,/lang="hi" class="invoice-script-hi"/,
+  "Devanagari legacy invoice content must use an explicit language and font run");
+ assert.ok(html.includes(">સુરત</span>"));
+ assert.ok(html.includes(">श्री</span>"));
+ assert.ok(html.includes(">सूती कपड़ा</span>"));
+ assert.ok(html.includes(">કોટન</span>"));
+ assert.ok(html.includes(">विवरण</span>"));
+ assert.ok(html.includes(">વસ્તુ</span>"));
+ assert.ok(html.includes(">ગુજરાતી બેંક</span>"));
+ assert.ok(html.includes("&lt;")===false,
+  "the fixture's intended text should remain visible without stray entity escaping");
+});
+
 test("custom and legacy invoice print template compiles as valid EJS",()=>{
   const templatePath=path.join(__dirname,"../public/invoiceTable.ejs");
   assert.doesNotThrow(()=>ejs.compile(fs.readFileSync(templatePath,"utf8")));

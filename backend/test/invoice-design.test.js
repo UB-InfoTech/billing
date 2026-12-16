@@ -521,11 +521,13 @@ test("legacy invoice template renders Gujarati and Devanagari text with safe scr
   "Devanagari legacy invoice content must use an explicit language and font run");
  assert.ok(html.includes(">સુરત</span>"));
  assert.ok(html.includes(">श्री</span>"));
- assert.ok(html.includes(">सूती कपड़ा</span>"));
+ assert.ok(html.includes(">सूती</span>"));
+ assert.ok(html.includes(">कपड़ा</span>"));
  assert.ok(html.includes(">કોટન</span>"));
  assert.ok(html.includes(">विवरण</span>"));
  assert.ok(html.includes(">વસ્તુ</span>"));
- assert.ok(html.includes(">ગુજરાતી બેંક</span>"));
+ assert.ok(html.includes(">ગુજરાતી</span>"));
+ assert.ok(html.includes(">બેંક</span>"));
  assert.ok(html.includes("&lt;")===false,
   "the fixture's intended text should remain visible without stray entity escaping");
 });

@@ -610,6 +610,20 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
     assert.equal(countPdfPages(pdf),2,
       "the actual exported PDF must contain precisely two pages");
 
+    assert.equal(rasterAudit.pageCount,exportedPageCount,
+      "every exported legacy PDF page must have an independent visual glyph audit");
+    assert.equal(rasterAudit.pages.length,exportedPageCount,
+      "the visual audit must return a result for every physical invoice page");
+    assert.ok(rasterAudit.pages.every(page=>!page.error),
+      "every page must have both source and exported raster references: "+JSON.stringify(rasterAudit.pages));
+    assert.ok(rasterAudit.pages.every(page=>
+      page.activeScripts.length>0&&page.activeScripts.every(key=>
+        page.counts[key].source>20&&page.counts[key].pdf>20
+      )
+    ),"each physical legacy PDF page must visibly paint every Indic script present on that page: "+JSON.stringify(rasterAudit.pages));
+    assert.ok(rasterAudit.pages.every(page=>
+      page.activeScripts.every(key=>page.ratios[key]>0.15&&page.ratios[key]<5)
+    ),"per-page legacy Indic glyph ink must be comparable to the matching browser preview: "+JSON.stringify(rasterAudit.pages));
     const frontendDirectory=path.join(__dirname,"../../frontend");
     const pdfjsPath=path.join(
       frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs"

@@ -2184,7 +2184,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
     const template=makeTemplate("A4","portrait");
     const items=makeItems(3,{longDescriptions:true,multilingual:true});
-    items[0].orderName+=" / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ";
+    items[0].orderName="क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ · "+items[0].orderName;
     const {html,pages}=await renderInvoice(template,items);
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
@@ -2199,6 +2199,11 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "Gujarati item text must be isolated in an explicitly language-tagged font run");
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text.includes("हिन्दी")),
       "Devanagari item text must be isolated in an explicitly language-tagged font run");
+    for(const conjunct of ["क्‍ष","क्‌ष","ક્‍ષ","ક્‌ષ"]){
+      const language=/[\u0A80-\u0AFF]/u.test(conjunct)?"gu":"hi";
+      assert.ok(scriptRuns.some(run=>run.language===language&&run.text===conjunct),
+        "the custom-design preview must isolate the complete "+language+" join-control conjunct "+conjunct);
+    }
     assert.ok(scriptRuns.filter(run=>run.language==="gu").every(run=>run.fontFamily.includes("Noto Sans Gujarati")),
       "Gujarati text must request a Gujarati-specific font before generic fallback");
     assert.ok(scriptRuns.filter(run=>run.language==="hi").every(run=>run.fontFamily.includes("Noto Sans Devanagari")),
@@ -2514,10 +2519,11 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         for(const span of sourceLayout.spans){
           const key=span.language==="gu"?"gu":span.language==="hi"?"hi":null;
           if(!key)continue;
-          const x0=Math.max(0,Math.floor(span.x)-2);
-          const y0=Math.max(0,Math.floor(span.y)-2);
-          const x1=Math.min(width,Math.ceil(span.x+span.width)+2);
-          const y1=Math.min(height,Math.ceil(span.y+span.height)+2);
+          const conjunctPadding=conjunctTexts.has(span.text)?6:2;
+          const x0=Math.max(0,Math.floor(span.x)-conjunctPadding);
+          const y0=Math.max(0,Math.floor(span.y)-conjunctPadding);
+          const x1=Math.min(width,Math.ceil(span.x+span.width)+conjunctPadding);
+          const y1=Math.min(height,Math.ceil(span.y+span.height)+conjunctPadding);
           let spanSourceInk=0,spanPdfInk=0;
           for(let y=y0;y<y1;y+=1){
             for(let x=x0;x<x1;x+=1){

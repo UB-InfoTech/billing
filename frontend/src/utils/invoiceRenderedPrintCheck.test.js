@@ -95,10 +95,13 @@ test("table cell line-count measurement falls back to rendered height if Range i
   querySelector:()=>textElement
  };
  const documentRef={
-  defaultView:{getComputedStyle:()=>({paddingLeft:"2px",paddingRight:"2px",paddingTop:"2px",paddingBottom:"2px",fontSize:"8px",fontFamily:"Arial"})},
+  defaultView:{getComputedStyle:()=>({
+   paddingLeft:"2px",paddingRight:"2px",paddingTop:"2px",paddingBottom:"2px",
+   fontSize:"8px",lineHeight:"12px",fontFamily:"Arial"
+  })},
   createRange:()=>null
  };
- const measured=measureRenderedInvoiceTableCellText(documentRef,cell,12);
+ const measured=measureRenderedInvoiceTableCellText(documentRef,cell);
  assert.equal(measured.actualLines,2);
  assert.equal(measured.lineCountSource,"height");
  assert.deepEqual(measured.overflowAxes,[]);

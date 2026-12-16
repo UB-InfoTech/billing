@@ -302,9 +302,16 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
   }
   if(!(Number(actualLines)>0)){
     const height=Number(textRect?.height)||0;
-    const lineHeight=Math.max(0,Number(lineHeightPx)||0);
-    if(height>0&&lineHeight>0){
-      actualLines=Math.max(1,Math.round(height/lineHeight));
+    const suppliedLineHeight=Math.max(0,Number(lineHeightPx)||0);
+    const computedLineHeight=Number.parseFloat(textStyle?.lineHeight);
+    const fontSize=Number.parseFloat(textStyle?.fontSize)||0;
+    const fallbackLineHeight=suppliedLineHeight>0
+      ?suppliedLineHeight
+      :Number.isFinite(computedLineHeight)&&computedLineHeight>0
+        ?computedLineHeight
+        :fontSize>0?fontSize*1.2:0;
+    if(height>0&&fallbackLineHeight>0){
+      actualLines=Math.max(1,Math.round(height/fallbackLineHeight));
       lineCountSource="height";
     }
   }

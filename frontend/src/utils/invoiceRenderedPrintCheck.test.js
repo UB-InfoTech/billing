@@ -69,6 +69,36 @@ test("blank-table audit pinpoints an overflowing heading and the exact data row 
   "specific cell warnings replace a duplicate generic warning");
 });
 
+test("item-table headings and data cells identify their exact overflowing columns",()=>{
+ const result=audit([page(1,[1],{
+  blocks:[{
+   id:"invoice-items",type:"items_table",label:"Invoice items",
+   headerPresent:true,headerVisible:true,headerDisplay:"table-header-group",
+   headerCells:[
+    {columnIndex:0,label:"Product",cellTextMetrics:{textLength:7,overflowAxes:[]},rangeOverflowAxes:[]},
+    {columnIndex:1,label:"Description",cellTextMetrics:{textLength:11,overflowAxes:["width"]},rangeOverflowAxes:[]}
+   ],
+   rows:[{
+    itemNumber:1,label:"Cotton fabric",height:20,geometryAvailable:true,
+    renderedFragmentCount:1,cellOverflowAxes:["height"],
+    cells:[
+     {columnIndex:0,columnKey:"description",columnLabel:"Description",textLength:12,cellTextMetrics:{textLength:12,overflowAxes:[]},rangeOverflowAxes:[]},
+     {columnIndex:1,columnKey:"hsnCode",columnLabel:"HSN",textLength:8,cellTextMetrics:{textLength:8,overflowAxes:["height"]},rangeOverflowAxes:[]}
+    ]
+   }]
+  }]
+ })]);
+ const heading=warning(result,"item-header-cell-overflow-1-invoice-items-column-2");
+ const value=warning(result,"item-cell-overflow-1-invoice-items-1-column-2");
+ assert.ok(heading);
+ assert.ok(value);
+ assert.deepEqual(heading.axes,["width"]);
+ assert.deepEqual(value.axes,["height"]);
+ assert.match(value.detail,/HSN cell/);
+ assert.equal(warning(result,"item-cell-overflow-1-invoice-items-1"),undefined,
+  "specific column warnings replace a duplicate row-level warning");
+});
+
 test("complete multipage declarations pass global totals, per-page row counts and item ranges",()=>{
   const result=audit([
     page(1,[1,2],{expectedPageCount:2,expectedInvoiceItemCount:3,itemCount:2,firstItemNumber:1,lastItemNumber:2}),

@@ -569,10 +569,12 @@ export function measureRenderedInvoiceDocument(documentRef){
           const lineHeightPx=Number.isFinite(parsedLineHeight)&&parsedLineHeight>0
             ?parsedLineHeight:fontSizePx>0?fontSizePx*1.2:0;
           const lineMetrics=measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx);
+          const cellTextMetrics=measureRenderedInvoiceTableCellText(documentRef,cell);
           const text=String(textElement?.textContent||cell.textContent||"").replace(/\s+/g," ").trim();
           return {
             columnIndex:index,
             label:text,
+            cellTextMetrics,
             fontSizePx,
             fontFamily:String(textStyle?.fontFamily||""),
             fontWeight:String(textStyle?.fontWeight||""),
@@ -610,10 +612,12 @@ export function measureRenderedInvoiceDocument(documentRef){
             const textHeightPx=Number(textRect?.height)||0;
             const hasContent=String(textElement?.textContent||"").trim().length>0;
             const lineMetrics=measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx);
+            const cellTextMetrics=measureRenderedInvoiceTableCellText(documentRef,cell);
             return {
               columnKey:cell.getAttribute?.("data-column-key")||"",
               columnLabel:cell.getAttribute?.("data-column-label")||"",
               columnIndex:cells.indexOf(cell),
+              cellTextMetrics,
               estimatedLines:readOptionalNumberAttribute(cell,"data-estimated-lines"),
               actualLines:lineMetrics.actualLines,
               lineCountSource:lineMetrics.lineCountSource,
@@ -2666,6 +2670,29 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           blockId:block.id
         });
       }
+      if(block.type==="items_table"){
+        (Array.isArray(block.headerCells)?block.headerCells:[]).forEach((cell,index)=>{
+          const axes=Array.from(new Set([
+            ...(Array.isArray(cell?.cellTextMetrics?.overflowAxes)?cell.cellTextMetrics.overflowAxes:[]),
+            ...(Array.isArray(cell?.rangeOverflowAxes)?cell.rangeOverflowAxes:[])
+          ]));
+          if(!axes.length)return;
+          const columnNumber=(Number(cell.columnIndex)||index)+1;
+          const columnLabel=String(cell.label||"").trim()||("column "+columnNumber);
+          addWarning(warnings,{
+            id:"item-header-cell-overflow-"+pageNumber+"-"+block.id+"-column-"+columnNumber,
+            severity:"warning",
+            title:"Item-table heading text may be clipped",
+            detail:"The heading for "+columnLabel+" extends beyond its cell on page "+pageNumber+" ("+axes.join(" and ")+"). Widen the column or allow the heading to wrap so the complete label remains visible.",
+            pageNumber,
+            blockId:block.id,
+            blockType:block.type,
+            columnIndex:columnNumber-1,
+            axes,
+            textLength:Number(cell?.cellTextMetrics?.textLength)||String(cell.label||"").length||null
+          });
+        });
+      }
       (Array.isArray(block.rows)?block.rows:[]).forEach(row=>{
         const selectedFontSizePx=Number(block.fontSizePx)||0;
         const cellFontSizes=(Array.isArray(row.cells)?row.cells:[])
@@ -2706,7 +2733,32 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             usablePageHeight
           });
         }
-        if(Array.isArray(row.cellOverflowAxes)&&row.cellOverflowAxes.length){
+        const overflowingItemCells=(Array.isArray(row.cells)?row.cells:[]).map((cell,index)=>({
+          cell,
+          index,
+          axes:Array.from(new Set([
+            ...(Array.isArray(cell?.cellTextMetrics?.overflowAxes)?cell.cellTextMetrics.overflowAxes:[]),
+            ...(Array.isArray(cell?.rangeOverflowAxes)?cell.rangeOverflowAxes:[])
+          ]))
+        })).filter(item=>item.axes.length);
+        overflowingItemCells.forEach(({cell,index,axes})=>{
+          const columnNumber=(Number(cell.columnIndex)||index)+1;
+          const columnLabel=String(cell.columnLabel||cell.columnKey||"").trim()||("column "+columnNumber);
+          addWarning(warnings,{
+            id:"item-cell-overflow-"+pageNumber+"-"+block.id+"-"+row.itemNumber+"-column-"+columnNumber,
+            severity:"error",
+            title:"An item cell is clipped",
+            detail:"Item "+row.itemNumber+" has text extending beyond the "+columnLabel+" cell on page "+pageNumber+" ("+axes.join(" and ")+"). Widen the affected column, allow the text to wrap or increase the row height.",
+            pageNumber,
+            blockId:block.id,
+            blockType:block.type,
+            itemNumber:row.itemNumber,
+            columnIndex:columnNumber-1,
+            axes,
+            textLength:Number(cell?.cellTextMetrics?.textLength)||Number(cell?.textLength)||null
+          });
+        });
+        if(Array.isArray(row.cellOverflowAxes)&&row.cellOverflowAxes.length&&!overflowingItemCells.length){
           addWarning(warnings,{
             id:"item-cell-overflow-"+pageNumber+"-"+block.id+"-"+row.itemNumber,
             severity:"error",

@@ -2142,6 +2142,64 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "Gujarati item descriptions must have cell-level rendered measurements");
     assert.ok(renderedDescription?.cellTextMetrics?.text.includes("हिन्दी"),
       "Devanagari item descriptions must have cell-level rendered measurements");
+    const clippedIndicCellMeasurements=await page.evaluate(async()=>{
+      const {measureRenderedInvoiceTableCellText}=await import("/src/utils/invoiceRenderedPrintCheck.js");
+      const host=document.createElement("div");
+      host.style.cssText="position:fixed;left:2px;top:2px;width:76px;height:34px;z-index:999999;background:#fff";
+      const table=document.createElement("table");
+      table.style.cssText="table-layout:fixed;width:72px;border-collapse:collapse";
+      const colgroup=document.createElement("colgroup");
+      for(let index=0;index<2;index+=1){
+        const col=document.createElement("col");
+        col.style.width="36px";
+        colgroup.appendChild(col);
+      }
+      table.appendChild(colgroup);
+      const row=document.createElement("tr");
+      const samples=[
+        {language:"gu",text:"ગુજરાતી લંબાણવાળું ઉદાહરણ લખાણ",font:"'Noto Sans Gujarati',sans-serif"},
+        {language:"hi",text:"हिन्दी में बहुत लंबा उदाहरण पाठ",font:"'Noto Sans Devanagari',sans-serif"}
+      ];
+      const cells=samples.map(sample=>{
+        const cell=document.createElement("td");
+        cell.style.cssText="width:36px;max-width:36px;height:18px;padding:2px;border:1px solid #000;overflow:hidden";
+        const text=document.createElement("span");
+        text.className="design-cell-text";
+        text.style.cssText="display:block;width:28px;max-width:28px;height:10px;overflow:hidden;white-space:nowrap;line-height:10px;font-size:8px";
+        const script=document.createElement("span");
+        script.className=sample.language==="gu"?"invoice-script-gu":"invoice-script-hi";
+        script.setAttribute("lang",sample.language);
+        script.style.fontFamily=sample.font;
+        script.textContent=sample.text;
+        text.appendChild(script);
+        cell.appendChild(text);
+        row.appendChild(cell);
+        return {cell,language:sample.language};
+      });
+      table.appendChild(row);
+      host.appendChild(table);
+      document.body.appendChild(host);
+      const measured=cells.map(({cell,language})=>{
+        const result=measureRenderedInvoiceTableCellText(document,cell,10);
+        return {
+          language,
+          text:result?.text||"",
+          actualLines:result?.actualLines??null,
+          lineCountSource:result?.lineCountSource||null,
+          overflowAxes:result?.overflowAxes||[],
+          rangeOverflowAxes:result?.rangeOverflowAxes||[]
+        };
+      });
+      host.remove();
+      return measured;
+    });
+    assert.deepEqual(clippedIndicCellMeasurements.map(cell=>cell.language),["gu","hi"]);
+    assert.ok(clippedIndicCellMeasurements.every(cell=>cell.actualLines===1&&cell.lineCountSource==="range"),
+      "clipped Indic text must retain its true rendered line count");
+    assert.ok(clippedIndicCellMeasurements.every(cell=>cell.overflowAxes.includes("width")),
+      "the live cell audit must detect horizontally clipped Gujarati and Devanagari text");
+    assert.ok(clippedIndicCellMeasurements.every(cell=>cell.rangeOverflowAxes.includes("width")),
+      "Range geometry must independently confirm both Indic clipping cases");
     const renderedSourceText=await page.locator(".design-items").innerText();
     const normalizeExtractedText=value=>String(value||"").normalize("NFC")
       .replaceAll(" ","").replaceAll("\n","").replaceAll("\r","").replaceAll("\t","")

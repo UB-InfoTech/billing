@@ -39,6 +39,9 @@ test("blank-table cell measurements detect text outside the available cell conte
  assert.deepEqual(measured.overflowAxes,["width"]);
  assert.equal(measured.text,"A long note");
  assert.equal(measured.fontSizePx,8);
+ assert.ok(measured.widthOverflowRatio>1,
+  "a single-line cell overflow must report a measurable horizontal overflow ratio");
+ assert.ok(measured.contentWidthPx>0);
 });
 
 test("a table cell uses one Range measurement for both line count and overflow",()=>{

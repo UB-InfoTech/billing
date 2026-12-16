@@ -328,6 +328,31 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
     (Number(textElement?.clientHeight)>0&&textScrollHeight>Number(textElement.clientHeight)+RECT_TOLERANCE_PX)){
     overflowAxes.add("height");
   }
+  const contentWidthPx=contentRect
+    ?Math.max(0,Number(contentRect.right)-Number(contentRect.left))
+    :Math.max(0,clientWidth-paddingLeft-paddingRight);
+  const textClientWidthPx=Math.max(0,Number(textElement?.clientWidth)||0);
+  const cellScrollContentWidthPx=clientWidth>0&&cellScrollWidth>clientWidth+RECT_TOLERANCE_PX
+    ?Math.max(0,cellScrollWidth-paddingLeft-paddingRight)
+    :0;
+  const widthOverflowRatios=[1];
+  if(geometry?.overflowAxes?.includes("width")&&contentWidthPx>0){
+    widthOverflowRatios.push(Number(geometry.bounds.width)/contentWidthPx);
+  }
+  const textRectWidthPx=Math.max(0,Number(textRect?.width)||0);
+  if(textGeometry?.overflowAxes?.includes("width")&&textRectWidthPx>0){
+    widthOverflowRatios.push(Number(textGeometry.bounds.width)/textRectWidthPx);
+  }
+  if(textClientWidthPx>0&&textScrollWidth>textClientWidthPx+RECT_TOLERANCE_PX){
+    widthOverflowRatios.push(textScrollWidth/textClientWidthPx);
+  }
+  if(cellScrollContentWidthPx>0&&contentWidthPx>0){
+    widthOverflowRatios.push(cellScrollContentWidthPx/contentWidthPx);
+  }
+  const hasWidthOverflow=overflowAxes.has("width")||textGeometry?.overflowAxes?.includes("width");
+  const widthOverflowRatio=hasWidthOverflow
+    ?Number(Math.max(1,...widthOverflowRatios.filter(Number.isFinite)).toFixed(3))
+    :1;
   return {
     text,
     textLength:text.length,
@@ -337,6 +362,8 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
     lineCountSource,
     overflowAxes:Array.from(overflowAxes),
     rangeOverflowAxes:textGeometry?.overflowAxes||[],
+    widthOverflowRatio,
+    contentWidthPx:Number(contentWidthPx.toFixed(2)),
     renderedTextBounds:textGeometry?.bounds||geometry?.bounds||null
   };
 }
@@ -2625,6 +2652,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             estimatedLines:1,
             actualLines:cell?.actualLines===null||cell?.actualLines===undefined
               ?null:Number(cell.actualLines),
+            widthOverflowRatio:Number(cell?.widthOverflowRatio)||1,
             textLength:Number(cell.textLength)||null
           });
         });
@@ -2710,6 +2738,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             estimatedLines:Number(cell?.estimatedLines)||1,
             actualLines:cell?.actualLines===null||cell?.actualLines===undefined
               ?null:Number(cell.actualLines),
+            widthOverflowRatio:Number(cell?.cellTextMetrics?.widthOverflowRatio)||1,
             axes,
             textLength:Number(cell?.cellTextMetrics?.textLength)||String(cell.label||"").length||null
           });
@@ -2781,7 +2810,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             axes,
             textLength:Number(cell?.cellTextMetrics?.textLength)||Number(cell?.textLength)||null,
             estimatedLines:Number.isFinite(Number(cell?.estimatedLines))?Number(cell.estimatedLines):null,
-            actualLines:Number.isFinite(Number(cell?.actualLines))?Number(cell.actualLines):null
+            actualLines:Number.isFinite(Number(cell?.actualLines))?Number(cell.actualLines):null,
+            widthOverflowRatio:Number(cell?.cellTextMetrics?.widthOverflowRatio)||1
           });
         });
         if(Array.isArray(row.cellOverflowAxes)&&row.cellOverflowAxes.length&&!overflowingItemCells.length){

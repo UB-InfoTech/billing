@@ -44,6 +44,27 @@ function getElementStyle(documentRef,element){
   }
 }
 
+/**
+ * Capture language-specific child font stacks because Gujarati and Devanagari
+ * spans override the parent block's font-family and must be audited separately.
+ */
+export function measureRenderedInvoiceScriptFontRuns(documentRef,block){
+  return Array.from(block?.querySelectorAll?.(".invoice-script-gu, .invoice-script-hi")||[])
+    .map(element=>{
+      const style=getElementStyle(documentRef,element);
+      const language=String(element?.getAttribute?.("lang")||"").toLowerCase();
+      const fontFamily=String(style?.fontFamily||"").trim();
+      if(!fontFamily||!["gu","hi"].includes(language))return null;
+      return {
+        language,
+        fontFamily,
+        fontSizePx:Number.parseFloat(style?.fontSize)||0,
+        textLength:String(element?.textContent||"").trim().length
+      };
+    })
+    .filter(Boolean);
+}
+
 function parsePageCounterLabel(value){
  const text=String(value||"").replace(/\s+/gu," ").trim();
  const match=text.match(/\bpage\s+(\d+)\s+of\s+(\d+)\b/iu);
@@ -440,6 +461,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           blockDisplay!=="none"&&blockVisibility!=="hidden"&&blockVisibility!=="collapse"&&
           !(Number.isFinite(blockOpacity)&&blockOpacity<=0));
         const type=block.getAttribute("data-block-type")||"";
+        const scriptFontRuns=measureRenderedInvoiceScriptFontRuns(documentRef,block);
         const textMetrics=["field","text","totals"].includes(type)
           ?measureRenderedTextContent(documentRef,block)
           :null;
@@ -578,6 +600,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           fontFamily:String(blockStyle?.fontFamily||""),
           fontSizePx:Number.parseFloat(blockStyle?.fontSize)||0,
           fontWeight:String(blockStyle?.fontWeight||""),
+          scriptFontRuns,
           textMetrics,
           bounds,
           tableBounds:type==="items_table"?tableBounds:undefined,
@@ -1994,6 +2017,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       const fontFamilies=[
         ...getFontFamilyNames(block?.fontFamily),
         ...(Array.isArray(block?.headerCells)?block.headerCells.flatMap(cell=>getFontFamilyNames(cell?.fontFamily)):[]),
+        ...(Array.isArray(block?.scriptFontRuns)?block.scriptFontRuns.flatMap(run=>getFontFamilyNames(run?.fontFamily)):[]),
         ...(Array.isArray(block?.rows)?block.rows.flatMap(row=>
           Array.isArray(row?.cells)?row.cells.flatMap(cell=>getFontFamilyNames(cell?.fontFamily)):[]
         ):[])
@@ -2003,7 +2027,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           measuredFontFamilies.set(family,{
             blockId:block.id,
             blockLabel:block.label||"Invoice text",
-            pageNumber:Number(page.pageNumber)||pageIndex+1
+            pageNumber:Number(page.pageNumber)||pageIndex+1,
+            scriptFontRuns:Array.isArray(block?.scriptFontRuns)?block.scriptFontRuns:[]
           });
         }
       });
@@ -2034,14 +2059,21 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       const family=String(face?.family||"").replace(/^["']|["']$/g,"").trim().toLowerCase();
       const usage=measuredFontFamilies.get(family);
       if(!family||!usage)return;
+      const affectedScriptLanguages=Array.from(new Set(usage.scriptFontRuns
+        .filter(run=>getFontFamilyNames(run?.fontFamily).includes(family))
+        .map(run=>run.language)));
+      const scriptDescription=affectedScriptLanguages.includes("gu")?" Gujarati":
+        affectedScriptLanguages.includes("hi")?" Devanagari":"";
       addWarning(warnings,{
         id:"invoice-font-load-failed-"+family.replace(/[^a-z0-9]+/g,"-"),
         severity:"warning",
         title:"A font used by the invoice could not be loaded",
-        detail:"The "+face.family+" font used by "+usage.blockLabel+" could not be loaded. The browser may substitute another font, changing line wrapping and spacing. Check the font file or choose an available font, then reopen the actual preview.",
+        detail:"The "+face.family+" font used by "+usage.blockLabel+scriptDescription+
+          " text could not be loaded. The browser may substitute another font, changing line wrapping and spacing. Check the font file or choose an available font, then reopen the actual preview.",
         pageNumber:usage.pageNumber,
         blockId:usage.blockId,
-        fontFamily:face.family
+        fontFamily:face.family,
+        scriptLanguages:affectedScriptLanguages
       });
     });
 

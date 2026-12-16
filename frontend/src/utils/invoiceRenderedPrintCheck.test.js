@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset} from "./invoiceRenderedPrintCheck.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns} from "./invoiceRenderedPrintCheck.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
   pageNumber,
@@ -647,4 +647,55 @@ test("horizontal expansion is not offered for centered, right-aligned or right-t
  },pages);
  assert.equal(plan.safe,false);
  assert.equal(plan.reason,"horizontal-overflow-direction-unverified");
+});
+
+
+test("actual text measurement captures Gujarati and Devanagari child font stacks that override the parent",()=>{
+ const nodes=[
+  {language:"gu",textContent:"ગુજરાતી ગ્રાહકનું નામ",family:"'Noto Sans Gujarati', 'Shruti', sans-serif"},
+  {language:"hi",textContent:"हिन्दी ग्राहक का नाम",family:"'Noto Sans Devanagari', 'Nirmala UI', sans-serif"},
+  {language:"en",textContent:"English",family:"Arial, sans-serif"}
+ ];
+ const block={
+  querySelectorAll:selector=>{
+   assert.equal(selector,".invoice-script-gu, .invoice-script-hi");
+   return nodes.map(node=>({
+    textContent:node.textContent,
+    getAttribute:name=>name==="lang"?node.language:null
+   }));
+  }
+ };
+ const styles=new Map(nodes.map(node=>[node.textContent,{fontFamily:node.family,fontSize:"9px"}]));
+ const documentRef={defaultView:{getComputedStyle:element=>styles.get(element.textContent)}};
+ const runs=measureRenderedInvoiceScriptFontRuns(documentRef,block);
+ assert.equal(runs.length,2);
+ assert.deepEqual(runs.map(run=>run.language),["gu","hi"]);
+ assert.match(runs[0].fontFamily,/Noto Sans Gujarati/);
+ assert.match(runs[1].fontFamily,/Noto Sans Devanagari/);
+ assert.equal(runs[0].fontSizePx,9);
+ assert.ok(runs.every(run=>run.textLength>0));
+});
+
+test("font-load audit detects a failed Indic font used only by a nested script span",()=>{
+ const result=audit([page(1,[1],{
+  blocks:[{
+   id:"customer-address",
+   type:"field",
+   label:"Customer address",
+   fieldKey:"customer_address",
+   fontFamily:"Arial, sans-serif",
+   scriptFontRuns:[{
+    language:"gu",
+    fontFamily:"'Noto Sans Gujarati', 'Shruti', sans-serif",
+    fontSizePx:9,
+    textLength:18
+   }],
+   rows:[]
+  }]
+ })]);
+ const issue=warning(result,"invoice-font-load-failed-noto-sans-gujarati");
+ assert.ok(issue);
+ assert.equal(issue.fontFamily,"Noto Sans Gujarati");
+ assert.deepEqual(issue.scriptLanguages,["gu"]);
+ assert.match(issue.detail,/Gujarati text/);
 });

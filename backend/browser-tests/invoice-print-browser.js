@@ -2918,10 +2918,10 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     assert.ok(rasterAudit.pages.every(page=>!page.error),
       "every page must have both source and exported raster references: "+JSON.stringify(rasterAudit.pages));
     assert.ok(rasterAudit.pages.every(page=>
-      page.activeScripts.length>0&&page.activeScripts.every(key=>
+      page.activeScripts.every(key=>
         page.counts[key].source>20&&page.counts[key].pdf>20
       )
-    ),"each physical legacy PDF page must visibly paint every Indic script present on that page: "+JSON.stringify(rasterAudit.pages));
+    ),"each Indic script with a measurable browser source fragment must match visible PDF glyph ink: "+JSON.stringify(rasterAudit.pages));
     assert.ok(rasterAudit.pages.every(page=>
       page.activeScripts.every(key=>page.ratios[key]>0.15&&page.ratios[key]<5)
     ),"per-page legacy Indic glyph ink must be comparable to the matching browser preview: "+JSON.stringify(rasterAudit.pages));
@@ -2955,6 +2955,108 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     assert.ok(pdfJsPageScriptCoverage.every(page=>
       page.gujarati+page.devanagari>0
     ),"PDF.js must expose Indic invoice text on every physical page in both Chromium and Edge: "+JSON.stringify(pdfJsPageScriptCoverage));
+    const scriptRasterPages=[];
+    const isGujaratiText=value=>/[\\u0A80-\\u0AFF]/u.test(String(value||""));
+    const isDevanagariText=value=>/[\\u0900-\\u097F]/u.test(String(value||""));
+    const multiplyPdfMatrices=(left,right)=>[
+      left[0]*right[0]+left[2]*right[1],
+      left[1]*right[0]+left[3]*right[1],
+      left[0]*right[2]+left[2]*right[3],
+      left[1]*right[2]+left[3]*right[3],
+      left[0]*right[4]+left[2]*right[5]+left[4],
+      left[1]*right[4]+left[3]*right[5]+left[5]
+    ];
+    for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
+      const pdfPage=await pdfDocument.getPage(pageNumber);
+      const textContent=await pdfPage.getTextContent();
+      const pageWidth=Number(pdfPage.view[2])-Number(pdfPage.view[0]);
+      const pageHeight=Number(pdfPage.view[3])-Number(pdfPage.view[1]);
+      const printScale=Math.min(300/72,3600/Math.max(pageWidth,pageHeight),2600/Math.min(pageWidth,pageHeight));
+      const viewport=pdfPage.getViewport({scale:printScale});
+      const regions={gu:[],hi:[]};
+      textContent.items.forEach(item=>{
+        const value=String(item?.str||"");
+        const languageKeys=[
+          ...(isGujaratiText(value)?["gu"]:[]),
+          ...(isDevanagariText(value)?["hi"]:[]
+          )
+        ];
+        if(!languageKeys.length||!Array.isArray(item.transform)||item.transform.length!==6)return;
+        const transformed=multiplyPdfMatrices(viewport.transform,item.transform);
+        const fontHeight=Math.max(1,
+          Math.hypot(transformed[2],transformed[3]),
+          Number(item.height||0)*printScale
+        );
+        const textWidth=Math.max(1,Number(item.width||0)*printScale);
+        const left=Math.min(transformed[4],transformed[4]+transformed[0]);
+        const top=Math.min(transformed[5]-fontHeight,transformed[5]);
+        const right=Math.max(transformed[4]+textWidth,transformed[4]+transformed[0]+textWidth);
+        const bottom=Math.max(transformed[5],transformed[5]+transformed[3])+2;
+        languageKeys.forEach(key=>regions[key].push({
+          left:Math.floor(left)-3,
+          top:Math.floor(top)-3,
+          right:Math.ceil(right)+3,
+          bottom:Math.ceil(bottom)+3
+        }));
+      });
+      scriptRasterPages.push({pageNumber,regions});
+    }
+    const pdfScriptRasterAudit=await page.evaluate(async({pdfBase64,pages})=>{
+      const {prepareInvoicePdfPage}=await import("/src/utils/invoicePdfPageScanner.js");
+      const bytes=Uint8Array.from(atob(pdfBase64),character=>character.charCodeAt(0));
+      const pdfFile=new File([bytes],"legacy-invoice-script-raster.pdf",{type:"application/pdf"});
+      const results=[];
+      for(const pageInfo of pages){
+        const prepared=await prepareInvoicePdfPage(pdfFile,pageInfo.pageNumber);
+        const bitmap=await createImageBitmap(prepared.printImage.file);
+        try{
+          const canvas=document.createElement("canvas");
+          canvas.width=bitmap.width;
+          canvas.height=bitmap.height;
+          const context=canvas.getContext("2d",{willReadFrequently:true});
+          context.fillStyle="#fff";
+          context.fillRect(0,0,canvas.width,canvas.height);
+          context.drawImage(bitmap,0,0);
+          const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
+          const ink={gu:0,hi:0};
+          const regionCounts={gu:0,hi:0};
+          for(const key of ["gu","hi"]){
+            for(const region of pageInfo.regions[key]){
+              const x0=Math.max(0,region.left);
+              const y0=Math.max(0,region.top);
+              const x1=Math.min(canvas.width,region.right);
+              const y1=Math.min(canvas.height,region.bottom);
+              if(x1<=x0||y1<=y0)continue;
+              regionCounts[key]+=1;
+              for(let y=y0;y<y1;y+=1){
+                for(let x=x0;x<x1;x+=1){
+                  const index=(y*canvas.width+x)*4;
+                  if(pixels[index]+pixels[index+1]+pixels[index+2]<610)ink[key]+=1;
+                }
+              }
+            }
+          }
+          results.push({
+            pageNumber:pageInfo.pageNumber,
+            effectiveDpi:prepared.printImage.effectiveDpi,
+            regionCounts,
+            ink
+          });
+        }finally{
+          bitmap.close();
+        }
+      }
+      return results;
+    },{
+      pdfBase64:pdf.toString("base64"),
+      pages:scriptRasterPages
+    });
+    assert.equal(pdfScriptRasterAudit.length,exportedPageCount,
+      "every physical PDF page must have an independent script-aware raster result");
+    assert.ok(pdfScriptRasterAudit.every(page=>
+      page.regionCounts.gu>0&&page.regionCounts.hi>0&&page.ink.gu>20&&page.ink.hi>20
+    ),"every physical PDF page must visibly paint Gujarati and Devanagari glyphs in the PDF.js text regions: "+
+      JSON.stringify(pdfScriptRasterAudit));
     const extractedText=extractedPages.join("\n").replace(/\s+/gu," ").trim();
     assert.ok(extractedText.includes("INV-LEGACY-PDF-001"),
       "the exported legacy PDF must retain its invoice number");

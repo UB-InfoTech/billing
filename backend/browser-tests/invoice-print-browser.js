@@ -1046,6 +1046,10 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
         };
       }));
       assert.equal(rendered.length,pages.length,preset.name+" DOM page count must match the page model");
+      assert.deepEqual(rendered.map(page=>page.page),pages.map((page,index)=>Number(page.pageNumber)||index+1),
+        preset.name+" visible page numbers must follow the invoice page model without gaps or reordering");
+      assert.ok(rendered.every(page=>page.pages===pages.length),
+        preset.name+" every visible page counter must show the same actual total page count");
       assert.deepEqual(rendered.flatMap(page=>page.rows),items.map((item,index)=>index+1),
         preset.name+" must preserve all rows exactly once and in order");
       assert.ok(rendered.every(page=>page.header),preset.name+" must repeat the item table header");

@@ -2103,6 +2103,23 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     assert.ok(blankTableScriptRuns.every(run=>run.fontFamily.includes(
       run.language==="gu"?"Noto Sans Gujarati":"Noto Sans Devanagari"
     )),"blank-table Indic text must request the matching script font before generic fallback");
+    const blankTableCellMeasurements=await page.evaluate(async()=>{
+      const {measureRenderedInvoiceDocument}=await import("/src/utils/invoiceRenderedPrintCheck.js");
+      const measured=measureRenderedInvoiceDocument(document);
+      const block=measured.pages[0]?.blocks?.find(item=>item.id==="multilingual-grid");
+      return {
+        headerCells:block?.blankTableMetrics?.headerCells||[],
+        rows:block?.blankTableMetrics?.rows||[]
+      };
+    });
+    assert.deepEqual(blankTableCellMeasurements.headerCells.map(cell=>cell.text),["નોંધ","टिप्पणी"],
+      "live DOM measurement must capture actual blank-table heading text");
+    assert.deepEqual(blankTableCellMeasurements.headerCells.map(cell=>cell.overflowAxes),[[],[]],
+      "properly fitted blank-table headings must not be reported as clipped");
+    assert.deepEqual(blankTableCellMeasurements.rows[0]?.cells?.map(cell=>cell.text),["ગુજરાતી નમૂનો","हिन्दी नमूना"],
+      "live DOM measurement must capture full multilingual blank-table cell values");
+    assert.deepEqual(blankTableCellMeasurements.rows[0]?.cells?.map(cell=>cell.overflowAxes),[[],[]],
+      "properly fitted multilingual blank-table values must not be reported as clipped");
     const renderedSourceText=await page.locator(".design-items").innerText();
     const normalizeExtractedText=value=>String(value||"").normalize("NFC")
       .replaceAll(" ","").replaceAll("\n","").replaceAll("\r","").replaceAll("\t","")

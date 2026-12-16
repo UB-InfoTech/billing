@@ -258,7 +258,7 @@ export function countRenderedTextLinesFromRects(rectangles=[]){
 
 export function measureRenderedInvoiceTableCellText(documentRef,cell){
   const textElement=cell?.querySelector?.(".design-blank-cell, .design-cell-text")||cell;
-  const text=String(textElement?.textContent||"").replace(/\\s+/gu," ").trim();
+  const text=String(textElement?.textContent||"").replace(/\s+/gu," ").trim();
   if(!text)return null;
   const cellRect=cell?.getBoundingClientRect?.();
   const style=getElementStyle(documentRef,cell);

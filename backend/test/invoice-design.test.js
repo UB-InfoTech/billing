@@ -1196,6 +1196,27 @@ test("fixed item-table typography does not shrink long descriptions",()=>{
  assert.equal(estimate.exceedsTableArea,true);
 });
 
+test("a closing reservation that cannot fit even one item row creates a closing-only page",()=>{
+ const template={pageSize:"A4",orientation:"portrait",blocks:[
+  {id:"items",type:"items_table",x:5,y:20,w:90,h:40,fontSize:8,tableCellPadding:4,autoFitText:false,visible:true,
+   columns:[{key:"description",label:"Description",width:100,visible:true}]},
+  {id:"totals",type:"totals",x:65,y:20.5,w:30,h:15,visible:true}
+ ]};
+ const pages=buildInvoiceDesignPages(template,[{
+  orderName:"Cotton fabric",quantity:1,unitPrice:100
+ }]);
+ assert.equal(pages.length,2,
+  "a final-page reservation smaller than the minimum row height must not share the item page");
+ assert.equal(pages[0].rows.length,1);
+ assert.ok(pages[0].itemCapacityMm>pages[0].rowHeightTotalMm,
+  "the item still fits within normal page capacity");
+ assert.equal(pages[0].blocks.some(block=>block.type==="totals"),false);
+ assert.equal(pages[1].rows.length,0);
+ assert.equal(pages[1].closingOnly,true);
+ assert.ok(pages[1].blocks.some(block=>block.type==="totals"));
+ assert.equal(pages[1].reservedClosingSpaceMm>0,true);
+});
+
 test("fixed item-table typography uses a separate closing page instead of shrinking rows",()=>{
  const template={pageSize:"A4",orientation:"portrait",blocks:[
   {id:"items",type:"items_table",x:5,y:20,w:90,h:20,fontSize:8,tableCellPadding:4,autoFitText:false,visible:true,

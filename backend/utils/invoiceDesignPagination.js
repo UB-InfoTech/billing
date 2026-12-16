@@ -526,7 +526,10 @@ function paginateInvoiceRows(rows,normalCapacityMm,finalCapacityMm,hasClosingRes
         finalHeight+=candidateHeight;
       }
       if(finalStart===cursor){
-        pages.push(rows.slice(cursor));cursor=rows.length;break;
+        pages.push(rows.slice(cursor));
+        cursor=rows.length;
+        if(hasFinalPageOnlyBlocks)pages.push([]);
+        break;
       }
       if(finalStart>cursor&&finalStart<rows.length)take=finalStart-cursor;
       else{pages.push(rows.slice(cursor));cursor=rows.length;pages.push([]);break;}

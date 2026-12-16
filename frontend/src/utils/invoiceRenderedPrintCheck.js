@@ -2012,25 +2012,54 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   });
 
   const measuredFontFamilies=new Map();
+  const recordFontUsage=(family,block,page,pageIndex,scriptRun=null)=>{
+    const normalizedFamily=String(family||"").trim().toLowerCase();
+    if(!normalizedFamily)return;
+    const pageNumber=Number(page?.pageNumber)||pageIndex+1;
+    let usage=measuredFontFamilies.get(normalizedFamily);
+    if(scriptRun){
+      // A specific Gujarati/Devanagari span is stronger evidence than an
+      // inherited fallback stack on an earlier English block.
+      if(!usage||usage.scriptSpecific!==true){
+        usage={
+          blockId:block.id,
+          blockLabel:block.label||"Invoice text",
+          pageNumber,
+          scriptFontRuns:[],
+          scriptSpecific:true
+        };
+        measuredFontFamilies.set(normalizedFamily,usage);
+      }
+      const alreadyRecorded=usage.scriptFontRuns.some(run=>
+        run.language===scriptRun.language&&run.fontFamily===scriptRun.fontFamily
+      );
+      if(!alreadyRecorded)usage.scriptFontRuns.push(scriptRun);
+      return;
+    }
+    if(!usage){
+      measuredFontFamilies.set(normalizedFamily,{
+        blockId:block.id,
+        blockLabel:block.label||"Invoice text",
+        pageNumber,
+        scriptFontRuns:[],
+        scriptSpecific:false
+      });
+    }
+  };
   pages.forEach((page,pageIndex)=>{
     (Array.isArray(page.blocks)?page.blocks:[]).forEach(block=>{
-      const fontFamilies=[
+      const fallbackFontFamilies=[
         ...getFontFamilyNames(block?.fontFamily),
         ...(Array.isArray(block?.headerCells)?block.headerCells.flatMap(cell=>getFontFamilyNames(cell?.fontFamily)):[]),
-        ...(Array.isArray(block?.scriptFontRuns)?block.scriptFontRuns.flatMap(run=>getFontFamilyNames(run?.fontFamily)):[]),
         ...(Array.isArray(block?.rows)?block.rows.flatMap(row=>
           Array.isArray(row?.cells)?row.cells.flatMap(cell=>getFontFamilyNames(cell?.fontFamily)):[]
         ):[])
       ];
-      fontFamilies.forEach(family=>{
-        if(!measuredFontFamilies.has(family)){
-          measuredFontFamilies.set(family,{
-            blockId:block.id,
-            blockLabel:block.label||"Invoice text",
-            pageNumber:Number(page.pageNumber)||pageIndex+1,
-            scriptFontRuns:Array.isArray(block?.scriptFontRuns)?block.scriptFontRuns:[]
-          });
-        }
+      fallbackFontFamilies.forEach(family=>recordFontUsage(family,block,page,pageIndex));
+      (Array.isArray(block?.scriptFontRuns)?block.scriptFontRuns:[]).forEach(run=>{
+        getFontFamilyNames(run?.fontFamily).forEach(family=>
+          recordFontUsage(family,block,page,pageIndex,run)
+        );
       });
     });
   });

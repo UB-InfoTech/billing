@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns} from "./invoiceRenderedPrintCheck.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects,measureRenderedInvoiceTableCellText,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns} from "./invoiceRenderedPrintCheck.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
   pageNumber,
@@ -14,6 +14,60 @@ const page=(pageNumber,itemNumbers,metadata={})=>({
 
 const audit=pages=>analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
 const warning=(result,id)=>result.warnings.find(item=>item.id===id);
+
+test("blank-table cell measurements detect text outside the available cell content box",()=>{
+ const textElement={textContent:"A long note",scrollWidth:110,clientWidth:90,scrollHeight:12,clientHeight:12};
+ const cell={
+  textContent:"A long note",
+  clientLeft:1,clientTop:1,clientWidth:100,clientHeight:24,
+  scrollWidth:110,scrollHeight:24,
+  getBoundingClientRect:()=>({left:10,top:20,right:112,bottom:46,width:102,height:26}),
+  querySelector:()=>textElement
+ };
+ const documentRef={
+  defaultView:{getComputedStyle:()=>({
+   paddingLeft:"4px",paddingRight:"4px",paddingTop:"2px",paddingBottom:"2px",
+   fontSize:"8px",fontFamily:"Arial"
+  })},
+  createRange:()=>({
+   selectNodeContents:()=>{},
+   getClientRects:()=>[{left:15,top:25,right:115,bottom:35,width:100,height:10}],
+   detach:()=>{}
+  })
+ };
+ const measured=measureRenderedInvoiceTableCellText(documentRef,cell);
+ assert.deepEqual(measured.overflowAxes,["width"]);
+ assert.equal(measured.text,"A long note");
+ assert.equal(measured.fontSizePx,8);
+});
+
+test("blank-table audit pinpoints an overflowing heading and the exact data row and column",()=>{
+ const result=audit([page(1,[],{
+  blocks:[{
+   id:"notes-grid",type:"blank_table",label:"Notes",
+   bounds:{left:10,top:20,right:200,bottom:180,width:190,height:160},
+   contentWidth:190,clientWidth:190,contentHeight:160,clientHeight:160,
+   blankTableMetrics:{
+    wrapper:{scrollWidth:190,clientWidth:190,scrollHeight:160,clientHeight:160},
+    table:{scrollWidth:190,clientWidth:190,scrollHeight:160,clientHeight:160},
+    headerCells:[{columnIndex:0,text:"A very long heading",textLength:19,overflowAxes:["width"]}],
+    rows:[{rowNumber:2,cells:[
+     {columnIndex:0,text:"Okay",textLength:4,overflowAxes:[]},
+     {columnIndex:1,text:"A long customer note",textLength:20,overflowAxes:["height"]}
+    ]}]
+   }
+  }]
+ })]);
+ const heading=warning(result,"blank-table-cell-overflow-1-notes-grid-header-column-1");
+ const value=warning(result,"blank-table-cell-overflow-1-notes-grid-row-2-column-2");
+ assert.ok(heading);
+ assert.ok(value);
+ assert.deepEqual(heading.axes,["width"]);
+ assert.deepEqual(value.axes,["height"]);
+ assert.match(value.detail,/row 2, column 2/);
+ assert.equal(warning(result,"blank-table-overflow-1-notes-grid"),undefined,
+  "specific cell warnings replace a duplicate generic warning");
+});
 
 test("complete multipage declarations pass global totals, per-page row counts and item ranges",()=>{
   const result=audit([

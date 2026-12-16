@@ -256,6 +256,64 @@ export function countRenderedTextLinesFromRects(rectangles=[]){
   return lines.length;
 }
 
+export function measureRenderedInvoiceTableCellText(documentRef,cell){
+  const textElement=cell?.querySelector?.(".design-blank-cell, .design-cell-text")||cell;
+  const text=String(textElement?.textContent||"").replace(/\\s+/gu," ").trim();
+  if(!text)return null;
+  const cellRect=cell?.getBoundingClientRect?.();
+  const style=getElementStyle(documentRef,cell);
+  const paddingLeft=Math.max(0,Number.parseFloat(style?.paddingLeft)||0);
+  const paddingRight=Math.max(0,Number.parseFloat(style?.paddingRight)||0);
+  const paddingTop=Math.max(0,Number.parseFloat(style?.paddingTop)||0);
+  const paddingBottom=Math.max(0,Number.parseFloat(style?.paddingBottom)||0);
+  const clientLeft=Math.max(0,Number(cell?.clientLeft)||0);
+  const clientTop=Math.max(0,Number(cell?.clientTop)||0);
+  const clientWidth=Math.max(0,Number(cell?.clientWidth)||Number(cellRect?.width)||0);
+  const clientHeight=Math.max(0,Number(cell?.clientHeight)||Number(cellRect?.height)||0);
+  const contentRect=cellRect?{
+    left:Number(cellRect.left)+clientLeft+paddingLeft,
+    top:Number(cellRect.top)+clientTop+paddingTop,
+    right:Number(cellRect.left)+clientLeft+Math.max(0,clientWidth-paddingRight),
+    bottom:Number(cellRect.top)+clientTop+Math.max(0,clientHeight-paddingBottom)
+  }:null;
+  let range=null;
+  let geometry=null;
+  try{
+    range=documentRef?.createRange?.();
+    if(range?.selectNodeContents&&range?.getClientRects){
+      range.selectNodeContents(textElement);
+      geometry=measureRenderedTextBoundsFromRects(
+        Array.from(range.getClientRects()||[]),contentRect,RECT_TOLERANCE_PX
+      );
+    }
+  }catch{
+    geometry=null;
+  }finally{
+    try{range?.detach?.();}catch(error){void error;}
+  }
+  const overflowAxes=new Set(geometry?.overflowAxes||[]);
+  const cellScrollWidth=Math.max(0,Number(cell?.scrollWidth)||0);
+  const cellScrollHeight=Math.max(0,Number(cell?.scrollHeight)||0);
+  const textScrollWidth=Math.max(0,Number(textElement?.scrollWidth)||0);
+  const textScrollHeight=Math.max(0,Number(textElement?.scrollHeight)||0);
+  if((clientWidth>0&&cellScrollWidth>clientWidth+RECT_TOLERANCE_PX)||
+    (Number(textElement?.clientWidth)>0&&textScrollWidth>Number(textElement.clientWidth)+RECT_TOLERANCE_PX)){
+    overflowAxes.add("width");
+  }
+  if((clientHeight>0&&cellScrollHeight>clientHeight+RECT_TOLERANCE_PX)||
+    (Number(textElement?.clientHeight)>0&&textScrollHeight>Number(textElement.clientHeight)+RECT_TOLERANCE_PX)){
+    overflowAxes.add("height");
+  }
+  return {
+    text,
+    textLength:text.length,
+    fontSizePx:Number.parseFloat(getElementStyle(documentRef,textElement)?.fontSize)||0,
+    fontFamily:String(getElementStyle(documentRef,textElement)?.fontFamily||""),
+    overflowAxes:Array.from(overflowAxes),
+    renderedTextBounds:geometry?.bounds||null
+  };
+}
+
 export function measureRenderedTextBoundsFromRects(rectangles=[],containerRect=null,tolerancePx=1.25) {
   const fragments=(Array.isArray(rectangles)?rectangles:[])
     .map(rect=>{
@@ -470,6 +528,19 @@ export function measureRenderedInvoiceDocument(documentRef){
         const tableBounds=getRect(renderedTable,sheetRect);
         const blankTable=block.querySelector(".design-blank-table");
         const blankTableElement=blankTable?.querySelector?.("table");
+        const blankTableHeaderCells=blankTableElement
+          ?Array.from(blankTableElement.querySelectorAll?.("thead th")||[]).map((cell,columnIndex)=>({
+            columnIndex,
+            ...measureRenderedInvoiceTableCellText(documentRef,cell)
+          })):[]; 
+        const blankTableRows=blankTableElement
+          ?Array.from(blankTableElement.querySelectorAll?.("tbody tr")||[]).map((row,rowIndex)=>({
+            rowNumber:rowIndex+1,
+            cells:Array.from(row.querySelectorAll?.("th,td")||[]).map((cell,columnIndex)=>({
+              columnIndex,
+              ...measureRenderedInvoiceTableCellText(documentRef,cell)
+            }))
+          })):[]; 
         const blankTableMetrics=blankTable?{
           wrapper:{
             scrollWidth:Number(blankTable.scrollWidth)||0,
@@ -482,7 +553,9 @@ export function measureRenderedInvoiceDocument(documentRef){
             clientWidth:Number(blankTableElement.clientWidth)||0,
             scrollHeight:Number(blankTableElement.scrollHeight)||0,
             clientHeight:Number(blankTableElement.clientHeight)||0
-          }:null
+          }:null,
+          headerCells:blankTableHeaderCells,
+          rows:blankTableRows
         }:null;
         const header=table?.querySelector?.("thead");
         const headerStyle=header?getElementStyle(documentRef,header):null;
@@ -2508,7 +2581,34 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         const wrapperHeightOverflow=Number(wrapper.scrollHeight)>Number(wrapper.clientHeight)+RECT_TOLERANCE_PX;
         const tableWidthOverflow=Number(tableMetrics.scrollWidth)>Number(tableMetrics.clientWidth)+RECT_TOLERANCE_PX;
         const tableHeightOverflow=Number(tableMetrics.scrollHeight)>Number(tableMetrics.clientHeight)+RECT_TOLERANCE_PX;
-        if(overflowsVertically||overflowsHorizontally||wrapperWidthOverflow||wrapperHeightOverflow||tableWidthOverflow||tableHeightOverflow){
+        const overflowingBlankCells=[
+          ...(Array.isArray(metrics.headerCells)?metrics.headerCells.map(cell=>({...cell,location:"header row",rowNumber:null})):[]),
+          ...(Array.isArray(metrics.rows)?metrics.rows.flatMap(row=>
+            (Array.isArray(row?.cells)?row.cells:[]).map(cell=>({
+              ...cell,
+              location:"row "+(Number(row.rowNumber)||1),
+              rowNumber:Number(row.rowNumber)||1
+            }))
+          ):[])
+        ].filter(cell=>Array.isArray(cell?.overflowAxes)&&cell.overflowAxes.length);
+        overflowingBlankCells.forEach(cell=>{
+          const columnNumber=(Number(cell.columnIndex)||0)+1;
+          const rowKey=Number.isInteger(cell.rowNumber)?"row-"+cell.rowNumber:"header";
+          addWarning(warnings,{
+            id:"blank-table-cell-overflow-"+pageNumber+"-"+block.id+"-"+rowKey+"-column-"+columnNumber,
+            severity:"warning",
+            title:"Blank-table cell text may be clipped",
+            detail:"The text in "+cell.location+", column "+columnNumber+" of "+blockName+" extends beyond its cell on page "+pageNumber+" ("+cell.overflowAxes.join(" and ")+"). Adjust the cell width, text wrapping or row height so the full wording is visible.",
+            pageNumber,
+            blockId:block.id,
+            blockType:block.type,
+            axes:cell.overflowAxes,
+            columnIndex:Number(cell.columnIndex)||0,
+            textLength:Number(cell.textLength)||null
+          });
+        });
+        if(!overflowingBlankCells.length&&
+          (overflowsVertically||overflowsHorizontally||wrapperWidthOverflow||wrapperHeightOverflow||tableWidthOverflow||tableHeightOverflow)){
           const axes=[];
           if(overflowsHorizontally||wrapperWidthOverflow||tableWidthOverflow)axes.push("width");
           if(overflowsVertically||wrapperHeightOverflow||tableHeightOverflow)axes.push("height");

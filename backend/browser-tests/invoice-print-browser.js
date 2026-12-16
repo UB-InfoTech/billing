@@ -2570,3 +2570,130 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     }
   }
 });
+
+test("legacy invoice PDF exports visible Gujarati and Devanagari text with escaped customer content",{
+  timeout:180000
+},async()=>{
+  const invoiceConfig={
+    ...baseConfig,
+    invoiceTitle:"ગુજરાતી TAX INVOICE / हिन्दी TAX INVOICE",
+    header:{...baseConfig.header},
+    receiver:{...baseConfig.receiver},
+    invoiceDetails:{...baseConfig.invoiceDetails},
+    summary:{...baseConfig.summary},
+    itemColumns:[
+      {key:"sr",label:"#",visible:true,order:0,width:8},
+      {key:"description",label:"વસ્તુ / विवरण",visible:true,order:1,width:70},
+      {key:"amount",label:"Amount",visible:true,order:2,width:22}
+    ]
+  };
+  const legacyLocals={
+    ...locals,
+    invoiceConfig,
+    profileHeaderTitle:"GST બિલ / TAX INVOICE",
+    profileCompanyName:"સુરત કપડાં ઘર / श्री गणेश ट्रेडर्स",
+    profileCompanyAddress:"રિંગ રોડ, સુરત / नई सड़क",
+    profileBankName:"ગુજરાતી બેંક / हिन्दी बैंक",
+    profileBranchName:"સુરત મુખ્ય શાખા / मुख्य शाखा",
+    clientCompanyName:"श्री गणेश ट्रेडर्स",
+    clientAddress:"મહિધરપુરા, સુરત / महिधरपुरा, सूरत",
+    clientState:"ગુજરાત / गुजरात",
+    orderNumber:"INV-LEGACY-PDF-001",
+    subOrders:[{
+      orderName:"સૂતી કાપડ / सूती कपड़ा <script>invoice-xss-probe</script>",
+      designNumber:"डिज़ाइन-01",
+      hsnCode:"5208",
+      quantity:2,
+      qtyUnit:"PCS",
+      unitPrice:100,
+      shortPcs:0
+    }]
+  };
+  const html=await ejs.renderFile(templatePath,legacyLocals);
+  const browser=await launchPrintBrowser();
+  let pdfDocument=null;
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    await page.setContent(html,{waitUntil:"load"});
+    await page.evaluate(()=>document.fonts.ready);
+    const scriptRuns=await page.locator(".invoice-script-gu, .invoice-script-hi").evaluateAll(elements=>
+      elements.map(element=>{
+        const rect=element.getBoundingClientRect();
+        return {
+          language:element.getAttribute("lang"),
+          text:element.textContent,
+          fontFamily:getComputedStyle(element).fontFamily,
+          width:rect.width,
+          height:rect.height
+        };
+      })
+    );
+    assert.ok(scriptRuns.some(run=>run.language==="gu"&&run.text==="સૂતી"),
+      "legacy invoice text must contain a Gujarati script run");
+    assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text==="सूती"),
+      "legacy invoice text must contain a Devanagari script run");
+    assert.ok(scriptRuns.every(run=>run.width>0&&run.height>0),
+      "each legacy Indic script run must have measurable visible browser bounds");
+    assert.ok(scriptRuns.filter(run=>run.language==="gu").every(run=>run.fontFamily.includes("Noto Sans Gujarati")),
+      "legacy Gujarati text must select the Gujarati-specific font stack");
+    assert.ok(scriptRuns.filter(run=>run.language==="hi").every(run=>run.fontFamily.includes("Noto Sans Devanagari")),
+      "legacy Devanagari text must select the Devanagari-specific font stack");
+    const renderedText=await page.locator(".invoice").innerText();
+    assert.ok(renderedText.includes("invoice-xss-probe"),
+      "escaped customer text must remain visible on the legacy invoice");
+    assert.equal(await page.locator("script").evaluateAll(elements=>
+      elements.some(element=>element.textContent.includes("invoice-xss-probe"))
+    ),false,"customer-supplied script text must not create an executable script element");
+
+    await page.emulateMedia({media:"print"});
+    const pdf=await page.pdf({
+      preferCSSPageSize:true,
+      printBackground:true,
+      displayHeaderFooter:false
+    });
+    assert.ok(countPdfPages(pdf)>=1,"the legacy invoice must produce a physical print PDF");
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs");
+    const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
+    const loadingTask=pdfjs.getDocument({
+      data:new Uint8Array(pdf),
+      useSystemFonts:true,
+      isEvalSupported:false
+    });
+    pdfDocument=await loadingTask.promise;
+    assert.equal(pdfDocument.numPages,countPdfPages(pdf),
+      "PDF.js and the exported PDF must agree on the physical page count");
+    const extractedPages=[];
+    for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
+      const pdfPage=await pdfDocument.getPage(pageNumber);
+      const text=await pdfPage.getTextContent();
+      extractedPages.push(text.items.map(item=>String(item.str||"")).join(" "));
+    }
+    const extractedText=extractedPages.join("\\n").replace(/\\s+/gu," ").trim();
+    assert.ok(extractedText.includes("INV-LEGACY-PDF-001"),
+      "the exported legacy PDF must retain its invoice number");
+    assert.ok(extractedText.includes("invoice-xss-probe"),
+      "the exported PDF must retain the escaped customer text as ordinary text");
+    if(process.platform!=="win32"){
+      const popplerText=execFileSync("pdftotext",[
+        "-enc","UTF-8","-nopgbrk","-raw","-","-"
+      ],{
+        input:Buffer.from(pdf),
+        encoding:"utf8",
+        maxBuffer:16*1024*1024
+      });
+      const normalize=value=>String(value||"").normalize("NFC")
+        .replace(/\\s+/gu,"")
+        .replace(/[\\u200b-\\u200f\\ufeff]/gu,"");
+      const normalizedPoppler=normalize(popplerText);
+      assert.ok(normalizedPoppler.includes(normalize("સૂતી કાપડ")),
+        "independent PDF text extraction must retain Gujarati legacy item text");
+      assert.ok(normalizedPoppler.includes(normalize("सूती कपड़ा")),
+        "independent PDF text extraction must retain Devanagari legacy item text");
+    }
+    await page.close();
+  }finally{
+    if(pdfDocument)await pdfDocument.destroy();
+    await browser.close();
+  }
+});

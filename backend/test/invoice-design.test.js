@@ -495,7 +495,7 @@ test("legacy invoice template renders Gujarati and Devanagari text with safe scr
   paymentTerm:"",
   ewayBillNo:"",
   subOrders:[{
-   orderName:"કોટન કાપડ / सूती कपड़ा <script>invoice-xss-probe</script>",
+   orderName:"કોટન કાપડ / सूती कपड़ा <script>invoice-xss-probe</script> & \"quoted\" 'single'",
    designNumber:"डिज़ाइन-01",
    hsnCode:"5208",
    quantity:2,
@@ -530,6 +530,8 @@ test("legacy invoice template renders Gujarati and Devanagari text with safe scr
  assert.ok(html.includes(">બેંક</span>"));
  assert.ok(html.includes("&lt;script&gt;invoice-xss-probe&lt;/script&gt;"),
   "customer-provided HTML in an item description must be rendered as visible text");
+ assert.ok(html.includes("&amp; &quot;quoted&quot; &#39;single&#39;"),
+  "ampersands and both quote types must be escaped without losing visible text");
  assert.equal(html.includes("<script>invoice-xss-probe</script>"),false,
   "customer-provided item text must never become executable markup");
 });

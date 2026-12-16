@@ -579,7 +579,7 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
         pageNumber:Number(sheet.getAttribute("data-page-number")),
         totalPages:Number(sheet.getAttribute("data-page-total-pages")),
         closingOnly:sheet.getAttribute("data-page-closing-only")==="true",
-        captionTitle:captionTitle?.textContent?.replace(/\\s+/gu," ").trim()||"",
+        captionTitle:captionTitle?.textContent?.replace(/\s+/gu," ").trim()||"",
         captionMeta:captionMeta?.textContent?.replace(/\\s+/gu," ").trim()||"",
         itemNumbers:Array.from(sheet.querySelectorAll(".design-items tbody tr"))
           .map(row=>Number(row.getAttribute("data-item-number"))),
@@ -637,13 +637,13 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
       }
       assert.match(pageText[0],/Product 1/,
         "the first PDF page must contain the invoice item");
-      assert.doesNotMatch(pageText[0],/236\\.00/,
+      assert.doesNotMatch(pageText[0],/236\.00/,
         "the first PDF page must not contain the totals section");
       assert.match(pageText[1],/INVOICE SUMMARY/i,
         "the second PDF page must carry the closing-only summary heading");
       assert.match(pageText[1],/Page 2 of 2/,
         "the second PDF page must carry its correct printed page counter");
-      assert.match(pageText[1],/236\\.00/,
+      assert.match(pageText[1],/236\.00/,
         "the second PDF page must contain the invoice grand total");
     }finally{
       await pdfDocument.destroy();

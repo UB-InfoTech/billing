@@ -564,8 +564,11 @@ export function measureRenderedInvoiceDocument(documentRef){
           const text=String(textElement?.textContent||cell.textContent||"").replace(/\s+/g," ").trim();
           return {
             columnIndex:index,
+            columnKey:String(cell.getAttribute?.("data-column-key")||""),
+            columnLabel:String(cell.getAttribute?.("data-column-label")||text),
             label:text,
             cellTextMetrics,
+            estimatedLines:1,
             fontSizePx,
             fontFamily:String(textStyle?.fontFamily||""),
             fontWeight:String(textStyle?.fontWeight||""),
@@ -2678,6 +2681,11 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             blockId:block.id,
             blockType:block.type,
             columnIndex:columnNumber-1,
+            columnKey:String(cell?.columnKey||"")||null,
+            columnLabel:String(cell?.columnLabel||columnLabel)||columnLabel,
+            estimatedLines:Number(cell?.estimatedLines)||1,
+            actualLines:cell?.actualLines===null||cell?.actualLines===undefined
+              ?null:Number(cell.actualLines),
             axes,
             textLength:Number(cell?.cellTextMetrics?.textLength)||String(cell.label||"").length||null
           });

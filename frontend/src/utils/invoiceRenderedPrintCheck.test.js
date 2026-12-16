@@ -126,20 +126,24 @@ test("blank-table audit pinpoints an overflowing heading and the exact data row 
  assert.ok(heading);
  assert.ok(value);
  assert.deepEqual(heading.axes,["width"]);
+ assert.equal(heading.columnKey,"description");
+ assert.equal(heading.columnLabel,"Description");
+ assert.equal(heading.estimatedLines,1);
+ assert.equal(heading.actualLines,2);
  assert.deepEqual(value.axes,["height"]);
  assert.match(value.detail,/row 2, column 2/);
  assert.equal(warning(result,"blank-table-overflow-1-notes-grid"),undefined,
   "specific cell warnings replace a duplicate generic warning");
 });
 
-test("item-table headings and data cells identify their exact overflowing columns",()=>{
+test("item-table headings and data cells identify their exact overflowing columns and support safe fixes",async()=>{
  const result=audit([page(1,[1],{
   blocks:[{
    id:"invoice-items",type:"items_table",label:"Invoice items",
    headerPresent:true,headerVisible:true,headerDisplay:"table-header-group",
    headerCells:[
     {columnIndex:0,label:"Product",cellTextMetrics:{textLength:7,overflowAxes:[]},rangeOverflowAxes:[]},
-    {columnIndex:1,label:"Description",cellTextMetrics:{textLength:11,overflowAxes:["width"]},rangeOverflowAxes:[]}
+    {columnIndex:1,columnKey:"description",columnLabel:"Description",label:"Description",estimatedLines:1,actualLines:2,cellTextMetrics:{textLength:11,actualLines:2,overflowAxes:["width"]},rangeOverflowAxes:[]}
    ],
    rows:[{
     itemNumber:1,label:"Cotton fabric",height:20,geometryAvailable:true,
@@ -164,6 +168,19 @@ test("item-table headings and data cells identify their exact overflowing column
  assert.equal(value.actualLines,2);
  assert.equal(warning(result,"item-cell-overflow-1-invoice-items-1"),undefined,
   "specific column warnings replace a duplicate row-level warning");
+ const {buildInvoiceColumnOptimizationPreview}=await import("./invoiceLayoutQuality.js");
+ const tableBlock={
+  id:"invoice-items",type:"items_table",
+  columns:[
+   {key:"description",label:"Description",width:30,visible:true},
+   {key:"amount",label:"Amount",width:70,visible:true}
+  ]
+ };
+ const preview=buildInvoiceColumnOptimizationPreview(tableBlock,heading);
+ assert.ok(preview,"a wrapped/clipped heading can produce a safe width comparison");
+ assert.equal(preview.targetColumnKey,"description");
+ assert.ok(preview.suggestedTargetWidth>preview.currentTargetWidth);
+ assert.equal(preview.visibleTotalAfter,100);
 });
 
 test("a measured clipped item-cell warning can build a safe column-width preview",async()=>{

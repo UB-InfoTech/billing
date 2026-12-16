@@ -2132,6 +2132,11 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     assert.ok(itemTableCellMeasurements.headerCells.some(cell=>
       cell.cellTextMetrics?.text.includes("વસ્તુ")&&cell.cellTextMetrics?.text.includes("विवरण")
     ),"item-table header text must be measured from its actual rendered cell");
+    const measuredDescriptionHeader=itemTableCellMeasurements.headerCells.find(cell=>cell.columnKey==="description");
+    assert.ok(measuredDescriptionHeader,"item-table headings must retain their real column key");
+    assert.ok(measuredDescriptionHeader.actualLines>=1,
+      "item-table headings must expose a real Range-based visual line count");
+    assert.equal(measuredDescriptionHeader.lineCountSource,"range");
     const renderedDescription=itemTableCellMeasurements.rows[0]?.cells?.find(cell=>cell.columnKey==="description");
     assert.ok(renderedDescription?.cellTextMetrics?.text.includes("ગુજરાતી"),
       "Gujarati item descriptions must have cell-level rendered measurements");

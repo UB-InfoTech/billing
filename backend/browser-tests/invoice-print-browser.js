@@ -2490,7 +2490,15 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         const pdfContext=pdfCanvas.getContext("2d",{willReadFrequently:true});
         pdfContext.imageSmoothingEnabled=true;
         pdfContext.imageSmoothingQuality="high";
-        pdfContext.drawImage(pdfBitmap,0,0,width,height);
+        const printDpi=Math.max(96,Number(prepared.printImage.effectiveDpi)||300);
+        const cssToPrintScale=printDpi/96;
+        const printMarginPx=8*printDpi/25.4;
+        pdfContext.drawImage(
+          pdfBitmap,
+          printMarginPx,printMarginPx,
+          width*cssToPrintScale,height*cssToPrintScale,
+          0,0,width,height
+        );
         const sourceCanvas=document.createElement("canvas");
         sourceCanvas.width=width;
         sourceCanvas.height=height;

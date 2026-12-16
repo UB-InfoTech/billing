@@ -495,7 +495,7 @@ test("legacy invoice template renders Gujarati and Devanagari text with safe scr
   paymentTerm:"",
   ewayBillNo:"",
   subOrders:[{
-   orderName:"કોટન કાપડ / सूती कपड़ा <script>invoice-xss-probe</script> & \"quoted\" 'single'",
+   orderName:"કોટન કાપડ / सूती कपड़ा <script>invoice-xss-probe</script> & \"quoted\" 'single' / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
    designNumber:"डिज़ाइन-01",
    hsnCode:"5208",
    quantity:2,
@@ -523,6 +523,14 @@ test("legacy invoice template renders Gujarati and Devanagari text with safe scr
  assert.ok(html.includes(">श्री</span>"));
  assert.ok(html.includes(">सूती</span>"));
  assert.ok(html.includes(">कपड़ा</span>"));
+ assert.ok(html.includes(">क्‍ष</span>"),
+  "Devanagari ZWJ conjuncts must remain inside one font run");
+ assert.ok(html.includes(">क्‌ष</span>"),
+  "Devanagari ZWNJ conjuncts must remain inside one font run");
+ assert.ok(html.includes(">ક્‍ષ</span>"),
+  "Gujarati ZWJ conjuncts must remain inside one font run");
+ assert.ok(html.includes(">ક્‌ષ</span>"),
+  "Gujarati ZWNJ conjuncts must remain inside one font run");
  assert.ok(html.includes(">કોટન</span>"));
  assert.ok(html.includes(">विवरण</span>"));
  assert.ok(html.includes(">વસ્તુ</span>"));

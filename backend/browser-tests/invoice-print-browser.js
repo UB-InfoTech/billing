@@ -539,6 +539,70 @@ test("Chromium PDF pagination preserves item sequence, continuation headings and
   }
 });
 
+test("Chromium PDF keeps closing details on a separate page when no item fits the final reservation",{
+  timeout:180000
+},async()=>{
+  const browserInstance=await launchPrintBrowser();
+  try{
+    const page=await browserInstance.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    const itemTable=template.blocks.find(block=>block.id==="items");
+    const totals=template.blocks.find(block=>block.id==="totals");
+    itemTable.h=40;
+    itemTable.fontSize=8;
+    itemTable.tableCellPadding=3;
+    itemTable.autoFitText=false;
+    itemTable.columns=[{key:"description",label:"Description",width:100,visible:true}];
+    totals.x=65;
+    totals.y=20.5;
+    totals.w=30;
+    totals.h=15;
+    const items=makeItems(1);
+    const {html,pages}=await renderInvoice(template,items);
+    assert.equal(pages.length,2,
+      "the page model must separate the item row from a closing reservation that cannot hold it");
+    assert.equal(pages[0].rows.length,1);
+    assert.equal(pages[1].rows.length,0);
+    assert.equal(pages[1].closingOnly,true);
+    assert.equal(pages[0].blocks.some(block=>block.type==="totals"),false);
+    assert.equal(pages[1].blocks.some(block=>block.type==="totals"),true);
+
+    await page.setContent(html,{waitUntil:"load"});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
+      .every(image=>image.complete&&image.naturalWidth>0));
+    await page.emulateMedia({media:"print"});
+    const rendered=await page.evaluate(()=>Array.from(document.querySelectorAll(".design-sheet")).map(sheet=>({
+      itemNumbers:Array.from(sheet.querySelectorAll(".design-items tbody tr"))
+        .map(row=>Number(row.getAttribute("data-item-number"))),
+      hasItemTable:Boolean(sheet.querySelector(".design-items")),
+      hasTotals:Boolean(sheet.querySelector(".design-totals .grand")),
+      breakAfter:getComputedStyle(sheet).breakAfter
+    })));
+    assert.equal(rendered.length,2,
+      "the rendered invoice must contain exactly the item page and closing-only page");
+    assert.deepEqual(rendered.map(sheet=>sheet.itemNumbers),[[1],[]]);
+    assert.deepEqual(rendered.map(sheet=>sheet.hasTotals),[false,true],
+      "totals must not appear on the item page or disappear from the closing page");
+    assert.deepEqual(rendered.map(sheet=>sheet.hasItemTable),[true,false],
+      "the closing-only page must not create an empty item-table heading");
+    assert.equal(rendered[0].breakAfter,"page");
+    assert.equal(rendered[1].breakAfter,"auto",
+      "the closing-only page must not leave a trailing blank page");
+
+    const pdf=await page.pdf({
+      preferCSSPageSize:true,
+      printBackground:true,
+      displayHeaderFooter:false
+    });
+    assert.equal(countPdfPages(pdf),2,
+      "the actual exported PDF must contain precisely two pages");
+    await page.close();
+  }finally{
+    await browserInstance.close();
+  }
+});
+
 test("Chromium repeats a locked invoice background on every multipage sheet without covering content",{
   timeout:180000
 },async()=>{

@@ -493,11 +493,13 @@ export function buildInvoiceBlankTableColumnOptimizationPreview(block,issue){
   return null;
  }
  const source=block.tableColumns;
+ const columnIds=source.map(column=>String(column?.id||"").trim());
+ if(columnIds.some(id=>!id)||new Set(columnIds).size!==columnIds.length)return null;
  const targetIndex=Number(issue.columnIndex);
  if(targetIndex<0||targetIndex>=source.length)return null;
  const pseudoColumns=source.map((column,index)=>({
   ...column,
-  key:String(column?.id||("blank-column-"+(index+1))),
+  key:columnIds[index],
   label:String(column?.label||("Column "+(index+1))),
   width:Number(column?.width),
   visible:true

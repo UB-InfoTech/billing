@@ -1665,10 +1665,26 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       ?buildInvoiceBlankTableColumnOptimizationPreview(block,issue)
       :buildInvoiceColumnOptimizationPreview(block,issue,previewColumns);
     if(!preview){
-      setMessage("A safe width change is not available for this column. Check that visible columns total 100% and try again.");
+      setMessage("A safe width change is not available for this column. Check that the table columns total 100% and try again.");
       return;
     }
-    setColumnOptimizationPreview(preview);
+    // The shared comparison panel expects a stable key on each display row.
+    // Blank-table columns are persisted by ID; add a view-only key without
+    // modifying the raw columns captured by the stale-preview apply check.
+    const displayPreview=block?.type==="blank_table"?{
+      ...preview,
+      beforeColumns:preview.beforeColumns.map((column,index)=>({
+        ...column,
+        key:String(column?.id||("column-"+(index+1))),
+        label:String(column?.label||("Column "+(index+1)))
+      })),
+      afterColumns:preview.afterColumns.map((column,index)=>({
+        ...column,
+        key:String(column?.id||("column-"+(index+1))),
+        label:String(column?.label||("Column "+(index+1)))
+      }))
+    }:preview;
+    setColumnOptimizationPreview(displayPreview);
   };
   const applyColumnOptimizationPreview=()=>{
     if(!columnOptimizationPreview)return;

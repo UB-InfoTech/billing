@@ -186,6 +186,12 @@ test("blank-table overflow can build and apply a safe width preview without over
  const rejected=applyInvoiceLayoutOptimizationSuggestion(stale,preview.suggestion);
  assert.equal(rejected.changed,false);
  assert.match(rejected.reason,/changed after this preview/);
+ assert.equal(buildInvoiceBlankTableColumnOptimizationPreview({
+  ...block,tableColumns:block.tableColumns.map((column,index)=>index===0?{...column,id:""}:column)
+ },issue),null,"columns without stable IDs cannot receive an ambiguous repair");
+ assert.equal(buildInvoiceBlankTableColumnOptimizationPreview({
+  ...block,tableColumns:block.tableColumns.map(column=>({...column,id:"duplicate"}))
+ },issue),null,"duplicate column IDs cannot receive an ambiguous repair");
 });
 
 test("item-table headings and data cells identify their exact overflowing columns and support safe fixes",async()=>{

@@ -2608,7 +2608,7 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
     clientState:"ગુજરાત / गुजरात",
     orderNumber:"INV-LEGACY-PDF-001",
     subOrders:[{
-      orderName:"સૂતી કાપડ / सूती कपड़ा <script>invoice-xss-probe</script> / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
+      orderName:"સૂતી કાપડ / सूती कपड़ा <script>invoice-xss-probe</script> / ક્‍ષ / ક્‌ष / ક્‍ષ / ક્‌ष / "+"ગુજરાતી".repeat(16)+" / "+"हिन्दी".repeat(16),
       designNumber:"डिज़ाइन-01",
       hsnCode:"5208",
       quantity:2,

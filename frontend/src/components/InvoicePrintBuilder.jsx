@@ -9,7 +9,7 @@ import {prepareInvoicePdfPage} from "../utils/invoicePdfPageScanner.js";
 import {getInvoiceBackgroundResourcesToDiscard} from "../utils/invoiceDesignDraft.js";
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
 import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js";
-import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
+import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,buildInvoiceBlankTableColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry,getInvoicePrintableAreaInset,isInvoiceBlockWithinPrintableArea} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck} from "../utils/invoicePreviewReadiness.js";
@@ -1661,7 +1661,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
   const openColumnOptimizationPreview=issue=>{
     const block=activeTemplate.blocks.find(item=>item.id===issue?.blockId);
-    const preview=buildInvoiceColumnOptimizationPreview(block,issue,previewColumns);
+    const preview=block?.type==="blank_table"
+      ?buildInvoiceBlankTableColumnOptimizationPreview(block,issue)
+      :buildInvoiceColumnOptimizationPreview(block,issue,previewColumns);
     if(!preview){
       setMessage("A safe width change is not available for this column. Check that visible columns total 100% and try again.");
       return;
@@ -4244,12 +4246,20 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                       <ul>{(showAllPrintWarnings?visiblePrintWarnings:visiblePrintWarnings.slice(0,8)).map((issue,index)=>{
                         const issueBlock=activeTemplate.blocks.find(block=>block.id===issue.blockId);
                         const shrinkableWarnings=["Text or totals may be clipped","Item table may be too wide","Item-table heading text may be clipped","An item cell is clipped","An item row is taller than planned","An item row overlaps invoice closing details","An item row exceeds the table area","An item row extends beyond the page","Blank table content may be clipped","Blank-table cell text may be clipped","Invoice items exceed their allocated page space"];
-                        const canOptimizeColumn=Boolean(issueBlock&&issueBlock.type==="items_table"&&
+                        const canOptimizeItemColumn=Boolean(issueBlock&&issueBlock.type==="items_table"&&
                           ["An invoice item row is taller than planned","An item cell is clipped","Item-table heading text may be clipped"].includes(issue.title)&&
                           issue.columnKey&&issue.actualLines>issue.estimatedLines&&
                           buildInvoiceColumnOptimizationPreview(issueBlock,issue,previewColumns));
+                        const canOptimizeBlankTableColumn=Boolean(issueBlock&&issueBlock.type==="blank_table"&&
+                          issue.title==="Blank-table cell text may be clipped"&&
+                          Number.isInteger(Number(issue.columnIndex))&&issue.actualLines>issue.estimatedLines&&
+                          buildInvoiceBlankTableColumnOptimizationPreview(issueBlock,issue));
+                        const canOptimizeColumn=canOptimizeItemColumn||canOptimizeBlankTableColumn;
                         const canReduceText=issueBlock&&issueBlock.visible!==false&&(
-                          ["field","text","totals","blank_table"].includes(issue.blockType)||
+                          ["field","text","totals"].includes(issueBlock.type)||
+                          (issueBlock.type==="blank_table"&&
+                            ["Blank-table cell text may be clipped","Blank table content may be clipped"].includes(issue.title)&&
+                            !canOptimizeColumn)||
                           (issueBlock.type==="items_table"&&
                             ["Item-table heading text may be clipped","An item cell is clipped"].includes(issue.title)&&
                             !canOptimizeColumn)

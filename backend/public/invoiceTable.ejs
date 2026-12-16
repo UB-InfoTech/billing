@@ -20,6 +20,22 @@
     const rawPrintMargins=activeDesignTemplate?.printMargins||{};
     const printMargin=value=>Math.max(0,Math.min(25,Number(value)||0));
     const designPrintMargins={top:printMargin(rawPrintMargins.top),right:printMargin(rawPrintMargins.right),bottom:printMargin(rawPrintMargins.bottom),left:printMargin(rawPrintMargins.left)};
+  const escapeInvoiceText=value=>String(value??"").replace(/[&<>"']/gu,character=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  })[character]);
+  const renderInvoiceScriptText=value=>{
+    const text=String(value??"");
+    return text.split(/([\u0A80-\u0AFF]+|[\u0900-\u097F]+)/gu).map(segment=>{
+      if(!segment)return "";
+      if(/[\u0A80-\u0AFF]/u.test(segment)){
+        return '<span lang="gu" class="invoice-script-gu" style="font-family:\'Noto Sans Gujarati\',\'Shruti\',\'Nirmala UI\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
+      }
+      if(/[\u0900-\u097F]/u.test(segment)){
+        return '<span lang="hi" class="invoice-script-hi" style="font-family:\'Noto Sans Devanagari\',\'Nirmala UI\',\'Noto Sans\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
+      }
+      return escapeInvoiceText(segment);
+    }).join("");
+  };
   %>
   <style>
     @page { size: <%= useCustomDesign ? designPageSize+" "+designOrientation : invoiceConfig.pageSize %>; margin: <%= useCustomDesign ? "0" : "8mm" %>; }
@@ -137,22 +153,6 @@
   const itemColumnAlignment=column=>{
     const key=String(column?.key||"");
     return rightAlignedItemColumnKeys.has(key)?"right":centeredItemColumnKeys.has(key)?"center":"left";
-  };
-  const escapeInvoiceText=value=>String(value??"").replace(/[&<>"']/gu,character=>({
-    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
-  })[character]);
-  const renderInvoiceScriptText=value=>{
-    const text=String(value??"");
-    return text.split(/([\u0A80-\u0AFF]+|[\u0900-\u097F]+)/gu).map(segment=>{
-      if(!segment)return "";
-      if(/[\u0A80-\u0AFF]/u.test(segment)){
-        return '<span lang="gu" class="invoice-script-gu" style="font-family:\'Noto Sans Gujarati\',\'Shruti\',\'Nirmala UI\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
-      }
-      if(/[\u0900-\u097F]/u.test(segment)){
-        return '<span lang="hi" class="invoice-script-hi" style="font-family:\'Noto Sans Devanagari\',\'Nirmala UI\',\'Noto Sans\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
-      }
-      return escapeInvoiceText(segment);
-    }).join("");
   };
   const itemValue=(item,column)=>{
     const unit=item.qtyUnit||"PCS";

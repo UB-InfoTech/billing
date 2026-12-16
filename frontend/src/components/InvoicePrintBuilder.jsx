@@ -2039,6 +2039,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     const replacementTargetId=imageReplacementTargetRef.current;
     imageReplacementTargetRef.current="";
     if(!file)return;
+    if(elementImageRef.current)elementImageRef.current.value="";
     setError("");setMessage("");
     const allowed=["image/png","image/jpeg","image/webp","image/gif"];
     if(!allowed.includes(String(file.type||"").toLowerCase())){
@@ -2092,7 +2093,6 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       setElementImageLoading(false);
       setError("This image could not be read.");
     }
-    if(elementImageRef.current)elementImageRef.current.value="";
   };
 
   const handleUpload=async file=>{

@@ -2763,7 +2763,8 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     assert.ok(exportedPageCount>=1&&exportedPageCount<=2,
       "long legacy Indic values may require a second A4 page, but must not create excess continuation pages: "+exportedPageCount);
     const mediaBoxes=readAllMediaBoxes(pdf);
-    assert.ok(mediaBoxes.length>0,"the legacy PDF must expose its physical paper dimensions");
+    assert.equal(mediaBoxes.length,exportedPageCount,
+      "the legacy PDF must expose one physical MediaBox for every exported page");
     const expectedWidthPt=210/25.4*72;
     const expectedHeightPt=297/25.4*72;
     assert.ok(mediaBoxes.every(box=>

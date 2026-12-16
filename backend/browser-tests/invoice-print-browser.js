@@ -80,13 +80,21 @@ function makeTemplate(pageSize="A4",orientation="portrait"){
         id:"items",type:"items_table",x:5,y:20,w:90,h:52,fontSize:8,
         tableCellPadding:3,visible:true,
         columns:[
-          {key:"description",label:"Product description",width:70,visible:true},
+          {key:"description",label:"વસ્તુ / विवरण",width:70,visible:true},
           {key:"quantity",label:"Qty",width:10,visible:true},
           {key:"amount",label:"Amount",width:20,visible:true}
         ]
       },
+      {
+        id:"multilingual-grid",type:"blank_table",x:5,y:73,w:55,h:8,fontSize:8,visible:true,
+        tableColumns:[
+          {id:"gujarati-heading",label:"નોંધ",width:50},
+          {id:"hindi-heading",label:"टिप्पणी",width:50}
+        ],
+        tableRows:[["ગુજરાતી નમૂનો","हिन्दी नमूना"]]
+      },
       {id:"totals",type:"totals",x:65,y:78,w:30,h:12,fontSize:9,visible:true},
-      {id:"amount-words",type:"field",fieldKey:"amount_words",label:"Amount in words",x:5,y:78,w:55,h:7,fontSize:8,visible:true},
+      {id:"amount-words",type:"field",fieldKey:"amount_words",label:"Amount in words",x:5,y:83,w:55,h:7,fontSize:8,visible:true},
       {id:"gujarati-note",type:"text",text:"ગુજરાતી નોંધ · Thank you for your business",label:"Note",x:5,y:93,w:58,h:4,fontSize:9,visible:true}
     ]
   };
@@ -2079,6 +2087,22 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "Gujarati text must request a Gujarati-specific font before generic fallback");
     assert.ok(scriptRuns.filter(run=>run.language==="hi").every(run=>run.fontFamily.includes("Noto Sans Devanagari")),
       "Devanagari text must request a Devanagari-specific font before generic fallback");
+    const blankTableScriptRuns=await page.locator(".design-blank-table .invoice-script-gu, .design-blank-table .invoice-script-hi").evaluateAll(elements=>elements.map(element=>({
+      language:element.getAttribute("lang"),
+      text:element.textContent,
+      fontFamily:getComputedStyle(element).fontFamily
+    })));
+    assert.ok(blankTableScriptRuns.some(run=>run.language==="gu"&&run.text==="નોંધ"),
+      "Gujarati blank-table headings must use their script-aware font run");
+    assert.ok(blankTableScriptRuns.some(run=>run.language==="hi"&&run.text==="टिप्पणी"),
+      "Devanagari blank-table headings must use their script-aware font run");
+    assert.ok(blankTableScriptRuns.some(run=>run.language==="gu"&&run.text==="ગુજરાતી"),
+      "Gujarati blank-table cell values must use their script-aware font run");
+    assert.ok(blankTableScriptRuns.some(run=>run.language==="hi"&&run.text==="हिन्दी"),
+      "Devanagari blank-table cell values must use their script-aware font run");
+    assert.ok(blankTableScriptRuns.every(run=>run.fontFamily.includes(
+      run.language==="gu"?"Noto Sans Gujarati":"Noto Sans Devanagari"
+    )),"blank-table Indic text must request the matching script font before generic fallback");
     const renderedSourceText=await page.locator(".design-items").innerText();
     const normalizeExtractedText=value=>String(value||"").normalize("NFC")
       .replaceAll(" ","").replaceAll("\n","").replaceAll("\r","").replaceAll("\t","")
@@ -2154,11 +2178,15 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
           raw:{
             gujarati:normalizedPopplerRaw.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
             devanagari:normalizedPopplerRaw.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
+            blankTableGujarati:normalizedPopplerRaw.includes(normalizeExtractedText("ગુજરાતી નમૂનો")),
+            blankTableDevanagari:normalizedPopplerRaw.includes(normalizeExtractedText("हिन्दी नमूना")),
             preview:popplerRaw.slice(0,1000)
           },
           layout:{
             gujarati:normalizedPopplerLayout.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
             devanagari:normalizedPopplerLayout.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
+            blankTableGujarati:normalizedPopplerLayout.includes(normalizeExtractedText("ગુજરાતી નમૂનો")),
+            blankTableDevanagari:normalizedPopplerLayout.includes(normalizeExtractedText("हिन्दी नमूना")),
             preview:popplerLayout.slice(0,1000)
           }
         };
@@ -2175,6 +2203,14 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         "Poppler layout extraction must preserve the exact Gujarati source text in the exported PDF");
       assert.equal(popplerDiagnostics?.layout?.devanagari,true,
         "Poppler layout extraction must preserve the exact Devanagari source text in the exported PDF");
+      assert.equal(popplerDiagnostics?.raw?.blankTableGujarati,true,
+        "Poppler raw extraction must preserve Gujarati blank-table cell values in the exported PDF");
+      assert.equal(popplerDiagnostics?.raw?.blankTableDevanagari,true,
+        "Poppler raw extraction must preserve Devanagari blank-table cell values in the exported PDF");
+      assert.equal(popplerDiagnostics?.layout?.blankTableGujarati,true,
+        "Poppler layout extraction must preserve Gujarati blank-table cell values in the exported PDF");
+      assert.equal(popplerDiagnostics?.layout?.blankTableDevanagari,true,
+        "Poppler layout extraction must preserve Devanagari blank-table cell values in the exported PDF");
     }
     const scriptDiagnostics={
       extractedGujarati:[...extractedText].filter(character=>character.codePointAt(0)>=0x0A80&&character.codePointAt(0)<=0x0AFF).length,

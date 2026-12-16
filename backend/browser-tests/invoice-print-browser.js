@@ -2600,7 +2600,7 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
     clientState:"ગુજરાત / गुजरात",
     orderNumber:"INV-LEGACY-PDF-001",
     subOrders:[{
-      orderName:"સૂતી કાપડ / सूती कपड़ा <script>invoice-xss-probe</script>",
+      orderName:"સૂતી કાપડ / सूती कपड़ा <script>invoice-xss-probe</script> / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
       designNumber:"डिज़ाइन-01",
       hsnCode:"5208",
       quantity:2,
@@ -2632,6 +2632,14 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
       "legacy invoice text must contain a Gujarati script run");
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text==="सूती"),
       "legacy invoice text must contain a Devanagari script run");
+    assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text==="क्‍ष"),
+      "the browser must keep Devanagari ZWJ conjuncts in one measurable font run");
+    assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text==="क्‌ष"),
+      "the browser must keep Devanagari ZWNJ conjuncts in one measurable font run");
+    assert.ok(scriptRuns.some(run=>run.language==="gu"&&run.text==="ક્‍ષ"),
+      "the browser must keep Gujarati ZWJ conjuncts in one measurable font run");
+    assert.ok(scriptRuns.some(run=>run.language==="gu"&&run.text==="ક્‌ષ"),
+      "the browser must keep Gujarati ZWNJ conjuncts in one measurable font run");
     assert.ok(scriptRuns.every(run=>run.width>0&&run.height>0),
       "each legacy Indic script run must have measurable visible browser bounds");
     assert.ok(scriptRuns.filter(run=>run.language==="gu").every(run=>run.fontFamily.includes("Noto Sans Gujarati")),
@@ -2698,6 +2706,10 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
         "independent PDF text extraction must retain Gujarati legacy item text");
       assert.ok(normalizedPoppler.includes(normalize("सूती कपड़ा")),
         "independent PDF text extraction must retain Devanagari legacy item text");
+      assert.ok(normalizedPoppler.includes(normalize("क्‍ष"))&&normalizedPoppler.includes(normalize("क्‌ष")),
+        "independent PDF extraction must preserve Devanagari join-control conjuncts");
+      assert.ok(normalizedPoppler.includes(normalize("ક્‍ષ"))&&normalizedPoppler.includes(normalize("ક્‌ષ")),
+        "independent PDF extraction must preserve Gujarati join-control conjuncts");
     }
     await page.close();
   }finally{

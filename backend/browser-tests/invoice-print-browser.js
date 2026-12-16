@@ -2956,8 +2956,12 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       page.gujarati+page.devanagari>0
     ),"PDF.js must expose Indic invoice text on every physical page in both Chromium and Edge: "+JSON.stringify(pdfJsPageScriptCoverage));
     const scriptRasterPages=[];
-    const isGujaratiText=value=>/[\\u0A80-\\u0AFF]/u.test(String(value||""));
-    const isDevanagariText=value=>/[\\u0900-\\u097F]/u.test(String(value||""));
+    const containsScriptRange=(value,minimum,maximum)=>Array.from(String(value||"")).some(character=>{
+      const codePoint=character.codePointAt(0);
+      return codePoint>=minimum&&codePoint<=maximum;
+    });
+    const isGujaratiText=value=>containsScriptRange(value,0x0A80,0x0AFF);
+    const isDevanagariText=value=>containsScriptRange(value,0x0900,0x097F);
     const multiplyPdfMatrices=(left,right)=>[
       left[0]*right[0]+left[2]*right[1],
       left[1]*right[0]+left[3]*right[1],
@@ -2981,8 +2985,9 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
           ...(isDevanagariText(value)?["hi"]:[]
           )
         ];
-        if(!languageKeys.length||!Array.isArray(item.transform)||item.transform.length!==6)return;
-        const transformed=multiplyPdfMatrices(viewport.transform,item.transform);
+        const itemTransform=Array.from(item?.transform||[]);
+        if(!languageKeys.length||itemTransform.length!==6)return;
+        const transformed=multiplyPdfMatrices(viewport.transform,itemTransform);
         const fontHeight=Math.max(1,
           Math.hypot(transformed[2],transformed[3]),
           Number(item.height||0)*printScale

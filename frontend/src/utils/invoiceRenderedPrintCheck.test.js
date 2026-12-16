@@ -677,22 +677,25 @@ test("actual text measurement captures Gujarati and Devanagari child font stacks
 });
 
 test("font-load audit detects a failed Indic font used only by a nested script span",()=>{
- const result=audit([page(1,[1],{
-  blocks:[{
-   id:"customer-address",
-   type:"field",
-   label:"Customer address",
-   fieldKey:"customer_address",
-   fontFamily:"Arial, sans-serif",
-   scriptFontRuns:[{
-    language:"gu",
-    fontFamily:"'Noto Sans Gujarati', 'Shruti', sans-serif",
-    fontSizePx:9,
-    textLength:18
-   }],
-   rows:[]
-  }]
- })]);
+ const result=analyzeRenderedInvoiceMetrics({
+  pages:[page(1,[1],{
+   blocks:[{
+    id:"customer-address",
+    type:"field",
+    label:"Customer address",
+    fieldKey:"customer_address",
+    fontFamily:"Arial, sans-serif",
+    scriptFontRuns:[{
+     language:"gu",
+     fontFamily:"'Noto Sans Gujarati', 'Shruti', sans-serif",
+     fontSizePx:9,
+     textLength:18
+    }],
+    rows:[]
+   }]
+  })],
+  fontFaces:[{family:"Noto Sans Gujarati",status:"error"}]
+ },{pageSize:"A4",orientation:"portrait"});
  const issue=warning(result,"invoice-font-load-failed-noto-sans-gujarati");
  assert.ok(issue);
  assert.equal(issue.fontFamily,"Noto Sans Gujarati");

@@ -2857,13 +2857,30 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     assert.ok(extractedText.includes("invoice-xss-probe"),
       "the exported PDF must retain the escaped customer text as ordinary text");
     if(process.platform!=="win32"){
-      const popplerText=execFileSync("pdftotext",[
-        "-enc","UTF-8","-nopgbrk","-raw","-","-"
+      const popplerOutput=execFileSync("pdftotext",[
+        "-enc","UTF-8","-raw","-","-"
       ],{
         input:Buffer.from(pdf),
         encoding:"utf8",
         maxBuffer:16*1024*1024
       });
+      const popplerPages=popplerOutput.split("\f").map(value=>String(value||"").trim());
+      while(popplerPages.length&&popplerPages[popplerPages.length-1]==="")popplerPages.pop();
+      assert.equal(popplerPages.length,exportedPageCount,
+        "independent Poppler extraction must agree with the PDF's actual physical page count");
+      assert.ok(popplerPages.every(pageText=>pageText.length>0),
+        "independent Poppler extraction must confirm that no exported page is blank");
+      const countScriptCharacters=(value,minimum,maximum)=>Array.from(String(value||""))
+        .filter(character=>character.codePointAt(0)>=minimum&&character.codePointAt(0)<=maximum).length;
+      const popplerPageScriptCoverage=popplerPages.map((pageText,index)=>({
+        pageNumber:index+1,
+        gujarati:countScriptCharacters(pageText,0x0A80,0x0AFF),
+        devanagari:countScriptCharacters(pageText,0x0900,0x097F),
+        textLength:pageText.length
+      }));
+      assert.ok(popplerPageScriptCoverage.every(page=>page.gujarati+page.devanagari>0),
+        "each physical page must retain Gujarati or Devanagari invoice content in independent PDF extraction: "+JSON.stringify(popplerPageScriptCoverage));
+      const popplerText=popplerPages.join("\n");
       const normalize=value=>String(value||"").normalize("NFC")
         .replace(/\s+/gu,"")
         .replace(/[\u200b-\u200f\ufeff]/gu,"");

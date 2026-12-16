@@ -126,10 +126,6 @@ test("blank-table audit pinpoints an overflowing heading and the exact data row 
  assert.ok(heading);
  assert.ok(value);
  assert.deepEqual(heading.axes,["width"]);
- assert.equal(heading.columnKey,"description");
- assert.equal(heading.columnLabel,"Description");
- assert.equal(heading.estimatedLines,1);
- assert.equal(heading.actualLines,2);
  assert.deepEqual(value.axes,["height"]);
  assert.match(value.detail,/row 2, column 2/);
  assert.equal(warning(result,"blank-table-overflow-1-notes-grid"),undefined,
@@ -160,6 +156,10 @@ test("item-table headings and data cells identify their exact overflowing column
  assert.ok(heading);
  assert.ok(value);
  assert.deepEqual(heading.axes,["width"]);
+ assert.equal(heading.columnKey,"description");
+ assert.equal(heading.columnLabel,"Description");
+ assert.equal(heading.estimatedLines,1);
+ assert.equal(heading.actualLines,2);
  assert.deepEqual(value.axes,["height"]);
  assert.match(value.detail,/HSN cell/);
  assert.equal(value.columnKey,"hsnCode");

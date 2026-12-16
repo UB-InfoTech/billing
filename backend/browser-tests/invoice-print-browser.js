@@ -2610,24 +2610,41 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
     }]
   };
   const html=await ejs.renderFile(templatePath,legacyLocals);
+  const port=4176;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  const vite=spawn(process.execPath,[viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
   const browser=await launchPrintBrowser();
   let pdfDocument=null;
   try{
+    await waitForHttp(baseUrl,vite);
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
-    const scriptRuns=await page.locator(".invoice-script-gu, .invoice-script-hi").evaluateAll(elements=>
-      elements.map(element=>{
+    await page.emulateMedia({media:"print"});
+    const sourceLayout=await page.locator(".invoice").evaluate(invoice=>{
+      const invoiceRect=invoice.getBoundingClientRect();
+      return Array.from(invoice.querySelectorAll(".invoice-script-gu, .invoice-script-hi")).map(element=>{
         const rect=element.getBoundingClientRect();
         return {
           language:element.getAttribute("lang"),
           text:element.textContent,
-          fontFamily:getComputedStyle(element).fontFamily,
+          x:rect.left-invoiceRect.left,
+          y:rect.top-invoiceRect.top,
           width:rect.width,
-          height:rect.height
+          height:rect.height,
+          fontFamily:getComputedStyle(element).fontFamily
         };
-      })
-    );
+      });
+    });
+    const sourceScreenshot=await page.locator(".invoice").screenshot({animations:"disabled"});
+    const scriptRuns=sourceLayout;
     assert.ok(scriptRuns.some(run=>run.language==="gu"&&run.text==="સૂતી"),
       "legacy invoice text must contain a Gujarati script run");
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text==="सूती"),
@@ -2668,6 +2685,71 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
     assert.ok(mediaBoxes.every(box=>
       Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2
     ),"the legacy invoice PDF must retain A4 portrait dimensions");
+    const rasterAudit=await page.evaluate(async({pdfBase64,sourcePngBase64,sourceLayout})=>{
+      const {prepareInvoicePdfPage}=await import("/src/utils/invoicePdfPageScanner.js");
+      const bytes=Uint8Array.from(atob(pdfBase64),character=>character.charCodeAt(0));
+      const pdfFile=new File([bytes],"legacy-invoice.pdf",{type:"application/pdf"});
+      const prepared=await prepareInvoicePdfPage(pdfFile,1);
+      const pdfBitmap=await createImageBitmap(prepared.printImage.file);
+      const sourceBytes=Uint8Array.from(atob(sourcePngBase64),character=>character.charCodeAt(0));
+      const sourceBitmap=await createImageBitmap(new Blob([sourceBytes],{type:"image/png"}));
+      try{
+        const width=sourceBitmap.width,height=sourceBitmap.height;
+        const pdfCanvas=document.createElement("canvas");
+        pdfCanvas.width=width;pdfCanvas.height=height;
+        const pdfContext=pdfCanvas.getContext("2d",{willReadFrequently:true});
+        pdfContext.imageSmoothingEnabled=true;
+        pdfContext.imageSmoothingQuality="high";
+        pdfContext.drawImage(pdfBitmap,0,0,width,height);
+        const sourceCanvas=document.createElement("canvas");
+        sourceCanvas.width=width;sourceCanvas.height=height;
+        const sourceContext=sourceCanvas.getContext("2d",{willReadFrequently:true});
+        sourceContext.drawImage(sourceBitmap,0,0);
+        const sourcePixels=sourceContext.getImageData(0,0,width,height).data;
+        const pdfPixels=pdfContext.getImageData(0,0,width,height).data;
+        const counts={gu:{source:0,pdf:0},hi:{source:0,pdf:0}};
+        for(const span of sourceLayout){
+          const key=span.language==="gu"?"gu":span.language==="hi"?"hi":null;
+          if(!key)continue;
+          const x0=Math.max(0,Math.floor(span.x)-2);
+          const y0=Math.max(0,Math.floor(span.y)-2);
+          const x1=Math.min(width,Math.ceil(span.x+span.width)+2);
+          const y1=Math.min(height,Math.ceil(span.y+span.height)+2);
+          for(let y=y0;y<y1;y+=1){
+            for(let x=x0;x<x1;x+=1){
+              const index=(y*width+x)*4;
+              if(sourcePixels[index]+sourcePixels[index+1]+sourcePixels[index+2]<610)counts[key].source+=1;
+              if(pdfPixels[index]+pdfPixels[index+1]+pdfPixels[index+2]<610)counts[key].pdf+=1;
+            }
+          }
+        }
+        return {
+          pageWidth:width,
+          pageHeight:height,
+          effectiveDpi:prepared.printImage.effectiveDpi,
+          counts,
+          ratios:{
+            gu:counts.gu.source?Number((counts.gu.pdf/counts.gu.source).toFixed(3)):0,
+            hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0
+          }
+        };
+      }finally{
+        pdfBitmap.close();
+        sourceBitmap.close();
+      }
+    },{
+      pdfBase64:pdf.toString("base64"),
+      sourcePngBase64:sourceScreenshot.toString("base64"),
+      sourceLayout
+    });
+    assert.ok(rasterAudit.counts.gu.source>20&&rasterAudit.counts.gu.pdf>20,
+      "Gujarati glyphs must be visibly painted in the exported legacy PDF: "+JSON.stringify(rasterAudit));
+    assert.ok(rasterAudit.counts.hi.source>20&&rasterAudit.counts.hi.pdf>20,
+      "Devanagari glyphs must be visibly painted in the exported legacy PDF: "+JSON.stringify(rasterAudit));
+    assert.ok(rasterAudit.ratios.gu>0.15&&rasterAudit.ratios.gu<5,
+      "legacy Gujarati glyph ink must be comparable to the preview: "+JSON.stringify(rasterAudit));
+    assert.ok(rasterAudit.ratios.hi>0.15&&rasterAudit.ratios.hi<5,
+      "legacy Devanagari glyph ink must be comparable to the preview: "+JSON.stringify(rasterAudit));
     const frontendDirectory=path.join(__dirname,"../../frontend");
     const pdfjsPath=path.join(frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs");
     const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
@@ -2715,5 +2797,12 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
   }finally{
     if(pdfDocument)await pdfDocument.destroy();
     await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
   }
 });

@@ -1065,6 +1065,16 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
       assert.equal(rendered.at(-1).breakAfter,"auto",preset.name+" must not print a trailing blank page");
       const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
       assert.equal(countPdfPages(pdf),pages.length,preset.name+" PDF page count must match the invoice model");
+      const mediaBoxes=readAllMediaBoxes(pdf);
+      assert.equal(mediaBoxes.length,pages.length,
+        preset.name+" every physical PDF page must expose its own paper dimensions");
+      const paper=pageSizesMm[preset.pageSize];
+      const expectedWidthMm=preset.orientation==="landscape"?paper.height:paper.width;
+      const expectedHeightMm=preset.orientation==="landscape"?paper.width:paper.height;
+      assert.ok(mediaBoxes.every(box=>
+        Math.abs(box.widthPt/72*25.4-expectedWidthMm)<1.3&&
+        Math.abs(box.heightPt/72*25.4-expectedHeightMm)<1.3
+      ),preset.name+" every multipage PDF MediaBox must retain its configured paper size and orientation");
       await page.emulateMedia({media:"screen"});
     }
     await page.close();

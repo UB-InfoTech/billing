@@ -2651,7 +2651,15 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
       printBackground:true,
       displayHeaderFooter:false
     });
-    assert.ok(countPdfPages(pdf)>=1,"the legacy invoice must produce a physical print PDF");
+    assert.equal(countPdfPages(pdf),1,
+      "the standard legacy invoice must remain on one A4 page without creating a blank continuation");
+    const mediaBoxes=readAllMediaBoxes(pdf);
+    assert.ok(mediaBoxes.length>0,"the legacy PDF must expose its physical paper dimensions");
+    const expectedWidthPt=210/25.4*72;
+    const expectedHeightPt=297/25.4*72;
+    assert.ok(mediaBoxes.every(box=>
+      Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2
+    ),"the legacy invoice PDF must retain A4 portrait dimensions");
     const frontendDirectory=path.join(__dirname,"../../frontend");
     const pdfjsPath=path.join(frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs");
     const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);

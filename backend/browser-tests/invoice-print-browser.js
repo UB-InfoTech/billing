@@ -2669,7 +2669,7 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
       const text=await pdfPage.getTextContent();
       extractedPages.push(text.items.map(item=>String(item.str||"")).join(" "));
     }
-    const extractedText=extractedPages.join("\\n").replace(/\\s+/gu," ").trim();
+    const extractedText=extractedPages.join("\n").replace(/\s+/gu," ").trim();
     assert.ok(extractedText.includes("INV-LEGACY-PDF-001"),
       "the exported legacy PDF must retain its invoice number");
     assert.ok(extractedText.includes("invoice-xss-probe"),
@@ -2683,8 +2683,8 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
         maxBuffer:16*1024*1024
       });
       const normalize=value=>String(value||"").normalize("NFC")
-        .replace(/\\s+/gu,"")
-        .replace(/[\\u200b-\\u200f\\ufeff]/gu,"");
+        .replace(/\s+/gu,"")
+        .replace(/[\u200b-\u200f\ufeff]/gu,"");
       const normalizedPoppler=normalize(popplerText);
       assert.ok(normalizedPoppler.includes(normalize("સૂતી કાપડ")),
         "independent PDF text extraction must retain Gujarati legacy item text");

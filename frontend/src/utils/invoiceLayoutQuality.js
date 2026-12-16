@@ -479,6 +479,70 @@ export function buildInvoiceColumnOptimizationPreview(block,issue,defaultColumns
 }
 
 /**
+ * Build a cautious column-width preview for a custom blank table by adapting
+ * its stable column IDs to the shared percentage allocator. This is advisory
+ * only; the apply step validates that the original columns have not changed.
+ */
+export function buildInvoiceBlankTableColumnOptimizationPreview(block,issue){
+ if(!block||block.type!=="blank_table"||!block.id||
+   !Array.isArray(block.tableColumns)||block.tableColumns.length<2||
+   !Number.isInteger(Number(issue?.columnIndex))||
+   !Number.isFinite(Number(issue?.actualLines))||
+   !Number.isFinite(Number(issue?.estimatedLines))||
+   Number(issue.actualLines)<=Number(issue.estimatedLines)||Number(issue.estimatedLines)<1){
+  return null;
+ }
+ const source=block.tableColumns;
+ const targetIndex=Number(issue.columnIndex);
+ if(targetIndex<0||targetIndex>=source.length)return null;
+ const pseudoColumns=source.map((column,index)=>({
+  ...column,
+  key:String(column?.id||("blank-column-"+(index+1))),
+  label:String(column?.label||("Column "+(index+1))),
+  width:Number(column?.width),
+  visible:true
+ }));
+ if(pseudoColumns.some(column=>!Number.isFinite(column.width)))return null;
+ const target=pseudoColumns[targetIndex];
+ const preview=buildInvoiceColumnOptimizationPreview(
+  {...block,type:"items_table",columns:pseudoColumns},
+  {...issue,columnKey:target.key,columnLabel:target.label}
+ );
+ if(!preview)return null;
+ const beforeColumns=source.map(column=>column?{...column}:column);
+ const afterColumns=source.map((column,index)=>column?{
+  ...column,
+  width:Number(preview.afterColumns[index].width)
+ }:column);
+ const changedColumns=preview.changedColumns.map(column=>{
+  const index=pseudoColumns.findIndex(item=>item.key===column.key);
+  const original=source[index]||{};
+  return {
+   ...column,
+   key:String(original.id||("blank-column-"+(index+1))),
+   label:String(original.label||("Column "+(index+1)))
+  };
+ });
+ const suggestion={
+  ...preview.suggestion,
+  id:"optimize-blank-table-column-"+block.id+"-"+target.key,
+  action:"optimize-blank-table-column",
+  expectedColumns:beforeColumns,
+  nextColumns:afterColumns,
+  targetColumnIndex:targetIndex
+ };
+ return {
+  ...preview,
+  suggestion,
+  targetColumnKey:target.key,
+  targetColumnLabel:String(source[targetIndex]?.label||target.label),
+  beforeColumns,
+  afterColumns,
+  changedColumns
+ };
+}
+
+/**
  * Build coordinated recommendations from the actual rendered print audit.
  * At most one text/column strategy is chosen per item table, while table
  * capacity and safe totals placement are considered as separate layout factors.
@@ -761,6 +825,28 @@ export function applyInvoiceLayoutOptimizationSuggestion(blocks=[],suggestion,de
    return {blocks:source,changed:false,reason:"The suggested visible columns do not form a valid 100% table layout."};
   }
   patch={columns:suggestion.nextColumns.map((column,columnIndex)=>column.visible===false?columns[columnIndex]:{...columns[columnIndex],width:Number(column.width)})};
+ }else if(suggestion.action==="optimize-blank-table-column"){
+  if(current.type!=="blank_table")return {blocks:source,changed:false,reason:"This is no longer a blank table."};
+  const columns=Array.isArray(current.tableColumns)?current.tableColumns:[];
+  const expected=suggestion.expectedColumns||[];
+  if(!Array.isArray(expected)||columns.length!==expected.length||columns.some((column,columnIndex)=>{
+   const original=expected[columnIndex];
+   return !column||!original||column.id!==original.id||column.label!==original.label||
+    !sameNumber(column.width,original.width);
+  }))return {blocks:source,changed:false,reason:"The blank-table columns changed after this preview was created."};
+  const nextColumns=suggestion.nextColumns;
+  if(!Array.isArray(nextColumns)||nextColumns.length!==columns.length||
+    nextColumns.some((column,columnIndex)=>!column||column.id!==columns[columnIndex]?.id||
+      column.label!==columns[columnIndex]?.label||
+      !Number.isFinite(Number(column.width))||Number(column.width)<3)){
+   return {blocks:source,changed:false,reason:"The suggested blank-table column widths are invalid."};
+  }
+  const total=nextColumns.reduce((sum,column)=>sum+Number(column.width),0);
+  if(Math.abs(total-100)>0.01)return {blocks:source,changed:false,reason:"The suggested blank-table columns do not total 100%."};
+  patch={tableColumns:nextColumns.map((column,columnIndex)=>({
+   ...columns[columnIndex],
+   width:Number(column.width)
+  }))};
  }else if(suggestion.action==="optimize-item-column"){
   if(current.type!=="items_table")return {blocks:source,changed:false,reason:"This is no longer an item table."};
   const columns=Array.isArray(current.columns)&&current.columns.length?current.columns:defaultColumns;

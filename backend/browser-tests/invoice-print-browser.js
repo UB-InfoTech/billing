@@ -2235,6 +2235,12 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "live DOM measurement must capture full multilingual blank-table cell values");
     assert.deepEqual(blankTableCellMeasurements.rows[0]?.cells?.map(cell=>cell.overflowAxes),[[],[]],
       "properly fitted multilingual blank-table values must not be reported as clipped");
+    assert.ok(blankTableCellMeasurements.headerCells.every(cell=>
+      Number(cell.actualLines)>=1&&cell.lineCountSource==="range"
+    ),"blank-table headings must use actual Range-based visual line counts");
+    assert.ok(blankTableCellMeasurements.rows[0]?.cells?.every(cell=>
+      Number(cell.actualLines)>=1&&cell.lineCountSource==="range"
+    ),"blank-table cell line counts must come from actual rendered Range measurements");
     const itemTableCellMeasurements=await page.evaluate(async()=>{
       const {measureRenderedInvoiceDocument}=await import("/src/utils/invoiceRenderedPrintCheck.js");
       const measured=measureRenderedInvoiceDocument(document);

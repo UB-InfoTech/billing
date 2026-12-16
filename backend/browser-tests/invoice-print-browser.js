@@ -2851,6 +2851,17 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     }
     assert.ok(extractedPages.every(pageText=>pageText.trim().length>0),
       "each exported continuation page must contain invoice content; no blank pages are allowed");
+    const countScriptCharacters=(value,minimum,maximum)=>Array.from(String(value||""))
+      .filter(character=>character.codePointAt(0)>=minimum&&character.codePointAt(0)<=maximum).length;
+    const pdfJsPageScriptCoverage=extractedPages.map((pageText,index)=>({
+      pageNumber:index+1,
+      gujarati:countScriptCharacters(pageText,0x0A80,0x0AFF),
+      devanagari:countScriptCharacters(pageText,0x0900,0x097F),
+      textLength:pageText.length
+    }));
+    assert.ok(pdfJsPageScriptCoverage.every(page=>
+      page.gujarati+page.devanagari>0
+    ),"PDF.js must expose Indic invoice text on every physical page in both Chromium and Edge: "+JSON.stringify(pdfJsPageScriptCoverage));
     const extractedText=extractedPages.join("\n").replace(/\s+/gu," ").trim();
     assert.ok(extractedText.includes("INV-LEGACY-PDF-001"),
       "the exported legacy PDF must retain its invoice number");

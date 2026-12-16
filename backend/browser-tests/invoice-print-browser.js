@@ -610,20 +610,6 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
     assert.equal(countPdfPages(pdf),2,
       "the actual exported PDF must contain precisely two pages");
 
-    assert.equal(rasterAudit.pageCount,exportedPageCount,
-      "every exported legacy PDF page must have an independent visual glyph audit");
-    assert.equal(rasterAudit.pages.length,exportedPageCount,
-      "the visual audit must return a result for every physical invoice page");
-    assert.ok(rasterAudit.pages.every(page=>!page.error),
-      "every page must have both source and exported raster references: "+JSON.stringify(rasterAudit.pages));
-    assert.ok(rasterAudit.pages.every(page=>
-      page.activeScripts.length>0&&page.activeScripts.every(key=>
-        page.counts[key].source>20&&page.counts[key].pdf>20
-      )
-    ),"each physical legacy PDF page must visibly paint every Indic script present on that page: "+JSON.stringify(rasterAudit.pages));
-    assert.ok(rasterAudit.pages.every(page=>
-      page.activeScripts.every(key=>page.ratios[key]>0.15&&page.ratios[key]<5)
-    ),"per-page legacy Indic glyph ink must be comparable to the matching browser preview: "+JSON.stringify(rasterAudit.pages));
     const frontendDirectory=path.join(__dirname,"../../frontend");
     const pdfjsPath=path.join(
       frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs"
@@ -2786,29 +2772,30 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2
     ),"the legacy invoice PDF must retain A4 portrait dimensions");
     const currentViewport=page.viewportSize();
+    const invoiceDocumentTop=await page.locator(".invoice").evaluate(invoice=>
+      invoice.getBoundingClientRect().top+window.scrollY
+    );
+    const sourceViewportHeight=Math.ceil(
+      invoiceDocumentTop+firstPageContentHeight*exportedPageCount
+    )+2;
     await page.setViewportSize({
       width:currentViewport.width,
-      height:Math.ceil(firstPageContentHeight)
+      height:sourceViewportHeight
     });
-    const invoiceDocumentTop=await page.locator(".invoice").evaluate(invoice=>
+    const sourcePageTop=await page.locator(".invoice").evaluate(invoice=>
       invoice.getBoundingClientRect().top+window.scrollY
     );
     const sourcePageScreenshots=[];
     for(let pageIndex=0;pageIndex<exportedPageCount;pageIndex+=1){
-      const requestedScrollTop=invoiceDocumentTop+pageIndex*firstPageContentHeight;
-      await page.evaluate(scrollTop=>window.scrollTo(0,scrollTop),requestedScrollTop);
-      const scrollState=await page.evaluate(({invoiceTop,pageIndex,pageHeight})=>({
-        scrollY:window.scrollY,
-        viewportY:invoiceTop+pageIndex*pageHeight-window.scrollY,
-        viewportHeight:window.innerHeight
-      }),{invoiceTop:invoiceDocumentTop,pageIndex,pageHeight:firstPageContentHeight});
-      assert.ok(scrollState.viewportY>=-1&&
-        scrollState.viewportY+firstPageContentHeight<=scrollState.viewportHeight+2,
-      "each source-page region must fit inside the browser viewport: "+JSON.stringify(scrollState));
+      const pageTop=sourcePageTop+pageIndex*firstPageContentHeight;
+      assert.ok(pageTop>=-1&&
+        pageTop+firstPageContentHeight<=sourceViewportHeight+2,
+      "each source-page region must fit inside the expanded browser viewport: "+
+        JSON.stringify({pageIndex,pageTop,pageHeight:firstPageContentHeight,viewportHeight:sourceViewportHeight}));
       const screenshot=await page.screenshot({
         clip:{
           x:invoiceBounds.x,
-          y:Math.max(0,scrollState.viewportY),
+          y:Math.max(0,pageTop),
           width:invoiceBounds.width,
           height:firstPageContentHeight
         },
@@ -2899,6 +2886,20 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       sourcePageHeightCss:firstPageContentHeight,
       pageCount:exportedPageCount
     });
+    assert.equal(rasterAudit.pageCount,exportedPageCount,
+      "every exported legacy PDF page must have an independent visual glyph audit");
+    assert.equal(rasterAudit.pages.length,exportedPageCount,
+      "the visual audit must return a result for every physical invoice page");
+    assert.ok(rasterAudit.pages.every(page=>!page.error),
+      "every page must have both source and exported raster references: "+JSON.stringify(rasterAudit.pages));
+    assert.ok(rasterAudit.pages.every(page=>
+      page.activeScripts.length>0&&page.activeScripts.every(key=>
+        page.counts[key].source>20&&page.counts[key].pdf>20
+      )
+    ),"each physical legacy PDF page must visibly paint every Indic script present on that page: "+JSON.stringify(rasterAudit.pages));
+    assert.ok(rasterAudit.pages.every(page=>
+      page.activeScripts.every(key=>page.ratios[key]>0.15&&page.ratios[key]<5)
+    ),"per-page legacy Indic glyph ink must be comparable to the matching browser preview: "+JSON.stringify(rasterAudit.pages));
     const frontendDirectory=path.join(__dirname,"../../frontend");
     const pdfjsPath=path.join(frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs");
     const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);

@@ -470,16 +470,19 @@ test("actual print template renders the in-session design and saved invoice rows
       {id:"imported-mark",type:"image",label:"Imported mark",imageUrl:"data:image/png;base64,AAAA",x:88,y:4,w:8,h:8,visible:true},
       {id:"invoice-no",type:"field",fieldKey:"invoice_no",label:"Invoice number",showLabel:false,x:8,y:10,w:45,h:6,fontSize:12,bold:true,align:"left",color:"#172335",visible:true},
       {id:"items",type:"items_table",x:6,y:24,w:88,h:42,fontSize:8,visible:true},
+      {id:"notes-grid",type:"blank_table",x:6,y:67,w:45,h:5,fontSize:8,visible:true,
+        tableColumns:[{id:"gujarati-heading",label:"નોંધ",width:50},{id:"hindi-heading",label:"टिप्पणी",width:50}],
+        tableRows:[["સૂતી કાપડ","ध्यान से रखें"]]},
       {id:"totals",type:"totals",x:62,y:72,w:32,h:20,fontSize:9,visible:true}
     ]
   };
   const html=await ejs.renderFile(path.join(__dirname,"../public/invoiceTable.ejs"),{
     invoiceConfig:{
       invoiceTitle:"TAX INVOICE",pageSize:"A4",accentColor:"#172335",
-      itemColumns:[{key:"sr",label:"#",width:8,visible:true,order:0},{key:"description",label:"Product",width:52,visible:true,order:1},{key:"amount",label:"Amount",width:20,visible:true,order:2}],
+      itemColumns:[{key:"sr",label:"#",width:8,visible:true,order:0},{key:"description",label:"વસ્તુ / विवरण",width:52,visible:true,order:1},{key:"amount",label:"Amount",width:20,visible:true,order:2}],
       design:{enabled:true,activeTemplateId:template.id,templates:[template]}
     },
-    invoicePages:buildInvoiceDesignPages(template,[{orderName:"Cotton fabric",qtyUnit:"PCS",quantity:2,unitPrice:500}]),
+    invoicePages:buildInvoiceDesignPages(template,[{orderName:"કાપડ Cotton fabric",qtyUnit:"PCS",quantity:2,unitPrice:500}]),
     profileLogoUrl:"",publicUploadBaseUrl:"",
     profileHeaderTitle:"Invoice",profileCompanyName:"Example Business",profileCompanyAddress:"Surat",
     profileEmailAddress:"",profileWebsite:"",profilePhoneNumber1:"9876543210",profilePhoneNumber2:"",
@@ -499,6 +502,12 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.ok(html.includes("0123456789abcdef01234567.pdf#page=4"));
   assert.doesNotMatch(html,/Invoice number:/);
   assert.match(html,/Cotton fabric/);
+  assert.match(html,/lang="gu" class="invoice-script-gu"/,
+    "Gujarati table headings and values use the script-aware font span");
+  assert.match(html,/lang="hi" class="invoice-script-hi"/,
+    "Devanagari blank-table headings and values use the script-aware font span");
+  assert.match(html,/સૂતી કાપડ/);
+  assert.match(html,/ध्यान से रखें/);
   assert.match(html,/height:9\.00mm/);
   assert.match(html,/data-page-header-height-estimate-mm="[0-9]+\.[0-9]{2}"/);
   assert.match(html,/1000\.00/);

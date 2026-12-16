@@ -580,7 +580,7 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
         totalPages:Number(sheet.getAttribute("data-page-total-pages")),
         closingOnly:sheet.getAttribute("data-page-closing-only")==="true",
         captionTitle:captionTitle?.textContent?.replace(/\s+/gu," ").trim()||"",
-        captionMeta:captionMeta?.textContent?.replace(/\\s+/gu," ").trim()||"",
+        captionMeta:captionMeta?.textContent?.replace(/\s+/gu," ").trim()||"",
         itemNumbers:Array.from(sheet.querySelectorAll(".design-items tbody tr"))
           .map(row=>Number(row.getAttribute("data-item-number"))),
         hasItemTable:Boolean(sheet.querySelector(".design-items")),
@@ -633,7 +633,7 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
         const pdfPage=await pdfDocument.getPage(pageNumber);
         const textContent=await pdfPage.getTextContent();
         pageText.push(textContent.items.map(item=>String(item.str||"")).join(" ")
-          .replace(/\\s+/gu," ").trim());
+          .replace(/\s+/gu," ").trim());
       }
       assert.match(pageText[0],/Product 1/,
         "the first PDF page must contain the invoice item");
@@ -869,7 +869,7 @@ test("Chromium renders every built-in industry template with complete fields, it
           const fragments=[];
           let textNode;
           while((textNode=walker.nextNode())){
-            const text=String(textNode.nodeValue||"").replace(/\\s+/gu," ").trim();
+            const text=String(textNode.nodeValue||"").replace(/\s+/gu," ").trim();
             if(!text)continue;
             const range=document.createRange();
             range.selectNodeContents(textNode);
@@ -1034,7 +1034,7 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
             .map(rect=>({
               itemNumber:Number(cell.closest("tr")?.getAttribute("data-item-number"))||null,
               column:cell.getAttribute("data-column-label")||cell.getAttribute("data-column-key")||"",
-              text:content.textContent.replace(/\\s+/gu," ").trim().slice(0,80)
+              text:content.textContent.replace(/\s+/gu," ").trim().slice(0,80)
             }));
         });
         return {
@@ -1990,7 +1990,7 @@ test("Chromium keeps long business and customer identities inside every built-in
           );
           return {
             id,
-            text:block.textContent.replace(/\\s+/gu," ").trim(),
+            text:block.textContent.replace(/\s+/gu," ").trim(),
             width:Number(bounds.width.toFixed(2)),
             height:Number(bounds.height.toFixed(2)),
             scrollWidth:block.scrollWidth,
@@ -2020,7 +2020,7 @@ test("Chromium keeps long business and customer identities inside every built-in
               .filter(rect=>rect.width>0&&rect.height>0)
               .forEach(rect=>fragments.push({
                 blockId:id,
-                text:String(textNode.nodeValue||"").replace(/\\s+/gu," ").trim().slice(0,80),
+                text:String(textNode.nodeValue||"").replace(/\s+/gu," ").trim().slice(0,80),
                 left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom
               }));
           }
@@ -2047,7 +2047,7 @@ test("Chromium keeps long business and customer identities inside every built-in
                 .filter(rect=>rect.width>0&&rect.height>0)
                 .forEach(rect=>fragments.push({
                   blockId:id,
-                  text:String(textNode.nodeValue||"").replace(/\\s+/gu," ").trim().slice(0,80),
+                  text:String(textNode.nodeValue||"").replace(/\s+/gu," ").trim().slice(0,80),
                   left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom
                 }));
             }
@@ -2406,7 +2406,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       const content=await pdfPage.getTextContent();
       extractedPages.push(content.items.map(item=>String(item.str||"")).join(" "));
     }
-    const extractedText=extractedPages.join("\n").replace(/\\s+/gu," ").trim();
+    const extractedText=extractedPages.join("\n").replace(/\s+/gu," ").trim();
     const normalizedPdfText=normalizeExtractedText(extractedText);
     let popplerDiagnostics=null;
     if(process.platform!=="win32"){

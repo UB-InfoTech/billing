@@ -41,6 +41,69 @@ test("blank-table cell measurements detect text outside the available cell conte
  assert.equal(measured.fontSizePx,8);
 });
 
+test("a table cell uses one Range measurement for both line count and overflow",()=>{
+ let rangeCreationCount=0;
+ let detachCount=0;
+ const textElement={
+  textContent:"Two rendered lines",
+  scrollWidth:65,clientWidth:65,scrollHeight:22,clientHeight:22,
+  getBoundingClientRect:()=>({left:15,top:25,right:80,bottom:47,width:65,height:22})
+ };
+ const cell={
+  textContent:"Two rendered lines",
+  clientLeft:1,clientTop:1,clientWidth:75,clientHeight:32,
+  scrollWidth:75,scrollHeight:32,
+  getBoundingClientRect:()=>({left:10,top:20,right:87,bottom:54,width:77,height:34}),
+  querySelector:()=>textElement
+ };
+ const documentRef={
+  defaultView:{getComputedStyle:()=>({
+   paddingLeft:"4px",paddingRight:"4px",paddingTop:"2px",paddingBottom:"2px",
+   fontSize:"8px",fontFamily:"Arial"
+  })},
+  createRange:()=>{
+   rangeCreationCount+=1;
+   return {
+    selectNodeContents:()=>{},
+    getClientRects:()=>[
+     {left:15,top:25,right:58,bottom:35,width:43,height:10},
+     {left:15,top:37,right:75,bottom:47,width:60,height:10}
+    ],
+    detach:()=>{detachCount+=1;}
+   };
+  }
+ };
+ const measured=measureRenderedInvoiceTableCellText(documentRef,cell,11);
+ assert.equal(rangeCreationCount,1);
+ assert.equal(detachCount,1);
+ assert.equal(measured.actualLines,2);
+ assert.equal(measured.lineCountSource,"range");
+ assert.deepEqual(measured.overflowAxes,[]);
+ assert.deepEqual(measured.rangeOverflowAxes,[]);
+});
+
+test("table cell line-count measurement falls back to rendered height if Range is unavailable",()=>{
+ const textElement={
+  textContent:"Height fallback",
+  scrollWidth:40,clientWidth:40,scrollHeight:24,clientHeight:24,
+  getBoundingClientRect:()=>({left:5,top:8,right:45,bottom:32,width:40,height:24})
+ };
+ const cell={
+  textContent:"Height fallback",
+  clientWidth:50,clientHeight:30,scrollWidth:50,scrollHeight:30,
+  getBoundingClientRect:()=>({left:0,top:0,right:50,bottom:30,width:50,height:30}),
+  querySelector:()=>textElement
+ };
+ const documentRef={
+  defaultView:{getComputedStyle:()=>({paddingLeft:"2px",paddingRight:"2px",paddingTop:"2px",paddingBottom:"2px",fontSize:"8px",fontFamily:"Arial"})},
+  createRange:()=>null
+ };
+ const measured=measureRenderedInvoiceTableCellText(documentRef,cell,12);
+ assert.equal(measured.actualLines,2);
+ assert.equal(measured.lineCountSource,"height");
+ assert.deepEqual(measured.overflowAxes,[]);
+});
+
 test("blank-table audit pinpoints an overflowing heading and the exact data row and column",()=>{
  const result=audit([page(1,[],{
   blocks:[{

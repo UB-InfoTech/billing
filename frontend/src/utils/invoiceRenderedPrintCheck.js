@@ -256,12 +256,14 @@ export function countRenderedTextLinesFromRects(rectangles=[]){
   return lines.length;
 }
 
-export function measureRenderedInvoiceTableCellText(documentRef,cell){
+export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightPx=0){
   const textElement=cell?.querySelector?.(".design-blank-cell, .design-cell-text")||cell;
   const text=String(textElement?.textContent||"").replace(/\s+/gu," ").trim();
   if(!text)return null;
   const cellRect=cell?.getBoundingClientRect?.();
+  const textRect=textElement?.getBoundingClientRect?.();
   const style=getElementStyle(documentRef,cell);
+  const textStyle=getElementStyle(documentRef,textElement);
   const paddingLeft=Math.max(0,Number.parseFloat(style?.paddingLeft)||0);
   const paddingRight=Math.max(0,Number.parseFloat(style?.paddingRight)||0);
   const paddingTop=Math.max(0,Number.parseFloat(style?.paddingTop)||0);
@@ -277,19 +279,34 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell){
     bottom:Number(cellRect.top)+clientTop+Math.max(0,clientHeight-paddingBottom)
   }:null;
   let range=null;
+  let rangeRects=[];
   let geometry=null;
+  let textGeometry=null;
+  let actualLines=null;
+  let lineCountSource=null;
   try{
     range=documentRef?.createRange?.();
     if(range?.selectNodeContents&&range?.getClientRects){
       range.selectNodeContents(textElement);
-      geometry=measureRenderedTextBoundsFromRects(
-        Array.from(range.getClientRects()||[]),contentRect,RECT_TOLERANCE_PX
-      );
+      rangeRects=Array.from(range.getClientRects()||[]);
+      geometry=measureRenderedTextBoundsFromRects(rangeRects,contentRect,RECT_TOLERANCE_PX);
+      textGeometry=measureRenderedTextBoundsFromRects(rangeRects,textRect,RECT_TOLERANCE_PX);
+      actualLines=countRenderedTextLinesFromRects(rangeRects);
+      if(actualLines>0)lineCountSource="range";
     }
   }catch{
     geometry=null;
+    textGeometry=null;
   }finally{
     try{range?.detach?.();}catch(error){void error;}
+  }
+  if(!(Number(actualLines)>0)){
+    const height=Number(textRect?.height)||0;
+    const lineHeight=Math.max(0,Number(lineHeightPx)||0);
+    if(height>0&&lineHeight>0){
+      actualLines=Math.max(1,Math.round(height/lineHeight));
+      lineCountSource="height";
+    }
   }
   const overflowAxes=new Set(geometry?.overflowAxes||[]);
   const cellScrollWidth=Math.max(0,Number(cell?.scrollWidth)||0);
@@ -307,10 +324,13 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell){
   return {
     text,
     textLength:text.length,
-    fontSizePx:Number.parseFloat(getElementStyle(documentRef,textElement)?.fontSize)||0,
-    fontFamily:String(getElementStyle(documentRef,textElement)?.fontFamily||""),
+    fontSizePx:Number.parseFloat(textStyle?.fontSize)||0,
+    fontFamily:String(textStyle?.fontFamily||""),
+    actualLines,
+    lineCountSource,
     overflowAxes:Array.from(overflowAxes),
-    renderedTextBounds:geometry?.bounds||null
+    rangeOverflowAxes:textGeometry?.overflowAxes||[],
+    renderedTextBounds:textGeometry?.bounds||geometry?.bounds||null
   };
 }
 
@@ -352,34 +372,6 @@ export function measureRenderedTextBoundsFromRects(rectangles=[],containerRect=n
   };
 }
 
-function measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx){
-  if(!String(textElement?.textContent||"").trim())return {actualLines:null,lineCountSource:null};
-  let range=null;
-  try{
-    range=documentRef?.createRange?.();
-    if(range?.selectNodeContents&&range?.getClientRects){
-      range.selectNodeContents(textElement);
-      const rects=Array.from(range.getClientRects()||[]);
-      const actualLines=countRenderedTextLinesFromRects(rects);
-      const renderedGeometry=measureRenderedTextBoundsFromRects(rects,textElement?.getBoundingClientRect?.());
-      if(actualLines>0)return {
-        actualLines,
-        lineCountSource:"range",
-        renderedTextBounds:renderedGeometry?.bounds||null,
-        rangeOverflowAxes:renderedGeometry?.overflowAxes||[]
-      };
-    }
-  }catch{
-    // Fall back to the element's rendered height where Range APIs are unavailable.
-  }finally{
-    try{range?.detach?.();}catch(error){void error;}
-  }
-  const height=Number(textRect?.height)||0;
-  const lineHeight=Math.max(0,Number(lineHeightPx)||0);
-  return height>0&&lineHeight>0
-    ?{actualLines:Math.max(1,Math.round(height/lineHeight)),lineCountSource:"height",renderedTextBounds:null,rangeOverflowAxes:[]}
-    :{actualLines:null,lineCountSource:null,renderedTextBounds:null,rangeOverflowAxes:[]};
-}
 
 function measureRenderedTextContent(documentRef,element) {
   if(!String(element?.textContent||"").trim())return null;
@@ -568,8 +560,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           const parsedLineHeight=Number.parseFloat(textStyle?.lineHeight);
           const lineHeightPx=Number.isFinite(parsedLineHeight)&&parsedLineHeight>0
             ?parsedLineHeight:fontSizePx>0?fontSizePx*1.2:0;
-          const lineMetrics=measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx);
-          const cellTextMetrics=measureRenderedInvoiceTableCellText(documentRef,cell);
+          const cellTextMetrics=measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightPx);
           const text=String(textElement?.textContent||cell.textContent||"").replace(/\s+/g," ").trim();
           return {
             columnIndex:index,
@@ -589,8 +580,8 @@ export function measureRenderedInvoiceDocument(documentRef){
             widthPx:Number(cell.getBoundingClientRect?.().width)||Number(cell.clientWidth)||0,
             textHeightPx:Number(textRect?.height)||0,
             lineHeightPx,
-            actualLines:lineMetrics.actualLines,
-            lineCountSource:lineMetrics.lineCountSource,
+            actualLines:cellTextMetrics?.actualLines??null,
+            lineCountSource:cellTextMetrics?.lineCountSource??null,
             renderedTextBounds:lineMetrics.renderedTextBounds,
             rangeOverflowAxes:lineMetrics.rangeOverflowAxes
           };
@@ -611,20 +602,19 @@ export function measureRenderedInvoiceDocument(documentRef){
               ?parsedLineHeight:fontSizePx>0?fontSizePx*1.2:0;
             const textHeightPx=Number(textRect?.height)||0;
             const hasContent=String(textElement?.textContent||"").trim().length>0;
-            const lineMetrics=measureRenderedTextLines(documentRef,textElement,textRect,lineHeightPx);
-            const cellTextMetrics=measureRenderedInvoiceTableCellText(documentRef,cell);
+            const cellTextMetrics=measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightPx);
             return {
               columnKey:cell.getAttribute?.("data-column-key")||"",
               columnLabel:cell.getAttribute?.("data-column-label")||"",
               columnIndex:cells.indexOf(cell),
               cellTextMetrics,
               estimatedLines:readOptionalNumberAttribute(cell,"data-estimated-lines"),
-              actualLines:lineMetrics.actualLines,
-              lineCountSource:lineMetrics.lineCountSource,
+              actualLines:cellTextMetrics?.actualLines??null,
+              lineCountSource:cellTextMetrics?.lineCountSource??null,
               textHeightPx,
               lineHeightPx,
-              renderedTextBounds:lineMetrics.renderedTextBounds,
-              rangeOverflowAxes:lineMetrics.rangeOverflowAxes,
+              renderedTextBounds:cellTextMetrics?.renderedTextBounds||null,
+              rangeOverflowAxes:cellTextMetrics?.rangeOverflowAxes||[],
               fontSizePx,
               fontFamily:String(textStyle?.fontFamily||""),
               fontWeight:String(textStyle?.fontWeight||""),

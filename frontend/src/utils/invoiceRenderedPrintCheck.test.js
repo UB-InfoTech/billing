@@ -103,6 +103,42 @@ test("item-table headings and data cells identify their exact overflowing column
   "specific column warnings replace a duplicate row-level warning");
 });
 
+test("a measured clipped item-cell warning can build a safe column-width preview",async()=>{
+ const {buildInvoiceColumnOptimizationPreview}=await import("./invoiceLayoutQuality.js");
+ const columns=[
+  {key:"description",label:"Description",width:30,visible:true},
+  {key:"amount",label:"Amount",width:70,visible:true}
+ ];
+ const result=audit([page(1,[1],{
+  blocks:[{
+   id:"items",type:"items_table",label:"Invoice items",columns,
+   headerPresent:true,headerVisible:true,headerDisplay:"table-header-group",
+   rows:[{
+    itemNumber:1,label:"Cotton fabric",height:20,geometryAvailable:true,
+    renderedFragmentCount:1,cellOverflowAxes:["height"],
+    cells:[{
+     columnIndex:0,columnKey:"description",columnLabel:"Description",
+     estimatedLines:1,actualLines:2,
+     cellTextMetrics:{text:"Cotton fabric with a long note",textLength:30,overflowAxes:["height"]},
+     rangeOverflowAxes:[]
+    }]
+   }]
+  }]
+ })]);
+ const issue=warning(result,"item-cell-overflow-1-items-1-column-1");
+ assert.ok(issue);
+ assert.equal(issue.columnKey,"description");
+ assert.equal(issue.estimatedLines,1);
+ assert.equal(issue.actualLines,2);
+ const block={id:"items",type:"items_table",columns};
+ const preview=buildInvoiceColumnOptimizationPreview(block,issue);
+ assert.ok(preview);
+ assert.equal(preview.targetColumnKey,"description");
+ assert.ok(preview.suggestedTargetWidth>preview.currentTargetWidth);
+ assert.equal(preview.visibleTotalAfter,100);
+ assert.equal(columns[0].width,30,"building the preview never mutates saved widths");
+});
+
 test("complete multipage declarations pass global totals, per-page row counts and item ranges",()=>{
   const result=audit([
     page(1,[1,2],{expectedPageCount:2,expectedInvoiceItemCount:3,itemCount:2,firstItemNumber:1,lastItemNumber:2}),

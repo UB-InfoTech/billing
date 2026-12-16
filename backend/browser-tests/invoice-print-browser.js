@@ -2640,6 +2640,29 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
       const invoiceRect=invoice.getBoundingClientRect();
       return Array.from(invoice.querySelectorAll(".invoice-script-gu, .invoice-script-hi")).map(element=>{
         const rect=element.getBoundingClientRect();
+        const cell=element.closest("td,th");
+        const cellRect=cell?.getBoundingClientRect?.();
+        const cellStyle=cell?getComputedStyle(cell):null;
+        const range=document.createRange();
+        range.selectNodeContents(element);
+        const fragments=Array.from(range.getClientRects());
+        const cellContent=cellRect&&cellStyle?{
+          left:cellRect.left+(Number(cell.clientLeft)||0)+(parseFloat(cellStyle.paddingLeft)||0),
+          top:cellRect.top+(Number(cell.clientTop)||0)+(parseFloat(cellStyle.paddingTop)||0),
+          right:cellRect.left+(Number(cell.clientLeft)||0)+(Number(cell.clientWidth)||0)-(parseFloat(cellStyle.paddingRight)||0),
+          bottom:cellRect.top+(Number(cell.clientTop)||0)+(Number(cell.clientHeight)||0)-(parseFloat(cellStyle.paddingBottom)||0)
+        }:null;
+        const cellOverflowAxes=[];
+        if(cellContent&&fragments.some(fragment=>
+          fragment.left<cellContent.left-2.5||fragment.right>cellContent.right+2.5
+        ))cellOverflowAxes.push("width");
+        if(cellContent&&fragments.some(fragment=>
+          fragment.top<cellContent.top-2.5||fragment.bottom>cellContent.bottom+2.5
+        ))cellOverflowAxes.push("height");
+        const columnIndex=cell?Array.from(cell.parentElement?.children||[]).indexOf(cell):-1;
+        const header=cell&&columnIndex>=0
+          ?cell.closest("table")?.querySelectorAll("thead th")?.[columnIndex]
+          :null;
         return {
           language:element.getAttribute("lang"),
           text:element.textContent,
@@ -2647,7 +2670,12 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
           y:rect.top-invoiceRect.top,
           width:rect.width,
           height:rect.height,
-          fontFamily:getComputedStyle(element).fontFamily
+          fontFamily:getComputedStyle(element).fontFamily,
+          isTableCell:Boolean(cell),
+          columnIndex:columnIndex>=0?columnIndex:null,
+          columnLabel:header?.textContent?.replace(/\\s+/gu," ").trim()||null,
+          cellOverflowAxes,
+          fragmentCount:fragments.length
         };
       });
     });
@@ -2667,6 +2695,13 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
       "the browser must keep Gujarati ZWNJ conjuncts in one measurable font run");
     assert.ok(scriptRuns.every(run=>run.width>0&&run.height>0),
       "each legacy Indic script run must have measurable visible browser bounds");
+    const legacyCellRuns=scriptRuns.filter(run=>run.isTableCell);
+    assert.ok(legacyCellRuns.length>0,
+      "the legacy test must measure script text inside its actual table cells");
+    assert.ok(legacyCellRuns.every(run=>run.fragmentCount>0&&run.cellOverflowAxes.length===0),
+      "Gujarati and Devanagari text fragments must remain inside their physical cell content boxes: "+JSON.stringify(
+        legacyCellRuns.filter(run=>run.cellOverflowAxes.length)
+      ));
     assert.ok(scriptRuns.filter(run=>run.language==="gu").every(run=>run.fontFamily.includes("Noto Sans Gujarati")),
       "legacy Gujarati text must select the Gujarati-specific font stack");
     assert.ok(scriptRuns.filter(run=>run.language==="hi").every(run=>run.fontFamily.includes("Noto Sans Devanagari")),

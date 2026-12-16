@@ -2120,6 +2120,23 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "live DOM measurement must capture full multilingual blank-table cell values");
     assert.deepEqual(blankTableCellMeasurements.rows[0]?.cells?.map(cell=>cell.overflowAxes),[[],[]],
       "properly fitted multilingual blank-table values must not be reported as clipped");
+    const itemTableCellMeasurements=await page.evaluate(async()=>{
+      const {measureRenderedInvoiceDocument}=await import("/src/utils/invoiceRenderedPrintCheck.js");
+      const measured=measureRenderedInvoiceDocument(document);
+      const block=measured.pages[0]?.blocks?.find(item=>item.id==="items");
+      return {
+        headerCells:block?.headerCells||[],
+        rows:block?.rows||[]
+      };
+    });
+    assert.ok(itemTableCellMeasurements.headerCells.some(cell=>
+      cell.cellTextMetrics?.text.includes("વસ્તુ")&&cell.cellTextMetrics?.text.includes("विवरण")
+    ),"item-table header text must be measured from its actual rendered cell");
+    const renderedDescription=itemTableCellMeasurements.rows[0]?.cells?.find(cell=>cell.columnKey==="description");
+    assert.ok(renderedDescription?.cellTextMetrics?.text.includes("ગુજરાતી"),
+      "Gujarati item descriptions must have cell-level rendered measurements");
+    assert.ok(renderedDescription?.cellTextMetrics?.text.includes("हिन्दी"),
+      "Devanagari item descriptions must have cell-level rendered measurements");
     const renderedSourceText=await page.locator(".design-items").innerText();
     const normalizeExtractedText=value=>String(value||"").normalize("NFC")
       .replaceAll(" ","").replaceAll("\n","").replaceAll("\r","").replaceAll("\t","")

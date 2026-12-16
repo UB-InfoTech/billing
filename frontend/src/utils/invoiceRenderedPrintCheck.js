@@ -582,8 +582,8 @@ export function measureRenderedInvoiceDocument(documentRef){
             lineHeightPx,
             actualLines:cellTextMetrics?.actualLines??null,
             lineCountSource:cellTextMetrics?.lineCountSource??null,
-            renderedTextBounds:lineMetrics.renderedTextBounds,
-            rangeOverflowAxes:lineMetrics.rangeOverflowAxes
+            renderedTextBounds:cellTextMetrics?.renderedTextBounds||null,
+            rangeOverflowAxes:cellTextMetrics?.rangeOverflowAxes||[]
           };
         }):[];
         const rows=table?Array.from(table.querySelectorAll("tbody tr")).map((row,index)=>{

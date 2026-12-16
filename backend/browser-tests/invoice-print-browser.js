@@ -2579,7 +2579,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
   }
 });
 
-test("legacy invoice PDF exports visible Gujarati and Devanagari text with escaped customer content",{
+test("legacy invoice PDF wraps long Indic content across pages without clipping or blank pages",{
   timeout:180000
 },async()=>{
   const invoiceConfig={
@@ -2720,8 +2720,9 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
       printBackground:true,
       displayHeaderFooter:false
     });
-    assert.equal(countPdfPages(pdf),1,
-      "the standard legacy invoice must remain on one A4 page without creating a blank continuation");
+    const exportedPageCount=countPdfPages(pdf);
+    assert.ok(exportedPageCount>=1&&exportedPageCount<=2,
+      "long legacy Indic values may require a second A4 page, but must not create excess continuation pages: "+exportedPageCount);
     const mediaBoxes=readAllMediaBoxes(pdf);
     assert.ok(mediaBoxes.length>0,"the legacy PDF must expose its physical paper dimensions");
     const expectedWidthPt=210/25.4*72;
@@ -2829,6 +2830,8 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
       const text=await pdfPage.getTextContent();
       extractedPages.push(text.items.map(item=>String(item.str||"")).join(" "));
     }
+    assert.ok(extractedPages.every(pageText=>pageText.trim().length>0),
+      "each exported continuation page must contain invoice content; no blank pages are allowed");
     const extractedText=extractedPages.join("\n").replace(/\s+/gu," ").trim();
     assert.ok(extractedText.includes("INV-LEGACY-PDF-001"),
       "the exported legacy PDF must retain its invoice number");
@@ -2854,6 +2857,14 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
         "independent PDF extraction must preserve Devanagari join-control conjuncts");
       assert.ok(normalizedPoppler.includes(normalize("ક્‍ષ"))&&normalizedPoppler.includes(normalize("ક્‌ષ")),
         "independent PDF extraction must preserve Gujarati join-control conjuncts");
+      assert.ok(normalizedPoppler.includes(normalize("ગુજરાતી".repeat(16))),
+        "independent PDF extraction must preserve the full long Gujarati bank value across printed pages");
+      assert.ok(normalizedPoppler.includes(normalize("हिन्दी".repeat(16))),
+        "independent PDF extraction must preserve the full long Devanagari branch value across printed pages");
+      assert.ok(normalizedPoppler.includes(normalize("કુલ".repeat(16))),
+        "independent PDF extraction must preserve the complete Gujarati amount-in-words value");
+      assert.ok(normalizedPoppler.includes(normalize("राशि".repeat(16))),
+        "independent PDF extraction must preserve the complete Devanagari amount-in-words value");
     }
     await page.close();
   }finally{

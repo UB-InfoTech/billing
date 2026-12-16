@@ -2716,6 +2716,8 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
         const sourcePixels=sourceContext.getImageData(0,0,width,height).data;
         const pdfPixels=pdfContext.getImageData(0,0,width,height).data;
         const counts={gu:{source:0,pdf:0},hi:{source:0,pdf:0}};
+        const conjunctTexts=new Set(["ક્‍ષ","ક્‌ષ","क्‍ष","क्‌ष"]);
+        const conjuncts=[];
         for(const span of sourceLayout){
           const key=span.language==="gu"?"gu":span.language==="hi"?"hi":null;
           if(!key)continue;
@@ -2723,19 +2725,30 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
           const y0=Math.max(0,Math.floor(span.y)-2);
           const x1=Math.min(width,Math.ceil(span.x+span.width)+2);
           const y1=Math.min(height,Math.ceil(span.y+span.height)+2);
+          let sourceInk=0,pdfInk=0;
           for(let y=y0;y<y1;y+=1){
             for(let x=x0;x<x1;x+=1){
               const index=(y*width+x)*4;
-              if(sourcePixels[index]+sourcePixels[index+1]+sourcePixels[index+2]<610)counts[key].source+=1;
-              if(pdfPixels[index]+pdfPixels[index+1]+pdfPixels[index+2]<610)counts[key].pdf+=1;
+              if(sourcePixels[index]+sourcePixels[index+1]+sourcePixels[index+2]<610){
+                sourceInk+=1;
+                counts[key].source+=1;
+              }
+              if(pdfPixels[index]+pdfPixels[index+1]+pdfPixels[index+2]<610){
+                pdfInk+=1;
+                counts[key].pdf+=1;
+              }
             }
           }
+          if(conjunctTexts.has(span.text))conjuncts.push({
+            language:span.language,text:span.text,sourceInk,pdfInk
+          });
         }
         return {
           pageWidth:width,
           pageHeight:height,
           effectiveDpi:prepared.printImage.effectiveDpi,
           counts,
+          conjuncts,
           ratios:{
             gu:counts.gu.source?Number((counts.gu.pdf/counts.gu.source).toFixed(3)):0,
             hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0
@@ -2758,6 +2771,11 @@ test("legacy invoice PDF exports visible Gujarati and Devanagari text with escap
       "legacy Gujarati glyph ink must be comparable to the preview: "+JSON.stringify(rasterAudit));
     assert.ok(rasterAudit.ratios.hi>0.15&&rasterAudit.ratios.hi<5,
       "legacy Devanagari glyph ink must be comparable to the preview: "+JSON.stringify(rasterAudit));
+    assert.deepEqual(rasterAudit.conjuncts.map(item=>item.text).sort(),
+      ["ક્‍ષ","ક્‌ષ","क्‍ष","क्‌ष"].sort(),
+      "the PDF raster audit must inspect all four joined Indic conjuncts");
+    assert.ok(rasterAudit.conjuncts.every(item=>item.sourceInk>4&&item.pdfInk>4),
+      "Gujarati and Devanagari ZWJ/ZWNJ conjunct glyphs must be visibly painted in the exported PDF: "+JSON.stringify(rasterAudit.conjuncts));
     const frontendDirectory=path.join(__dirname,"../../frontend");
     const pdfjsPath=path.join(frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs");
     const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);

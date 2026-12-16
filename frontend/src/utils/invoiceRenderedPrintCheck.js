@@ -2615,6 +2615,9 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             axes:cell.overflowAxes,
             columnIndex:Number(cell.columnIndex)||0,
             columnLabel:columnLabel||null,
+            estimatedLines:1,
+            actualLines:cell?.actualLines===null||cell?.actualLines===undefined
+              ?null:Number(cell.actualLines),
             textLength:Number(cell.textLength)||null
           });
         });

@@ -119,7 +119,7 @@ test("blank-table audit pinpoints an overflowing heading and the exact data row 
     ],
     rows:[{rowNumber:2,cells:[
      {columnIndex:0,columnLabel:"Customer",text:"Okay",textLength:4,overflowAxes:[]},
-     {columnIndex:1,columnLabel:"Description",text:"A long customer note",textLength:20,overflowAxes:["height"]}
+     {columnIndex:1,columnLabel:"Description",text:"A long customer note",textLength:20,actualLines:3,overflowAxes:["height"]}
     ]}]
    }
   }]
@@ -131,9 +131,61 @@ test("blank-table audit pinpoints an overflowing heading and the exact data row 
  assert.deepEqual(heading.axes,["width"]);
  assert.deepEqual(value.axes,["height"]);
  assert.equal(value.columnLabel,"Description");
+ assert.equal(value.estimatedLines,1);
+ assert.equal(value.actualLines,3);
  assert.match(value.detail,/row 2, column 2 \(“Description”\)/);
  assert.equal(warning(result,"blank-table-overflow-1-notes-grid"),undefined,
   "specific cell warnings replace a duplicate generic warning");
+});
+
+test("blank-table overflow can build and apply a safe width preview without overriding stale edits",async()=>{
+ const {buildInvoiceBlankTableColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion}=await import("./invoiceLayoutQuality.js");
+ const block={
+  id:"notes-grid",type:"blank_table",
+  tableColumns:[
+   {id:"customer",label:"Customer",width:60},
+   {id:"description",label:"Description",width:40}
+  ],
+  tableRows:[["Acme","A long customer note"]]
+ };
+ const result=audit([page(1,[],{
+  blocks:[{
+   id:"notes-grid",type:"blank_table",label:"Notes",
+   bounds:{left:10,top:20,right:200,bottom:180,width:190,height:160},
+   contentWidth:190,clientWidth:190,contentHeight:160,clientHeight:160,
+   blankTableMetrics:{
+    wrapper:{scrollWidth:190,clientWidth:190,scrollHeight:160,clientHeight:160},
+    table:{scrollWidth:190,clientWidth:190,scrollHeight:160,clientHeight:160},
+    headerCells:[
+     {columnIndex:0,text:"Customer",textLength:8,actualLines:1,overflowAxes:[]},
+     {columnIndex:1,text:"Description",textLength:11,actualLines:1,overflowAxes:[]}
+    ],
+    rows:[{rowNumber:1,cells:[
+     {columnIndex:0,columnLabel:"Customer",text:"Acme",textLength:4,actualLines:1,overflowAxes:[]},
+     {columnIndex:1,columnLabel:"Description",text:"A long customer note",textLength:20,actualLines:3,overflowAxes:["height"]}
+    ]}]
+   }
+  }]
+ })]);
+ const issue=warning(result,"blank-table-cell-overflow-1-notes-grid-row-1-column-2");
+ assert.ok(issue);
+ assert.equal(issue.columnIndex,1);
+ assert.equal(issue.columnLabel,"Description");
+ assert.equal(issue.estimatedLines,1);
+ assert.equal(issue.actualLines,3);
+ const preview=buildInvoiceBlankTableColumnOptimizationPreview(block,issue);
+ assert.ok(preview);
+ assert.equal(preview.targetColumnLabel,"Description");
+ assert.ok(preview.suggestedTargetWidth>preview.currentTargetWidth);
+ assert.equal(preview.visibleTotalAfter,100);
+ const applied=applyInvoiceLayoutOptimizationSuggestion([block],preview.suggestion);
+ assert.equal(applied.changed,true);
+ assert.equal(applied.blocks[0].tableColumns[1].width,preview.suggestedTargetWidth);
+ assert.equal(block.tableColumns[1].width,40,"the preview and apply operation leave the original design untouched");
+ const stale=[{...block,tableColumns:block.tableColumns.map((column,index)=>index===0?{...column,width:61}:column)}];
+ const rejected=applyInvoiceLayoutOptimizationSuggestion(stale,preview.suggestion);
+ assert.equal(rejected.changed,false);
+ assert.match(rejected.reason,/changed after this preview/);
 });
 
 test("item-table headings and data cells identify their exact overflowing columns and support safe fixes",async()=>{

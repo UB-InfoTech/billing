@@ -2667,7 +2667,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
     await page.emulateMedia({media:"print"});
-    const sourceLayout=await page.locator(".invoice").evaluate(invoice=>{
+    const measureSourceLayout=()=>page.locator(".invoice").evaluate(invoice=>{
       const invoiceRect=invoice.getBoundingClientRect();
       return Array.from(invoice.querySelectorAll(".invoice-script-gu, .invoice-script-hi")).map(element=>{
         const rect=element.getBoundingClientRect();
@@ -2716,6 +2716,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
         };
       });
     });
+    const sourceLayout=await measureSourceLayout();
     const invoiceBounds=await page.locator(".invoice").boundingBox();
     assert.ok(invoiceBounds&&invoiceBounds.width>0&&invoiceBounds.height>0,
       "the legacy invoice must have measurable browser bounds before its first-page print audit");
@@ -2782,8 +2783,11 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       width:currentViewport.width,
       height:sourceViewportHeight
     });
+    const expandedViewportSourceLayout=await measureSourceLayout();
+    assert.equal(expandedViewportSourceLayout.length,sourceLayout.length,
+      "expanding the audit viewport must not add or remove multilingual text runs");
     const scriptSpanLocator=page.locator(".invoice .invoice-script-gu, .invoice .invoice-script-hi");
-    assert.equal(await scriptSpanLocator.count(),sourceLayout.length,
+    assert.equal(await scriptSpanLocator.count(),expandedViewportSourceLayout.length,
       "every measured Indic text run must have a matching browser screenshot target");
     const sourceSpanScreenshots=[];
     for(let spanIndex=0;spanIndex<sourceLayout.length;spanIndex+=1){
@@ -2902,7 +2906,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     },{
       pdfBase64:pdf.toString("base64"),
       sourceSpanPngBase64:sourceSpanScreenshots,
-      sourceLayout,
+      sourceLayout:expandedViewportSourceLayout,
       invoiceWidthCss:invoiceBounds.width,
       sourcePageHeightCss:firstPageContentHeight,
       pageCount:exportedPageCount

@@ -2680,7 +2680,20 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
         };
       });
     });
-    const sourceScreenshot=await page.locator(".invoice").screenshot({animations:"disabled"});
+    const invoiceBounds=await page.locator(".invoice").boundingBox();
+    assert.ok(invoiceBounds&&invoiceBounds.width>0&&invoiceBounds.height>0,
+      "the legacy invoice must have measurable browser bounds before its first-page print audit");
+    const firstPageContentHeight=invoiceBounds.width*(297-16)/(210-16);
+    const sourcePageHeight=Math.min(invoiceBounds.height,firstPageContentHeight);
+    const sourceScreenshot=await page.screenshot({
+      clip:{
+        x:invoiceBounds.x,
+        y:invoiceBounds.y,
+        width:invoiceBounds.width,
+        height:sourcePageHeight
+      },
+      animations:"disabled"
+    });
     const scriptRuns=sourceLayout;
     assert.ok(scriptRuns.some(run=>run.language==="gu"&&run.text==="સૂતી"),
       "legacy invoice text must contain a Gujarati script run");

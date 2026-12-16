@@ -506,8 +506,11 @@ test("actual print template renders the in-session design and saved invoice rows
     "Gujarati table headings and values use the script-aware font span");
   assert.match(html,/lang="hi" class="invoice-script-hi"/,
     "Devanagari blank-table headings and values use the script-aware font span");
-  assert.match(html,/સૂતી કાપડ/);
-  assert.match(html,/ध्यान से रखें/);
+  assert.ok(html.includes(">સૂતી</span>"));
+  assert.ok(html.includes(">કાપડ</span>"));
+  assert.ok(html.includes(">ध्यान</span>"));
+  assert.ok(html.includes(">से</span>"));
+  assert.ok(html.includes(">रखें</span>"));
   assert.match(html,/height:9\.00mm/);
   assert.match(html,/data-page-header-height-estimate-mm="[0-9]+\.[0-9]{2}"/);
   assert.match(html,/1000\.00/);

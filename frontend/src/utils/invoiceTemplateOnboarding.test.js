@@ -89,3 +89,16 @@ test("template selection opens a useful field instead of the first decorative bl
   assert.ok(builder.includes("selectSingleBlock(getInvoiceTemplatePrimaryEditableBlockId(copy));"));
   assert.ok(builder.includes("Choose a complete layout for your business."));
 });
+
+test("the three setup steps are actionable by mouse, Enter and Space",()=>{
+  assert.equal((builder.match(/role="button"\\s*\\n\\s*tabIndex=\\{0\\}/g)||[]).length>=3,true);
+  assert.ok(builder.includes('aria-label="Step 1: Choose a design"'));
+  assert.ok(builder.includes('aria-label="Step 2: Place invoice details"'));
+  assert.ok(builder.includes('aria-label="Step 3: Check and save"'));
+  assert.ok(builder.includes("const activateInvoiceBuilderStep=step=>{"));
+  assert.ok(builder.includes("openTemplateLibrary();"));
+  assert.ok(builder.includes('switchMobilePanel("fields");'));
+  assert.ok(builder.includes("void openActualPrintPreview();"));
+  assert.ok(builder.includes('if(event.key!=="Enter"&&event.key!==" ")return;'));
+  assert.ok(builder.includes("event.preventDefault();"));
+});

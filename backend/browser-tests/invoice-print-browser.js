@@ -894,6 +894,130 @@ window.__purchasesMobileFixture={root};
   }
 });
 
+test("Credit Note item editing uses labelled quantity cards on phones and the full table on desktop",{
+  timeout:180000
+},async()=>{
+  const port=4179;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const fixtureToken=""+process.pid+"-"+Date.now();
+  const fixtureHtmlName="credit-note-items-mobile-"+fixtureToken+".html";
+  const fixtureJsName="__credit_note_items_mobile_"+fixtureToken+".jsx";
+  const fixtureHtmlPath=path.join(frontendDirectory,fixtureHtmlName);
+  const fixtureJsPath=path.join(frontendDirectory,"src",fixtureJsName);
+  const fixtureJs=`import React from "react";
+import {createRoot} from "react-dom/client";
+import {MemoryRouter} from "react-router-dom";
+import CreditNote from "./pages/CreditNote.jsx";
+const root=createRoot(document.getElementById("root"));
+root.render(React.createElement(MemoryRouter,{initialEntries:["/credit-notes?originalOrderId=order-1"]},React.createElement(CreditNote)));
+window.__creditNoteMobileFixture={root};
+`;
+  const fixtureHtml='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Credit Note item mobile regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
+  fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
+  const vite=spawn(process.execPath,[viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  const browser=await launchPrintBrowser();
+  const installMocks=async page=>{
+    await page.route(/\/api\/credit-notes(?:\?.*)?$/,route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({
+        creditNotes:[],pagination:{page:1,pages:1,total:0}
+      })
+    }));
+    await page.route("**/api/profile",route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({companyName:"Sample Workshop",state:"Gujarat",stateCode:24})
+    }));
+    await page.route("**/api/form-config/creditnotes.form",route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({fields:[]})
+    }));
+    await page.route("**/api/credit-notes/available/order-1**",route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({
+        order:{
+          _id:"order-1",orderNumber:"INV-2026-001",orderDate:"2026-12-10T00:00:00.000Z",
+          companyName:"Shree Fabric Traders",gstNumber:"24ABCDE1234F1Z5",State:"Gujarat",
+          invoiceTotal:1050,roundOffFinalRevenue:1050,paidAmount:0,dueAmount:1050,
+          remainingCreditTotal:1050,previouslyCreditedTotal:0,discountRate:0,taxPercentage:5
+        },
+        items:[
+          {_id:"item-1",orderName:"Premium embroidered cotton fabric with custom finishing",designNumber:"EMB-208",hsnCode:"5208",qtyUnit:"PCS",quantity:10,billedQuantity:10,availableQuantity:10,previouslyCreditedQuantity:0,unitPrice:100,shortPcs:0},
+          {_id:"item-2",orderName:"Printed textile lining material",designNumber:"LIN-104",hsnCode:"5903",qtyUnit:"MTR",quantity:0,MTR:25,billedQuantity:25,availableQuantity:25,previouslyCreditedQuantity:0,previouslyCreditedMTR:0,unitPrice:40,shortPcs:0}
+        ]
+      })
+    }));
+  };
+  try{
+    await waitForHttp(baseUrl,vite);
+    const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await installMocks(mobile);
+    await mobile.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    const cards=mobile.locator(".dynamic-table-mobile-cards");
+    await cards.locator("tbody tr").first().waitFor({state:"visible"});
+
+    for(const width of [320,360,390,430]){
+      await mobile.setViewportSize({width,height:844});
+      const layout=await mobile.evaluate(()=>({
+        documentWidth:document.documentElement.scrollWidth,
+        bodyWidth:document.body.scrollWidth,
+        wrapperWidth:document.querySelector(".dynamic-table-mobile-cards")?.getBoundingClientRect().width||0,
+        rowWidth:document.querySelector(".dynamic-table-mobile-cards tbody tr")?.getBoundingClientRect().width||0,
+        cardDisplay:getComputedStyle(document.querySelector(".dynamic-table-mobile-cards tbody")).display,
+        labels:Array.from(document.querySelectorAll(".dynamic-table-mobile-cards tbody tr:first-child td")).map(cell=>cell.dataset.label||"")
+      }));
+      assert.ok(layout.documentWidth<=width+1,
+        "Credit Note editing must not cause horizontal page overflow at "+width+"px: "+JSON.stringify(layout));
+      assert.ok(layout.bodyWidth<=width+1,
+        "Credit Note body must fit the phone at "+width+"px: "+JSON.stringify(layout));
+      assert.ok(layout.wrapperWidth>0&&layout.wrapperWidth<=width+1,
+        "Credit Note item cards must use the available phone width at "+width+"px");
+      assert.ok(layout.rowWidth>0&&layout.rowWidth<=layout.wrapperWidth+1,
+        "each credit item must fit its card at "+width+"px");
+      assert.equal(layout.cardDisplay,"grid","creditable items must become real grid cards on phones");
+      assert.ok(["Item","Credit Qty","Available","Tax","Total"].every(label=>layout.labels.includes(label)),
+        "mobile cards keep the item identity, editable credit quantity and tax totals labelled");
+    }
+
+    const quantityInput=mobile.locator(".dynamic-table-mobile-cards tbody tr").first().locator("td[data-label='Credit Qty'] input");
+    await quantityInput.fill("2");
+    await assert.doesNotReject(async()=>quantityInput.evaluate(input=>{
+      if(input.value!=="2")throw new Error("the mobile credit quantity control did not retain the entered value");
+    }));
+    assert.match(await mobile.locator(".dynamic-table-mobile-cards tbody tr").first().innerText(),/₹210\.00/,
+      "the card still recalculates the credit line total after editing quantity");
+    await mobile.close();
+
+    const desktop=await browser.newPage({viewport:{width:1280,height:900}});
+    await installMocks(desktop);
+    await desktop.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    await desktop.locator(".dynamic-table-mobile-cards tbody tr").first().waitFor({state:"visible"});
+    const desktopLayout=await desktop.evaluate(()=>({
+      pageWidth:document.documentElement.scrollWidth,
+      wrapperWidth:document.querySelector(".dynamic-table-mobile-cards")?.getBoundingClientRect().width||0,
+      tableDisplay:getComputedStyle(document.querySelector(".dynamic-table-mobile-cards table")).display,
+      headerDisplay:getComputedStyle(document.querySelector(".dynamic-table-mobile-cards thead")).display
+    }));
+    assert.ok(desktopLayout.pageWidth<=1281,"desktop Credit Note page must not overflow");
+    assert.equal(desktopLayout.tableDisplay,"table","desktop users keep the full credit item table");
+    assert.notEqual(desktopLayout.headerDisplay,"none","desktop keeps the table column headings");
+    await desktop.close();
+  }finally{
+    await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+    fs.unlinkSync(fixtureJsPath);
+    fs.unlinkSync(fixtureHtmlPath);
+  }
+});
+
 test("Chromium print output matches invoice page geometry across supported paper sizes and orientations",{
   timeout:180000
 },async()=>{

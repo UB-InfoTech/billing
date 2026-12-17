@@ -6,6 +6,7 @@ const {
   buildMongoBillableQuantityExpression,
   buildMongoLineRevenueExpression
 } = require("../utils/orderLineFinancials");
+const {getInvoiceItemCellValue}=require("../utils/invoiceDesignPagination");
 
 test("piece-based items deduct short pieces without going negative", () => {
   assert.equal(getBillableQuantity({
@@ -89,4 +90,12 @@ test("Mongo line revenue expression rounds each product line before aggregation"
       2
     ]
   });
+});
+
+
+test("invoice pagination displays the same rounded unit rate and line amount",()=>{
+  const item={qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:1.005};
+  assert.equal(getInvoiceItemCellValue(item,{key:"unitPrice"}),"1.01");
+  assert.equal(getInvoiceItemCellValue(item,{key:"amount"}),"1.01");
+  assert.equal(getInvoiceItemCellValue(item,{key:"taxable"},0),"1.01");
 });

@@ -40,6 +40,7 @@ test("intra-state invoices print CGST and SGST while inter-state invoices print 
     isInterStateSupply:false,
     orderTax:9,
     orderTaxAmount:18,
+    orderSgstTaxAmount:18,
     orderIgstTax:0,
     orderIgstTaxAmount:0,
     invoiceConfig:baseConfig

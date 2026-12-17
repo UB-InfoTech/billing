@@ -3,10 +3,25 @@ function round2(v){return Math.round((Number(v||0)+Number.EPSILON)*100)/100;}
 const {getInvoiceRevenue}=require("../../utils/syncClientData");
 const {buildInvoiceLineFinancials}=require("../../utils/orderLineFinancials");
 
+function ewaybillText(value,label,maxLength,{required=false}={}){
+  const text=String(value??"").trim();
+  if(required&&!text)throw new Error(label+" is required for E-Way Bill generation.");
+  if(text.length>maxLength)throw new Error(label+" cannot exceed "+maxLength+" characters for an E-Way Bill.");
+  return text;
+}
+
 function buildEwaybillPayload(order,body,profile){
   if(!profile?.gstin)throw new Error("Company GSTIN is required for E-Way Bill.");
-  if(!order?.gstNumber)throw new Error("Customer GSTIN is required for E-Way Bill.");
   if(!order?.orderNumber&&!order?.challanNumber)throw new Error("Invoice or challan number is required.");
+  const customerGstin=String(order.gstNumber||"").trim().toUpperCase()||"URP";
+  const docNo=ewaybillText(order.orderNumber||order.challanNumber,"Invoice or challan number",16,{required:true});
+  const fromTrdName=ewaybillText(profile.companyName||profile.legalName,"Company name",100);
+  const toTrdName=ewaybillText(order.companyName,"Customer name",100);
+  const fromAddr1=ewaybillText(profile.companyAddress,"Company address",120);
+  const fromAddr2=ewaybillText(profile.addressLine2,"Company address line 2",120);
+  const toAddr1=ewaybillText(order.Address,"Customer address",120);
+  const fromPlace=ewaybillText(profile.city||profile.district||profile.state,"Company city / place",50);
+  const toPlace=ewaybillText(order.City,"Customer city / place",50);
   const docDate=new Date(order.orderDate||new Date());
   const formatDate=d=>{const x=new Date(d);return String(x.getUTCDate()).padStart(2,"0")+"/"+String(x.getUTCMonth()+1).padStart(2,"0")+"/"+x.getUTCFullYear();};
   const taxRate=Number(order.taxPercentage||0);
@@ -22,15 +37,25 @@ function buildEwaybillPayload(order,body,profile){
   const lineFinancials=buildInvoiceLineFinancials(order.subOrders||[],discountRate,lineOptions);
   const taxableTotal=lineFinancials.lines.length?lineFinancials.taxableTotal:round2(order.totalCost||0);
 
+  if(lineFinancials.lines.length>250){
+    throw new Error("An E-Way Bill can contain no more than 250 invoice items.");
+  }
   const itemList=lineFinancials.lines.map(line=>{
     const sub=line.item||{};
     const qtyUnit=String(sub.qtyUnit||"PCS").toUpperCase();
     const quantity=round2(line.billableQuantity);
+    if(quantity<=0)return null;
+    const hsnCode=Number(sub.hsnCode||0);
+    if(!Number.isInteger(hsnCode)||hsnCode<=0||hsnCode>99999999){
+      throw new Error("Add a valid HSN code to every billable item before generating the E-Way Bill.");
+    }
+    const productName=ewaybillText(sub.orderName||sub.designNumber||"Item","Item name",100,{required:true});
+    const productDesc=ewaybillText(sub.designNumber||sub.orderName,"Item description",100);
     const itemTaxRate=taxRate;
     return{
-      productName:String(sub.orderName||sub.designNumber||"Item"),
-      productDesc:String(sub.designNumber||sub.orderName||""),
-      hsnCode:Number(sub.hsnCode||0),
+      productName,
+      productDesc,
+      hsnCode,
       quantity,
       qtyUnit:qtyUnit==="MTR"?"MTR":qtyUnit==="PCS"?"NOS":qtyUnit,
       cgstRate:sameState?round2(itemTaxRate/2):0,
@@ -40,7 +65,11 @@ function buildEwaybillPayload(order,body,profile){
       cessNonadvol:0,
       taxableAmount:line.taxableAmount
     };
-  }).filter(x=>x.quantity>0);
+  }).filter(Boolean);
+  const itemTaxableTotal=round2(itemList.reduce((sum,item)=>sum+Number(item.taxableAmount||0),0));
+  if(Math.abs(itemTaxableTotal-taxableTotal)>0.01){
+    throw new Error("At least one invoice item has a quantity too small to report on an E-Way Bill. Review the item quantities before generating.");
+  }
 
   const cgstValue=sameState?round2(taxableTotal*taxRate/200):0;
   const sgstValue=cgstValue;
@@ -51,19 +80,20 @@ function buildEwaybillPayload(order,body,profile){
     subSupplyType:String(body.subSupplyType||"1"),
     subSupplyDesc:String(body.subSupplyDesc||""),
     docType:String(body.docType||"INV"),
-    docNo:String(order.orderNumber||order.challanNumber||""),
+    docNo,
     docDate:formatDate(docDate),
     fromGstin:String(profile.gstin),
-    fromTrdName:String(profile.companyName||""),
-    fromAddr1:String(profile.companyAddress||""),
-    fromPlace:String(profile.companyAddress||""),
+    fromTrdName,
+    fromAddr1,
+    fromAddr2,
+    fromPlace,
     fromPincode:Number(profile.pinCode||0),
     actFromStateCode:Number(profile.stateCode||0),
     fromStateCode:Number(profile.stateCode||0),
-    toGstin:String(order.gstNumber),
-    toTrdName:String(order.companyName||""),
-    toAddr1:String(order.Address||""),
-    toPlace:String(order.City||""),
+    toGstin:customerGstin,
+    toTrdName,
+    toAddr1,
+    toPlace,
     toPincode:Number(order.pinCode||0),
     actToStateCode:Number(order.stateCode||0),
     toStateCode:Number(order.stateCode||0),

@@ -7,6 +7,7 @@ test("intra-state GST is split evenly between CGST and SGST",()=>{
     isInterStateSupply:false,
     orderTax:9,
     orderTaxAmount:90,
+    orderSgstTaxAmount:90,
     orderIgstTax:0,
     orderIgstTaxAmount:0
   });
@@ -17,6 +18,7 @@ test("inter-state GST is charged only as IGST, never CGST plus SGST",()=>{
     isInterStateSupply:true,
     orderTax:0,
     orderTaxAmount:0,
+    orderSgstTaxAmount:0,
     orderIgstTax:18,
     orderIgstTaxAmount:180
   });
@@ -27,6 +29,7 @@ test("zero-rated inter-state invoices retain their supply type",()=>{
     isInterStateSupply:true,
     orderTax:0,
     orderTaxAmount:0,
+    orderSgstTaxAmount:0,
     orderIgstTax:0,
     orderIgstTaxAmount:0
   });
@@ -49,4 +52,12 @@ test("legacy invoices detect interstate supply from state names when state codes
   assert.equal(result.isInterStateSupply,true);
   assert.equal(result.orderTaxAmount,0);
   assert.equal(result.orderIgstTaxAmount,180);
+});
+
+
+test("intra-state GST odd paise are allocated without changing the total",()=>{
+  const result=getInvoiceTaxBreakdown({stateCode:"24",taxPercentage:18,taxAmount:100.01},{stateCode:"24"});
+  assert.equal(result.orderTaxAmount,50.01);
+  assert.equal(result.orderSgstTaxAmount,50);
+  assert.equal(result.orderTaxAmount+result.orderSgstTaxAmount,100.01);
 });

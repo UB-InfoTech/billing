@@ -64,7 +64,7 @@ test("intra-state GST odd paise are allocated without changing the total",()=>{
 
 
 test("state-name comparison ignores repeated internal whitespace",()=>{
-  const result=getInvoiceTaxBreakdown({State:"Guja   rat",taxPercentage:18,taxAmount:180},{state:"Gujarat"});
+  const result=getInvoiceTaxBreakdown({State:"Uttar    Pradesh",taxPercentage:18,taxAmount:180},{state:"Uttar Pradesh"});
   assert.equal(result.isInterStateSupply,false);
   assert.equal(result.orderTaxAmount,90);
   assert.equal(result.orderIgstTaxAmount,0);

@@ -75,24 +75,11 @@ export default function Suppliers(){
  useEffect(()=>{
   const id=searchParams.get("openSupplier");
   if(!id)return;
-  let active=true;
-  axios.get(API+"/api/suppliers/"+encodeURIComponent(id),auth())
-   .then(response=>{
-    if(!active)return;
-    setViewingSupplier(response.data);
-    const params=new URLSearchParams(searchParams);
-    params.delete("openSupplier");
-    setSearchParams(params,{replace:true});
-   })
-   .catch(loadError=>{
-    if(!active)return;
-    setError(loadError.response?.data?.message||"Supplier details could not be opened.");
-    const params=new URLSearchParams(searchParams);
-    params.delete("openSupplier");
-    setSearchParams(params,{replace:true});
-   });
-  return()=>{active=false;};
- },[searchParams,setSearchParams]);
+  const params=new URLSearchParams(searchParams);
+  params.delete("openSupplier");
+  setSearchParams(params,{replace:true});
+  openSupplier(id);
+ },[searchParams,setSearchParams,openSupplier]);
 
  const startNew=useCallback(()=>{
   setEditingId("");setForm({...EMPTY,contact:{...EMPTY.contact}});

@@ -90,3 +90,21 @@ test("does not bill negative quantity after short pieces are deducted", () => {
   assert.equal(result.dueAmount, 0);
   assert.equal(result.roundOffFinalRevenue, 0);
 });
+
+
+test("rounds every invoice line before calculating the subtotal",()=>{
+  const line={qtyUnit:"MTR",MTR:1.234,shortPcs:0,unitPrice:12.34};
+  const result=calculate({
+    subOrders:[line,line,line],
+    discountRate:0,
+    taxPercentage:0,
+    payments:[]
+  });
+
+  // Each displayed line is ₹15.23, so the subtotal must be the sum of
+  // those rounded amounts, not the rounded sum of hidden fractions.
+  assert.equal(result.totalCost,45.69);
+  assert.equal(result.finalRevenue,45.69);
+  assert.equal(result.roundOffFinalRevenue,46);
+  assert.equal(result.dueAmount,46);
+});

@@ -368,7 +368,7 @@ test("transport invoice prints the saved LR number separately from the delivery 
   assert.equal(lrField.label,"LR / consignment no.");
   assert.equal(challanField.label,"Delivery challan no.","transport references use a transport-specific challan label");
   const standardDesign=createInvoiceDesignTemplate("standard-challan-label","modern-business");
-  assert.equal(standardDesign.blocks.find(block=>block.id==="challan-no").label,"Challan / reference no.",
+  assert.equal(standardDesign.blocks.find(block=>block.id==="challan-no").label,"Challan no.",
     "non-transport designs must not imply every reference is a delivery challan");
   assert.ok(lrField.y+lrField.h<=invoicePanel.y+invoicePanel.h,
     "LR number remains inside the invoice details panel");

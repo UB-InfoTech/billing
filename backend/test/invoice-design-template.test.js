@@ -29,7 +29,7 @@ const locals={
   orderNumber:"INV-001",createdAt:"18/11/2026",dueDate:"25/11/2026",orderLrNo:"LR-01",paymentTerm:7,ewayBillNo:"N/A",
   subOrders:[{orderName:"Sample product",designNumber:"D-01",hsnCode:"5208",quantity:2,qtyUnit:"PCS",unitPrice:100,shortPcs:0}],
   orderPaidAmount:50,orderTotalCost:200,orderSubTotal:200,orderDisRate:0,orderDiscountAmount:0,orderTax:9,
-  orderTaxAmount:9,orderIgstTax:0,orderIgstTaxAmount:0,orderFinalRevenue:236,orderFinalRevenueRoundOff:0,
+  orderTaxAmount:9,orderSgstTaxAmount:9,orderIgstTax:0,orderIgstTaxAmount:0,orderFinalRevenue:236,orderFinalRevenueRoundOff:0,
   orderFinalRevenueAfterRoundOff:236,orderFinalRevenueInWords:"Two hundred thirty six only",paymentStatus:"Partial",
   dueAmount:186,creditAppliedAmount:0,payments:[]
 };

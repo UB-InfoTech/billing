@@ -91,10 +91,14 @@ test("template selection opens a useful field instead of the first decorative bl
 });
 
 test("the three setup steps are actionable by mouse, Enter and Space",()=>{
-  assert.equal((builder.match(/role="button"\\s*\\n\\s*tabIndex=\\{0\\}/g)||[]).length>=3,true);
-  assert.ok(builder.includes('aria-label="Step 1: Choose a design"'));
-  assert.ok(builder.includes('aria-label="Step 2: Place invoice details"'));
-  assert.ok(builder.includes('aria-label="Step 3: Check and save"'));
+  const start=builder.indexOf('<nav className="invoice-builder-steps"');
+  const end=builder.indexOf("</nav>",start);
+  const steps=builder.slice(start,end);
+  assert.equal((steps.match(/role="button"/g)||[]).length,3);
+  assert.equal((steps.match(/tabIndex=\{0\}/g)||[]).length,3);
+  assert.ok(steps.includes('aria-label="Step 1: Choose a design"'));
+  assert.ok(steps.includes('aria-label="Step 2: Place invoice details"'));
+  assert.ok(steps.includes('aria-label="Step 3: Check and save"'));
   assert.ok(builder.includes("const activateInvoiceBuilderStep=step=>{"));
   assert.ok(builder.includes("openTemplateLibrary();"));
   assert.ok(builder.includes('switchMobilePanel("fields");'));

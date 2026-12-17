@@ -64,6 +64,40 @@ test("intra-state invoices print CGST and SGST while inter-state invoices print 
   assert.match(interStateHtml,/rowspan="4" class="bank"/);
 });
 
+test("custom invoice designs show only the applicable GST field blocks",async()=>{
+  const design={
+    id:"tax-field-design",name:"Tax field check",pageSize:"A4",orientation:"portrait",
+    blocks:["cgst","sgst","igst"].map((key,index)=>({
+      id:"tax-"+key,type:"field",fieldKey:key,label:key.toUpperCase(),
+      x:5+index*20,y:85,w:15,h:3,fontSize:9,bold:false,italic:false,
+      fontFamily:"Arial",align:"left",lineHeight:1.2,letterSpacing:0,
+      textDecoration:"none",textTransform:"none",color:"#172335",
+      backgroundColor:"transparent",borderColor:"#d8e0e9",borderWidth:0,
+      borderRadius:0,padding:0,opacity:1,visible:true,showLabel:true,verticalAlign:"top"
+    }))
+  };
+  const render=async(tax)=>ejs.renderFile(templatePath,{
+    ...locals,
+    ...tax,
+    invoiceConfig:{...baseConfig,design:{enabled:true,activeTemplateId:design.id,templates:[design]}},
+    invoicePages:[{pageNumber:1,totalPages:1,firstItemNumber:1,lastItemNumber:1,rows:[],blocks:design.blocks}]
+  });
+
+  const interStateHtml=await render({
+    isInterStateSupply:true,orderTax:0,orderTaxAmount:0,orderIgstTax:18,orderIgstTaxAmount:36
+  });
+  assert.doesNotMatch(interStateHtml,/class="field-label">CGST:/);
+  assert.doesNotMatch(interStateHtml,/class="field-label">SGST:/);
+  assert.match(interStateHtml,/class="field-label">IGST:/);
+
+  const intraStateHtml=await render({
+    isInterStateSupply:false,orderTax:9,orderTaxAmount:18,orderIgstTax:0,orderIgstTaxAmount:0
+  });
+  assert.match(intraStateHtml,/class="field-label">CGST:/);
+  assert.match(intraStateHtml,/class="field-label">SGST:/);
+  assert.doesNotMatch(intraStateHtml,/class="field-label">IGST:/);
+});
+
 test("legacy invoice print still renders from the existing print settings",async()=>{
   const html=await ejs.renderFile(templatePath,{...locals,invoiceConfig:baseConfig});
   assert.match(html,/Sample Business/);

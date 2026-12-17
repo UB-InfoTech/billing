@@ -1549,7 +1549,7 @@ function Order2() {
             @media print{body{padding:0}}
             </style></head><body><div class="wrap"><div class="head">
             <div><h2>${esc(profile.companyName || "Company")}</h2><div>${esc(profile.companyAddress || "")}</div><div>GSTIN: ${esc(profile.gstin || "")}</div></div>
-            <div><h2>INVOICE</h2><div>Invoice: <b>${esc(order.orderNumber)}</b></div><div>Date: ${new Date(order.orderDate).toLocaleDateString("en-IN")}</div></div>
+            <div><h2>INVOICE</h2><div>Invoice: <b>${esc(order.orderNumber)}</b></div><div>Date: ${new Date(order.orderDate).toLocaleDateString("en-IN")}</div><div>LR / Consignment No.: <b>${esc(order.lrNo||"")}</b></div><div>Delivery Challan: <b>${esc(order.challanNumber||"")}</b></div></div>
             </div><p><b>Bill To:</b> ${esc(order.companyName || "Customer")}</p><p>${esc(order.Address || "")}</p>
             <table><thead><tr><th>#</th><th>Item</th><th>Design</th><th>HSN</th><th>Entered Qty</th><th>Short</th><th>Billable Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows || '<tr><td colspan="9">No items</td></tr>'}</tbody></table>
             <div class="right" style="margin-top:18px"><div class="totals">

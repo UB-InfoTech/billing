@@ -70,7 +70,7 @@ export default function Deals(){
  const [message,setMessage]=useState("");
  const [search,setSearch]=useState("");
  const [statusFilter,setStatusFilter]=useState("open");
- const [view,setView]=useState("board");
+ const [view,setView]=useState(()=>typeof window!=="undefined"&&window.innerWidth<=700?"list":"board");
  const [composerOpen,setComposerOpen]=useState(false);
  const [editingId,setEditingId]=useState("");
  const [draft,setDraft]=useState(emptyDraft());
@@ -493,11 +493,11 @@ export default function Deals(){
         const attention=attentionState(deal);
         return <button type="button" className="deals-list-row" key={deal._id} onClick={()=>openEditDeal(deal)}>
          <span><strong>{deal.title}</strong><small>{deal.source||"Source not recorded"}</small></span>
-         <span>{dealCustomer(deal)}</span>
-         <span><i className="deals-stage-dot"></i>{stage?.label||deal.stageKey}</span>
-         <strong>{money(deal.value)}</strong>
-         <span className={attention==="overdue"?"text-danger":attention==="today"?"text-warning":""}>{deal.nextAction||"No next step"}{deal.nextActionAt&&<small>{formatDate(deal.nextActionAt)}</small>}</span>
-         <span>{formatDate(deal.expectedCloseDate)}</span>
+         <span><small className="deals-list-label">Customer</small>{dealCustomer(deal)}</span>
+         <span><small className="deals-list-label">Stage</small><span><i className="deals-stage-dot"></i>{stage?.label||deal.stageKey}</span></span>
+         <strong><small className="deals-list-label">Value</small>{money(deal.value)}</strong>
+         <span className={attention==="overdue"?"text-danger":attention==="today"?"text-warning":""}><small className="deals-list-label">Next step</small>{deal.nextAction||"No next step"}{deal.nextActionAt&&<small>{formatDate(deal.nextActionAt)}</small>}</span>
+         <span><small className="deals-list-label">Expected close</small>{formatDate(deal.expectedCloseDate)}</span>
         </button>;
        })}
       </div>

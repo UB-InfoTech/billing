@@ -178,7 +178,11 @@ export const EWAY_BILL_FIELDS=[
  {key:"subSupplyType",label:"Sub Supply Type",fieldType:"select",width:4,section:"compliance",required:true,order:1,system:true,options:[
    {value:"1",label:"Supply"},{value:"2",label:"Import"},{value:"3",label:"Export"},{value:"4",label:"Job Work"},{value:"5",label:"For Own Use"},{value:"6",label:"Job Work Returns"},{value:"7",label:"Sales Return"},{value:"8",label:"Others"}
  ]},
- {key:"transactionType",label:"Transaction Type",fieldType:"select",width:4,section:"compliance",required:true,order:2,system:true,options:[
+ {key:"subSupplyDesc",label:"Other sub-supply description",fieldType:"text",width:6,section:"compliance",order:1.5,system:true,locked:true,helpText:"Required when Sub Supply Type is Others. Maximum 20 characters.",showMatchMode:"any",conditions:[
+   {action:"show",fieldKey:"subSupplyType",operator:"equals",value:"8"},
+   {action:"require",fieldKey:"subSupplyType",operator:"equals",value:"8"}
+ ]},
+ {key:"transactionType",label:"Transaction Type",fieldType:"select",width:4,section:"compliance",required:true,order:2,system:true,locked:true,options:[
    {value:"1",label:"Regular"},{value:"2",label:"Bill To - Ship To"},{value:"3",label:"Bill From - Dispatch From"},{value:"4",label:"Combination"}
  ]},
  {key:"transporterName",label:"Transporter Name",fieldType:"text",width:3,section:"transport",order:3},

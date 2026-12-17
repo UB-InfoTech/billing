@@ -151,6 +151,15 @@
 .sp-source-table td strong{font-weight:700}
 .sp-rate-pill{display:inline-block;min-width:48px;padding:4px 7px;border-radius:6px;background:#f0f6fa;color:#426f91;text-align:center;font-size:.72rem;font-weight:700}
 .sp-value-cell{color:#2e536f!important;font-weight:720}
+.sp-source-cards{display:none}
+.sp-source-card{min-width:0;padding:12px;border:1px solid #e8edf2;border-radius:10px;background:#fff}
+.sp-source-card>header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:9px;border-bottom:1px solid #edf1f5}
+.sp-source-card>header strong{min-width:0;color:#304860;font-size:.84rem;font-weight:750;overflow-wrap:anywhere}
+.sp-source-card .sp-rate-pill{flex:0 0 auto}
+.sp-source-card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin:10px 0 0}
+.sp-source-card dl>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.sp-source-card dt{color:#7b8b9a;font-size:.68rem;font-weight:600}
+.sp-source-card dd{margin:0;color:#405a72;font-size:.86rem;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .sp-followup-rate{padding:13px 14px;border:1px solid #e8eef3;border-radius:10px;background:#f9fbfc}
 .sp-followup-rate>div:first-child{display:flex;align-items:baseline;gap:9px}
 .sp-followup-rate>div:first-child strong{color:#2b506f;font-size:1.75rem;font-weight:800;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
@@ -226,7 +235,8 @@
  .sp-chart-summary{gap:13px}
  .sp-chart-cycle{width:100%;margin-left:0}
  .sp-stage-list{gap:14px}
- .sp-source-table{min-width:590px}
+ .sp-table-wrap{display:none}
+ .sp-source-cards{display:grid;gap:9px}
  .sp-first-use{align-items:flex-start;flex-wrap:wrap;padding:14px}
  .sp-first-use>div:nth-child(2){flex:1 1 calc(100% - 60px)}
  .sp-first-use .btn{width:100%}

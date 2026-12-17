@@ -29,6 +29,10 @@ function buildEwaybillPayload(order,body,profile){
   if(!order?.orderNumber&&!order?.challanNumber)throw new Error("Invoice or challan number is required.");
   const customerGstin=String(order.gstNumber||"").trim().toUpperCase()||"URP";
   const docNo=ewaybillText(order.orderNumber||order.challanNumber,"Invoice or challan number",16,{required:true});
+  const docType=String(body.docType||(String(order.orderNumber||"").trim()?"INV":"CHL")).trim().toUpperCase();
+  if(!new Set(["INV","CHL","BIL","BOE","OTH"]).has(docType)){
+    throw new Error("Choose a valid document type for E-Way Bill generation.");
+  }
   const fromTrdName=ewaybillText(profile.companyName||profile.legalName,"Company name",100);
   const toTrdName=ewaybillText(order.companyName,"Customer name",100);
   const transactionType=String(body.transactionType||"1");
@@ -123,7 +127,7 @@ function buildEwaybillPayload(order,body,profile){
     supplyType:body.supplyType||"O",
     subSupplyType:String(body.subSupplyType||"1"),
     subSupplyDesc:String(body.subSupplyDesc||""),
-    docType:String(body.docType||"INV"),
+    docType,
     docNo,
     docDate:formatDate(docDate),
     fromGstin:String(profile.gstin),

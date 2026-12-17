@@ -144,12 +144,16 @@ export default function EWayBillForm({orderId,customizeOnly=false,onClose}){
                   const state=getFieldState(field,formData);
                   if(!state.visible)return null;
                   const roadVehicleRequired=field.key==="vehicleNo"&&String(formData.transMode)==="1";
+                  const shipOdcVehicleRequired=field.key==="vehicleNo"&&String(formData.transMode)==="4"&&String(formData.vehicleType)==="O";
                   const transportDocumentRequired=field.key==="transDocNo"&&["2","3","4","6"].includes(String(formData.transMode));
+                  const vehicleRequired=roadVehicleRequired||shipOdcVehicleRequired;
                   const fieldHelp=roadVehicleRequired
                     ?"Required for road transport. Enter 7 to 15 characters."
-                    :transportDocumentRequired
-                      ?"Required for rail, air, ship and metro rail transport."
-                      :field.helpText;
+                    :shipOdcVehicleRequired
+                      ?"Required when Ship mode uses an ODC vehicle. Enter 7 to 15 characters."
+                      :transportDocumentRequired
+                        ?"Required for rail, air, ship and metro rail transport."
+                        :field.helpText;
                   return (
                     <div className={`col-md-${Math.min(12,Math.max(1,Number(field.width)||6))}`} key={field.key}>
                       <ConfiguredField
@@ -164,7 +168,7 @@ export default function EWayBillForm({orderId,customizeOnly=false,onClose}){
                         lookupRecords={field.dataSource?.resource?linkedRecords[field.dataSource.resource]||[]:[]}
                         onLookupSearch={searchLinkedRecords}
                         options={field.options||[]}
-                        required={state.required||roadVehicleRequired||transportDocumentRequired}
+                        required={state.required||vehicleRequired||transportDocumentRequired}
                         readOnly={state.readOnly}
                         disabled={state.disabled}
                         help={fieldHelp}

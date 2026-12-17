@@ -260,6 +260,27 @@ window.__invoiceBuilderMobileFixture={root};
     await page.waitForSelector(".invoice-builder-overlay");
     await page.waitForFunction(()=>Boolean(document.querySelector(".invoice-builder-mobile-tabs")));
 
+    await page.getByRole("button",{name:"Step 1: Choose a design"}).click();
+    const templateDialog=page.getByRole("dialog",{name:"Professional invoice templates"});
+    await templateDialog.waitFor({state:"visible"});
+    await templateDialog.getByRole("button",{name:/Use this design/}).click();
+    await templateDialog.waitFor({state:"hidden"});
+    const selectedPanel=await page.locator(".invoice-builder-mobile-tabs button[aria-pressed='true']").innerText();
+    assert.equal(selectedPanel,"Page",
+      "choosing a template on a phone must return to the invoice canvas, not leave the user in Add");
+    const canvasVisible=await page.locator(".invoice-builder-center").evaluate(element=>{
+      const rect=element.getBoundingClientRect();
+      return getComputedStyle(element).display!=="none"&&rect.width>0&&rect.height>0;
+    });
+    assert.equal(canvasVisible,true,"the selected invoice page must be visible after template selection");
+    await page.getByRole("button",{name:"Step 2: Place invoice details"}).click();
+    await page.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="Search invoice details");
+    assert.equal(
+      await page.locator(".invoice-builder-mobile-tabs button[aria-pressed='true']").innerText(),
+      "Add",
+      "the second setup step must switch to the Add panel"
+    );
+
     const sizes=[
       {width:320,height:740},
       {width:360,height:800},

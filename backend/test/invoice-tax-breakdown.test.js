@@ -59,5 +59,5 @@ test("intra-state GST odd paise are allocated without changing the total",()=>{
   const result=getInvoiceTaxBreakdown({stateCode:"24",taxPercentage:18,taxAmount:100.01},{stateCode:"24"});
   assert.equal(result.orderTaxAmount,50.01);
   assert.equal(result.orderSgstTaxAmount,50);
-  assert.equal(result.orderTaxAmount+result.orderSgstTaxAmount,100.01);
+  assert.equal(Math.round((result.orderTaxAmount+result.orderSgstTaxAmount+Number.EPSILON)*100)/100,100.01);
 });

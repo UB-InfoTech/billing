@@ -185,7 +185,7 @@ const mergeConfiguredEwaybillFields=savedFields=>{
       fieldType:defaultField.fieldType,
       options:defaultField.options||[],
       required:Boolean(defaultField.required),
-      visible:true,
+      visible:defaultField.system||defaultField.locked?true:saved.visible!==false,
       conditions:defaultField.system||defaultField.locked
         ?(Array.isArray(defaultField.conditions)?defaultField.conditions:[])
         :(Array.isArray(saved.conditions)?saved.conditions:defaultField.conditions||[]),

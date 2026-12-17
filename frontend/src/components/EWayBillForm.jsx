@@ -35,11 +35,27 @@ export default function EWayBillForm({orderId,customizeOnly=false,onClose}){
   },[customizeOnly]);
 
   const configuredFields=fields||EWAY_BILL_FIELDS;
-  const statutoryTransportOptions=EWAY_BILL_FIELDS.find(field=>field.key==="transMode")?.options||[];
-  const eventFields=useMemo(()=>configuredFields.map(field=>field.key==="transMode"
-    ?{...field,options:statutoryTransportOptions,system:true,locked:true}
-    :field
-  ),[configuredFields,statutoryTransportOptions]);
+  const statutoryFields=useMemo(
+    ()=>new Map(EWAY_BILL_FIELDS.filter(field=>field.system||field.locked).map(field=>[field.key,field])),
+    []
+  );
+  const eventFields=useMemo(()=>configuredFields.map(field=>{
+    const statutory=statutoryFields.get(field.key);
+    if(!statutory)return field;
+    return {
+      ...field,
+      visible:true,
+      system:true,
+      locked:true,
+      fieldType:statutory.fieldType,
+      options:statutory.options||field.options||[],
+      required:Boolean(statutory.required),
+      conditions:Array.isArray(statutory.conditions)?statutory.conditions:[],
+      showMatchMode:statutory.showMatchMode||"all",
+      formula:"",
+      dataSource:{type:"none"}
+    };
+  }),[configuredFields,statutoryFields]);
   const linkedResources=useMemo(
     ()=>Array.from(new Set(eventFields.map(field=>field.dataSource?.resource).filter(Boolean))),
     [eventFields]

@@ -28,7 +28,7 @@ test("server accepts valid E-Way Bill statutory values and normalizes distance",
   const result=normalizeEwaybillValues({
     supplyType:"O",
     subSupplyType:1,
-    transactionType:"4",
+    transactionType:"1",
     transMode:3,
     transDocNo:"awb-12345",
     vehicleType:"R",
@@ -36,7 +36,7 @@ test("server accepts valid E-Way Bill statutory values and normalizes distance",
   });
   assert.equal(result.supplyType,"O");
   assert.equal(result.subSupplyType,"1");
-  assert.equal(result.transactionType,"4");
+  assert.equal(result.transactionType,"1");
   assert.equal(result.transMode,"3");
   assert.equal(result.transDocNo,"AWB-12345");
   assert.equal(result.vehicleType,"R");

@@ -101,3 +101,62 @@ test("rail, air, ship and metro rail require a transport document number",()=>{
     assert.equal(normalizeEwaybillValues({...base,transDocNo:"DOC-12345"}).transDocNo,"DOC-12345");
   }
 });
+
+
+test("Bill To - Ship To requires and normalizes the actual destination",()=>{
+  const base={supplyType:"O",subSupplyType:"1",transactionType:"2",transMode:"5",vehicleType:"R",transDistance:125};
+  assert.throws(()=>normalizeEwaybillValues(base),/Ship-to address is required/i);
+  const result=normalizeEwaybillValues({
+    ...base,
+    shipToAddress:"  Plot 21, Industrial Estate  ",
+    shipToAddressLine2:" Near Ring Road ",
+    shipToCity:" Ahmedabad ",
+    shipToPinCode:"380015",
+    shipToStateCode:" 24 "
+  });
+  assert.equal(result.shipToAddress,"Plot 21, Industrial Estate");
+  assert.equal(result.shipToAddressLine2,"Near Ring Road");
+  assert.equal(result.shipToCity,"Ahmedabad");
+  assert.equal(result.shipToPinCode,"380015");
+  assert.equal(result.shipToStateCode,"24");
+});
+
+test("Bill From - Dispatch From requires and normalizes the physical dispatch location",()=>{
+  const base={supplyType:"O",subSupplyType:"1",transactionType:"3",transMode:"5",vehicleType:"R",transDistance:80};
+  assert.throws(()=>normalizeEwaybillValues(base),/Dispatch-from address is required/i);
+  const result=normalizeEwaybillValues({
+    ...base,
+    dispatchFromAddress:"  Warehouse 4, GIDC ",
+    dispatchFromAddressLine2:" Phase 2 ",
+    dispatchFromCity:" Vapi ",
+    dispatchFromPinCode:"396195",
+    dispatchFromStateCode:" 24 "
+  });
+  assert.equal(result.dispatchFromAddress,"Warehouse 4, GIDC");
+  assert.equal(result.dispatchFromAddressLine2,"Phase 2");
+  assert.equal(result.dispatchFromCity,"Vapi");
+  assert.equal(result.dispatchFromPinCode,"396195");
+  assert.equal(result.dispatchFromStateCode,"24");
+});
+
+test("Combination transaction requires both Ship-to and Dispatch-from locations",()=>{
+  const base={supplyType:"O",subSupplyType:"1",transactionType:"4",transMode:"5",vehicleType:"R",transDistance:125};
+  assert.throws(()=>normalizeEwaybillValues(base),/Dispatch-from address is required/i);
+  const dispatch={dispatchFromAddress:"Warehouse",dispatchFromCity:"Surat",dispatchFromPinCode:"395010",dispatchFromStateCode:"24"};
+  assert.throws(()=>normalizeEwaybillValues({...base,...dispatch}),/Ship-to address is required/i);
+  const result=normalizeEwaybillValues({
+    ...base,...dispatch,
+    shipToAddress:"Customer warehouse",shipToCity:"Jaipur",shipToPinCode:"302001",shipToStateCode:"8"
+  });
+  assert.equal(result.transactionType,"4");
+  assert.equal(result.dispatchFromStateCode,"24");
+  assert.equal(result.shipToStateCode,"8");
+});
+
+test("Regular transaction does not require additional Ship-to or Dispatch-from details",()=>{
+  const result=normalizeEwaybillValues({
+    supplyType:"O",subSupplyType:"1",transactionType:"1",transMode:"5",
+    vehicleType:"R",transDistance:0
+  });
+  assert.equal(result.transactionType,"1");
+});

@@ -160,3 +160,33 @@ test("Regular transaction does not require additional Ship-to or Dispatch-from d
   });
   assert.equal(result.transactionType,"1");
 });
+
+
+test("saved form settings cannot hide statutory E-Way Bill party requirements",()=>{
+  const fields=mergeConfiguredEwaybillFields([
+    {key:"transactionType",visible:false,locked:false,conditions:[],options:[{value:"9",label:"Invalid"}]},
+    {key:"transMode",visible:false,locked:false,conditions:[],options:[{value:"9",label:"Invalid"}]},
+    {key:"shipToAddress",visible:false,locked:false,conditions:[],showMatchMode:"all"},
+    {key:"shipToCity",visible:false,locked:false,conditions:[],showMatchMode:"all"},
+    {key:"shipToPinCode",visible:false,locked:false,conditions:[],showMatchMode:"all"},
+    {key:"shipToStateCode",visible:false,locked:false,conditions:[],showMatchMode:"all"},
+    {key:"transporterName",visible:false,custom:false}
+  ]);
+  const shipTo=fields.find(field=>field.key==="shipToAddress");
+  const transaction=fields.find(field=>field.key==="transactionType");
+  const mode=fields.find(field=>field.key==="transMode");
+  const optionalTransporter=fields.find(field=>field.key==="transporterName");
+
+  assert.equal(shipTo.visible,true);
+  assert.equal(shipTo.locked,true);
+  assert.equal(shipTo.showMatchMode,"any");
+  assert.ok(shipTo.conditions.some(rule=>rule.action==="require"&&rule.value==="2"));
+  assert.equal(transaction.visible,true);
+  assert.deepEqual(transaction.options,EWAYBILL_BASE_FIELDS[2].options);
+  assert.equal(mode.visible,true);
+  assert.deepEqual(mode.options,["1","2","3","4","5","6"].map((value,index)=>({
+    value,label:["Road","Rail","Air","Ship","In-transit","Metro Rail"][index]
+  })));
+  assert.equal(optionalTransporter.visible,false,
+    "optional transporter details should still respect the business's saved layout");
+});

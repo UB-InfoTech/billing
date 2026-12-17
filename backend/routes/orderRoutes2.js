@@ -31,6 +31,7 @@ const {getPublicOrganizationLogoUrl}=require("../utils/organizationLogo");
 const {appendStatusTransition}=require("../utils/statusHistory");
 const {hasInvoiceSensitiveChanges,wouldReduceTotalBelowApplied}=require("../utils/orderEditPolicy");
 const {buildInvoiceLedger}=require("../utils/customerStatement");
+const {getInvoiceTaxBreakdown}=require("../utils/invoiceTaxBreakdown");
 function buildInvoiceFinancialSnapshot(order={},invoiceTotal) {
   const total=invoiceTotal===undefined
     ?(order.roundOffFinalRevenue??order.totalAmount??order.finalRevenue??0)
@@ -1465,6 +1466,7 @@ async function renderInvoice(order,res,request,designOverride){
     :[];
   const client=order.clientId?await Client.findOne({_id:order.clientId,createdBy:String(order.createdBy)}).lean():null;
   const dueDate=new Date(order.orderDate||new Date());
+  const taxBreakdown=getInvoiceTaxBreakdown(order,profile);
   const terms=Number(order.paymentTerms);
   if(Number.isFinite(terms))dueDate.setDate(dueDate.getDate()+terms);
   const profileAddress=[
@@ -1481,7 +1483,7 @@ async function renderInvoice(order,res,request,designOverride){
       publicUploadBaseUrl,
       profileHeaderTitle:profile.headerTitle||"Invoice",profileCompanyName:profile.companyName||"Company",profileCompanyAddress:profileAddress,profileEmailAddress:profile.emailAddress||"",profileWebsite:profile.website||"",profilePhoneNumber1:profile.phoneNumber1||"",profilePhoneNumber2:profile.phoneNumber2||"",profileGstNumber:profile.gstin||"",profilePanNumber:profile.pan||"",profileBankName:profile.bankName||"",profileAccountNo:profile.accountNo||"",profileBranchName:profile.branchName||"",profileIfsc:profile.ifsc||"",
       clientChallanNumber:order.challanNumber||"",orderLrNo:order.lrNo||"",clientCompanyName:order.companyName||"",clientAddress:order.Address||"",clientPhoneNumber:client?.phone||"",clientGstNumber:order.gstNumber||"",clientState:client?.state||order.State||"",
-      orderNumber:order.orderNumber||"",createdAt:new Date(order.orderDate).toLocaleDateString("en-IN"),dueDate:dueDate.toLocaleDateString("en-IN"),paymentTerm:order.paymentTerms||"",ewayBillNo:order.ewbDetails?.ewbNo||"N/A",subOrders:order.subOrders||[],orderPaidAmount:Number(order.paidAmount??(order.payments||[]).reduce((sum,payment)=>sum+Number(payment.amount||0),0)),orderTotalCost:order.totalCost||0,orderSubTotal:round2(Number(order.totalCost||0)+Number(order.discountAmount||0)),orderDisRate:order.discountRate||0,orderDiscountAmount:order.discountAmount||0,orderTax:round2(Number(order.taxPercentage||0)/2),orderTaxAmount:round2(Number(order.taxAmount||0)/2),orderIgstTax:Number(order.stateCode)!==Number(profile.stateCode)?Number(order.taxPercentage||0):0,orderIgstTaxAmount:Number(order.stateCode)!==Number(profile.stateCode)?Number(order.taxAmount||0):0,orderFinalRevenue:order.finalRevenue||0,orderFinalRevenueRoundOff:round2(getInvoiceRevenue(order)-Number(order.finalRevenue||0)),orderFinalRevenueAfterRoundOff:getInvoiceRevenue(order),orderFinalRevenueInWords:numberToWords(getInvoiceRevenue(order)),paymentStatus:order.paymentStatus,dueAmount:order.dueAmount||0,creditAppliedAmount:order.creditAppliedAmount||0,payments:order.payments||[]
+      orderNumber:order.orderNumber||"",createdAt:new Date(order.orderDate).toLocaleDateString("en-IN"),dueDate:dueDate.toLocaleDateString("en-IN"),paymentTerm:order.paymentTerms||"",ewayBillNo:order.ewbDetails?.ewbNo||"N/A",subOrders:order.subOrders||[],orderPaidAmount:Number(order.paidAmount??(order.payments||[]).reduce((sum,payment)=>sum+Number(payment.amount||0),0)),orderTotalCost:order.totalCost||0,orderSubTotal:round2(Number(order.totalCost||0)+Number(order.discountAmount||0)),orderDisRate:order.discountRate||0,orderDiscountAmount:order.discountAmount||0,isInterStateSupply:taxBreakdown.isInterStateSupply,orderTax:taxBreakdown.orderTax,orderTaxAmount:taxBreakdown.orderTaxAmount,orderIgstTax:taxBreakdown.orderIgstTax,orderIgstTaxAmount:taxBreakdown.orderIgstTaxAmount,orderFinalRevenue:order.finalRevenue||0,orderFinalRevenueRoundOff:round2(getInvoiceRevenue(order)-Number(order.finalRevenue||0)),orderFinalRevenueAfterRoundOff:getInvoiceRevenue(order),orderFinalRevenueInWords:numberToWords(getInvoiceRevenue(order)),paymentStatus:order.paymentStatus,dueAmount:order.dueAmount||0,creditAppliedAmount:order.creditAppliedAmount||0,payments:order.payments||[]
     });
     return res.type("html").send(html);
   }catch(error){

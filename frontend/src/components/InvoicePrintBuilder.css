@@ -2721,3 +2721,85 @@
 .invoice-builder-busy-shield>div>span:last-child{display:flex;flex-direction:column;gap:4px;min-width:0}
 .invoice-builder-busy-shield strong{color:#26394f;font-size:13px;font-weight:800}
 .invoice-builder-busy-shield small{color:#718197;font-size:11px;line-height:1.45}
+
+/* One-click brand colour changes keep the rest of the invoice design intact. */
+.invoice-builder-color-theme-picker{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.invoice-builder-color-theme-heading h3{
+  margin:0 0 5px;
+  color:#33485f;
+  font-size:12px;
+  font-weight:800;
+}
+.invoice-builder-color-theme-heading p{
+  margin:0;
+  color:#718197;
+  font-size:10px;
+  line-height:1.45;
+}
+.invoice-builder-color-theme-options{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:7px;
+}
+.invoice-builder-color-theme-options button{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  min-height:40px;
+  padding:6px 7px;
+  border:1px solid #e0e7ef;
+  border-radius:8px;
+  background:#fff;
+  color:#53677e;
+  font-size:10px;
+  font-weight:700;
+  text-align:left;
+  touch-action:manipulation;
+}
+.invoice-builder-color-theme-options button:hover{
+  border-color:#9dbad7;
+  background:#f8fbff;
+}
+.invoice-builder-color-theme-options button.is-active{
+  border-color:#3979b8;
+  background:#f1f7fd;
+  color:#255d93;
+  box-shadow:0 0 0 1px rgba(57,121,184,.12);
+}
+.invoice-builder-color-theme-options button:focus-visible{
+  outline:3px solid #2563eb;
+  outline-offset:2px;
+}
+.invoice-builder-color-theme-swatch{
+  display:block;
+  position:relative;
+  width:19px;
+  height:19px;
+  flex:0 0 19px;
+  overflow:hidden;
+  border:1px solid #ccd6e1;
+  border-radius:6px;
+  background:#3569b6;
+}
+.invoice-builder-color-theme-swatch i{
+  position:absolute;
+  right:0;
+  bottom:0;
+  width:9px;
+  height:9px;
+  border-top-left-radius:5px;
+}
+@media(max-width:760px){
+  .invoice-builder-color-theme-options{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .invoice-builder-color-theme-options button{
+    min-height:44px;
+    font-size:12px;
+  }
+}

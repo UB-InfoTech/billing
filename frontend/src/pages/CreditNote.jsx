@@ -1156,13 +1156,15 @@ export default function CreditNote() {
                                     )}
 
                                     {form.creditMode === "ITEM" && (
-                                        <div className="table-responsive border rounded mb-3">
-                                                                                        <DynamicTable
-                                                tableKey="credit-notes.items"
-                                                rows={items}
-                                                getRowKey={item=>item._id}
-                                                emptyText="No creditable items found."
-                                                columns={[
+                                        <DynamicTable
+                                            tableKey="credit-notes.items"
+                                            mobileCardView
+                                            mobilePrimaryColumnKey="orderName"
+                                            wrapperClassName="table-responsive border rounded mb-3"
+                                            rows={items}
+                                            getRowKey={item=>item._id}
+                                            emptyText="No creditable items found."
+                                            columns={[
                                                     {key:"designNumber",label:"Design",render:item=>item.designNumber||"-"},
                                                     {key:"orderName",label:"Item",render:item=>item.orderName||"-"},
                                                     {key:"hsnCode",label:"HSN",render:item=>item.hsnCode||"-"},
@@ -1188,8 +1190,7 @@ export default function CreditNote() {
                                                     {key:"tax",label:"Tax",render:item=>money(item.tax)},
                                                     {key:"total",label:"Total",render:item=>money(item.total)},
                                                 ]}
-                                            />
-                                        </div>
+                                        />
                                     )}
 
                                     {form.creditMode === "ITEM" && (

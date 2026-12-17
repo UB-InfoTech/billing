@@ -108,3 +108,16 @@ test("rounds every invoice line before calculating the subtotal",()=>{
   assert.equal(result.roundOffFinalRevenue,46);
   assert.equal(result.dueAmount,46);
 });
+
+
+test("allocates invoice discount cents across item rows without losing a paisa",()=>{
+  const result=calculate({
+    subOrders:Array.from({length:3},()=>({qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:0.05})),
+    discountRate:10,
+    taxPercentage:0,
+    payments:[]
+  });
+  assert.equal(result.discountAmount,0.02);
+  assert.equal(result.totalCost,0.13);
+  assert.equal(result.finalRevenue,0.13);
+});

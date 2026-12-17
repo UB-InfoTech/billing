@@ -34,7 +34,12 @@ export default function EWayBillForm({orderId,customizeOnly=false,onClose}){
     if(customizeOnly)setBuilderOpen(true);
   },[customizeOnly]);
 
-  const eventFields=fields||EWAY_BILL_FIELDS;
+  const configuredFields=fields||EWAY_BILL_FIELDS;
+  const statutoryTransportOptions=EWAY_BILL_FIELDS.find(field=>field.key==="transMode")?.options||[];
+  const eventFields=useMemo(()=>configuredFields.map(field=>field.key==="transMode"
+    ?{...field,options:statutoryTransportOptions,system:true,locked:true}
+    :field
+  ),[configuredFields,statutoryTransportOptions]);
   const linkedResources=useMemo(
     ()=>Array.from(new Set(eventFields.map(field=>field.dataSource?.resource).filter(Boolean))),
     [eventFields]
@@ -122,6 +127,13 @@ export default function EWayBillForm({orderId,customizeOnly=false,onClose}){
               : eventFields.map(field=>{
                   const state=getFieldState(field,formData);
                   if(!state.visible)return null;
+                  const roadVehicleRequired=field.key==="vehicleNo"&&String(formData.transMode)==="1";
+                  const transportDocumentRequired=field.key==="transDocNo"&&["2","3","4","6"].includes(String(formData.transMode));
+                  const fieldHelp=roadVehicleRequired
+                    ?"Required for road transport. Enter 7 to 15 characters."
+                    :transportDocumentRequired
+                      ?"Required for rail, air, ship and metro rail transport."
+                      :field.helpText;
                   return (
                     <div className={`col-md-${Math.min(12,Math.max(1,Number(field.width)||6))}`} key={field.key}>
                       <ConfiguredField
@@ -136,10 +148,10 @@ export default function EWayBillForm({orderId,customizeOnly=false,onClose}){
                         lookupRecords={field.dataSource?.resource?linkedRecords[field.dataSource.resource]||[]:[]}
                         onLookupSearch={searchLinkedRecords}
                         options={field.options||[]}
-                        required={state.required}
+                        required={state.required||roadVehicleRequired||transportDocumentRequired}
                         readOnly={state.readOnly}
                         disabled={state.disabled}
-                        help={field.helpText}
+                        help={fieldHelp}
                       />
                     </div>
                   );

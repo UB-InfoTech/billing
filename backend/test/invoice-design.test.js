@@ -1355,6 +1355,40 @@ test("invoice design preserves safe Gujarati and Devanagari font choices without
 });
 
 
+test("invoice design persists complete safe brand colour themes and rejects unsafe values",()=>{
+  const owner="64b000000000000000000001";
+  const themeColors={
+    accent:"#2f6b9a",
+    deep:"#183c59",
+    soft:"#edf4f9",
+    border:"#cbdce8"
+  };
+  const saved=sanitizeInvoiceDesign({
+    enabled:true,
+    activeTemplateId:"branded",
+    templates:[{
+      id:"branded",
+      templateKey:"modern-business",
+      themeColors,
+      blocks:[]
+    }]
+  },owner);
+  assert.deepEqual(saved.templates[0].themeColors,themeColors);
+
+  const unsafe=sanitizeInvoiceDesign({
+    enabled:true,
+    activeTemplateId:"unsafe-theme",
+    templates:[{
+      id:"unsafe-theme",
+      templateKey:"modern-business",
+      themeColors:{...themeColors,deep:"url(javascript:alert(1))"},
+      blocks:[]
+    }]
+  },owner);
+  assert.equal(unsafe.templates[0].themeColors,null,
+    "incomplete or unsafe colour sets must not be stored as an active brand theme");
+});
+
 test("invoice PDF background keeps only its owner-matched print image for the selected page",()=>{
   const owner="64b000000000000000000001";
   const token="0123456789abcdef01234567";

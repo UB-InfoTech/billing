@@ -681,7 +681,7 @@ test("image asset measurement calculates effective print resolution at its rende
   const scaleDown=measureRenderedInvoiceImageAsset(makeImage({
     width:240,height:120,naturalWidth:1200,naturalHeight:600
   }),documentFor("scale-down"));
-  assert.equal(scaleDown.effectiveDpi,960,
+  assert.equal(scaleDown.effectiveDpi,480,
     "scale-down must not enlarge an image beyond its intrinsic size");
 });
 

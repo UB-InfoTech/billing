@@ -67,7 +67,7 @@ function buildEwaybillPayload(order,body,profile){
     };
   }).filter(Boolean);
   const itemTaxableTotal=round2(itemList.reduce((sum,item)=>sum+Number(item.taxableAmount||0),0));
-  if(Math.abs(itemTaxableTotal-taxableTotal)>0.01){
+  if(itemList.length&&Math.abs(itemTaxableTotal-taxableTotal)>0.01){
     throw new Error("At least one invoice item has a quantity too small to report on an E-Way Bill. Review the item quantities before generating.");
   }
 

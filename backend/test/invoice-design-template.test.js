@@ -327,6 +327,39 @@ test("transport invoice prints the saved LR number separately from the delivery 
   assert.match(html,/DC-208/,"the delivery challan is printed separately");
 });
 
+
+
+test("transport preview shows a real LR number and a separate delivery challan",async()=>{
+  const {getInvoiceTemplatePreviewData}=await import("../../frontend/src/utils/invoiceTemplatePreviewData.js");
+  const preview=getInvoiceTemplatePreviewData("transport-logistics",new Date("2026-12-17T12:00:00Z"));
+  assert.equal(preview.fields.lr_no,"LR-208");
+  assert.equal(preview.fields.challan_no,"DC-208");
+});
+
+test("invoice payment terms never renders Advance as Net Advance days",async()=>{
+  const {createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  const design=createInvoiceDesignTemplate("advance-payment-terms","modern-business");
+  const render=paymentTerm=>ejs.renderFile(templatePath,{
+    ...locals,
+    paymentTerm,
+    invoiceConfig:{
+      ...baseConfig,
+      design:{enabled:true,activeTemplateId:design.id,templates:[design]}
+    },
+    invoicePages:buildInvoiceDesignPages(design,locals.subOrders,{
+      itemColumns:design.blocks.find(block=>block.type==="items_table").columns,
+      discountRate:0
+    })
+  });
+  const advanceHtml=await render("Advance");
+  assert.match(advanceHtml,/Pay in advance/);
+  assert.doesNotMatch(advanceHtml,/Net Advance days/i);
+  const netHtml=await render("30");
+  assert.match(netHtml,/Net 30 days/);
+  const customHtml=await render("Due on receipt");
+  assert.match(customHtml,/Due on receipt/);
+});
+
 test("all ready-made industry templates keep page counters and continued headings on long invoices",async()=>{
   const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
   const items=Array.from({length:24},(_,index)=>({

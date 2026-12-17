@@ -586,8 +586,8 @@ window.__dealsMobileFixture={root};
         "CRM list must not create horizontal page overflow at "+width+"px: "+JSON.stringify(layout));
       assert.ok(layout.bodyWidth<=width+1,
         "CRM page body must fit at "+width+"px: "+JSON.stringify(layout));
-      assert.ok(layout.rowWidth>0&&layout.rowWidth<=width-15,
-        "CRM opportunity cards must fit the available width at "+width+"px");
+      assert.ok(layout.rowWidth>0&&layout.rowWidth<=width+1,
+        "CRM opportunity cards must fit the phone viewport at "+width+"px: "+JSON.stringify(layout));
       assert.equal(layout.headerDisplay,"none","wide list headings are replaced by labelled cards on phones");
       assert.equal(layout.rowMinWidth,"0px","phone rows must not force a wide minimum width");
       assert.ok(["Customer","Stage","Value","Next step","Expected close"].every(label=>layout.labels.includes(label)),

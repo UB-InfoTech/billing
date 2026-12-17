@@ -33,15 +33,21 @@ function getInvoiceTaxBreakdown(order={},profile={}){
       isInterStateSupply:true,
       orderTax:0,
       orderTaxAmount:0,
+      orderSgstTaxAmount:0,
       orderIgstTax:round2(taxPercentage),
       orderIgstTaxAmount:round2(taxAmount)
     };
   }
 
+  // Allocate any rounding remainder to SGST so both lines always add back
+  // to the exact stored GST amount, including odd-paise totals.
+  const cgstTaxAmount=round2(taxAmount/2);
+  const sgstTaxAmount=round2(taxAmount-cgstTaxAmount);
   return {
     isInterStateSupply:false,
     orderTax:round2(taxPercentage/2),
-    orderTaxAmount:round2(taxAmount/2),
+    orderTaxAmount:cgstTaxAmount,
+    orderSgstTaxAmount:sgstTaxAmount,
     orderIgstTax:0,
     orderIgstTaxAmount:0
   };

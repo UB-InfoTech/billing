@@ -2,7 +2,7 @@ const mongoose=require("mongoose");
 
 const PAYMENT_METHODS=["Cash","Bank Transfer","UPI","Cheque","Bank"];
 const STATUSES=["Pending","In Process","Completed","Cancelled","Dispatched"];
-const {getLineRevenue}=require("../utils/orderLineFinancials");
+const {buildInvoiceLineFinancials}=require("../utils/orderLineFinancials");
 
 function round2(v){
   return Math.round((Number(v||0)+Number.EPSILON)*100)/100;
@@ -13,12 +13,12 @@ function calculateFinancials(data){
   const discountRate=Math.min(100,Math.max(0,Number(data.discountRate||0)));
   const taxPercentage=Math.min(100,Math.max(0,Number(data.taxPercentage??5)));
 
-  // Match the invoice form and printed line rows: round each item
-  // amount before summing the taxable subtotal.
-  const base=round2(subOrders.reduce((total,sub)=>total+getLineRevenue(sub),0));
-
-  const discount=round2(base*discountRate/100);
-  const totalCost=round2(base-discount);
+  // One cent-accurate calculation is shared by saved invoice totals,
+  // line displays, reports and statutory payloads.
+  const lineFinancials=buildInvoiceLineFinancials(subOrders,discountRate);
+  const base=lineFinancials.subtotal;
+  const discount=lineFinancials.discountAmount;
+  const totalCost=lineFinancials.taxableTotal;
   const tax=round2(totalCost*taxPercentage/100);
   const finalRevenue=round2(totalCost+tax);
   const rounded=Math.round(finalRevenue);

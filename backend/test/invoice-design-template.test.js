@@ -34,6 +34,36 @@ const locals={
   dueAmount:186,creditAppliedAmount:0,payments:[]
 };
 
+test("intra-state invoices print CGST and SGST while inter-state invoices print IGST only",async()=>{
+  const intraStateHtml=await ejs.renderFile(templatePath,{
+    ...locals,
+    isInterStateSupply:false,
+    orderTax:9,
+    orderTaxAmount:18,
+    orderIgstTax:0,
+    orderIgstTaxAmount:0,
+    invoiceConfig:baseConfig
+  });
+  assert.match(intraStateHtml,/CGST \(9%\)/);
+  assert.match(intraStateHtml,/SGST \(9%\)/);
+  assert.doesNotMatch(intraStateHtml,/IGST \(/);
+  assert.match(intraStateHtml,/rowspan="6" class="bank"/);
+
+  const interStateHtml=await ejs.renderFile(templatePath,{
+    ...locals,
+    isInterStateSupply:true,
+    orderTax:0,
+    orderTaxAmount:0,
+    orderIgstTax:18,
+    orderIgstTaxAmount:36,
+    invoiceConfig:baseConfig
+  });
+  assert.match(interStateHtml,/IGST \(18%\)/);
+  assert.doesNotMatch(interStateHtml,/CGST \(/);
+  assert.doesNotMatch(interStateHtml,/SGST \(/);
+  assert.match(interStateHtml,/rowspan="4" class="bank"/);
+});
+
 test("legacy invoice print still renders from the existing print settings",async()=>{
   const html=await ejs.renderFile(templatePath,{...locals,invoiceConfig:baseConfig});
   assert.match(html,/Sample Business/);

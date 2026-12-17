@@ -7,6 +7,7 @@ const HEADER_HEIGHT_MM=8;
 const MIN_ROW_HEIGHT_MM=9;
 const SAFETY_GAP_MM=3;
 const CLOSING_FIELD_KEYS=new Set(["amount_words","amount_paid","balance_due","bank_details","terms","signature"]);
+const {buildInvoiceLineFinancials}=require("./orderLineFinancials");
 const DEFAULT_ITEM_COLUMNS=[
   {key:"sr",label:"Sr",width:5,visible:true,order:0},
   {key:"description",label:"Desc.",width:17,visible:true,order:1},
@@ -90,13 +91,20 @@ function getColumns(table,options={}){
 const roundInvoiceCurrency=value=>
   Math.round((Number(value||0)+Number.EPSILON)*100)/100;
 
-function getInvoiceItemCellValue(item,column,discountRate=0,itemNumber=0){
+function getInvoiceItemCellValue(item,column,discountRate=0,itemNumber=0,lineFinancials=null){
   const unit=item?.qtyUnit||"PCS";
   const enteredQty=unit==="MTR"?Number(item?.MTR||0):Number(item?.quantity||0);
   const shortQty=Math.max(0,Number(item?.shortPcs||0));
   const billableQty=Math.max(0,enteredQty-shortQty);
-  const amount=roundInvoiceCurrency(billableQty*Number(item?.unitPrice||0));
-  const taxable=roundInvoiceCurrency(amount*(1-Number(discountRate||0)/100));
+  const calculated=buildInvoiceLineFinancials([item],discountRate).lines[0]||{};
+  const amount=Number.isFinite(Number(lineFinancials?.amount))
+    ?Number(lineFinancials.amount)
+    :Number.isFinite(Number(lineFinancials?.amountCents))
+      ?Number(lineFinancials.amountCents)/100
+      :Number(calculated.amount??roundInvoiceCurrency(billableQty*Number(item?.unitPrice||0)));
+  const taxable=Number.isFinite(Number(lineFinancials?.taxableAmount))
+    ?Number(lineFinancials.taxableAmount)
+    :Number(calculated.taxableAmount??roundInvoiceCurrency(amount*(1-Number(discountRate||0)/100)));
   switch(column?.key){
     case "sr":return itemNumber;
     case "description":return item?.orderName||"";
@@ -262,7 +270,7 @@ function estimateInvoiceItemRow(item,columns,metrics,table,options={},itemNumber
       const cellWidthMm=metrics.tableWidthMm*widthPercent/100;
       const usableWidthMm=Math.max(2,cellWidthMm-paddingMm*2-borderMm);
       const availableUnits=(usableWidthMm*96/25.4)/fontSize;
-      const value=getInvoiceItemCellValue(item,column,options.discountRate,itemNumber);
+      const value=getInvoiceItemCellValue(item,column,options.discountRate,itemNumber,options.invoiceLineFinancials?.[itemNumber-1]);
       const estimatedLines=estimateWrappedLineCount(value,availableUnits,{...table,fontSize});
       maxLines=Math.max(maxLines,estimatedLines);
       return {
@@ -545,12 +553,16 @@ function buildInvoiceDesignPages(template={},items=[],options={}){
   const tableMetrics=getInvoiceTableMetrics(template);
   const itemTable=tableMetrics?.table||null;
   const sourceItems=Array.isArray(items)?items:[];
+  const invoiceLineFinancials=Array.isArray(options.invoiceLineFinancials)
+    ?options.invoiceLineFinancials
+    :buildInvoiceLineFinancials(sourceItems,options.discountRate).lines;
+  const rowOptions={...options,invoiceLineFinancials};
   const columns=itemTable?getColumns(itemTable,options):[];
   const headerHeightMm=itemTable&&tableMetrics
     ?estimateInvoiceTableHeaderHeightMm(columns,tableMetrics,itemTable)
     :HEADER_HEIGHT_MM;
   const rowLayoutOptions={
-    ...options,
+    ...rowOptions,
     headerHeightMm,
     autoFitText:itemTable?.autoFitText===undefined?options.autoFitText:itemTable.autoFitText===true
   };

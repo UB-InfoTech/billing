@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {
+  INVOICE_DESIGN_PRESETS,
+  createInvoiceDesignTemplate,
+  createBlankInvoiceDesignTemplate,
+  getInvoiceTemplatePrimaryEditableBlockId
+} from "./invoiceTemplateLibrary.js";
+
+const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+
+test("every ready-made invoice template selects its business name as the first useful edit target",()=>{
+  for(const preset of INVOICE_DESIGN_PRESETS){
+    const template=createInvoiceDesignTemplate("test-"+preset.key,preset.key);
+    const selectedId=getInvoiceTemplatePrimaryEditableBlockId(template);
+    const selected=template.blocks.find(block=>block.id===selectedId);
+    assert.ok(selected, preset.name+" must return an existing edit target");
+    assert.equal(selected.type,"field",preset.name+" must start on a real editable field");
+    assert.equal(selected.fieldKey,"company_name",preset.name+" should select the business name, not a decorative layer");
+  }
+});
+
+test("template focus falls back to item table, then a normal editable field or text",()=>{
+  assert.equal(getInvoiceTemplatePrimaryEditableBlockId({
+    blocks:[{id:"stripe",type:"shape"},{id:"items",type:"items_table"}]
+  }),"items");
+  assert.equal(getInvoiceTemplatePrimaryEditableBlockId({
+    blocks:[{id:"field",type:"field",fieldKey:"invoice_no"}]
+  }),"field");
+  assert.equal(getInvoiceTemplatePrimaryEditableBlockId({
+    blocks:[{id:"caption",type:"text"}]
+  }),"caption");
+  assert.equal(getInvoiceTemplatePrimaryEditableBlockId({blocks:[{id:"stripe",type:"shape"}]}),"");
+});
+
+test("brand-new invoice designs open the ready-to-use template library first",()=>{
+  assert.ok(builder.includes('const [showTemplateLibrary,setShowTemplateLibrary]=useState(()=>('));
+  assert.ok(builder.includes('!Array.isArray(design?.templates)||design.templates.length===0'));
+  assert.ok(builder.includes('const firstRunTemplateSelectionRef=useRef('));
+});
+
+test("selecting or starting a blank design replaces only an untouched first-run starter",()=>{
+  assert.ok(builder.includes("const canReplaceUntouchedStarterTemplate=()=>{"));
+  assert.ok(builder.includes("JSON.stringify(activeTemplate.blocks)===starter.blocks"));
+  assert.ok(builder.includes("templates=replaceStarter"));
+  assert.ok(builder.includes("templates:replaceStarter?[template]:[...localDesign.templates,template]"));
+  assert.ok(builder.includes("firstRunTemplateSelectionRef.current=false;"));
+});
+
+test("existing saved designs are not forced back into the template library",()=>{
+  const stateStart=builder.indexOf('const [showTemplateLibrary,setShowTemplateLibrary]=useState(()=>(');
+  const stateEnd=builder.indexOf("));",stateStart)+3;
+  const state=builder.slice(stateStart,stateEnd);
+  assert.ok(state.includes("design?.templates"));
+  assert.ok(!state.includes("design?.enabled"),
+    "A saved design should not be treated as new just because the owner left it disabled.");
+});
+
+test("template selection opens a useful field instead of the first decorative block",()=>{
+  assert.ok(builder.includes("selectSingleBlock(getInvoiceTemplatePrimaryEditableBlockId(template));"));
+  assert.ok(builder.includes("selectSingleBlock(getInvoiceTemplatePrimaryEditableBlockId(copy));"));
+  assert.ok(builder.includes("Choose a complete layout for your business."));
+});

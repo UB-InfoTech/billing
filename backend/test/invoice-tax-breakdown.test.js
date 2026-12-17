@@ -33,5 +33,5 @@ test("zero-rated inter-state invoices retain their supply type",()=>{
 });
 
 test("legacy records with missing state codes preserve the existing same-state fallback",()=>{
-  assert.equal(getInvoiceTaxBreakdown({taxPercentage:5,taxAmount:5},{}).isInterStateSupply,false);
+  assert.equal(getInvoiceTaxBreakdown({stateCode:"",taxPercentage:5,taxAmount:5},{stateCode:""}).isInterStateSupply,false);
 });

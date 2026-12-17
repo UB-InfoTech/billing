@@ -3,7 +3,7 @@ const FIELD_LABELS={
   company_phone:"Phone",company_email:"Email",customer_name:"Customer name",
   customer_address:"Billing address",customer_phone:"Phone",customer_gstin:"GSTIN",
   customer_state:"State",invoice_title:"Invoice title",invoice_no:"Invoice number",
-  invoice_date:"Invoice date",due_date:"Due date",lr_no:"LR / consignment no.",challan_no:"Challan / reference no.",
+  invoice_date:"Invoice date",due_date:"Due date",lr_no:"LR / consignment no.",challan_no:"Challan no.",
   payment_terms:"Payment terms",eway_bill:"E-Way Bill",subtotal:"Subtotal",
   discount:"Discount",taxable_value:"Taxable value",cgst:"CGST",sgst:"SGST",
   igst:"IGST",round_off:"Round off",grand_total:"Invoice total",

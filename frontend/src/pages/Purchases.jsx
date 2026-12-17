@@ -372,9 +372,24 @@ export default function Purchases(){
       <div><strong>Supplier invoice:</strong> {viewingPurchase.purchase.supplierInvoiceNumber||"Not entered"} <span className="text-secondary">· {viewingPurchase.purchase.status}</span></div>
       <button type="button" className="btn btn-sm btn-light border" onClick={()=>{setViewingPurchase(null);navigate("/suppliers?openSupplier="+encodeURIComponent(viewingPurchase.purchase.supplierId?._id||viewingPurchase.purchase.supplierId));}}>Open supplier</button>
      </div>
-     <div className="table-responsive"><table className="table align-middle purchase-detail-table"><thead><tr><th>Product</th><th>Quantity</th><th className="text-end">Rate</th><th className="text-end">Total</th></tr></thead><tbody>
+     <div className="table-responsive purchase-detail-table-wrap"><table className="table align-middle purchase-detail-table"><thead><tr><th>Product</th><th>Quantity</th><th className="text-end">Rate</th><th className="text-end">Total</th></tr></thead><tbody>
       {(viewingPurchase.purchase.items||[]).map(item=><tr key={item._id}><td><button type="button" className="btn btn-link p-0 text-decoration-none" onClick={()=>{setViewingPurchase(null);navigate("/products?openProduct="+encodeURIComponent(item.productId?._id||item.productId));}}>{item.productName}</button><small className="d-block text-secondary">{item.productCode}</small></td><td>{Number(item.quantity||0).toLocaleString("en-IN")} {item.unit}</td><td className="text-end">{money(item.unitCost)}</td><td className="text-end fw-semibold">{money(item.totalAmount)}</td></tr>)}
      </tbody></table></div>
+     <div className="purchase-detail-mobile-items" aria-label="Purchased items">
+      {(viewingPurchase.purchase.items||[]).length
+       ?viewingPurchase.purchase.items.map((item,index)=><article className="purchase-detail-mobile-item" key={item._id||item.productId?._id||item.productId||index}>
+        <div className="purchase-detail-mobile-item-heading">
+         <div><button type="button" className="btn btn-link p-0 text-decoration-none" onClick={()=>{setViewingPurchase(null);navigate("/products?openProduct="+encodeURIComponent(item.productId?._id||item.productId));}}>{item.productName}</button><small>{item.productCode||"No product code"}</small></div>
+         <strong>{money(item.totalAmount)}</strong>
+        </div>
+        <div className="purchase-detail-mobile-item-values">
+         <div><span>Quantity</span><strong>{Number(item.quantity||0).toLocaleString("en-IN")} {item.unit}</strong></div>
+         <div><span>Rate</span><strong>{money(item.unitCost)}</strong></div>
+         <div><span>Line total</span><strong>{money(item.totalAmount)}</strong></div>
+        </div>
+       </article>)
+       :<div className="purchase-detail-mobile-empty">No purchased items.</div>}
+     </div>
      <section className="purchase-detail-payment-history"><h3>Supplier payments</h3>
       {!viewingPurchase.purchase.payments?.length?<p className="small text-secondary">No payment has been recorded yet.</p>:viewingPurchase.purchase.payments.map(item=><div key={item._id}><span>{formatDate(item.paidAt)} · {item.method}{item.reference?" · "+item.reference:""}</span><strong>{money(item.amount)}</strong></div>)}
      </section>

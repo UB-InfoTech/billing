@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useMemo,useState} from "react";
+import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import {useNavigate} from "react-router-dom";
 import BusinessPageHeader from "../components/BusinessPageHeader";
@@ -77,24 +77,34 @@ export default function ClientFollowUps(){
  const [description,setDescription]=useState("");
  const [dueAt,setDueAt]=useState("");
  const [saving,setSaving]=useState(false);
+ const followUpsRequestRef=useRef(0);
  const selectedFilter=useMemo(()=>FILTERS.find(item=>item.key===filter)||FILTERS[0],[filter]);
 
  const load=useCallback(async()=>{
+  const requestId=++followUpsRequestRef.current;
   setLoading(true);setError("");
   try{
    const response=await axios.get(API+"/api/clients/follow-ups",{
     ...auth(),
     params:{status:selectedFilter.status,bucket:selectedFilter.bucket,page,limit:20,search:search.trim(),...todayRange()}
    });
+   if(requestId!==followUpsRequestRef.current)return;
    setItems(Array.isArray(response.data?.activities)?response.data.activities:[]);
    setPagination(response.data?.pagination||{page:1,pages:1,total:0,limit:20});
    setSummary(response.data?.summary||EMPTY_SUMMARY);
   }catch(loadError){
-   setError(loadError.response?.data?.message||"Follow-ups could not be loaded. Please try again.");
-  }finally{setLoading(false);}
+   if(requestId===followUpsRequestRef.current){
+    setError(loadError.response?.data?.message||"Follow-ups could not be loaded. Please try again.");
+   }
+  }finally{
+   if(requestId===followUpsRequestRef.current)setLoading(false);
+  }
  },[selectedFilter,page,search]);
 
- useEffect(()=>{load();},[load]);
+ useEffect(()=>{
+  load();
+  return()=>{followUpsRequestRef.current+=1;};
+ },[load]);
 
  const openComposer=async()=>{
   setEditingItem(null);setComposerOpen(true);setMessage("");setError("");

@@ -79,16 +79,24 @@ test("keeps fractional metre precision and rounds each line amount to cents",()=
   assert.equal(getLineRevenue(item),15.23);
 });
 
-test("Mongo line revenue expression rounds each product line before aggregation",()=>{
+test("Mongo line revenue expression matches JavaScript cent rounding before aggregation",()=>{
+  const rawAmount={
+    $multiply:[
+      buildMongoBillableQuantityExpression(),
+      {$max:[0,{$ifNull:["$subOrders.unitPrice",0]}]}
+    ]
+  };
   assert.deepEqual(buildMongoLineRevenueExpression(),{
-    $round:[
+    $divide:[
       {
-        $multiply:[
-          buildMongoBillableQuantityExpression(),
-          {$max:[0,{$ifNull:["$subOrders.unitPrice",0]}]}
-        ]
+        $floor:{
+          $add:[
+            {$multiply:[{$add:[rawAmount,Number.EPSILON]},100]},
+            0.5
+          ]
+        }
       },
-      2
+      100
     ]
   });
 });

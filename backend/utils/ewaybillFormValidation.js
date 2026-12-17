@@ -39,7 +39,8 @@ const EWAYBILL_BASE_FIELDS=[
     key:"transMode",label:"Transport Mode",fieldType:"select",width:3,section:"transport",order:7,defaultValue:"1",
     options:[
       {value:"1",label:"Road"},{value:"2",label:"Rail"},
-      {value:"3",label:"Air"},{value:"4",label:"Ship"}
+      {value:"3",label:"Air"},{value:"4",label:"Ship"},
+      {value:"5",label:"In-transit"},{value:"6",label:"Metro Rail"}
     ]
   },
   {key:"vehicleNo",label:"Vehicle Number",fieldType:"text",width:3,section:"transport",order:8},
@@ -140,7 +141,7 @@ const normalizeEwaybillValues=values=>{
     supplyType:new Set(["O","I"]),
     subSupplyType:new Set(["1","2","3","4","5","6","7","8"]),
     transactionType:new Set(["1","2","3","4"]),
-    transMode:new Set(["1","2","3","4"]),
+    transMode:new Set(["1","2","3","4","5","6"]),
     vehicleType:new Set(["R","O"])
   };
   for(const [key,options] of Object.entries(allowed)){
@@ -151,10 +152,29 @@ const normalizeEwaybillValues=values=>{
     next[key]=value;
   }
   const distance=Number(next.transDistance??0);
-  if(!Number.isFinite(distance)||distance<0){
-    throw ewaybillError("Distance must be a valid non-negative number.");
+  if(!Number.isFinite(distance)||distance<0||distance>4000){
+    throw ewaybillError("Distance must be between 0 and 4,000 km.");
   }
   next.transDistance=distance;
+
+  const vehicleNo=String(next.vehicleNo??"").trim().toUpperCase();
+  const transDocNo=String(next.transDocNo??"").trim().toUpperCase();
+  if(next.transMode==="1"){
+    if(vehicleNo.length<7||vehicleNo.length>15){
+      throw ewaybillError("Enter a valid vehicle number (7 to 15 characters) for road transport.");
+    }
+  }
+  if(["2","3","4","6"].includes(next.transMode)){
+    if(!transDocNo){
+      const modeLabel={2:"rail",3:"air",4:"ship",6:"metro rail"}[next.transMode];
+      throw ewaybillError("Transport document number is required for "+modeLabel+" transport.");
+    }
+    if(transDocNo.length>15){
+      throw ewaybillError("Transport document number cannot exceed 15 characters.");
+    }
+  }
+  next.vehicleNo=vehicleNo;
+  next.transDocNo=transDocNo;
   return next;
 };
 

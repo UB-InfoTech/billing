@@ -1405,3 +1405,23 @@ test("invoice PDF background keeps only its owner-matched print image for the se
   assert.equal(save("/uploads/invoice-designs/64b000000000000000000002-"+token+"-p2-print.webp").printImageUrl,"");
   assert.equal(save("https://example.com/page.webp").printImageUrl,"");
 });
+
+
+test("custom invoice designs accept the saved LR number as a safe printable field",()=>{
+ const owner="64b000000000000000000001";
+ const saved=sanitizeInvoiceDesign({
+  enabled:true,
+  activeTemplateId:"transport",
+  templates:[{
+   id:"transport",
+   templateKey:"transport-logistics",
+   blocks:[{
+    id:"lr-no",type:"field",fieldKey:"lr_no",label:"LR / consignment no.",
+    x:64,y:30,w:30,h:2,fontSize:9
+   }]
+  }]
+ },owner);
+ assert.equal(saved.templates[0].blocks.length,1);
+ assert.equal(saved.templates[0].blocks[0].fieldKey,"lr_no");
+ assert.equal(saved.templates[0].blocks[0].label,"LR / consignment no.");
+});

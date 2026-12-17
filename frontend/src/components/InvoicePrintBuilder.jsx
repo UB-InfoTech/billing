@@ -1933,6 +1933,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     firstRunTemplateSelectionRef.current=false;
     updateDesign({...localDesign,activeTemplateId:template.id,templates});
     selectSingleBlock(getInvoiceTemplatePrimaryEditableBlockId(template));
+    switchMobilePanel("design");
     setShowTemplateLibrary(false);
     setConfirmDeleteTemplate(false);
     setMessage(template.name+" is ready. Business, customer, invoice, item and payment sections are already placed. Select any element to adjust it.");
@@ -1959,6 +1960,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       templates:replaceStarter?[template]:[...localDesign.templates,template]
     });
     selectSingleBlock("");
+    switchMobilePanel("design");
     setShowTemplateLibrary(false);
     setConfirmDeleteTemplate(false);
     setMessage("Blank design created. Add fields, text, images, dividers and accent shapes from the left panel.");
@@ -2053,6 +2055,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     const copy={...activeTemplate,id:createId("copy"),name:activeTemplate.name+" copy",blocks:activeTemplate.blocks.map(block=>({...block,id:createId("block")})),background:{...activeTemplate.background}};
     updateDesign({...localDesign,activeTemplateId:copy.id,templates:[...localDesign.templates,copy]});
     selectSingleBlock(getInvoiceTemplatePrimaryEditableBlockId(copy));
+    switchMobilePanel("design");
     setMessage("Design duplicated. Your original design is unchanged.");
   };
   const renameTemplate=value=>updateActive({name:value.slice(0,60)});

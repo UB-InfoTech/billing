@@ -70,12 +70,18 @@ test("selecting or starting a blank design replaces only an untouched first-run 
 });
 
 test("existing saved designs are not forced back into the template library",()=>{
-  const stateStart=builder.indexOf('const [showTemplateLibrary,setShowTemplateLibrary]=useState(()=>(');
-  const stateEnd=builder.indexOf("));",stateStart)+3;
-  const state=builder.slice(stateStart,stateEnd);
-  assert.ok(state.includes("design?.templates"));
-  assert.ok(!state.includes("design?.enabled"),
-    "A saved design should not be treated as new just because the owner left it disabled.");
+  assert.ok(builder.includes("useState(()=>shouldOpenInvoiceTemplateLibrary(design))"));
+  assert.ok(builder.includes("useRef(shouldOpenInvoiceTemplateLibrary(design))"));
+  assert.equal(shouldOpenInvoiceTemplateLibrary({
+    enabled:true,templates:[{id:"active",templateKey:"modern-business"}]
+  }),false);
+  assert.equal(shouldOpenInvoiceTemplateLibrary({
+    enabled:false,templates:[{id:"saved",templateKey:"modern-business"}]
+  }),false);
+  assert.equal(shouldOpenInvoiceTemplateLibrary({
+    enabled:false,templates:[{id:"clean-default",templateKey:"clean"}]
+  }),true,
+  "only the untouched server-provided starter is routed to template selection");
 });
 
 test("template selection opens a useful field instead of the first decorative block",()=>{

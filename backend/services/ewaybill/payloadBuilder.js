@@ -31,15 +31,41 @@ function buildEwaybillPayload(order,body,profile){
   const docNo=ewaybillText(order.orderNumber||order.challanNumber,"Invoice or challan number",16,{required:true});
   const fromTrdName=ewaybillText(profile.companyName||profile.legalName,"Company name",100);
   const toTrdName=ewaybillText(order.companyName,"Customer name",100);
-  const fromAddr1=ewaybillText(profile.companyAddress,"Company address",120);
-  const fromAddr2=ewaybillText(profile.addressLine2,"Company address line 2",120);
-  const toAddr1=ewaybillText(order.Address,"Customer address",120);
-  const fromPlace=ewaybillText(profile.city||profile.district||profile.state,"Company city / place",50);
-  const toPlace=ewaybillText(order.City,"Customer city / place",50);
-  const fromPincode=ewaybillPincode(profile.pinCode,"Company");
-  const toPincode=ewaybillPincode(order.pinCode,"Customer");
+  const transactionType=String(body.transactionType||"1");
+  const requiresDispatchFrom=["3","4"].includes(transactionType);
+  const requiresShipTo=["2","4"].includes(transactionType);
+  const fromAddr1=requiresDispatchFrom
+    ?ewaybillText(body.dispatchFromAddress,"Dispatch-from address",120,{required:true})
+    :ewaybillText(profile.companyAddress,"Company address",120);
+  const fromAddr2=requiresDispatchFrom
+    ?ewaybillText(body.dispatchFromAddressLine2,"Dispatch-from address line 2",120)
+    :ewaybillText(profile.addressLine2,"Company address line 2",120);
+  const toAddr1=requiresShipTo
+    ?ewaybillText(body.shipToAddress,"Ship-to address",120,{required:true})
+    :ewaybillText(order.Address,"Customer address",120);
+  const toAddr2=requiresShipTo
+    ?ewaybillText(body.shipToAddressLine2,"Ship-to address line 2",120)
+    :"";
+  const fromPlace=requiresDispatchFrom
+    ?ewaybillText(body.dispatchFromCity,"Dispatch-from city / place",50,{required:true})
+    :ewaybillText(profile.city||profile.district||profile.state,"Company city / place",50);
+  const toPlace=requiresShipTo
+    ?ewaybillText(body.shipToCity,"Ship-to city / place",50,{required:true})
+    :ewaybillText(order.City,"Customer city / place",50);
+  const fromPincode=requiresDispatchFrom
+    ?ewaybillPincode(body.dispatchFromPinCode,"Dispatch-from")
+    :ewaybillPincode(profile.pinCode,"Company");
+  const toPincode=requiresShipTo
+    ?ewaybillPincode(body.shipToPinCode,"Ship-to")
+    :ewaybillPincode(order.pinCode,"Customer");
   const fromStateCode=ewaybillStateCode(profile.stateCode,"Company");
   const toStateCode=ewaybillStateCode(order.stateCode,"Customer");
+  const actualFromStateCode=requiresDispatchFrom
+    ?ewaybillStateCode(body.dispatchFromStateCode,"Dispatch-from")
+    :fromStateCode;
+  const actualToStateCode=requiresShipTo
+    ?ewaybillStateCode(body.shipToStateCode,"Ship-to")
+    :toStateCode;
   const docDate=new Date(order.orderDate||new Date());
   const formatDate=d=>{const x=new Date(d);return String(x.getUTCDate()).padStart(2,"0")+"/"+String(x.getUTCMonth()+1).padStart(2,"0")+"/"+x.getUTCFullYear();};
   const taxRate=Number(order.taxPercentage||0);
@@ -106,16 +132,17 @@ function buildEwaybillPayload(order,body,profile){
     fromAddr2,
     fromPlace,
     fromPincode,
-    actFromStateCode:fromStateCode,
+    actFromStateCode:actualFromStateCode,
     fromStateCode,
     toGstin:customerGstin,
     toTrdName,
     toAddr1,
+    toAddr2,
     toPlace,
     toPincode,
-    actToStateCode:toStateCode,
+    actToStateCode:actualToStateCode,
     toStateCode,
-    transactionType:Number(body.transactionType||1),
+    transactionType:Number(transactionType),
     otherValue:0,
     totalValue:taxableTotal,
     cgstValue,

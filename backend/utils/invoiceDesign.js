@@ -167,10 +167,20 @@ function sanitizeTemplate(template,index,ownerId){
     expectedPrintPreviewBase+".webp",
     expectedPrintPreviewBase+".png"
   ].includes(rawPrintImageUrl)?rawPrintImageUrl:"";
+  const rawThemeColors=template.themeColors&&typeof template.themeColors==="object"
+    ?template.themeColors
+    :null;
+  const themeColorKeys=["accent","deep","soft","border"];
+  const safeThemeColors=rawThemeColors&&themeColorKeys.every(key=>
+    /^#[0-9a-f]{6}$/i.test(String(rawThemeColors[key]||""))
+  )
+    ?Object.fromEntries(themeColorKeys.map(key=>[key,String(rawThemeColors[key])]))
+    :null;
   return {
     id,
     name:cleanString(template.name,60,"My invoice design")||"My invoice design",
     templateKey:TEMPLATE_KEYS.has(template.templateKey)?template.templateKey:"clean",
+    themeColors:safeThemeColors,
     pageSize:PAGE_SIZES.has(template.pageSize)?template.pageSize:"A4",
     elementLimit,
     orientation:template.orientation==="landscape"?"landscape":"portrait",

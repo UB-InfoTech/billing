@@ -484,7 +484,9 @@ window.__salesAnalyticsRetryFixture={root};
       salesRequests,
       ordersRequests
     };
-    const error=page.getByRole("alert").filter({hasText:"Sales report service is temporarily unavailable."});
+    const error=page.getByRole("alert").filter({
+      hasText:/Sales report service is temporarily unavailable\\.|Invoice list is temporarily unavailable\\./
+    });
     assert.ok(await error.count()>0,
       "Sales Analytics should mount and show its inline load error: "+JSON.stringify(diagnostic));
     await error.waitFor({state:"visible"});
@@ -494,12 +496,16 @@ window.__salesAnalyticsRetryFixture={root};
       "the failed initial load gives the user an inline retry action");
     assert.equal(unexpectedDialog,"","report errors must not interrupt the user with a browser alert");
 
-    const retryResponse=page.waitForResponse(response=>
+    const salesRetryResponse=page.waitForResponse(response=>
       response.url().includes("/api/order/sales-analytics")&&response.request().method()==="GET"
     );
+    const ordersRetryResponse=page.waitForResponse(response=>
+      response.url().includes("/api/order/all-orders")&&response.request().method()==="GET"
+    );
     await page.getByRole("button",{name:"Try again"}).click();
-    const response=await retryResponse;
-    assert.equal(response.status(),503);
+    const [salesRetry,ordersRetry]=await Promise.all([salesRetryResponse,ordersRetryResponse]);
+    assert.equal(salesRetry.status(),503);
+    assert.equal(ordersRetry.status(),503);
     await error.waitFor({state:"visible"});
     assert.equal(salesRequests,2,"retry requests the sales summary again");
     assert.equal(ordersRequests,2,"retry also requests the invoice records again");

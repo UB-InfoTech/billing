@@ -26,7 +26,7 @@ const locals={
   profileGstNumber:"24ABCDE1234F1Z5",profilePanNumber:"ABCDE1234F",profileBankName:"Sample Bank",profileAccountNo:"1234567890",
   profileBranchName:"Surat",profileIfsc:"BANK0001234",clientChallanNumber:"CH-01",clientCompanyName:"Sample Customer",
   clientAddress:"Customer address",clientPhoneNumber:"9876543211",clientGstNumber:"24XYZDE1234F1Z5",clientState:"Gujarat",
-  orderNumber:"INV-001",createdAt:"18/11/2026",dueDate:"25/11/2026",paymentTerm:7,ewayBillNo:"N/A",
+  orderNumber:"INV-001",createdAt:"18/11/2026",dueDate:"25/11/2026",orderLrNo:"LR-01",paymentTerm:7,ewayBillNo:"N/A",
   subOrders:[{orderName:"Sample product",designNumber:"D-01",hsnCode:"5208",quantity:2,qtyUnit:"PCS",unitPrice:100,shortPcs:0}],
   orderPaidAmount:50,orderTotalCost:200,orderSubTotal:200,orderDisRate:0,orderDiscountAmount:0,orderTax:9,
   orderTaxAmount:9,orderIgstTax:0,orderIgstTaxAmount:0,orderFinalRevenue:236,orderFinalRevenueRoundOff:0,
@@ -283,6 +283,48 @@ test("multipage print shows page ranges and continued captions without overlappi
   assert.match(html,new RegExp('data-page-continuation="true"'));
   assert.match(html,new RegExp('data-page-first-item="'+pages[1].firstItemNumber+'"'));
   assert.doesNotMatch(html,/class="design-page-number"/,"prebuilt caption should own page numbering instead of a floating badge near the logo");
+});
+
+
+
+test("transport invoice prints the saved LR number separately from the delivery challan",async()=>{
+  const {createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  const design=createInvoiceDesignTemplate("transport-lr-regression","transport-logistics");
+  const blocks=new Map(design.blocks.map(block=>[block.id,block]));
+  const invoicePanel=blocks.get("invoice-panel");
+  const lrField=blocks.get("lr-no");
+  const challanField=blocks.get("challan-no");
+  const itemsCaption=blocks.get("items-caption");
+  const itemTable=blocks.get("item-table");
+
+  assert.ok(invoicePanel&&lrField&&challanField&&itemsCaption&&itemTable,
+    "the transport layout includes a dedicated LR field, delivery challan and item section");
+  assert.equal(lrField.fieldKey,"lr_no");
+  assert.equal(challanField.fieldKey,"challan_no");
+  assert.ok(lrField.y+lrField.h<=invoicePanel.y+invoicePanel.h,
+    "LR number remains inside the invoice details panel");
+  assert.ok(challanField.y+challanField.h<=invoicePanel.y+invoicePanel.h,
+    "delivery challan remains inside the invoice details panel");
+  assert.ok(itemsCaption.y>=invoicePanel.y+invoicePanel.h,
+    "item heading starts after the invoice details panel");
+  assert.ok(itemTable.y>itemsCaption.y,
+    "item table remains below its heading");
+
+  const html=await ejs.renderFile(templatePath,{
+    ...locals,
+    orderLrNo:"LR-208",
+    clientChallanNumber:"DC-208",
+    invoiceConfig:{
+      ...baseConfig,
+      design:{enabled:true,activeTemplateId:design.id,templates:[design]}
+    },
+    invoicePages:buildInvoiceDesignPages(design,locals.subOrders,{
+      itemColumns:design.blocks.find(block=>block.type==="items_table").columns,
+      discountRate:0
+    })
+  });
+  assert.match(html,/LR-208/,"the saved LR number is printed");
+  assert.match(html,/DC-208/,"the delivery challan is printed separately");
 });
 
 test("all ready-made industry templates keep page counters and continued headings on long invoices",async()=>{

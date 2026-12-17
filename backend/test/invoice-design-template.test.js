@@ -673,3 +673,34 @@ test("closing-only invoice page is clearly labelled as the invoice summary and h
   assert.ok(closingPageMarkup.includes('data-block-type="totals"'));
   assert.ok(!closingPageMarkup.includes('data-block-type="items_table"'));
 });
+
+
+test("printed invoice line values use the same currency rounding as the saved subtotal",async()=>{
+  const line={orderName:"Fractional metre fabric",designNumber:"MTR-1234",hsnCode:"5208",
+    qtyUnit:"MTR",MTR:1.234,quantity:0,shortPcs:0,unitPrice:12.34};
+  const total=45.69;
+  const html=await ejs.renderFile(templatePath,{
+    ...locals,
+    subOrders:[line,line,line],
+    orderSubTotal:total,
+    orderTotalCost:total,
+    orderDisRate:0,
+    orderDiscountAmount:0,
+    orderTax:0,
+    orderTaxAmount:0,
+    orderSgstTaxAmount:0,
+    orderIgstTax:0,
+    orderIgstTaxAmount:0,
+    orderFinalRevenue:total,
+    orderFinalRevenueRoundOff:0.31,
+    orderFinalRevenueAfterRoundOff:46,
+    orderFinalRevenueInWords:"Forty-six only",
+    dueAmount:46,
+    invoiceConfig:baseConfig
+  });
+  const roundedLineAmounts=html.match(/<td[^>]*>15\\.23<\\/td>/g)||[];
+  assert.equal(roundedLineAmounts.length,3,
+    "each displayed line must be rounded before it contributes to the subtotal");
+  assert.match(html,/<td class="right"><b>45\\.69<\\/b><\\/td>/,
+    "the displayed subtotal must equal the sum of the printed line amounts");
+});

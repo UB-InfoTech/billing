@@ -84,6 +84,13 @@ test("existing saved designs are not forced back into the template library",()=>
   "only the untouched server-provided starter is routed to template selection");
 });
 
+test("setup progress does not count default placeholder content as work the owner has completed",()=>{
+  assert.ok(builder.includes("const designChosen=referenceReady||!firstRunTemplateSelectionRef.current;"));
+  assert.ok(builder.includes("liveFieldCount=firstRunTemplateSelectionRef.current&&!referenceReady"));
+  assert.ok(builder.includes("if(firstRunTemplateSelectionRef.current&&currentDesignRef.current!==next){"));
+  assert.ok(builder.includes("firstRunTemplateSelectionRef.current=false;"));
+});
+
 test("template selection opens a useful field instead of the first decorative block",()=>{
   assert.ok(builder.includes("selectSingleBlock(getInvoiceTemplatePrimaryEditableBlockId(template));"));
   assert.ok(builder.includes("selectSingleBlock(getInvoiceTemplatePrimaryEditableBlockId(copy));"));

@@ -385,7 +385,6 @@ export default function Purchases(){
         <div className="purchase-detail-mobile-item-values">
          <div><span>Quantity</span><strong>{Number(item.quantity||0).toLocaleString("en-IN")} {item.unit}</strong></div>
          <div><span>Rate</span><strong>{money(item.unitCost)}</strong></div>
-         <div><span>Line total</span><strong>{money(item.totalAmount)}</strong></div>
         </div>
        </article>)
        :<div className="purchase-detail-mobile-empty">No purchased items.</div>}

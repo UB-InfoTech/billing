@@ -951,6 +951,42 @@ window.__creditNoteMobileFixture={root};
         ]
       })
     }));
+    await page.route("**/api/credit-notes/invoices/search**",route=>{
+      const query=new URL(route.request().url()).searchParams.get("q")||"";
+      const isThird=query.includes("003");
+      const id=isThird?"order-3":"order-2";
+      const number=isThird?"INV-2026-003":"INV-2026-002";
+      return route.fulfill({
+        status:200,contentType:"application/json",body:JSON.stringify({orders:[{
+          _id:id,orderNumber:number,companyName:isThird?"Third Fabric Works":"Second Fabric Works",
+          gstNumber:"24ABCDE1234F1Z5",orderDate:"2026-12-11T00:00:00.000Z",invoiceTotal:500
+        }]})
+      });
+    });
+    const followupInvoice=(id,number,customer,itemName)=>({
+      order:{
+        _id:id,orderNumber:number,orderDate:"2026-12-11T00:00:00.000Z",companyName:customer,
+        gstNumber:"24ABCDE1234F1Z5",State:"Gujarat",invoiceTotal:500,roundOffFinalRevenue:500,
+        paidAmount:0,dueAmount:500,remainingCreditTotal:500,previouslyCreditedTotal:0,
+        discountRate:0,taxPercentage:5
+      },
+      items:[{
+        _id:id+"-item",orderName:itemName,designNumber:"RACE-01",hsnCode:"5208",qtyUnit:"PCS",
+        quantity:5,billedQuantity:5,availableQuantity:5,previouslyCreditedQuantity:0,
+        unitPrice:100,shortPcs:0
+      }]
+    });
+    await page.route("**/api/credit-notes/available/order-2**",async route=>{
+      await new Promise(resolve=>setTimeout(resolve,800));
+      await route.fulfill({
+        status:200,contentType:"application/json",
+        body:JSON.stringify(followupInvoice("order-2","INV-2026-002","Second Fabric Works","Stale second invoice fabric"))
+      });
+    });
+    await page.route("**/api/credit-notes/available/order-3**",route=>route.fulfill({
+      status:200,contentType:"application/json",
+      body:JSON.stringify(followupInvoice("order-3","INV-2026-003","Third Fabric Works","Latest third invoice fabric"))
+    }));
   };
   try{
     await waitForHttp(baseUrl,vite);
@@ -990,6 +1026,29 @@ window.__creditNoteMobileFixture={root};
     }));
     assert.match(await mobile.locator(".dynamic-table-mobile-cards tbody tr").first().innerText(),/₹210\.00/,
       "the card still recalculates the credit line total after editing quantity");
+
+    const invoiceSearch=mobile.getByPlaceholder("Search Invoice No., Client or GSTIN");
+    await invoiceSearch.fill("INV-2026-002");
+    const secondResult=mobile.locator(".invoice-search-menu button").filter({hasText:"INV-2026-002"});
+    await secondResult.waitFor({state:"visible"});
+    const secondRequest=mobile.waitForRequest(request=>request.url().includes("/api/credit-notes/available/order-2"));
+    await secondResult.click();
+    await secondRequest;
+
+    await invoiceSearch.fill("INV-2026-003");
+    const thirdResult=mobile.locator(".invoice-search-menu button").filter({hasText:"INV-2026-003"});
+    await thirdResult.waitFor({state:"visible"});
+    const thirdResponse=mobile.waitForResponse(response=>response.url().includes("/api/credit-notes/available/order-3")&&response.ok());
+    await thirdResult.click();
+    await thirdResponse;
+    assert.equal(await invoiceSearch.inputValue(),"INV-2026-003",
+      "the newest invoice selection should update the invoice link immediately");
+    await mobile.waitForTimeout(900);
+    assert.equal(await invoiceSearch.inputValue(),"INV-2026-003",
+      "a slower previous invoice response must not replace the latest selected invoice");
+    assert.match(await mobile.locator(".dynamic-table-mobile-cards tbody tr").first().innerText(),/Latest third invoice fabric/,
+      "the credit item list must stay linked to the newest invoice");
+
     await mobile.close();
 
     const desktop=await browser.newPage({viewport:{width:1280,height:900}});

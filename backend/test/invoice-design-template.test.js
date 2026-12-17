@@ -97,9 +97,9 @@ test("custom invoice designs show only the applicable GST field blocks",async()=
   assert.match(intraStateHtml,/class="field-label">CGST:/);
   assert.match(intraStateHtml,/class="field-label">SGST:/);
   assert.doesNotMatch(intraStateHtml,/class="field-label">IGST:/);
-  assert.match(intraStateHtml,/data-field-key="cgst"[^>]*>[\\s\\S]*?50\\.01/);
-  assert.match(intraStateHtml,/data-field-key="sgst"[^>]*>[\\s\\S]*?50(?:\\.00)?/);
-  assert.match(intraStateHtml,/SGST<\\/span><b>₹ 50\\.00<\\/b>/,
+  assert.match(intraStateHtml,/data-field-key="cgst"[^>]*>[\s\S]*?50\.01/);
+  assert.match(intraStateHtml,/data-field-key="sgst"[^>]*>[\s\S]*?50(?:\.00)?/);
+  assert.match(intraStateHtml,/SGST<\/span><b>₹ 50\.00<\/b>/,
     "the custom invoice summary preserves the exact SGST paise remainder");
 });
 

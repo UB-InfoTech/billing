@@ -1,5 +1,5 @@
 //using
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
@@ -84,6 +84,9 @@ const SalesAnalytics = () => {
   
   const [salesData, setSalesData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError,setLoadError]=useState("");
+  const [dateFilterError,setDateFilterError]=useState("");
+  const salesDataRequestRef=useRef(0);
   const [showModal, setShowModal] = useState(false);
   const [modalData, setModalData] = useState({ title: '', orders: [] });
   const [startDate, setStartDate] = useState(new Date(new Date().setMonth(new Date().getMonth() - 2)));
@@ -139,31 +142,34 @@ const SalesAnalytics = () => {
   const reportStyle=(key)=>({order:reportOrder(key),display:reportVisible(key)?"":"none"});
 
   const fetchSalesData = useCallback(async () => {
+    const requestId=++salesDataRequestRef.current;
+    setLoading(true);
+    setLoadError("");
     try {
-      const response = await axios.get(`${linkone}/api/order/sales-analytics`, {
-        headers: {
-          'x-auth-token': localStorage.getItem('token'),
-        },
-      });
-      setSalesData(response.data);
-      setFilteredSales(response.data);
+      const requestConfig={headers:{'x-auth-token':localStorage.getItem('token')||''}};
+      const [salesResponse,ordersResponse]=await Promise.all([
+        axios.get(`${linkone}/api/order/sales-analytics`,requestConfig),
+        axios.get(`${linkone}/api/order/all-orders`,requestConfig)
+      ]);
+      if(requestId!==salesDataRequestRef.current)return;
 
-      const allOrdersResponse = await axios.get(`${linkone}/api/order/all-orders`, {
-        headers: {
-          'x-auth-token': localStorage.getItem('token'),
-        },
-      });
-
-      setAllOrders((Array.isArray(allOrdersResponse.data) ? allOrdersResponse.data : []).map(normalizeInvoiceRevenue));
-      setLoading(false);
-    } catch {
-      alert("❌ No Internet or Login again");
-      setLoading(false);
+      const nextSalesData=salesResponse.data||null;
+      const nextOrders=(Array.isArray(ordersResponse.data)?ordersResponse.data:[]).map(normalizeInvoiceRevenue);
+      setSalesData(nextSalesData);
+      setFilteredSales(nextSalesData);
+      setAllOrders(nextOrders);
+    } catch (loadError) {
+      if(requestId===salesDataRequestRef.current){
+        setLoadError(loadError.response?.data?.message||"Sales reports could not be loaded. Check your connection and try again.");
+      }
+    } finally {
+      if(requestId===salesDataRequestRef.current)setLoading(false);
     }
   },[linkone]);
 
   useEffect(()=>{
     fetchSalesData();
+    return()=>{salesDataRequestRef.current+=1;};
   },[fetchSalesData]);
 
   const handleShowModal = (title, orders) => {
@@ -189,9 +195,10 @@ const SalesAnalytics = () => {
     const startBoundary = getDateRangeBoundary(startDate, false);
     const endBoundary = getDateRangeBoundary(endDate, true);
     if (startBoundary && endBoundary && startBoundary > endBoundary) {
-      alert("The start date must be on or before the end date.");
+      setDateFilterError("The start date must be on or before the end date.");
       return;
     }
+    setDateFilterError("");
     const filtered = { ...salesData };
 
     // The summary groups contain invoice records, while dailyTrend is already
@@ -416,8 +423,9 @@ const SalesAnalytics = () => {
     setPosition({ coordinates: [78.9629, 20.5937], zoom: 1 });
   };
 
-  if (loading) return <div className="text-center mt-5"><h3>Loading...</h3></div>;
-  if (!filteredSales) return <div className="text-center mt-5"><h3>No data available</h3></div>;
+  if (loading&&!filteredSales) return <div className="text-center mt-5" role="status"><h3>Loading sales reports...</h3></div>;
+  if (!filteredSales&&loadError) return <div className="container mt-4"><div className="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert"><span>{loadError}</span><button type="button" className="btn btn-sm btn-outline-primary" onClick={fetchSalesData}>Try again</button></div></div>;
+  if (!filteredSales) return <div className="text-center mt-5"><h3>No data available</h3><button type="button" className="btn btn-outline-primary mt-2" onClick={fetchSalesData}>Refresh reports</button></div>;
 
   // Bar Chart Data (Total Sales)
   const barChartData = {
@@ -681,6 +689,9 @@ const SalesAnalytics = () => {
     // <div className="w-100 mx-3 mt-3">
     <div className="container mt-3">
       <h2>Analytics Dashboard</h2>
+      {loadError&&<div className="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert"><span>{loadError} Your last loaded report is still shown.</span><button type="button" className="btn btn-sm btn-outline-primary" onClick={fetchSalesData}>Retry</button></div>}
+      {dateFilterError&&<div className="alert alert-warning py-2" role="alert">{dateFilterError}</div>}
+      {loading&&filteredSales&&<div className="small text-secondary mb-2" role="status"><span className="spinner-border spinner-border-sm me-2"/>Refreshing report data...</div>}
       {/* : space-; */}
 
       <div className="card w-100 p-3 d-flex align-items-center">

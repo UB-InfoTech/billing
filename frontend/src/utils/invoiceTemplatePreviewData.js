@@ -76,8 +76,8 @@ const PROFILES={
  "retail-counter":{
   fields:{company_name:"Your Retail Store",company_address:"Main Market · Surat",customer_name:"Walk-in Customer",customer_address:"Retail counter sale",customer_phone:"",customer_gstin:"",invoice_title:"RETAIL BILL",invoice_no:"RC-084",invoice_date:"29 Nov 2026",due_date:"29 Nov 2026",payment_terms:"Paid at counter",amount_words:"Five thousand nine hundred only"},
   items:[
-   {description:"Cotton kurti",quantity:"2",qtyUnit:"PCS",unitPrice:"₹ 1,250",amount:"₹ 2,500",taxable:"₹ 2,500"},
-   {description:"Printed dupatta",quantity:"3",qtyUnit:"PCS",unitPrice:"₹ 850",amount:"₹ 2,550",taxable:"₹ 2,550"}
+   {designNumber:"SKU-CK-01",description:"Cotton kurti",quantity:"2",qtyUnit:"PCS",unitPrice:"₹ 1,250",amount:"₹ 2,500",taxable:"₹ 2,500"},
+   {designNumber:"SKU-DP-02",description:"Printed dupatta",quantity:"3",qtyUnit:"PCS",unitPrice:"₹ 850",amount:"₹ 2,550",taxable:"₹ 2,550"}
   ],
   totals:{subtotal:"₹ 5,050.00",discount:"− ₹ 50.00",taxable_value:"₹ 5,000.00",cgst:"₹ 450.00",sgst:"₹ 450.00",grand_total:"₹ 5,900.00",amount_paid:"₹ 5,900.00",balance_due:"₹ 0.00"}
  },
@@ -100,64 +100,64 @@ const PROFILES={
  "electronics-distribution":{
   fields:{company_name:"Your Electronics Supply",company_address:"Udhna · Surat, Gujarat",customer_name:"Metro Digital Retail",customer_address:"Adajan · Surat",invoice_no:"EL-320",challan_no:"DN-320",eway_bill:"2410 3200 0019",amount_words:"Eighty thousand one hundred twenty-two only"},
   items:[
-   {description:"LED display · 32 inch",hsnCode:"8528",quantity:"8",qtyUnit:"PCS",unitPrice:"₹ 6,500",amount:"₹ 52,000",discount:"3%",taxable:"₹ 50,440"},
-   {description:"Bluetooth speaker",hsnCode:"8518",quantity:"10",qtyUnit:"PCS",unitPrice:"₹ 1,800",amount:"₹ 18,000",discount:"3%",taxable:"₹ 17,460"}
+   {designNumber:"LED-32X",description:"LED display · 32 inch",hsnCode:"8528",quantity:"8",qtyUnit:"PCS",unitPrice:"₹ 6,500",amount:"₹ 52,000",discount:"3%",taxable:"₹ 50,440"},
+   {designNumber:"SPK-BT08",description:"Bluetooth speaker",hsnCode:"8518",quantity:"10",qtyUnit:"PCS",unitPrice:"₹ 1,800",amount:"₹ 18,000",discount:"3%",taxable:"₹ 17,460"}
   ],
   totals:{subtotal:"₹ 70,000.00",discount:"− ₹ 2,100.00",taxable_value:"₹ 67,900.00",cgst:"₹ 6,111.00",sgst:"₹ 6,111.00",grand_total:"₹ 80,122.00",amount_paid:"₹ 40,000.00",balance_due:"₹ 40,122.00"}
  },
  "pharma-distribution":{
   fields:{company_name:"Your Medical Supply",company_address:"Ring Road · Surat, Gujarat",customer_name:"City Care Pharmacy",customer_address:"Varachha · Surat",invoice_no:"PH-014",challan_no:"PH-DN-014",eway_bill:"2410 1400 0076",amount_words:"Twenty-six thousand three hundred eighty-five and fifty-two paise only"},
   items:[
-   {description:"Vitamin tablets · pack of 10",hsnCode:"3004",quantity:"40",qtyUnit:"BOX",unitPrice:"₹ 320",amount:"₹ 12,800",discount:"2%",taxable:"₹ 12,544"},
-   {description:"Cough syrup · 100 ml",hsnCode:"3004",quantity:"60",qtyUnit:"BTL",unitPrice:"₹ 210",amount:"₹ 12,600",discount:"2%",taxable:"₹ 12,348"}
+   {designNumber:"BATCH-VT2402",description:"Vitamin tablets · pack of 10",hsnCode:"3004",quantity:"40",qtyUnit:"BOX",unitPrice:"₹ 320",amount:"₹ 12,800",discount:"2%",taxable:"₹ 12,544"},
+   {designNumber:"BATCH-CS1801",description:"Cough syrup · 100 ml",hsnCode:"3004",quantity:"60",qtyUnit:"BTL",unitPrice:"₹ 210",amount:"₹ 12,600",discount:"2%",taxable:"₹ 12,348"}
   ],
   totals:{subtotal:"₹ 25,400.00",discount:"− ₹ 508.00",taxable_value:"₹ 24,892.00",cgst:"₹ 746.76",sgst:"₹ 746.76",grand_total:"₹ 26,385.52",amount_paid:"₹ 15,000.00",balance_due:"₹ 11,385.52"}
  },
  "building-materials":{
   fields:{company_name:"Your Building Supply",company_address:"Sachin GIDC · Surat, Gujarat",customer_name:"Sunrise Construction",customer_address:"Piplod · Surat",invoice_no:"BM-090",challan_no:"DC-090",eway_bill:"2410 0900 0021",amount_words:"Forty-eight thousand one hundred sixty only"},
   items:[
-   {description:"Cement · 50 kg bags",hsnCode:"2523",quantity:"100",qtyUnit:"BAG",unitPrice:"₹ 360",amount:"₹ 36,000",taxable:"₹ 36,000"},
-   {description:"Steel angle · 6 metre",hsnCode:"7216",quantity:"20",qtyUnit:"PCS",unitPrice:"₹ 350",amount:"₹ 7,000",taxable:"₹ 7,000"}
+   {designNumber:"OPC-53-50",description:"Cement · 50 kg bags",hsnCode:"2523",quantity:"100",qtyUnit:"BAG",unitPrice:"₹ 360",amount:"₹ 36,000",taxable:"₹ 36,000"},
+   {designNumber:"MS-ANGLE-6M",description:"Steel angle · 6 metre",hsnCode:"7216",quantity:"20",qtyUnit:"PCS",unitPrice:"₹ 350",amount:"₹ 7,000",taxable:"₹ 7,000"}
   ],
   totals:{subtotal:"₹ 43,000.00",discount:"₹ 0.00",taxable_value:"₹ 43,000.00",cgst:"₹ 2,580.00",sgst:"₹ 2,580.00",grand_total:"₹ 48,160.00",amount_paid:"₹ 20,000.00",balance_due:"₹ 28,160.00"}
  },
  "professional-services":{
   fields:{company_name:"Your Consulting Studio",company_address:"Vesu · Surat, Gujarat",customer_name:"Northstar Projects",customer_address:"Business Bay · Ahmedabad",invoice_no:"PS-064",challan_no:"ENG-064",amount_words:"Twenty-one thousand two hundred forty only"},
   items:[
-   {description:"Business advisory session",quantity:"8",qtyUnit:"HRS",unitPrice:"₹ 1,500",amount:"₹ 12,000",taxable:"₹ 12,000"},
-   {description:"Project support & review",quantity:"6",qtyUnit:"HRS",unitPrice:"₹ 1,000",amount:"₹ 6,000",taxable:"₹ 6,000"}
+   {designNumber:"SVC-ADV-01",description:"Business advisory session",quantity:"8",qtyUnit:"HRS",unitPrice:"₹ 1,500",amount:"₹ 12,000",taxable:"₹ 12,000"},
+   {designNumber:"PRJ-SUP-02",description:"Project support & review",quantity:"6",qtyUnit:"HRS",unitPrice:"₹ 1,000",amount:"₹ 6,000",taxable:"₹ 6,000"}
   ],
   totals:{subtotal:"₹ 18,000.00",discount:"₹ 0.00",taxable_value:"₹ 18,000.00",cgst:"₹ 1,620.00",sgst:"₹ 1,620.00",grand_total:"₹ 21,240.00",amount_paid:"₹ 10,000.00",balance_due:"₹ 11,240.00"}
  },
  "transport-logistics":{
   fields:{company_name:"Your Logistics Company",company_address:"Hazira Road · Surat, Gujarat",customer_name:"Western Trade Movers",customer_address:"Pandesara · Surat",invoice_no:"LG-208",lr_no:"LR-208",challan_no:"DC-208",eway_bill:"2410 2080 0031",amount_words:"Thirty-one thousand eight hundred sixty only"},
   items:[
-   {description:"Local freight · textile goods",hsnCode:"9965",quantity:"12",qtyUnit:"PKG",unitPrice:"₹ 1,500",amount:"₹ 18,000",taxable:"₹ 18,000"},
-   {description:"Handling & loading charges",hsnCode:"9967",quantity:"1",qtyUnit:"JOB",unitPrice:"₹ 9,000",amount:"₹ 9,000",taxable:"₹ 9,000"}
+   {designNumber:"CN-2408",description:"Local freight · textile goods",hsnCode:"9965",quantity:"12",qtyUnit:"PKG",unitPrice:"₹ 1,500",amount:"₹ 18,000",taxable:"₹ 18,000"},
+   {designNumber:"CN-HDL-09",description:"Handling & loading charges",hsnCode:"9967",quantity:"1",qtyUnit:"JOB",unitPrice:"₹ 9,000",amount:"₹ 9,000",taxable:"₹ 9,000"}
   ],
   totals:{subtotal:"₹ 27,000.00",discount:"₹ 0.00",taxable_value:"₹ 27,000.00",cgst:"₹ 2,430.00",sgst:"₹ 2,430.00",grand_total:"₹ 31,860.00",amount_paid:"₹ 15,000.00",balance_due:"₹ 16,860.00"}
  },
  "food-catering":{
   fields:{company_name:"Your Catering Studio",company_address:"City Light · Surat, Gujarat",customer_name:"Celebration Events",customer_address:"Pal · Surat",invoice_no:"FC-052",challan_no:"EV-052",amount_words:"Sixty thousand one hundred sixty-eight only"},
   items:[
-   {description:"Celebration meal package",quantity:"80",qtyUnit:"SERV",unitPrice:"₹ 450",amount:"₹ 36,000",taxable:"₹ 36,000"},
-   {description:"Beverage service package",quantity:"80",qtyUnit:"SERV",unitPrice:"₹ 240",amount:"₹ 19,200",taxable:"₹ 19,200"}
+   {designNumber:"PKG-MEAL-80",description:"Celebration meal package",quantity:"80",qtyUnit:"SERV",unitPrice:"₹ 450",amount:"₹ 36,000",taxable:"₹ 36,000"},
+   {designNumber:"PKG-DRINK-80",description:"Beverage service package",quantity:"80",qtyUnit:"SERV",unitPrice:"₹ 240",amount:"₹ 19,200",taxable:"₹ 19,200"}
   ],
   totals:{subtotal:"₹ 55,200.00",discount:"₹ 0.00",taxable_value:"₹ 55,200.00",cgst:"₹ 2,484.00",sgst:"₹ 2,484.00",grand_total:"₹ 60,168.00",amount_paid:"₹ 30,000.00",balance_due:"₹ 30,168.00"}
  },
  "gst-wholesale":{
   fields:{company_name:"Your Wholesale Business",company_address:"Market Yard · Surat, Gujarat",customer_name:"Prime Trade Stores",customer_address:"Gandhidham · Gujarat",invoice_no:"GST-108",challan_no:"DN-108",eway_bill:"2410 1080 0038",amount_words:"Forty-two thousand four hundred eighty only"},
   items:[
-   {description:"Product consignment · assorted",hsnCode:"6109",quantity:"30",qtyUnit:"PCS",unitPrice:"₹ 800",amount:"₹ 24,000",taxable:"₹ 24,000"},
-   {description:"Bulk supplies · standard pack",hsnCode:"6307",quantity:"20",qtyUnit:"PCS",unitPrice:"₹ 600",amount:"₹ 12,000",taxable:"₹ 12,000"}
+   {designNumber:"SKU-6109-30",description:"Product consignment · assorted",hsnCode:"6109",quantity:"30",qtyUnit:"PCS",unitPrice:"₹ 800",amount:"₹ 24,000",taxable:"₹ 24,000"},
+   {designNumber:"SKU-6307-20",description:"Bulk supplies · standard pack",hsnCode:"6307",quantity:"20",qtyUnit:"PCS",unitPrice:"₹ 600",amount:"₹ 12,000",taxable:"₹ 12,000"}
   ],
   totals:{subtotal:"₹ 36,000.00",discount:"₹ 0.00",taxable_value:"₹ 36,000.00",cgst:"₹ 3,240.00",sgst:"₹ 3,240.00",grand_total:"₹ 42,480.00",amount_paid:"₹ 20,000.00",balance_due:"₹ 22,480.00"}
  },
  "modern-business":{
   fields:{company_name:"Your Business Name",company_address:"Business District · Surat, Gujarat",customer_name:"Customer Company",customer_address:"Corporate Office · Ahmedabad",invoice_no:"INV-001",challan_no:"CH-001",amount_words:"Eleven thousand two hundred ten only"},
   items:[
-   {description:"Product or service",hsnCode:"8471",quantity:"4",qtyUnit:"PCS",unitPrice:"₹ 2,000",amount:"₹ 8,000",taxable:"₹ 7,600"},
-   {description:"Additional support",hsnCode:"9983",quantity:"2",qtyUnit:"HRS",unitPrice:"₹ 1,000",amount:"₹ 2,000",taxable:"₹ 1,900"}
+   {designNumber:"REF-PROD-01",description:"Product or service",hsnCode:"8471",quantity:"4",qtyUnit:"PCS",unitPrice:"₹ 2,000",amount:"₹ 8,000",taxable:"₹ 7,600"},
+   {designNumber:"REF-SUP-02",description:"Additional support",hsnCode:"9983",quantity:"2",qtyUnit:"HRS",unitPrice:"₹ 1,000",amount:"₹ 2,000",taxable:"₹ 1,900"}
   ]
  },
  "executive-minimal":{

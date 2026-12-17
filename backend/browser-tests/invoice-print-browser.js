@@ -644,6 +644,120 @@ window.__dealsMobileFixture={root};
   }
 });
 
+test("Purchase detail line items remain readable on phones while desktop keeps the table",{
+  timeout:180000
+},async()=>{
+  const port=4179;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const fixtureToken=""+process.pid+"-"+Date.now();
+  const fixtureHtmlName="purchases-mobile-"+fixtureToken+".html";
+  const fixtureJsName="__purchases_mobile_"+fixtureToken+".jsx";
+  const fixtureHtmlPath=path.join(frontendDirectory,fixtureHtmlName);
+  const fixtureJsPath=path.join(frontendDirectory,"src",fixtureJsName);
+  const fixtureJs=`import React from "react";
+import {createRoot} from "react-dom/client";
+import {MemoryRouter} from "react-router-dom";
+import Purchases from "./pages/Purchases.jsx";
+const root=createRoot(document.getElementById("root"));
+root.render(React.createElement(MemoryRouter,{initialEntries:[window.location.pathname+window.location.search]},React.createElement(Purchases)));
+window.__purchasesMobileFixture={root};
+`;
+  const fixtureHtml='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Purchase detail mobile regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
+  fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
+  const vite=spawn(process.execPath,[
+    viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  const browser=await launchPrintBrowser();
+  try{
+    await waitForHttp(baseUrl,vite);
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await page.route(/\\/api\\/purchases\\/purchase-1(?:\\?.*)?$/,route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({
+        purchase:{
+          _id:"purchase-1",purchaseNumber:"PUR-2026-001",supplierName:"Aarav Textile Supply",
+          supplierId:"supplier-1",purchaseDate:"2026-12-01T00:00:00.000Z",
+          supplierInvoiceNumber:"SUP-INV-208",status:"Received",grandTotal:4800,
+          paidAmount:2000,dueAmount:2800,
+          items:[
+            {_id:"line-1",productId:"product-1",productName:"Premium cotton fabric",productCode:"FAB-CT-01",quantity:12,unit:"MTR",unitCost:250,totalAmount:3000},
+            {_id:"line-2",productId:"product-2",productName:"Embroidery thread assorted colours",productCode:"THR-EM-02",quantity:20,unit:"PCS",unitCost:90,totalAmount:1800}
+          ],
+          payments:[{_id:"payment-1",paidAt:"2026-12-05T00:00:00.000Z",method:"UPI",reference:"UPI-208",amount:2000}]
+        },
+        movements:[]
+      })
+    }));
+    await page.route(/\\/api\\/purchases(?:\\?.*)?$/,route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({
+        purchases:[],pagination:{page:1,pages:1,total:0},
+        summary:{purchaseCount:0,totalPurchased:0,totalPaid:0,outstanding:0}
+      })
+    }));
+    await page.route(/\\/api\\/suppliers(?:\\?.*)?$/,route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({suppliers:[]})
+    }));
+    await page.route(/\\/api\\/products(?:\\?.*)?$/,route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({products:[],pages:1,total:0})
+    }));
+
+    await page.goto(baseUrl+"/"+fixtureHtmlName+"?openPurchase=purchase-1",{waitUntil:"domcontentloaded"});
+    await page.locator(".purchase-detail-modal").waitFor({state:"visible"});
+    await page.locator(".purchase-detail-mobile-item").first().waitFor({state:"visible"});
+
+    for(const width of [320,360,390,430]){
+      await page.setViewportSize({width,height:844});
+      const layout=await page.evaluate(()=>({
+        viewport:innerWidth,
+        documentWidth:document.documentElement.scrollWidth,
+        bodyWidth:document.body.scrollWidth,
+        tableDisplay:getComputedStyle(document.querySelector(".purchase-detail-table-wrap")).display,
+        cardsDisplay:getComputedStyle(document.querySelector(".purchase-detail-mobile-items")).display,
+        cardWidth:document.querySelector(".purchase-detail-mobile-item")?.getBoundingClientRect().width||0,
+        metrics:Array.from(document.querySelectorAll(".purchase-detail-mobile-item-values span")).map(item=>item.textContent.trim()),
+        headings:Array.from(document.querySelectorAll(".purchase-detail-mobile-item-heading .btn-link")).map(item=>item.textContent.trim())
+      }));
+      assert.ok(layout.documentWidth<=width+1&&layout.bodyWidth<=width+1,
+        "purchase details must fit the screen without page-level horizontal scrolling at "+width+"px: "+JSON.stringify(layout));
+      assert.equal(layout.tableDisplay,"none","the wide detail table is hidden on phones");
+      assert.equal(layout.cardsDisplay,"grid","purchase line items appear as cards on phones");
+      assert.ok(layout.cardWidth>0&&layout.cardWidth<=width+1,
+        "each purchase item card must fit the phone viewport at "+width+"px");
+      assert.ok(["Quantity","Rate","Line total"].every(label=>layout.metrics.includes(label)),
+        "purchase cards keep quantity, rate and total visible");
+      assert.equal(layout.headings.length,2,"all received purchase items remain visible");
+    }
+
+    await page.setViewportSize({width:1280,height:900});
+    const desktop=await page.evaluate(()=>({
+      tableDisplay:getComputedStyle(document.querySelector(".purchase-detail-table-wrap")).display,
+      cardsDisplay:getComputedStyle(document.querySelector(".purchase-detail-mobile-items")).display,
+      rowCount:document.querySelectorAll(".purchase-detail-table tbody tr").length
+    }));
+    assert.notEqual(desktop.tableDisplay,"none","desktop users keep the purchase detail table");
+    assert.equal(desktop.cardsDisplay,"none","mobile item cards stay hidden on desktop");
+    assert.equal(desktop.rowCount,2,"desktop purchase table retains all line items");
+    await page.close();
+  }finally{
+    await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+    fs.unlinkSync(fixtureJsPath);
+    fs.unlinkSync(fixtureHtmlPath);
+  }
+});
+
 test("Chromium print output matches invoice page geometry across supported paper sizes and orientations",{
   timeout:180000
 },async()=>{

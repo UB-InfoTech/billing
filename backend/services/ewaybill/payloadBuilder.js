@@ -12,7 +12,7 @@ function ewaybillText(value,label,maxLength,{required=false}={}){
 
 function ewaybillPincode(value,label){
   const text=String(value??"").trim();
-  if(!/^\\d{6}$/.test(text))throw new Error(label+" must be a valid 6-digit PIN code before generating an E-Way Bill.");
+  if(!/^\d{6}$/.test(text))throw new Error(label+" must be a valid 6-digit PIN code before generating an E-Way Bill.");
   return Number(text);
 }
 

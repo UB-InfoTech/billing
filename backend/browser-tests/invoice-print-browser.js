@@ -906,6 +906,8 @@ test("Credit Note item editing uses labelled quantity cards on phones and the fu
   const fixtureHtmlPath=path.join(frontendDirectory,fixtureHtmlName);
   const fixtureJsPath=path.join(frontendDirectory,"src",fixtureJsName);
   const fixtureJs=`import React from "react";
+import "./index.css";
+import "./responsive.css";
 import {createRoot} from "react-dom/client";
 import {MemoryRouter} from "react-router-dom";
 import CreditNote from "./pages/CreditNote.jsx";

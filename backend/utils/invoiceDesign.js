@@ -5,7 +5,7 @@ const FONT_FAMILIES=new Set(["Arial","Helvetica","Georgia","Times New Roman","Ve
 const FIELD_KEYS=new Set([
   "company_name","company_address","company_gstin","company_phone","company_email",
   "customer_name","customer_address","customer_phone","customer_gstin","customer_state",
-  "invoice_title","invoice_no","invoice_date","due_date","challan_no","payment_terms","eway_bill",
+  "invoice_title","invoice_no","invoice_date","due_date","lr_no","challan_no","payment_terms","eway_bill",
   "subtotal","discount","taxable_value","cgst","sgst","igst","round_off","grand_total",
   "amount_paid","balance_due","amount_words","bank_details","terms","signature"
 ]);

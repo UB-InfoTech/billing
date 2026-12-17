@@ -717,6 +717,22 @@ window.__purchasesMobileFixture={root};
         viewport:innerWidth,
         documentWidth:document.documentElement.scrollWidth,
         bodyWidth:document.body.scrollWidth,
+        wideElements:Array.from(document.querySelectorAll("body *")).map(element=>{
+          const rect=element.getBoundingClientRect();
+          const style=getComputedStyle(element);
+          return {
+            tag:element.tagName,
+            className:typeof element.className==="string"?element.className:"",
+            id:element.id,
+            left:Math.round(rect.left),
+            right:Math.round(rect.right),
+            width:Math.round(rect.width),
+            scrollWidth:element.scrollWidth,
+            minWidth:style.minWidth,
+            whiteSpace:style.whiteSpace,
+            display:style.display
+          };
+        }).filter(element=>element.width>0&&element.right>innerWidth+1).slice(0,18),
         tableDisplay:getComputedStyle(document.querySelector(".purchase-detail-table-wrap")).display,
         cardsDisplay:getComputedStyle(document.querySelector(".purchase-detail-mobile-items")).display,
         cardWidth:document.querySelector(".purchase-detail-mobile-item")?.getBoundingClientRect().width||0,

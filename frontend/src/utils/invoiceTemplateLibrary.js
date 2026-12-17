@@ -364,4 +364,19 @@ function createBlankInvoiceDesignTemplate(id,name="Blank design"){
     background:{url:"",type:"none",locked:true,visible:true},blocks:[]
   };
 }
-export {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate};
+
+function getInvoiceTemplatePrimaryEditableBlockId(template){
+  const blocks=Array.isArray(template?.blocks)?template.blocks:[];
+  const preferred=
+    blocks.find(item=>item.type==="field"&&item.fieldKey==="company_name")||
+    blocks.find(item=>item.type==="items_table")||
+    blocks.find(item=>item.type==="field")||
+    blocks.find(item=>item.type==="text");
+  return String(preferred?.id||"");
+}
+export {
+  INVOICE_DESIGN_PRESETS,
+  createInvoiceDesignTemplate,
+  createBlankInvoiceDesignTemplate,
+  getInvoiceTemplatePrimaryEditableBlockId
+};

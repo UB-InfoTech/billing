@@ -20,7 +20,7 @@ function buildEwaybillPayload(order,body,profile){
     lineOptions.targetTaxableTotal=round2(order.totalCost);
   }
   const lineFinancials=buildInvoiceLineFinancials(order.subOrders||[],discountRate,lineOptions);
-  const taxableTotal=lineFinancials.taxableTotal;
+  const taxableTotal=lineFinancials.lines.length?lineFinancials.taxableTotal:round2(order.totalCost||0);
 
   const itemList=lineFinancials.lines.map(line=>{
     const sub=line.item||{};

@@ -343,18 +343,30 @@ export default function SalesPerformance(){
    <div className="sp-bottom-grid">
     <section className="sp-panel sp-source-panel">
      <header className="sp-panel-heading"><div><h2>Where opportunities come from</h2><p>Lead sources for opportunities created in this period. Outcomes reflect their current status.</p></div></header>
-     {sources.length?<div className="sp-table-wrap">
-      <table className="sp-source-table">
-       <thead><tr><th>Lead source</th><th>Opportunities</th><th>Won</th><th>Win rate so far</th><th>Won value</th></tr></thead>
-       <tbody>{sources.map(source=><tr key={source.source}>
-        <td><strong>{source.source}</strong></td>
-        <td>{count(source.leadCount)}</td>
-        <td>{count(source.wonCount)}</td>
-        <td><span className="sp-rate-pill">{percent(source.winRate)}</span></td>
-        <td className="sp-value-cell">{money(source.wonValue)}</td>
-       </tr>)}</tbody>
-      </table>
-     </div>:<div className="sp-empty">No lead sources recorded for opportunities created in this period. Add a source when creating an opportunity to compare channels.</div>}
+     {sources.length?<>
+      <div className="sp-table-wrap">
+       <table className="sp-source-table">
+        <thead><tr><th>Lead source</th><th>Opportunities</th><th>Won</th><th>Win rate so far</th><th>Won value</th></tr></thead>
+        <tbody>{sources.map(source=><tr key={source.source}>
+         <td><strong>{source.source}</strong></td>
+         <td>{count(source.leadCount)}</td>
+         <td>{count(source.wonCount)}</td>
+         <td><span className="sp-rate-pill">{percent(source.winRate)}</span></td>
+         <td className="sp-value-cell">{money(source.wonValue)}</td>
+        </tr>)}</tbody>
+       </table>
+      </div>
+      <div className="sp-source-cards" aria-label="Lead source details">
+       {sources.map(source=><article className="sp-source-card" key={source.source}>
+        <header><strong>{source.source}</strong><span className="sp-rate-pill">{percent(source.winRate)} win rate</span></header>
+        <dl>
+         <div><dt>Opportunities</dt><dd>{count(source.leadCount)}</dd></div>
+         <div><dt>Won</dt><dd>{count(source.wonCount)}</dd></div>
+         <div><dt>Won value</dt><dd className="sp-value-cell">{money(source.wonValue)}</dd></div>
+        </dl>
+       </article>)}
+      </div>
+     </>:<div className="sp-empty">No lead sources recorded for opportunities created in this period. Add a source when creating an opportunity to compare channels.</div>}
     </section>
 
     <section className="sp-panel sp-followup-panel">

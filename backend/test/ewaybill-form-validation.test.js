@@ -190,3 +190,11 @@ test("saved form settings cannot hide statutory E-Way Bill party requirements",(
   assert.equal(optionalTransporter.visible,false,
     "optional transporter details should still respect the business's saved layout");
 });
+
+
+test("Ship ODC transport requires a valid vehicle number",()=>{
+  const base={supplyType:"O",subSupplyType:"1",transactionType:"1",transMode:"4",vehicleType:"O",transDocNo:"SHIP-12345",transDistance:0};
+  assert.throws(()=>normalizeEwaybillValues(base),/vehicle number.*ship odc/i);
+  assert.throws(()=>normalizeEwaybillValues({...base,vehicleNo:"GJ123"}),/vehicle number.*ship odc/i);
+  assert.equal(normalizeEwaybillValues({...base,vehicleNo:"GJ01AB1234"}).vehicleNo,"GJ01AB1234");
+});

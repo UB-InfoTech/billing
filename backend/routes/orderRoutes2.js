@@ -32,6 +32,7 @@ const {appendStatusTransition}=require("../utils/statusHistory");
 const {hasInvoiceSensitiveChanges,wouldReduceTotalBelowApplied}=require("../utils/orderEditPolicy");
 const {buildInvoiceLedger}=require("../utils/customerStatement");
 const {getInvoiceTaxBreakdown}=require("../utils/invoiceTaxBreakdown");
+const {buildInvoiceLineFinancials}=require("../utils/orderLineFinancials");
 function buildInvoiceFinancialSnapshot(order={},invoiceTotal) {
   const total=invoiceTotal===undefined
     ?(order.roundOffFinalRevenue??order.totalAmount??order.finalRevenue??0)
@@ -1390,11 +1391,16 @@ function renderSimpleInvoiceHtml({order,profile,client}){
   const roundOff=Number.isFinite(calculatedFinalRevenue)&&calculatedFinalRevenue>0
     ?round2(invoiceTotal-calculatedFinalRevenue)
     :Number(order.roundOff||0);
+  const invoiceSubTotal=round2(Number(order.totalCost||0)+Number(order.discountAmount||0));
+  const lineFinancials=buildInvoiceLineFinancials(order.subOrders||[],order.discountRate||0,{
+    ...(order.discountAmount!==undefined&&order.discountAmount!==null?{targetSubtotal:invoiceSubTotal}:{}),
+    ...(order.totalCost!==undefined&&order.totalCost!==null?{targetTaxableTotal:Number(order.totalCost)}:{})
+  }).lines;
   const rows=(order.subOrders||[]).map((item,index)=>{
     const qtyUnit=item.qtyUnit||"PCS";
-    const enteredQty=qtyUnit==="MTR"?Number(item.MTR||0):Number(item.quantity||0);
-    const billableQty=Math.max(0,enteredQty-Math.max(0,Number(item.shortPcs||0)));
-    const amount=round2(billableQty*Number(item.unitPrice||0));
+    const line=lineFinancials[index]||{};
+    const billableQty=Number(line.billableQuantity||0);
+    const amount=Number(line.amount||0);
     return `<tr>
       <td>${index+1}</td>
       <td>${invoiceEscape(item.orderName||"")}</td>
@@ -1461,8 +1467,15 @@ async function renderInvoice(order,res,request,designOverride){
   const logoPath=getPublicOrganizationLogoUrl(profile.logoUrl,order.createdBy);
   const profileLogoUrl=logoPath&&publicUploadBaseUrl?publicUploadBaseUrl+logoPath:logoPath;
   const activeDesign=invoiceConfig.design?.templates?.find(item=>item.id===invoiceConfig.design.activeTemplateId);
+  const orderSubTotal=round2(Number(order.totalCost||0)+Number(order.discountAmount||0));
+  const invoiceLineFinancials=buildInvoiceLineFinancials(order.subOrders||[],order.discountRate||0,{
+    ...(order.discountAmount!==undefined&&order.discountAmount!==null?{targetSubtotal:orderSubTotal}:{}),
+    ...(order.totalCost!==undefined&&order.totalCost!==null?{targetTaxableTotal:Number(order.totalCost)}:{})
+  }).lines;
   const invoicePages=invoiceConfig.design?.enabled&&activeDesign
-    ?buildInvoiceDesignPages(activeDesign,order.subOrders||[],{itemColumns:invoiceConfig.itemColumns,discountRate:order.discountRate||0})
+    ?buildInvoiceDesignPages(activeDesign,order.subOrders||[],{
+      itemColumns:invoiceConfig.itemColumns,discountRate:order.discountRate||0,invoiceLineFinancials
+    })
     :[];
   const client=order.clientId?await Client.findOne({_id:order.clientId,createdBy:String(order.createdBy)}).lean():null;
   const dueDate=new Date(order.orderDate||new Date());
@@ -1479,6 +1492,7 @@ async function renderInvoice(order,res,request,designOverride){
     const html=await ejs.renderFile(path.join(__dirname,"../public/invoiceTable.ejs"),{
       invoiceConfig,
       invoicePages,
+      invoiceLineFinancials,
       profileLogoUrl,
       publicUploadBaseUrl,
       profileHeaderTitle:profile.headerTitle||"Invoice",profileCompanyName:profile.companyName||"Company",profileCompanyAddress:profileAddress,profileEmailAddress:profile.emailAddress||"",profileWebsite:profile.website||"",profilePhoneNumber1:profile.phoneNumber1||"",profilePhoneNumber2:profile.phoneNumber2||"",profileGstNumber:profile.gstin||"",profilePanNumber:profile.pan||"",profileBankName:profile.bankName||"",profileAccountNo:profile.accountNo||"",profileBranchName:profile.branchName||"",profileIfsc:profile.ifsc||"",

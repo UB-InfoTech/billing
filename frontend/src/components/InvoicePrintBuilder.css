@@ -966,7 +966,37 @@
 .invoice-builder-canvas-zoom span{min-width:43px;text-align:center;color:#40566e;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
 .invoice-builder-mobile-edit-link{display:none}
 @media(max-width:760px){
-  .invoice-builder-steps{display:none!important}
+  .invoice-builder-steps{
+    display:grid!important;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:5px;
+    padding:6px 7px;
+  }
+  .invoice-builder-steps>div[role="button"]{
+    min-width:0;
+    min-height:40px;
+    justify-content:center;
+    gap:4px;
+    padding:5px 3px;
+    border-radius:8px;
+  }
+  .invoice-builder-steps>div[role="button"]>div{
+    min-width:0;
+    text-align:center;
+  }
+  .invoice-builder-steps>div[role="button"]>span{
+    width:22px;
+    height:22px;
+    flex-basis:22px;
+    font-size:10px;
+  }
+  .invoice-builder-steps strong{
+    font-size:9px;
+    line-height:1.2;
+    text-align:center;
+    white-space:normal;
+  }
+  .invoice-builder-steps small{display:none}
   .invoice-builder-topbar{min-height:58px;align-items:center}
   .invoice-builder-brand strong{font-size:14px}
   .invoice-builder-brand .btn,.invoice-builder-top-actions .btn{min-height:40px;font-size:12px}

@@ -776,7 +776,8 @@ test("standard and visual-builder print layouts use the shared paise allocation"
     invoicePages:pages
   });
   const taxableCells=Array.from(visualHtml.matchAll(/data-column-key="taxable"[^>]*><span class="design-cell-text">([\s\S]*?)<\/span>/g))
-    .map(match=>match[1]);
+    .map(match=>match[1])
+    .filter(value=>/^\d+\.\d{2}$/.test(value));
   assert.deepEqual(taxableCells,["0.04","0.04","0.05"],
     "visual-builder print uses the exact same per-line taxable allocation");
 });

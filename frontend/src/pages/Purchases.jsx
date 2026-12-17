@@ -44,20 +44,31 @@ export default function Purchases(){
  const [payment,setPayment]=useState({amount:"",method:"Bank Transfer",reference:"",paidAt:today(),note:""});
  const [paymentSaving,setPaymentSaving]=useState(false);
  const [pageFeedback,setPageFeedback]=useState("");
+ const purchasesLoadRequestRef=useRef(0);
+ const purchaseDetailRequestRef=useRef(0);
 
  const loadPurchases=useCallback(async()=>{
+  const requestId=++purchasesLoadRequestRef.current;
   setLoading(true);setError("");
   try{
    const response=await axios.get(API+"/api/purchases",{...auth(),params:{search:search.trim(),status,supplierId:supplierFilter,page:pagination.page,limit:25}});
+   if(requestId!==purchasesLoadRequestRef.current)return;
    setPurchases(Array.isArray(response.data?.purchases)?response.data.purchases:[]);
    setPagination(previous=>({...previous,...(response.data?.pagination||{})}));
    setSummary(response.data?.summary||{purchaseCount:0,totalPurchased:0,totalPaid:0,outstanding:0});
   }catch(loadError){
-   setError(loadError.response?.data?.message||"Purchases could not be loaded. Please try again.");
-  }finally{setLoading(false);}
+   if(requestId===purchasesLoadRequestRef.current){
+    setError(loadError.response?.data?.message||"Purchases could not be loaded. Please try again.");
+   }
+  }finally{
+   if(requestId===purchasesLoadRequestRef.current)setLoading(false);
+  }
  },[search,status,supplierFilter,pagination.page]);
 
- useEffect(()=>{loadPurchases();},[loadPurchases]);
+ useEffect(()=>{
+  loadPurchases();
+  return()=>{purchasesLoadRequestRef.current+=1;};
+ },[loadPurchases]);
 
  useEffect(()=>{
   let active=true;
@@ -98,13 +109,18 @@ export default function Purchases(){
  },[searchParams,setSearchParams,openNew]);
 
  const openPurchase=useCallback(async id=>{
+  const requestId=++purchaseDetailRequestRef.current;
   setViewLoading(true);setViewingPurchase(null);
   try{
    const response=await axios.get(API+"/api/purchases/"+encodeURIComponent(id),auth());
-   setViewingPurchase(response.data||null);
+   if(requestId===purchaseDetailRequestRef.current)setViewingPurchase(response.data||null);
   }catch(loadError){
-   setError(loadError.response?.data?.message||"Purchase details could not be opened.");
-  }finally{setViewLoading(false);}
+   if(requestId===purchaseDetailRequestRef.current){
+    setError(loadError.response?.data?.message||"Purchase details could not be opened.");
+   }
+  }finally{
+   if(requestId===purchaseDetailRequestRef.current)setViewLoading(false);
+  }
  },[]);
 
  const openPurchaseRequestRef=useRef("");

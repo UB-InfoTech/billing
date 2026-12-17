@@ -3,7 +3,7 @@ const FIELD_LABELS={
   company_phone:"Phone",company_email:"Email",customer_name:"Customer name",
   customer_address:"Billing address",customer_phone:"Phone",customer_gstin:"GSTIN",
   customer_state:"State",invoice_title:"Invoice title",invoice_no:"Invoice number",
-  invoice_date:"Invoice date",due_date:"Due date",challan_no:"Challan no.",
+  invoice_date:"Invoice date",due_date:"Due date",lr_no:"LR / consignment no.",challan_no:"Delivery challan no.",
   payment_terms:"Payment terms",eway_bill:"E-Way Bill",subtotal:"Subtotal",
   discount:"Discount",taxable_value:"Taxable value",cgst:"CGST",sgst:"SGST",
   igst:"IGST",round_off:"Round off",grand_total:"Invoice total",
@@ -69,6 +69,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   const preset=INVOICE_DESIGN_PRESETS.find(item=>item.key===key)||INVOICE_DESIGN_PRESETS.find(item=>item.key==="modern-business");
   const compact=preset.pageSize==="A5";
   const landscape=preset.orientation==="landscape";
+  const transportLayout=preset.key==="transport-logistics";
   const isBand=preset.header==="band";
   const isDark=preset.header==="dark";
   const isWarm=preset.header==="warm";
@@ -80,14 +81,14 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   // Landscape invoices use a shorter identity area and more vertical room for
   // the line-item table. A5 keeps a deliberately compact table and a larger
   // closing area; portrait A4 balances both without compressing the totals.
-  const tableTop=landscape?40.8:45.5;
-  const tableHeight=landscape?35.5:compact?27:35.5;
+  const tableTop=landscape?(transportLayout?43:40.8):45.5;
+  const tableHeight=landscape?(transportLayout?33.3:35.5):compact?27:35.5;
   const footerTop=tableTop+tableHeight+1;
   const footerHeight=100-footerTop-1;
   const itemFont=compact?11.5:landscape?12.4:12.8;
   const smallFont=compact?10.8:11.4;
   const panelTop=landscape?22.2:25;
-  const panelHeight=landscape?15.6:17.2;
+  const panelHeight=landscape?(transportLayout?18:15.6):17.2;
   const titleTop=landscape?16.2:19.2;
   const headerRuleY=landscape?15.4:18.2;
 
@@ -271,7 +272,15 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(text("invoice-details-label","INVOICE DETAILS",64.3,landscape?23.3:26.1,29,2,{
     fontSize:9.5,bold:true,color:preset.accent,letterSpacing:.3
   }));
-  const metaRows=isSplit?[
+  const metaRows=transportLayout?[
+    ["invoice-no","invoice_no"],
+    ["invoice-date","invoice_date"],
+    ["lr-no","lr_no"],
+    ["challan-no","challan_no"],
+    ["due-date","due_date"],
+    ["payment-terms","payment_terms"],
+    ["eway-bill","eway_bill"]
+  ]:isSplit?[
     ["due-date","due_date"],
     ["payment-terms","payment_terms"],
     ["challan-no","challan_no"],
@@ -285,12 +294,14 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     ["eway-bill","eway_bill"]
   ];
   metaRows.forEach(([fieldId,fieldKey],index)=>{
-    const rowY=landscape?25.5+index*(isSplit?2.55:1.95):28.5+index*2.15;
+    const rowY=transportLayout
+      ?25.5+index*1.95
+      :landscape?25.5+index*(isSplit?2.55:1.95):28.5+index*2.15;
     const fieldOptions={
-      fontSize:compact?8.6:landscape?10.0:10.5,
+      fontSize:compact?8.6:transportLayout?9.0:landscape?10.0:10.5,
       color:preset.deep,bold:index===0
     };
-    blocks.push(field(fieldId,fieldKey,64.3,rowY,29,landscape?1.8:1.95,fieldOptions));
+    blocks.push(field(fieldId,fieldKey,64.3,rowY,29,transportLayout?1.8:landscape?1.8:1.95,fieldOptions));
   });
 
   const caption=preset.key==="embroidery-job-work"?"EMBROIDERY & JOB WORK DETAILS":

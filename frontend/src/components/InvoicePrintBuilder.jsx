@@ -1278,8 +1278,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const highlightedOcrLine=ocrScan?.lines.find(line=>line.id===highlightedOcrLineId)||null;
   const referenceReady=Boolean(activeTemplate.background?.url);
   const importedReferenceFileReady=Boolean(importedFile&&importedFileUrl===activeTemplate.background?.url);
-  const designChosen=referenceReady||activeTemplate.templateKey!=="blank";
-  const liveFieldCount=activeTemplate.blocks.filter(block=>block.visible!==false&&["field","items_table","totals","logo"].includes(block.type)).length;
+  const designChosen=referenceReady||!firstRunTemplateSelectionRef.current;
+  const liveFieldCount=firstRunTemplateSelectionRef.current&&!referenceReady
+    ?0
+    :activeTemplate.blocks.filter(block=>block.visible!==false&&["field","items_table","totals","logo"].includes(block.type)).length;
   const previewFields=previewInvoice?.fields||SAMPLE_VALUES;
   const previewColumns=previewInvoice?.itemColumns?.length?previewInvoice.itemColumns:DEFAULT_ITEM_COLUMNS;
   const printMargins=activeTemplate.printMargins||DEFAULT_PRINT_MARGINS;
@@ -1332,6 +1334,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
   const updateDesign=(next,options={})=>{
     if(options.recordHistory!==false&&currentDesignRef.current!==next)pushHistory(currentDesignRef.current);
+    if(firstRunTemplateSelectionRef.current&&currentDesignRef.current!==next){
+      firstRunTemplateSelectionRef.current=false;
+    }
     applyDesign(next);
   };
   const undo=()=>{

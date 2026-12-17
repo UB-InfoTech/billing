@@ -15,7 +15,7 @@ import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeIn
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
-import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate} from "../utils/invoiceTemplateLibrary.js";
+import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate,getInvoiceTemplatePrimaryEditableBlockId} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceGridSnapPosition,getInvoiceGroupGridSnapMove,getInvoiceMarqueeSelection,getInvoiceBlockMeasurement,getInvoiceBlockMeasurementBounds,getInvoiceBlockMeasurementPatch,isInvoicePointerIdMatch,getInvoiceDragCancelSnapshot} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
@@ -423,7 +423,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const [highlightedOcrLineId,setHighlightedOcrLineId]=useState("");
   const [fieldSearch,setFieldSearch]=useState("");
   const [expandedFieldGroups,setExpandedFieldGroups]=useState(["Business details","Customer details"]);
-  const [showTemplateLibrary,setShowTemplateLibrary]=useState(false);
+  const [showTemplateLibrary,setShowTemplateLibrary]=useState(()=>(
+    !Array.isArray(design?.templates)||design.templates.length===0
+  ));
   const [templateSearch,setTemplateSearch]=useState("");
   const [templateCategory,setTemplateCategory]=useState("All industries");
   const [selectedTemplateKey,setSelectedTemplateKey]=useState("modern-business");
@@ -481,6 +483,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const marqueeRef=useRef(null);
   const previewRequestRef=useRef(0);
   const starterTemplateSnapshotRef=useRef(null);
+  const firstRunTemplateSelectionRef=useRef(
+    !Array.isArray(design?.templates)||design.templates.length===0
+  );
   const referenceScanRequestRef=useRef(0);
   const printBackgroundRequestRef=useRef(0);
   const updateActiveRef=useRef(null);
@@ -1883,18 +1888,55 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     setPlacingField(false);
     setMessage((FIELD_LABELS[placementField]||"Invoice element")+" positioned. You can drag or resize it on the page.");
   };
+  const canReplaceUntouchedStarterTemplate=()=>{
+    const starter=starterTemplateSnapshotRef.current;
+    return Boolean(
+      firstRunTemplateSelectionRef.current&&
+      !localDesign.enabled&&
+      localDesign.templates.length===1&&
+      starter&&
+      activeTemplate.id===starter.id&&
+      JSON.stringify(activeTemplate.blocks)===starter.blocks&&
+      activeTemplate.pageSize===starter.pageSize&&
+      activeTemplate.orientation===starter.orientation
+    );
+  };
+  const installSelectedTemplate=template=>{
+    const replaceStarter=canReplaceUntouchedStarterTemplate();
+    const templates=replaceStarter
+      ?[template]
+      :[...localDesign.templates,template];
+    firstRunTemplateSelectionRef.current=false;
+    updateDesign({...localDesign,activeTemplateId:template.id,templates});
+    selectSingleBlock(getInvoiceTemplatePrimaryEditableBlockId(template));
+    setShowTemplateLibrary(false);
+    setConfirmDeleteTemplate(false);
+    setMessage(template.name+" is ready. Business, customer, invoice, item and payment sections are already placed. Select any element to adjust it.");
+  };
   const chooseTemplate=key=>{
-    if(localDesign.templates.length>=12){setError("You can keep up to 12 invoice designs. Delete an unused design before adding another.");return;}
+    if(!canReplaceUntouchedStarterTemplate()&&localDesign.templates.length>=12){
+      setError("You can keep up to 12 invoice designs. Delete an unused design before adding another.");
+      return;
+    }
     const template=createInvoiceDesignTemplate(createId("design"),key);
-    updateDesign({...localDesign,activeTemplateId:template.id,templates:[...localDesign.templates,template]});
-    selectSingleBlock(template.blocks[0]?.id||"");setShowTemplateLibrary(false);setConfirmDeleteTemplate(false);
-    setMessage(template.name+" added. You can now edit every element and position it on the page.");
+    installSelectedTemplate(template);
   };
   const createBlankDesign=()=>{
-    if(localDesign.templates.length>=12){setError("You can keep up to 12 invoice designs. Delete an unused design first.");return;}
+    if(!canReplaceUntouchedStarterTemplate()&&localDesign.templates.length>=12){
+      setError("You can keep up to 12 invoice designs. Delete an unused design first.");
+      return;
+    }
     const template=createBlankInvoiceDesignTemplate(createId("blank"),"My blank invoice");
-    updateDesign({...localDesign,activeTemplateId:template.id,templates:[...localDesign.templates,template]});
-    selectSingleBlock("");setShowTemplateLibrary(false);setConfirmDeleteTemplate(false);
+    const replaceStarter=canReplaceUntouchedStarterTemplate();
+    firstRunTemplateSelectionRef.current=false;
+    updateDesign({
+      ...localDesign,
+      activeTemplateId:template.id,
+      templates:replaceStarter?[template]:[...localDesign.templates,template]
+    });
+    selectSingleBlock("");
+    setShowTemplateLibrary(false);
+    setConfirmDeleteTemplate(false);
     setMessage("Blank design created. Add fields, text, images, dividers and accent shapes from the left panel.");
   };
   const deleteActiveTemplate=()=>{
@@ -1986,7 +2028,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     if(localDesign.templates.length>=12){setError("You can save up to 12 invoice designs.");return;}
     const copy={...activeTemplate,id:createId("copy"),name:activeTemplate.name+" copy",blocks:activeTemplate.blocks.map(block=>({...block,id:createId("block")})),background:{...activeTemplate.background}};
     updateDesign({...localDesign,activeTemplateId:copy.id,templates:[...localDesign.templates,copy]});
-    selectSingleBlock(copy.blocks[0]?.id||"");
+    selectSingleBlock(getInvoiceTemplatePrimaryEditableBlockId(copy));
     setMessage("Design duplicated. Your original design is unchanged.");
   };
   const renameTemplate=value=>updateActive({name:value.slice(0,60)});
@@ -3966,7 +4008,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
             <div>
               <span className="invoice-builder-template-eyebrow">INVOICE DESIGN LIBRARY</span>
               <strong>Choose a professional invoice</strong>
-              <small>See each layout with realistic sample details. Your existing design stays safe until you select it.</small>
+              <small>Choose a complete layout for your business. Business, customer, invoice, item, totals and payment sections are already arranged; you can edit them afterwards.</small>
             </div>
             <button type="button" className="btn btn-light border" onClick={()=>setShowTemplateLibrary(false)} aria-label="Close templates"><i className="bi bi-x-lg"/></button>
           </header>

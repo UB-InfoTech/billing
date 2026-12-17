@@ -2794,6 +2794,10 @@
   height:9px;
   border-top-left-radius:5px;
 }
+.invoice-builder-steps>div[role="button"]{cursor:pointer}
+.invoice-builder-steps>div[role="button"]:hover{border-color:#d1deeb;background:#f8fbff}
+.invoice-builder-steps>div[role="button"]:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+.invoice-builder-steps>div[aria-disabled="true"]{cursor:wait;opacity:.8}
 @media(max-width:760px){
   .invoice-builder-color-theme-options{
     grid-template-columns:repeat(2,minmax(0,1fr));

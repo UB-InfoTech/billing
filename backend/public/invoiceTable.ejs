@@ -132,6 +132,7 @@
 <%
   const hasInterStateSupply=typeof isInterStateSupply==="boolean"?isInterStateSupply:Number(orderIgstTax||0)>0;
   const sgstTaxAmount=typeof orderSgstTaxAmount==="undefined"?Number(orderTaxAmount||0):Number(orderSgstTaxAmount||0);
+  const printableLineFinancials=typeof invoiceLineFinancials!=="undefined"&&Array.isArray(invoiceLineFinancials)?invoiceLineFinancials:[];
 %>
 <% if(useCustomDesign){ 
   const activeBlocks=(activeDesignTemplate.blocks||[]).filter(block=>block.visible!==false);
@@ -158,13 +159,17 @@
     const key=String(column?.key||"");
     return rightAlignedItemColumnKeys.has(key)?"right":centeredItemColumnKeys.has(key)?"center":"left";
   };
-  const itemValue=(item,column)=>{
+  const itemValue=(item,column,lineFinancials=null)=>{
     const unit=item.qtyUnit||"PCS";
     const enteredQty=unit==="MTR"?Number(item.MTR||0):Number(item.quantity||0);
     const shortQty=Math.max(0,Number(item.shortPcs||0));
     const qty=Math.max(0,enteredQty-shortQty);
-    const amount=roundInvoiceAmount(qty*Number(item.unitPrice||0));
-    const taxable=roundInvoiceAmount(amount*(1-Number(orderDisRate||0)/100));
+    const amount=Number.isFinite(Number(lineFinancials?.amount))
+      ?Number(lineFinancials.amount)
+      :roundInvoiceAmount(qty*Number(item.unitPrice||0));
+    const taxable=Number.isFinite(Number(lineFinancials?.taxableAmount))
+      ?Number(lineFinancials.taxableAmount)
+      :roundInvoiceAmount(amount*(1-Number(orderDisRate||0)/100));
     switch(column.key){
       case "sr":return item._index;
       case "description":return item.orderName||"";
@@ -232,7 +237,7 @@
               <thead><tr><% tableColumns.forEach(column=>{ %><th data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" style="background:<%= block.tableHeaderBackground||"#edf2f7" %>;color:<%= block.tableHeaderColor||"#172335" %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px"><span class="design-cell-text"><%- renderInvoiceScriptText(column.label) %></span></th><% }) %></tr></thead>
               <tbody>
                 <% (page.rows||[]).forEach((entry,rowIndex)=>{ const row={...entry.item,_index:entry.itemNumber}; const rowBackground=block.alternateRows!==false&&(Number(entry.itemNumber||rowIndex+1)-1)%2===1?(block.tableAlternateRowBackground||"#f7f9fc"):(block.tableRowBackground||"#ffffff"); %>
-                  <tr data-item-number="<%= Number(entry.itemNumber||rowIndex+1) %>" data-item-label="<%= String(entry.item?.orderName||"") %>" data-estimated-height-mm="<%= Number(entry.rowHeightMm||9).toFixed(2) %>" data-estimated-lines="<%= Number(entry.estimatedLines||1) %>" data-estimated-font-size="<%= Number(entry.fontSize||block.fontSize||8) %>" data-estimated-exceeds-area="<%= entry.exceedsTableArea===true?"true":"false" %>" data-estimated-cell-padding="<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>" data-auto-fitted="<%= entry.autoFitted===true?"true":"false" %>" data-final-page-auto-fitted="<%= entry.finalPageAutoFitted===true?"true":"false" %>" style="height:<%= Number(entry.rowHeightMm||9).toFixed(2) %>mm;font-size:<%= Number(entry.fontSize||block.fontSize||8) %>px"><% tableColumns.forEach(column=>{ const columnEstimate=(entry.columnEstimates||[]).find(item=>item.key===String(column.key||"")); %><td class="design-cell <%= itemColumnAlignment(column)==="right"?"is-numeric":itemColumnAlignment(column)==="center"?"is-centered":"" %>" data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" data-estimated-lines="<%= Number(columnEstimate?.estimatedLines||1) %>" style="background:<%= rowBackground %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>px;text-align:<%= itemColumnAlignment(column) %>"><span class="design-cell-text"><%- renderInvoiceScriptText(itemValue(row,column)) %></span></td><% }) %></tr>
+                  <tr data-item-number="<%= Number(entry.itemNumber||rowIndex+1) %>" data-item-label="<%= String(entry.item?.orderName||"") %>" data-estimated-height-mm="<%= Number(entry.rowHeightMm||9).toFixed(2) %>" data-estimated-lines="<%= Number(entry.estimatedLines||1) %>" data-estimated-font-size="<%= Number(entry.fontSize||block.fontSize||8) %>" data-estimated-exceeds-area="<%= entry.exceedsTableArea===true?"true":"false" %>" data-estimated-cell-padding="<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>" data-auto-fitted="<%= entry.autoFitted===true?"true":"false" %>" data-final-page-auto-fitted="<%= entry.finalPageAutoFitted===true?"true":"false" %>" style="height:<%= Number(entry.rowHeightMm||9).toFixed(2) %>mm;font-size:<%= Number(entry.fontSize||block.fontSize||8) %>px"><% tableColumns.forEach(column=>{ const columnEstimate=(entry.columnEstimates||[]).find(item=>item.key===String(column.key||"")); %><td class="design-cell <%= itemColumnAlignment(column)==="right"?"is-numeric":itemColumnAlignment(column)==="center"?"is-centered":"" %>" data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" data-estimated-lines="<%= Number(columnEstimate?.estimatedLines||1) %>" style="background:<%= rowBackground %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>px;text-align:<%= itemColumnAlignment(column) %>"><span class="design-cell-text"><%- renderInvoiceScriptText(itemValue(row,column,printableLineFinancials[Number(entry.itemNumber||row._index)-1])) %></span></td><% }) %></tr>
                 <% }) %>
               </tbody>
             </table>
@@ -356,13 +361,18 @@
     <tbody>
       <% for(let i=0;i<subOrders.length;i++){
         const item=subOrders[i];
+        const itemFinancials=printableLineFinancials[i]||{};
         const unit=item.qtyUnit||"PCS";
         const enteredQty=unit==="MTR"?Number(item.MTR||0):Number(item.quantity||0);
         const shortQty=Math.max(0,Number(item.shortPcs||0));
-        // Use the exact billable quantity rule from the invoice financial model.
+        // Values use the same cent allocation as the stored invoice total.
         const qty=Math.max(0,enteredQty-shortQty);
-        const amount=roundInvoiceAmount(qty*Number(item.unitPrice||0));
-        const taxable=roundInvoiceAmount(amount*(1-Number(orderDisRate||0)/100));
+        const amount=Number.isFinite(Number(itemFinancials.amount))
+          ?Number(itemFinancials.amount)
+          :roundInvoiceAmount(qty*Number(item.unitPrice||0));
+        const taxable=Number.isFinite(Number(itemFinancials.taxableAmount))
+          ?Number(itemFinancials.taxableAmount)
+          :roundInvoiceAmount(amount*(1-Number(orderDisRate||0)/100));
       %>
         <tr>
           <% itemColumns.forEach(column=>{

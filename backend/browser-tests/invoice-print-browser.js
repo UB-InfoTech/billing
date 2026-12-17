@@ -599,6 +599,9 @@ window.__dealsMobileFixture={root};
     const mobileBoard=await mobile.evaluate(()=>({
       documentWidth:document.documentElement.scrollWidth,
       bodyWidth:document.body.scrollWidth,
+      viewport:innerWidth,
+      boardLeft:document.querySelector(".deals-board-viewport")?.getBoundingClientRect().left||0,
+      boardRight:document.querySelector(".deals-board-viewport")?.getBoundingClientRect().right||0,
       boardWidth:document.querySelector(".deals-board-viewport")?.getBoundingClientRect().width||0,
       boardScrollWidth:document.querySelector(".deals-board-viewport")?.scrollWidth||0,
       boardClientWidth:document.querySelector(".deals-board-viewport")?.clientWidth||0
@@ -607,8 +610,8 @@ window.__dealsMobileFixture={root};
       "the optional Kanban board's internal scroll must never widen the mobile page");
     assert.ok(mobileBoard.boardScrollWidth>mobileBoard.boardClientWidth,
       "the full board remains available through its own contained horizontal scroll");
-    assert.ok(mobileBoard.boardWidth<=430,
-      "the Kanban board container remains within the phone viewport");
+    assert.ok(mobileBoard.boardRight<=mobileBoard.viewport+1,
+      "the Kanban board container remains within the phone viewport: "+JSON.stringify(mobileBoard));
     await mobile.close();
 
     const desktop=await browser.newPage({viewport:{width:1280,height:900}});

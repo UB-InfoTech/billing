@@ -1027,6 +1027,27 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     setSelectedTemplateKey(currentPreset?.key||"modern-business");
     setShowTemplateLibrary(true);
   };
+  const activateInvoiceBuilderStep=step=>{
+    if(step===1){
+      openTemplateLibrary();
+      return;
+    }
+    if(step===2){
+      switchMobilePanel("fields");
+      const fieldsPanel=document.querySelector(".invoice-builder-fields");
+      fieldsPanel?.scrollIntoView?.({behavior:"smooth",block:"nearest"});
+      fieldsPanel?.querySelector('input[aria-label="Search invoice details"]')?.focus({preventScroll:true});
+      return;
+    }
+    if(step===3&&!printPreviewLoading){
+      void openActualPrintPreview();
+    }
+  };
+  const handleInvoiceBuilderStepKeyDown=(event,step)=>{
+    if(event.key!=="Enter"&&event.key!==" ")return;
+    event.preventDefault();
+    activateInvoiceBuilderStep(step);
+  };
   useEffect(()=>{
     if(showTemplateLibrary){
       templateDialogWasOpenRef.current=true;
@@ -3075,9 +3096,31 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
           <span>{saveError}</span>
         </div>}
         <nav className="invoice-builder-steps" aria-label="Invoice design steps">
-          <div className={designChosen?"is-complete":"is-current"}><span>{designChosen?<i className="bi bi-check-lg"/>:"1"}</span><div><strong>Choose a design</strong><small>{referenceReady?"Reference imported safely":activeTemplate.templateKey==="html-import"?"HTML design converted":"Starter design selected"}</small></div></div>
-          <div className={liveFieldCount>0?"is-complete":referenceReady?"is-current":""}><span>{liveFieldCount>0?<i className="bi bi-check-lg"/>:"2"}</span><div><strong>Place invoice details</strong><small>{liveFieldCount>0?liveFieldCount+" editable elements":"Add the fields your invoice needs"}</small></div></div>
-          <div className={printPreviewReady?"is-complete":printPreviewHtml?"is-current":liveFieldCount>0?"is-current":""}><span>{printPreviewReady?<i className="bi bi-check-lg"/>:"3"}</span><div><strong>Check and save</strong><small>{printPreviewReady?"Print preview checked":printPreviewHtml?"Loading actual print preview":"Preview the real invoice before saving"}</small></div></div>
+          <div
+            className={designChosen?"is-complete":"is-current"}
+            role="button"
+            tabIndex={0}
+            aria-label="Step 1: Choose a design"
+            onClick={()=>activateInvoiceBuilderStep(1)}
+            onKeyDown={event=>handleInvoiceBuilderStepKeyDown(event,1)}
+          ><span>{designChosen?<i className="bi bi-check-lg"/>:"1"}</span><div><strong>Choose a design</strong><small>{referenceReady?"Reference imported safely":activeTemplate.templateKey==="html-import"?"HTML design converted":"Starter design selected"}</small></div></div>
+          <div
+            className={liveFieldCount>0?"is-complete":referenceReady?"is-current":""}
+            role="button"
+            tabIndex={0}
+            aria-label="Step 2: Place invoice details"
+            onClick={()=>activateInvoiceBuilderStep(2)}
+            onKeyDown={event=>handleInvoiceBuilderStepKeyDown(event,2)}
+          ><span>{liveFieldCount>0?<i className="bi bi-check-lg"/>:"2"}</span><div><strong>Place invoice details</strong><small>{liveFieldCount>0?liveFieldCount+" editable elements":"Add the fields your invoice needs"}</small></div></div>
+          <div
+            className={printPreviewReady?"is-complete":printPreviewHtml?"is-current":liveFieldCount>0?"is-current":""}
+            role="button"
+            tabIndex={0}
+            aria-label="Step 3: Check and save"
+            aria-disabled={printPreviewLoading}
+            onClick={()=>activateInvoiceBuilderStep(3)}
+            onKeyDown={event=>handleInvoiceBuilderStepKeyDown(event,3)}
+          ><span>{printPreviewReady?<i className="bi bi-check-lg"/>:"3"}</span><div><strong>Check and save</strong><small>{printPreviewReady?"Print preview checked":printPreviewHtml?"Loading actual print preview":"Preview the real invoice before saving"}</small></div></div>
         </nav>
         {error&&<div className="alert alert-danger m-3 mb-0">{error}</div>}
         {previewError&&<div className="alert alert-warning m-3 mb-0">{previewError} You can continue with sample data.</div>}

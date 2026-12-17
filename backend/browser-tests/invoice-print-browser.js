@@ -721,6 +721,7 @@ window.__purchasesMobileFixture={root};
         cardsDisplay:getComputedStyle(document.querySelector(".purchase-detail-mobile-items")).display,
         cardWidth:document.querySelector(".purchase-detail-mobile-item")?.getBoundingClientRect().width||0,
         metrics:Array.from(document.querySelectorAll(".purchase-detail-mobile-item-values span")).map(item=>item.textContent.trim()),
+        totals:Array.from(document.querySelectorAll(".purchase-detail-mobile-item-heading>strong")).map(item=>item.textContent.trim()),
         headings:Array.from(document.querySelectorAll(".purchase-detail-mobile-item-heading .btn-link")).map(item=>item.textContent.trim())
       }));
       assert.ok(layout.documentWidth<=width+1&&layout.bodyWidth<=width+1,
@@ -729,8 +730,7 @@ window.__purchasesMobileFixture={root};
       assert.equal(layout.cardsDisplay,"grid","purchase line items appear as cards on phones");
       assert.ok(layout.cardWidth>0&&layout.cardWidth<=width+1,
         "each purchase item card must fit the phone viewport at "+width+"px");
-      assert.ok(["Quantity","Rate"].every(label=>layout.metrics.includes(label))&&
-        document.querySelectorAll(".purchase-detail-mobile-item-heading>strong").length===2,
+      assert.ok(["Quantity","Rate"].every(label=>layout.metrics.includes(label))&&layout.totals.length===2&&layout.totals.every(Boolean),
         "purchase cards keep quantity, rate and total visible");
       assert.equal(layout.headings.length,2,"all received purchase items remain visible");
     }

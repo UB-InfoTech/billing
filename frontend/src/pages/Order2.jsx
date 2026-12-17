@@ -277,6 +277,8 @@ function Order2() {
     const [ordersError,setOrdersError]=useState("");
     const ordersListRequestRef=useRef(0);
     const [ordersMessage,setOrdersMessage]=useState("");
+    const [ordersMessageType,setOrdersMessageType]=useState("success");
+    const showOrdersMessage=(type,message)=>{setOrdersMessageType(type);setOrdersMessage(message);};
     const [invoiceFormError,setInvoiceFormError]=useState("");
     const [orderSubmitting, setOrderSubmitting] = useState(false);
 
@@ -526,7 +528,7 @@ function Order2() {
                 return [...incoming,...previous.filter(client=>!incomingIds.has(String(client._id)))];
             });
         } catch (error) {
-            setOrdersMessage(
+            showOrdersMessage("warning",
                 error.response?.data?.message ||
                 'Customer records could not be loaded. Refresh the page and try again.'
             );
@@ -541,7 +543,7 @@ function Order2() {
             const response = await fetchAllProducts();
             setProducts(Array.isArray(response.data?.products) ? response.data.products : []);
         } catch (error) {
-            setOrdersMessage(
+            showOrdersMessage("warning",
                 error.response?.data?.message ||
                 'Product records could not be loaded. Refresh the page and try again.'
             );
@@ -1027,7 +1029,7 @@ function Order2() {
                     endDate: "",
                 });
             }
-            setOrdersMessage(wasEditing?"Invoice updated successfully.":"Invoice created successfully.");
+            showOrdersMessage("success",wasEditing?"Invoice updated successfully.":"Invoice created successfully.");
             await Promise.all([fetchOrders(),fetchClients()]);
         } catch (error) {
             setInvoiceFormError(error.response?.data?.message || error.message || "We could not save this invoice. Check the details and try again.");
@@ -1075,10 +1077,10 @@ function Order2() {
                 { status: newStatus },
                 authConfig()
             );
-            setOrdersMessage("Invoice status updated successfully.");
+            showOrdersMessage("success","Invoice status updated successfully.");
             await fetchOrders();
         } catch (error) {
-            setOrdersMessage(
+            showOrdersMessage("danger",
                 error.response?.data?.message ||
                 error.message ||
                 "We could not update the invoice status. Please try again."
@@ -1470,10 +1472,10 @@ function Order2() {
                 `${linkone}/api/order/orders/${orderId}/delete`,
                 authConfig()
             );
-            setOrdersMessage("Invoice deleted successfully.");
+            showOrdersMessage("success","Invoice deleted successfully.");
             await Promise.all([fetchOrders(),fetchClients()]);
         } catch (error) {
-            setOrdersMessage(
+            showOrdersMessage("danger",
                 error.response?.data?.message ||
                 error.message ||
                 "We could not delete this invoice. Please try again."
@@ -1484,7 +1486,7 @@ function Order2() {
     const printInvoice = async (order) => {
         const printWindow = window.open("", "_blank");
         if (!printWindow) {
-            alert("Please allow pop-ups to open the invoice.");
+            showOrdersMessage("warning","Allow pop-ups in your browser to open or print this invoice.");
             return;
         }
 
@@ -1590,7 +1592,7 @@ function Order2() {
             } catch (fallbackError) {
                 console.error("Fallback invoice error:", fallbackError);
                 printWindow.close();
-                alert(error.response?.data?.message || error.message || "Failed to open invoice.");
+                showOrdersMessage("danger",error.response?.data?.message || error.message || "The invoice could not be opened.");
             }
         }
     };
@@ -1600,7 +1602,7 @@ function Order2() {
 
         const printWindow = window.open("", "_blank");
         if (!printWindow) {
-            alert("Please allow pop-ups to print the payment receipt.");
+            setPaymentFeedback({type:"warning",message:"Allow pop-ups in your browser to open the payment receipt."});
             return;
         }
 
@@ -1619,7 +1621,7 @@ function Order2() {
             printWindow.focus();
         } catch (error) {
             printWindow.close();
-            alert("❌ Unable to print receipt: " + (error.response?.data?.message || error.message || "Unknown error"));
+            setPaymentFeedback({type:"danger",message:error.response?.data?.message || error.message || "Unable to open the payment receipt."});
         }
     };
 
@@ -1831,7 +1833,7 @@ function Order2() {
     // };
     const handleDownloadEwayBill = async (ewbNo, orderId = editingOrder?._id) => {
         if (!ewbNo || !orderId) {
-            alert("An invoice and E-Way Bill number are required to download this PDF.");
+            showOrdersMessage("warning","Choose an invoice with an E-Way Bill number before downloading the PDF.");
             return;
         }
 
@@ -1854,7 +1856,7 @@ function Order2() {
             link.click();
             link.remove();
             window.setTimeout(() => window.URL.revokeObjectURL(url), 60000);
-            alert("E-Way Bill PDF downloaded successfully.");
+            showOrdersMessage("success","E-Way Bill PDF downloaded successfully.");
         } catch (err) {
             let message = err.response?.data?.message || err.message || "Unable to download the E-Way Bill PDF.";
             if (err.response?.data instanceof Blob) {
@@ -1866,7 +1868,7 @@ function Order2() {
                 }
             }
             console.error("Error downloading E-Way Bill PDF:", err);
-            alert("Unable to download E-Way Bill PDF: " + message);
+            showOrdersMessage("danger","Unable to download the E-Way Bill PDF: "+message);
         }
     };
 const styles = {
@@ -2073,7 +2075,7 @@ const styles = {
                     </button>
                 </div>
             )}
-            {ordersMessage&&<div className="alert alert-success d-flex align-items-center gap-2" role="status"><i className="bi bi-check-circle-fill"></i><span>{ordersMessage}</span><button type="button" className="btn-close ms-auto" aria-label="Dismiss message" onClick={()=>setOrdersMessage("")}></button></div>}
+            {ordersMessage&&<div className={"alert alert-"+ordersMessageType+" d-flex align-items-center gap-2"} role={ordersMessageType==="danger"?"alert":"status"}><i className={"bi "+(ordersMessageType==="success"?"bi-check-circle-fill":"bi-exclamation-triangle-fill")} aria-hidden="true"></i><span>{ordersMessage}</span><button type="button" className="btn-close ms-auto" aria-label="Dismiss message" onClick={()=>setOrdersMessage("")}></button></div>}
 
             <div className="py-2">
 

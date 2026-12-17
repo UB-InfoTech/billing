@@ -87,13 +87,16 @@ function getColumns(table,options={}){
   return normalizeOverwideColumnWidths(ordered);
 }
 
+const roundInvoiceCurrency=value=>
+  Math.round((Number(value||0)+Number.EPSILON)*100)/100;
+
 function getInvoiceItemCellValue(item,column,discountRate=0,itemNumber=0){
   const unit=item?.qtyUnit||"PCS";
   const enteredQty=unit==="MTR"?Number(item?.MTR||0):Number(item?.quantity||0);
   const shortQty=Math.max(0,Number(item?.shortPcs||0));
   const billableQty=Math.max(0,enteredQty-shortQty);
-  const amount=billableQty*Number(item?.unitPrice||0);
-  const taxable=amount*(1-Number(discountRate||0)/100);
+  const amount=roundInvoiceCurrency(billableQty*Number(item?.unitPrice||0));
+  const taxable=roundInvoiceCurrency(amount*(1-Number(discountRate||0)/100));
   switch(column?.key){
     case "sr":return itemNumber;
     case "description":return item?.orderName||"";
@@ -104,10 +107,10 @@ function getInvoiceItemCellValue(item,column,discountRate=0,itemNumber=0){
     case "cut":return item?.cut||0;
     case "MTR":return unit==="MTR"?billableQty:(item?.MTR||0);
     case "shortPcs":return shortQty;
-    case "unitPrice":return Number(item?.unitPrice||0).toFixed(2);
-    case "amount":return Number(amount||0).toFixed(2);
+    case "unitPrice":return roundInvoiceCurrency(item?.unitPrice||0).toFixed(2);
+    case "amount":return amount.toFixed(2);
     case "discount":return Number(discountRate||0).toFixed(2)+"%";
-    case "taxable":return Number(taxable||0).toFixed(2);
+    case "taxable":return taxable.toFixed(2);
     default:return item?.[column?.key]??"";
   }
 }

@@ -142,15 +142,25 @@ function buildMongoBillableQuantityExpression(prefix = "$subOrders") {
  */
 function buildMongoLineRevenueExpression(prefix = "$subOrders") {
   const field = name => `${prefix}.${name}`;
+  const rawAmount={
+    $multiply:[
+      buildMongoBillableQuantityExpression(prefix),
+      {$max:[0,{$ifNull:[field("unitPrice"),0]}]}
+    ]
+  };
+  // MongoDB $round uses ties-to-even, while invoice amounts use the
+  // JavaScript Math.round convention. Mirror Math.round((amount + EPSILON)*100)/100.
   return {
-    $round: [
+    $divide:[
       {
-        $multiply: [
-          buildMongoBillableQuantityExpression(prefix),
-          { $max: [0, { $ifNull: [field("unitPrice"), 0] }] }
-        ]
+        $floor:{
+          $add:[
+            {$multiply:[{$add:[rawAmount,Number.EPSILON]},100]},
+            0.5
+          ]
+        }
       },
-      2
+      100
     ]
   };
 }

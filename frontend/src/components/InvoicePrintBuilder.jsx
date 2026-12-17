@@ -15,7 +15,7 @@ import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeIn
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
-import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate,getInvoiceTemplatePrimaryEditableBlockId,getInvoiceTemplatePaletteChoices,getInvoiceTemplateActivePaletteKey,applyInvoiceTemplateColorPalette} from "../utils/invoiceTemplateLibrary.js";
+import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate,shouldOpenInvoiceTemplateLibrary,getInvoiceTemplatePrimaryEditableBlockId,getInvoiceTemplatePaletteChoices,getInvoiceTemplateActivePaletteKey,applyInvoiceTemplateColorPalette} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceGridSnapPosition,getInvoiceGroupGridSnapMove,getInvoiceMarqueeSelection,getInvoiceBlockMeasurement,getInvoiceBlockMeasurementBounds,getInvoiceBlockMeasurementPatch,isInvoicePointerIdMatch,getInvoiceDragCancelSnapshot} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
@@ -423,9 +423,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const [highlightedOcrLineId,setHighlightedOcrLineId]=useState("");
   const [fieldSearch,setFieldSearch]=useState("");
   const [expandedFieldGroups,setExpandedFieldGroups]=useState(["Business details","Customer details"]);
-  const [showTemplateLibrary,setShowTemplateLibrary]=useState(()=>(
-    !Array.isArray(design?.templates)||design.templates.length===0
-  ));
+  const [showTemplateLibrary,setShowTemplateLibrary]=useState(()=>shouldOpenInvoiceTemplateLibrary(design));
   const [templateSearch,setTemplateSearch]=useState("");
   const [templateCategory,setTemplateCategory]=useState("All industries");
   const [selectedTemplateKey,setSelectedTemplateKey]=useState("modern-business");
@@ -483,9 +481,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const marqueeRef=useRef(null);
   const previewRequestRef=useRef(0);
   const starterTemplateSnapshotRef=useRef(null);
-  const firstRunTemplateSelectionRef=useRef(
-    !Array.isArray(design?.templates)||design.templates.length===0
-  );
+  const firstRunTemplateSelectionRef=useRef(shouldOpenInvoiceTemplateLibrary(design));
   const referenceScanRequestRef=useRef(0);
   const printBackgroundRequestRef=useRef(0);
   const updateActiveRef=useRef(null);

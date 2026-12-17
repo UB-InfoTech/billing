@@ -87,6 +87,7 @@ test("existing saved designs are not forced back into the template library",()=>
 test("setup progress does not count default placeholder content as work the owner has completed",()=>{
   assert.ok(builder.includes("const designChosen=referenceReady||!firstRunTemplateSelectionRef.current;"));
   assert.ok(builder.includes("liveFieldCount=firstRunTemplateSelectionRef.current&&!referenceReady"));
+  assert.ok(builder.includes('firstRunTemplateSelectionRef.current?"Choose a layout for your business":"Design selected"'));
   assert.ok(builder.includes("if(firstRunTemplateSelectionRef.current&&currentDesignRef.current!==next){"));
   assert.ok(builder.includes("firstRunTemplateSelectionRef.current=false;"));
 });

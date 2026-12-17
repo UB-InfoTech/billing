@@ -975,7 +975,7 @@ window.__creditNoteMobileFixture={root};
       assert.ok(layout.wrapperWidth>0&&layout.wrapperWidth<=width+1,
         "Credit Note item cards must use the available phone width at "+width+"px");
       assert.ok(layout.rowWidth>0&&layout.rowWidth<=layout.wrapperWidth+1,
-        "each credit item must fit its card at "+width+"px");
+        "each credit item must fit its card at "+width+"px: "+JSON.stringify(layout));
       assert.equal(layout.cardDisplay,"grid","creditable items must become real grid cards on phones");
       assert.ok(["Item","Credit Qty","Available","Tax","Total"].every(label=>layout.labels.includes(label)),
         "mobile cards keep the item identity, editable credit quantity and tax totals labelled");

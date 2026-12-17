@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import api from "../axiosConfig";
 import "bootstrap/dist/css/bootstrap.min.css";
 
@@ -61,26 +61,30 @@ export default function FinancialRecoveryIssues() {
   const [retryingIssueId, setRetryingIssueId] = useState("");
   const [retryError, setRetryError] = useState({ issueId: "", message: "" });
   const [refreshToken, setRefreshToken] = useState(0);
+  const issuesRequestRef = useRef(0);
 
   const loadIssues = useCallback(async () => {
+    const requestId = ++issuesRequestRef.current;
     setLoading(true);
     setError("");
     try {
       const response = await api.get("/api/financial-recovery-issues", {
         params: { status, page, limit: PAGE_SIZE }
       });
+      if (requestId !== issuesRequestRef.current) return;
       setIssues(Array.isArray(response.data?.issues) ? response.data.issues : []);
       setPagination(response.data?.pagination || { page: 1, pages: 1, total: 0 });
     } catch (loadError) {
-      setError(errorMessage(loadError));
+      if (requestId === issuesRequestRef.current) setError(errorMessage(loadError));
     } finally {
-      setLoading(false);
+      if (requestId === issuesRequestRef.current) setLoading(false);
     }
   }, [status, page]);
 
   useEffect(() => {
     loadIssues();
-  }, [loadIssues,refreshToken]);
+    return () => { issuesRequestRef.current += 1; };
+  }, [loadIssues, refreshToken]);
 
   const changeStatus = value => {
     setStatus(value);

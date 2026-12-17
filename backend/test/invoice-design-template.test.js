@@ -744,10 +744,14 @@ test("standard and visual-builder print layouts use the shared paise allocation"
   };
 
   const standardHtml=await ejs.renderFile(templatePath,financialLocals);
-  assert.equal((standardHtml.match(/<td class="right">0\.04<\/td>/g)||[]).length,2,
-    "standard print allocates the two discount paise to two item rows");
-  assert.equal((standardHtml.match(/<td class="right">0\.05<\/td>/g)||[]).length,1,
-    "standard print leaves the remaining item row at five taxable paise");
+  const standardItemTable=standardHtml.match(/<table class="items">([\s\S]*?)<\/table>/)?.[1]||"";
+  const standardBody=standardItemTable.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1]||"";
+  const standardTaxableValues=Array.from(standardBody.matchAll(/<tr>([\s\S]*?)<\/tr>/g))
+    .map(match=>Array.from(match[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)).map(cell=>cell[1].replace(/<[^>]*>/g,"").trim()).at(-1))
+    .filter(value=>["0.04","0.05"].includes(value))
+    .slice(0,3);
+  assert.deepEqual(standardTaxableValues,["0.04","0.04","0.05"],
+    "standard print allocates the two discount paise to the exact taxable item cells");
   assert.match(standardHtml,/<td class="right"><b>0\.13<\/b><\/td>/,
     "standard print taxable line values reconcile exactly to its summary");
 

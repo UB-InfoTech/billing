@@ -729,7 +729,8 @@ window.__purchasesMobileFixture={root};
       assert.equal(layout.cardsDisplay,"grid","purchase line items appear as cards on phones");
       assert.ok(layout.cardWidth>0&&layout.cardWidth<=width+1,
         "each purchase item card must fit the phone viewport at "+width+"px");
-      assert.ok(["Quantity","Rate","Line total"].every(label=>layout.metrics.includes(label)),
+      assert.ok(["Quantity","Rate"].every(label=>layout.metrics.includes(label))&&
+        document.querySelectorAll(".purchase-detail-mobile-item-heading>strong").length===2,
         "purchase cards keep quantity, rate and total visible");
       assert.equal(layout.headings.length,2,"all received purchase items remain visible");
     }

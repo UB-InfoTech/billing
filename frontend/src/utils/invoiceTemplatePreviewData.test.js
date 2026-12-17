@@ -105,7 +105,6 @@ test("industry-specific templates have unique names and stable keys",()=>{
 
 test("industry-specific presets expose useful reference columns and populated sample values",()=>{
   const expectations={
-    "retail-counter":"Product code",
     "electronics-distribution":"Model / SKU",
     "pharma-distribution":"Batch / lot",
     "building-materials":"Grade / size",

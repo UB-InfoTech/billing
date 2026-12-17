@@ -2223,6 +2223,9 @@ const styles = {
                                     <details className="invoice-row-more">
                                         <summary aria-label="More invoice actions" title="More actions"><i className="bi bi-three-dots"></i></summary>
                                         <div className="invoice-row-more-menu">
+                                            <button type="button" onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");setEditingOrder(order);setStatusModal(true);}}>
+                                                <i className="bi bi-clock-history me-2"></i>View status history
+                                            </button>
                                             <button type="button" onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");setShowEwayBillModal(true);setOrderId(order._id);}} disabled={Boolean(order.ewbDetails?.ewbNo)}>
                                                 <i className="bi bi-truck me-2"></i>{order.ewbDetails?.ewbNo?"E-Way Bill created":"Create E-Way Bill"}
                                             </button>
@@ -3197,7 +3200,7 @@ const styles = {
                     <div className="modal-dialog orders-fullscreen-dialog">
                         <div className="modal-content orders-fullscreen-content">
                             <div className="modal-header">
-                                <h5 className="modal-title">Status History</h5>
+                                <h5 className="modal-title">Status History · {editingOrder?.orderNumber||"Invoice"}</h5>
                                 <button type="button" className="btn-close" onClick={() => setStatusModal(false)}></button>
                             </div>
                             <div className="modal-body orders-fullscreen-body">

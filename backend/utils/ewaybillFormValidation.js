@@ -33,17 +33,17 @@ const EWAYBILL_BASE_FIELDS=[
   },
   {key:"transporterName",label:"Transporter Name",fieldType:"text",width:3,section:"transport",order:3},
   {key:"transporterId",label:"Transporter GST / ID",fieldType:"text",width:3,section:"transport",order:4},
-  {key:"transDocNo",label:"Transport Document No.",fieldType:"text",width:3,section:"transport",order:5},
+  {key:"transDocNo",label:"Transport Document No.",fieldType:"text",width:3,section:"transport",order:5,system:true,locked:true},
   {key:"transDocDate",label:"Transport Document Date",fieldType:"date",width:3,section:"transport",order:6},
   {
-    key:"transMode",label:"Transport Mode",fieldType:"select",width:3,section:"transport",order:7,defaultValue:"1",
+    key:"transMode",label:"Transport Mode",fieldType:"select",width:3,section:"transport",order:7,defaultValue:"1",system:true,locked:true,
     options:[
       {value:"1",label:"Road"},{value:"2",label:"Rail"},
       {value:"3",label:"Air"},{value:"4",label:"Ship"},
       {value:"5",label:"In-transit"},{value:"6",label:"Metro Rail"}
     ]
   },
-  {key:"vehicleNo",label:"Vehicle Number",fieldType:"text",width:3,section:"transport",order:8},
+  {key:"vehicleNo",label:"Vehicle Number",fieldType:"text",width:3,section:"transport",order:8,system:true,locked:true},
   {
     key:"vehicleType",label:"Vehicle Type",fieldType:"select",width:3,section:"transport",order:9,defaultValue:"R",
     options:[{value:"R",label:"Regular"},{value:"O",label:"ODC"}]
@@ -184,7 +184,14 @@ const mergeConfiguredEwaybillFields=savedFields=>{
       locked:true,
       fieldType:defaultField.fieldType,
       options:defaultField.options||[],
-      required:Boolean(defaultField.required||saved.required),
+      required:Boolean(defaultField.required),
+      visible:true,
+      conditions:defaultField.system||defaultField.locked
+        ?(Array.isArray(defaultField.conditions)?defaultField.conditions:[])
+        :(Array.isArray(saved.conditions)?saved.conditions:defaultField.conditions||[]),
+      showMatchMode:defaultField.system||defaultField.locked
+        ?(defaultField.showMatchMode||"all")
+        :(saved.showMatchMode==="any"?"any":"all"),
       defaultValue:saved.defaultValue===undefined||saved.defaultValue===null||saved.defaultValue===""
         ?defaultField.defaultValue??""
         :saved.defaultValue,

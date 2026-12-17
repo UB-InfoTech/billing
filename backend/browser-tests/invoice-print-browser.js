@@ -368,7 +368,7 @@ window.__invoiceBuilderMobileFixture={root};
           return getComputedStyle(element).display!=="none"&&rect.width>0&&rect.height>0;
         });
         assert.equal(pageVisible,true,"Page panel must open on "+size.width+"px");
-        await page.getByRole("button",{name:/Edit/}).click();
+        await page.getByRole("button",{name:"Edit",exact:true}).click();
         const editVisible=await page.locator(".invoice-builder-properties").evaluate(element=>{
           const rect=element.getBoundingClientRect();
           return getComputedStyle(element).display!=="none"&&rect.width>0&&rect.height>0;

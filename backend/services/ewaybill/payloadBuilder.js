@@ -33,6 +33,8 @@ function buildEwaybillPayload(order,body,profile){
   if(!new Set(["INV","CHL","BIL","BOE","OTH"]).has(docType)){
     throw new Error("Choose a valid document type for E-Way Bill generation.");
   }
+  const subSupplyType=String(body.subSupplyType||"1").trim();
+  const subSupplyDesc=ewaybillText(body.subSupplyDesc,"Other sub-supply description",20,{required:subSupplyType==="8"});
   const fromTrdName=ewaybillText(profile.companyName||profile.legalName,"Company name",100);
   const toTrdName=ewaybillText(order.companyName,"Customer name",100);
   const transactionType=String(body.transactionType||"1");
@@ -125,8 +127,8 @@ function buildEwaybillPayload(order,body,profile){
 
   return{
     supplyType:body.supplyType||"O",
-    subSupplyType:String(body.subSupplyType||"1"),
-    subSupplyDesc:String(body.subSupplyDesc||""),
+    subSupplyType,
+    subSupplyDesc,
     docType,
     docNo,
     docDate:formatDate(docDate),

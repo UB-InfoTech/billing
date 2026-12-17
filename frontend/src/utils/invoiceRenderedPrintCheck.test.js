@@ -665,6 +665,24 @@ test("image asset measurement calculates effective print resolution at its rende
     width:240,height:120,naturalWidth:120,naturalHeight:60
   }),documentFor("contain"));
   assert.equal(contained.effectiveDpi,48);
+
+  const covered=measureRenderedInvoiceImageAsset(makeImage({
+    width:120,height:120,naturalWidth:1200,naturalHeight:600
+  }),documentFor("cover"));
+  assert.equal(covered.effectiveDpi,480,
+    "cover resolution must reflect the larger scale required to fill the cropped viewport");
+
+  const unscaled=measureRenderedInvoiceImageAsset(makeImage({
+    width:120,height:60,naturalWidth:1200,naturalHeight:600
+  }),documentFor("none"));
+  assert.equal(unscaled.effectiveDpi,96,
+    "object-fit none must measure the image at its intrinsic CSS-pixel size");
+
+  const scaleDown=measureRenderedInvoiceImageAsset(makeImage({
+    width:240,height:120,naturalWidth:1200,naturalHeight:600
+  }),documentFor("scale-down"));
+  assert.equal(scaleDown.effectiveDpi,960,
+    "scale-down must not enlarge an image beyond its intrinsic size");
 });
 
 test("low-resolution images create review warnings without blocking printing",()=>{
@@ -704,6 +722,17 @@ test("high-resolution and hidden images do not create print-resolution warnings"
   assert.equal(warning(result,"low-resolution-image-1-hidden-image-0"),undefined);
 });
 
+
+test("low-resolution warning threshold is stable at 150 effective DPI",()=>{
+  const makeAudit=dpi=>audit([page(1,[1],{
+    blocks:[{id:"photo",type:"image",visible:true,rows:[],images:[{
+      rendered:true,effectiveDpi:dpi,naturalWidth:100,naturalHeight:100,alt:"Product photo"
+    }]}]
+  })]);
+  assert.ok(warning(makeAudit(149.9),"low-resolution-image-1-photo-0"));
+  assert.equal(warning(makeAudit(150),"low-resolution-image-1-photo-0"),undefined);
+  assert.equal(warning(makeAudit(300),"low-resolution-image-1-photo-0"),undefined);
+});
 
 test("a mismatched invoice background ratio warns about distortion, cropping or letterboxing without blocking print",()=>{
   const contained=audit([page(1,[1],{

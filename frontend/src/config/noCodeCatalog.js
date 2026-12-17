@@ -186,7 +186,7 @@ export const EWAY_BILL_FIELDS=[
  {key:"transDocNo",label:"Transport Document No.",fieldType:"text",width:3,section:"transport",order:5},
  {key:"transDocDate",label:"Transport Document Date",fieldType:"date",width:3,section:"transport",order:6},
  {key:"transMode",label:"Transport Mode",fieldType:"select",width:3,section:"transport",order:7,defaultValue:"1",options:[
-   {value:"1",label:"Road"},{value:"2",label:"Rail"},{value:"3",label:"Air"},{value:"4",label:"Ship"}
+   {value:"1",label:"Road"},{value:"2",label:"Rail"},{value:"3",label:"Air"},{value:"4",label:"Ship"},{value:"5",label:"In-transit"},{value:"6",label:"Metro Rail"}
  ]},
  {key:"vehicleNo",label:"Vehicle Number",fieldType:"text",width:3,section:"transport",order:8},
  {key:"vehicleType",label:"Vehicle Type",fieldType:"select",width:3,section:"transport",order:9,defaultValue:"R",options:[

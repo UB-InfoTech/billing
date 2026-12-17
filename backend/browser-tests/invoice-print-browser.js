@@ -706,6 +706,8 @@ test("Purchase detail line items remain readable on phones while desktop keeps t
   const fixtureJs=`import React from "react";
 import {createRoot} from "react-dom/client";
 import {MemoryRouter} from "react-router-dom";
+import "./index.css";
+import "./responsive.css";
 import Purchases from "./pages/Purchases.jsx";
 const root=createRoot(document.getElementById("root"));
 root.render(React.createElement(MemoryRouter,{initialEntries:[window.location.pathname+window.location.search]},React.createElement(Purchases)));

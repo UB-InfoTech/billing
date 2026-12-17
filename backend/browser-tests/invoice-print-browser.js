@@ -407,6 +407,99 @@ window.__invoiceBuilderMobileFixture={root};
   }
 });
 
+test("Sales Analytics reports failures inline and retries both required data sources",{
+  timeout:180000
+},async()=>{
+  const port=4179;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const fixtureToken=""+process.pid+"-"+Date.now();
+  const fixtureHtmlName="sales-analytics-retry-"+fixtureToken+".html";
+  const fixtureJsName="__sales_analytics_retry_"+fixtureToken+".jsx";
+  const fixtureHtmlPath=path.join(frontendDirectory,fixtureHtmlName);
+  const fixtureJsPath=path.join(frontendDirectory,"src",fixtureJsName);
+  const fixtureJs=`import React from "react";
+import {createRoot} from "react-dom/client";
+import {MemoryRouter} from "react-router-dom";
+import SalesAnalytics from "./pages/SalesAnalytics.jsx";
+const root=createRoot(document.getElementById("root"));
+root.render(React.createElement(MemoryRouter,null,React.createElement(SalesAnalytics)));
+window.__salesAnalyticsRetryFixture={root};
+`;
+  const fixtureHtml='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Sales Analytics retry regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
+  fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
+  const vite=spawn(process.execPath,[
+    viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  const browser=await launchPrintBrowser();
+  let salesRequests=0;
+  let ordersRequests=0;
+  let unexpectedDialog="";
+  try{
+    await waitForHttp(baseUrl,vite);
+    const page=await browser.newPage({viewport:{width:1280,height:900}});
+    page.on("dialog",async dialog=>{
+      unexpectedDialog=dialog.message();
+      await dialog.dismiss();
+    });
+    await page.route("**/api/report-config",route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({widgets:[]})
+    }));
+    await page.route("**/api/order/sales-analytics",route=>{
+      salesRequests+=1;
+      return route.fulfill({
+        status:503,contentType:"application/json",
+        body:JSON.stringify({message:"Sales report service is temporarily unavailable."})
+      });
+    });
+    await page.route("**/api/order/all-orders",route=>{
+      ordersRequests+=1;
+      return route.fulfill({
+        status:503,contentType:"application/json",
+        body:JSON.stringify({message:"Invoice list is temporarily unavailable."})
+      });
+    });
+
+    await page.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    const error=page.getByRole("alert").filter({hasText:"Sales reports could not be loaded"});
+    await error.waitFor({state:"visible"});
+    assert.equal(salesRequests,1,"the first report endpoint is requested once");
+    assert.equal(ordersRequests,1,"the invoice list is requested as part of the same load");
+    assert.ok(await page.getByRole("button",{name:"Try again"}).isVisible(),
+      "the failed initial load gives the user an inline retry action");
+    assert.equal(unexpectedDialog,"","report errors must not interrupt the user with a browser alert");
+
+    const retryResponse=page.waitForResponse(response=>
+      response.url().includes("/api/order/sales-analytics")&&response.request().method()==="GET"
+    );
+    await page.getByRole("button",{name:"Try again"}).click();
+    const response=await retryResponse;
+    assert.equal(response.status(),503);
+    await error.waitFor({state:"visible"});
+    assert.equal(salesRequests,2,"retry requests the sales summary again");
+    assert.equal(ordersRequests,2,"retry also requests the invoice records again");
+    assert.equal(unexpectedDialog,"","retry failures remain in the page");
+    await page.close();
+  }finally{
+    await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+    fs.unlinkSync(fixtureJsPath);
+    fs.unlinkSync(fixtureHtmlPath);
+  }
+});
+
 test("Sales performance lead sources become readable cards on phones without horizontal scrolling",{
   timeout:180000
 },async()=>{

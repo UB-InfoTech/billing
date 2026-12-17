@@ -4,7 +4,8 @@ const {
   getBillableQuantity,
   getLineRevenue,
   buildMongoBillableQuantityExpression,
-  buildMongoLineRevenueExpression
+  buildMongoLineRevenueExpression,
+  buildInvoiceLineFinancials
 } = require("../utils/orderLineFinancials");
 const {getInvoiceItemCellValue}=require("../utils/invoiceDesignPagination");
 
@@ -98,4 +99,31 @@ test("invoice pagination displays the same rounded unit rate and line amount",()
   assert.equal(getInvoiceItemCellValue(item,{key:"unitPrice"}),"1.01");
   assert.equal(getInvoiceItemCellValue(item,{key:"amount"}),"1.01");
   assert.equal(getInvoiceItemCellValue(item,{key:"taxable"},0),"1.01");
+});
+
+
+test("allocates discount paise across lines so taxable values add to the invoice total",()=>{
+  const items=Array.from({length:3},()=>({qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:0.05}));
+  const result=buildInvoiceLineFinancials(items,10);
+  assert.equal(result.subtotal,0.15);
+  assert.equal(result.discountAmount,0.02);
+  assert.equal(result.taxableTotal,0.13);
+  assert.deepEqual(result.lines.map(line=>line.amount),[0.05,0.05,0.05]);
+  assert.deepEqual(result.lines.map(line=>line.discountAmount),[0.01,0.01,0]);
+  assert.deepEqual(result.lines.map(line=>line.taxableAmount),[0.04,0.04,0.05]);
+  assert.equal(Number(result.lines.reduce((sum,line)=>sum+line.taxableAmount,0).toFixed(2)),result.taxableTotal);
+});
+
+test("preserves stored subtotal and taxable totals for older invoices",()=>{
+  const items=[
+    {qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:10.01},
+    {qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:20.02}
+  ];
+  const result=buildInvoiceLineFinancials(items,7.5,{targetSubtotal:30.04,targetTaxableTotal:27.78});
+  assert.equal(result.subtotal,30.04);
+  assert.equal(result.discountAmount,2.26);
+  assert.equal(result.taxableTotal,27.78);
+  assert.equal(Number(result.lines.reduce((sum,line)=>sum+line.amount,0).toFixed(2)),30.04);
+  assert.equal(Number(result.lines.reduce((sum,line)=>sum+line.discountAmount,0).toFixed(2)),2.26);
+  assert.equal(Number(result.lines.reduce((sum,line)=>sum+line.taxableAmount,0).toFixed(2)),27.78);
 });

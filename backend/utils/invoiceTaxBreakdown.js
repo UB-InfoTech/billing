@@ -3,7 +3,7 @@ function round2(value){
 }
 
 function normalizeStateName(value){
-  return String(value||"").trim().toLocaleLowerCase("en-IN").replace(/\\s+/g," ");
+  return String(value||"").trim().toLocaleLowerCase("en-IN").replace(/\s+/g," ");
 }
 
 function isInterStateSupply(order={},profile={}){

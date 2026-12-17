@@ -589,6 +589,7 @@ window.__dealsMobileFixture={root};
         "each mobile opportunity card keeps its business details labelled");
     }
 
+    await mobile.getByRole("button",{name:/All deals/}).click();
     await mobile.getByRole("button",{name:"Board view"}).click();
     const mobileBoard=await mobile.evaluate(()=>({
       documentWidth:document.documentElement.scrollWidth,
@@ -609,6 +610,7 @@ window.__dealsMobileFixture={root};
     await installMocks(desktop);
     await desktop.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
     await desktop.locator(".deals-stage-column").first().waitFor({state:"visible"});
+    await desktop.getByRole("button",{name:/All deals/}).click();
     const desktopLayout=await desktop.evaluate(()=>({
       documentWidth:document.documentElement.scrollWidth,
       bodyWidth:document.body.scrollWidth,

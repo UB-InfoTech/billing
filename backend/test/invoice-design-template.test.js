@@ -3,6 +3,7 @@ const assert=require("node:assert/strict");
 const path=require("node:path");
 const ejs=require("ejs");
 const {buildInvoiceDesignPages}=require("../utils/invoiceDesignPagination");
+const {buildInvoiceLineFinancials}=require("../utils/orderLineFinancials");
 
 const templatePath=path.join(__dirname,"../public/invoiceTable.ejs");
 const baseConfig={
@@ -703,4 +704,75 @@ test("printed invoice line values use the same currency rounding as the saved su
     "each displayed line must be rounded before it contributes to the subtotal");
   assert.match(html,/<td class="right"><b>45\.69<\/b><\/td>/,
     "the displayed subtotal must equal the sum of the printed line amounts");
+});
+
+
+test("standard and visual-builder print layouts use the shared paise allocation",async()=>{
+  const subOrders=Array.from({length:3},(_,index)=>({
+    orderName:"Small taxable item "+(index+1),designNumber:"P-"+(index+1),hsnCode:"1234",
+    qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:0.05
+  }));
+  const lineFinancials=buildInvoiceLineFinancials(subOrders,10);
+  const financialLocals={
+    ...locals,
+    subOrders,
+    invoiceLineFinancials:lineFinancials.lines,
+    orderSubTotal:0.15,
+    orderDiscountAmount:0.02,
+    orderDisRate:10,
+    orderTotalCost:0.13,
+    orderTax:0,
+    orderTaxAmount:0,
+    orderSgstTaxAmount:0,
+    orderIgstTax:0,
+    orderIgstTaxAmount:0,
+    orderFinalRevenue:0.13,
+    orderFinalRevenueRoundOff:0,
+    orderFinalRevenueAfterRoundOff:0.13,
+    orderFinalRevenueInWords:"Thirteen paise only",
+    dueAmount:0.13,
+    invoiceConfig:{
+      ...baseConfig,
+      itemColumns:[
+        {key:"sr",label:"#",visible:true,order:0,width:10},
+        {key:"description",label:"Description",visible:true,order:1,width:30},
+        {key:"unitPrice",label:"Rate",visible:true,order:2,width:15},
+        {key:"amount",label:"Amount",visible:true,order:3,width:20},
+        {key:"taxable",label:"Taxable",visible:true,order:4,width:25}
+      ]
+    }
+  };
+
+  const standardHtml=await ejs.renderFile(templatePath,financialLocals);
+  assert.equal((standardHtml.match(/<td class="right">0\.04<\/td>/g)||[]).length,2,
+    "standard print allocates the two discount paise to two item rows");
+  assert.equal((standardHtml.match(/<td class="right">0\.05<\/td>/g)||[]).length,1,
+    "standard print leaves the remaining item row at five taxable paise");
+  assert.match(standardHtml,/<td class="right"><b>0\.13<\/b><\/td>/,
+    "standard print taxable line values reconcile exactly to its summary");
+
+  const design={
+    id:"paise-allocation-design",name:"Paise allocation",pageSize:"A4",orientation:"portrait",
+    blocks:[
+      {id:"items-caption",type:"text",text:"ITEM DETAILS",label:"Item details",x:5,y:10,w:90,h:3,fontSize:9,bold:true,visible:true},
+      {id:"item-table",type:"items_table",x:5,y:15,w:90,h:35,fontSize:8,visible:true,columns:[
+        {key:"description",label:"Item",width:40,visible:true,order:0},
+        {key:"amount",label:"Amount",width:30,visible:true,order:1},
+        {key:"taxable",label:"Taxable",width:30,visible:true,order:2}
+      ]},
+      {id:"invoice-totals",type:"totals",x:60,y:60,w:35,h:25,fontSize:9,color:"#172335",visible:true,align:"right"}
+    ]
+  };
+  const pages=buildInvoiceDesignPages(design,subOrders,{
+    discountRate:10,invoiceLineFinancials:lineFinancials.lines
+  });
+  const visualHtml=await ejs.renderFile(templatePath,{
+    ...financialLocals,
+    invoiceConfig:{...financialLocals.invoiceConfig,design:{enabled:true,activeTemplateId:design.id,templates:[design]}},
+    invoicePages:pages
+  });
+  const taxableCells=Array.from(visualHtml.matchAll(/data-column-key="taxable"[^>]*><span class="design-cell-text">([\s\S]*?)<\/span>/g))
+    .map(match=>match[1]);
+  assert.deepEqual(taxableCells,["0.04","0.04","0.05"],
+    "visual-builder print uses the exact same per-line taxable allocation");
 });

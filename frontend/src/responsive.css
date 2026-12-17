@@ -1100,13 +1100,18 @@ svg {
     display: grid;
     gap: 10px;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .dynamic-table-mobile-cards > table > tbody > tr:not(.dynamic-table-empty-row) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
+    width: 100%;
+    max-width: 100%;
     min-width: 0;
+    box-sizing: border-box;
     padding: 7px 10px;
     border: 1px solid #e2e8f0 !important;
     border-radius: 13px;

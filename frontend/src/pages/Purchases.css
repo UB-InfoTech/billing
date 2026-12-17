@@ -49,7 +49,7 @@
 .purchase-detail-mobile-item-heading .btn-link{max-width:100%;color:#2d567b;font-size:.85rem;font-weight:700;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .purchase-detail-mobile-item-heading small{margin-top:3px;color:#8795a2;font-size:.68rem;overflow-wrap:anywhere}
 .purchase-detail-mobile-item-heading>strong{color:#304a61;font-size:.92rem;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.purchase-detail-mobile-item-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:11px;padding-top:10px;border-top:1px solid #edf0f3}
+.purchase-detail-mobile-item-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:11px;padding-top:10px;border-top:1px solid #edf0f3}
 .purchase-detail-mobile-item-values>div{display:flex;flex-direction:column;gap:3px;min-width:0}
 .purchase-detail-mobile-item-values span{color:#8795a2;font-size:.65rem;font-weight:650}
 .purchase-detail-mobile-item-values strong{color:#42586e;font-size:.75rem;font-weight:700;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

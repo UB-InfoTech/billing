@@ -484,7 +484,7 @@ window.__salesAnalyticsRetryFixture={root};
       salesRequests,
       ordersRequests
     };
-    const error=page.getByRole("alert").filter({hasText:"Sales reports could not be loaded"});
+    const error=page.getByRole("alert").filter({hasText:"Sales report service is temporarily unavailable."});
     assert.ok(await error.count()>0,
       "Sales Analytics should mount and show its inline load error: "+JSON.stringify(diagnostic));
     await error.waitFor({state:"visible"});

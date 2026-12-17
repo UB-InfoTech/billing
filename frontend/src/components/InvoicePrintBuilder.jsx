@@ -3113,7 +3113,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
             aria-label="Step 1: Choose a design"
             onClick={()=>activateInvoiceBuilderStep(1)}
             onKeyDown={event=>handleInvoiceBuilderStepKeyDown(event,1)}
-          ><span>{designChosen?<i className="bi bi-check-lg"/>:"1"}</span><div><strong>Choose a design</strong><small>{referenceReady?"Reference imported safely":activeTemplate.templateKey==="html-import"?"HTML design converted":"Starter design selected"}</small></div></div>
+          ><span>{designChosen?<i className="bi bi-check-lg"/>:"1"}</span><div><strong>Choose a design</strong><small>{referenceReady?"Reference imported safely":activeTemplate.templateKey==="html-import"?"HTML design converted":firstRunTemplateSelectionRef.current?"Choose a layout for your business":"Design selected"}</small></div></div>
           <div
             className={liveFieldCount>0?"is-complete":referenceReady?"is-current":""}
             role="button"

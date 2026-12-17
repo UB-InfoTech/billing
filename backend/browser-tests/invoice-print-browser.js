@@ -678,7 +678,7 @@ window.__purchasesMobileFixture={root};
   try{
     await waitForHttp(baseUrl,vite);
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-    await page.route(/\\/api\\/purchases\\/purchase-1(?:\\?.*)?$/,route=>route.fulfill({
+    await page.route(/\/api\/purchases\/purchase-1(?:\?.*)?$/,route=>route.fulfill({
       status:200,contentType:"application/json",body:JSON.stringify({
         purchase:{
           _id:"purchase-1",purchaseNumber:"PUR-2026-001",supplierName:"Aarav Textile Supply",
@@ -694,16 +694,16 @@ window.__purchasesMobileFixture={root};
         movements:[]
       })
     }));
-    await page.route(/\\/api\\/purchases(?:\\?.*)?$/,route=>route.fulfill({
+    await page.route(/\/api\/purchases(?:\?.*)?$/,route=>route.fulfill({
       status:200,contentType:"application/json",body:JSON.stringify({
         purchases:[],pagination:{page:1,pages:1,total:0},
         summary:{purchaseCount:0,totalPurchased:0,totalPaid:0,outstanding:0}
       })
     }));
-    await page.route(/\\/api\\/suppliers(?:\\?.*)?$/,route=>route.fulfill({
+    await page.route(/\/api\/suppliers(?:\?.*)?$/,route=>route.fulfill({
       status:200,contentType:"application/json",body:JSON.stringify({suppliers:[]})
     }));
-    await page.route(/\\/api\\/products(?:\\?.*)?$/,route=>route.fulfill({
+    await page.route(/\/api\/products(?:\?.*)?$/,route=>route.fulfill({
       status:200,contentType:"application/json",body:JSON.stringify({products:[],pages:1,total:0})
     }));
 

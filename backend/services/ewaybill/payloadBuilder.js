@@ -10,6 +10,20 @@ function ewaybillText(value,label,maxLength,{required=false}={}){
   return text;
 }
 
+function ewaybillPincode(value,label){
+  const text=String(value??"").trim();
+  if(!/^\\d{6}$/.test(text))throw new Error(label+" must be a valid 6-digit PIN code before generating an E-Way Bill.");
+  return Number(text);
+}
+
+function ewaybillStateCode(value,label){
+  const code=Number(value);
+  if(!Number.isInteger(code)||code<1||code>99){
+    throw new Error(label+" must be a valid GST state code before generating an E-Way Bill.");
+  }
+  return code;
+}
+
 function buildEwaybillPayload(order,body,profile){
   if(!profile?.gstin)throw new Error("Company GSTIN is required for E-Way Bill.");
   if(!order?.orderNumber&&!order?.challanNumber)throw new Error("Invoice or challan number is required.");
@@ -22,10 +36,14 @@ function buildEwaybillPayload(order,body,profile){
   const toAddr1=ewaybillText(order.Address,"Customer address",120);
   const fromPlace=ewaybillText(profile.city||profile.district||profile.state,"Company city / place",50);
   const toPlace=ewaybillText(order.City,"Customer city / place",50);
+  const fromPincode=ewaybillPincode(profile.pinCode,"Company");
+  const toPincode=ewaybillPincode(order.pinCode,"Customer");
+  const fromStateCode=ewaybillStateCode(profile.stateCode,"Company");
+  const toStateCode=ewaybillStateCode(order.stateCode,"Customer");
   const docDate=new Date(order.orderDate||new Date());
   const formatDate=d=>{const x=new Date(d);return String(x.getUTCDate()).padStart(2,"0")+"/"+String(x.getUTCMonth()+1).padStart(2,"0")+"/"+x.getUTCFullYear();};
   const taxRate=Number(order.taxPercentage||0);
-  const sameState=Number(order.stateCode)===Number(profile.stateCode);
+  const sameState=toStateCode===fromStateCode;
   const discountRate=Number(order.discountRate||0);
   const lineOptions={};
   if(order.discountAmount!==undefined&&order.discountAmount!==null){
@@ -87,16 +105,16 @@ function buildEwaybillPayload(order,body,profile){
     fromAddr1,
     fromAddr2,
     fromPlace,
-    fromPincode:Number(profile.pinCode||0),
-    actFromStateCode:Number(profile.stateCode||0),
-    fromStateCode:Number(profile.stateCode||0),
+    fromPincode,
+    actFromStateCode:fromStateCode,
+    fromStateCode,
     toGstin:customerGstin,
     toTrdName,
     toAddr1,
     toPlace,
-    toPincode:Number(order.pinCode||0),
-    actToStateCode:Number(order.stateCode||0),
-    toStateCode:Number(order.stateCode||0),
+    toPincode,
+    actToStateCode:toStateCode,
+    toStateCode,
     transactionType:Number(body.transactionType||1),
     otherValue:0,
     totalValue:taxableTotal,

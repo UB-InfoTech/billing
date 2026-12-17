@@ -24,6 +24,14 @@ const EWAYBILL_BASE_FIELDS=[
     ]
   },
   {
+    key:"subSupplyDesc",label:"Other sub-supply description",fieldType:"text",width:6,section:"compliance",order:1.5,system:true,locked:true,
+    helpText:"Required when Sub Supply Type is Others. Maximum 20 characters.",
+    conditions:[
+      {action:"show",fieldKey:"subSupplyType",operator:"equals",value:"8"},
+      {action:"require",fieldKey:"subSupplyType",operator:"equals",value:"8"}
+    ],showMatchMode:"any"
+  },
+  {
     key:"transactionType",label:"Transaction Type",fieldType:"select",width:4,section:"compliance",order:2,required:true,system:true,locked:true,
     defaultValue:"1",
     options:[
@@ -222,6 +230,13 @@ const normalizeEwaybillValues=values=>{
     }
     next[key]=value;
   }
+  const subSupplyDesc=String(next.subSupplyDesc??"").trim();
+  if(subSupplyDesc.length>20)throw ewaybillError("Other sub-supply description cannot exceed 20 characters.");
+  if(next.subSupplyType==="8"&&!subSupplyDesc){
+    throw ewaybillError("Enter a description when Sub Supply Type is Others.");
+  }
+  next.subSupplyDesc=subSupplyDesc;
+
   const distance=Number(next.transDistance??0);
   if(!Number.isFinite(distance)||distance<0||distance>4000){
     throw ewaybillError("Distance must be between 0 and 4,000 km.");

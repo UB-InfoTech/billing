@@ -139,7 +139,7 @@
     company_phone:[profilePhoneNumber1,profilePhoneNumber2].filter(Boolean).join(" / "),company_email:profileEmailAddress,
     customer_name:clientCompanyName,customer_address:clientAddress,customer_phone:clientPhoneNumber,customer_gstin:clientGstNumber,customer_state:clientState,
     invoice_title:invoiceConfig.invoiceTitle,invoice_no:orderNumber,invoice_date:createdAt,due_date:dueDate,lr_no:typeof orderLrNo==="undefined"?"":orderLrNo,challan_no:clientChallanNumber,
-    payment_terms:paymentTerm?("Net "+paymentTerm+" days"):"",eway_bill:ewayBillNo,
+    payment_terms:paymentTerm?(String(paymentTerm).trim().toLowerCase()==="advance"?"Pay in advance":/^\\d+$/.test(String(paymentTerm).trim())?"Net "+String(paymentTerm).trim()+" days":String(paymentTerm).trim()):"",eway_bill:ewayBillNo,
     subtotal:orderSubTotal,discount:orderDiscountAmount,taxable_value:orderTotalCost,cgst:orderTaxAmount,
     sgst:orderTaxAmount,igst:orderIgstTaxAmount,round_off:orderFinalRevenueRoundOff,
     grand_total:orderFinalRevenueAfterRoundOff,amount_paid:orderPaidAmount,balance_due:dueAmount,

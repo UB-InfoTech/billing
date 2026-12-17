@@ -506,6 +506,134 @@ window.__salesPerformanceMobileFixture={root};
   }
 });
 
+test("CRM opportunity list fits phones and keeps the optional Kanban board contained",{
+  timeout:180000
+},async()=>{
+  const port=4178;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const fixtureToken=""+process.pid+"-"+Date.now();
+  const fixtureHtmlName="deals-mobile-"+fixtureToken+".html";
+  const fixtureJsName="__deals_mobile_"+fixtureToken+".jsx";
+  const fixtureHtmlPath=path.join(frontendDirectory,fixtureHtmlName);
+  const fixtureJsPath=path.join(frontendDirectory,"src",fixtureJsName);
+  const fixtureJs=`import React from "react";
+import {createRoot} from "react-dom/client";
+import {MemoryRouter} from "react-router-dom";
+import Deals from "./pages/Deals.jsx";
+const root=createRoot(document.getElementById("root"));
+root.render(React.createElement(MemoryRouter,null,React.createElement(Deals)));
+window.__dealsMobileFixture={root};
+`;
+  const fixtureHtml='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>CRM pipeline mobile regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
+  fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
+  const vite=spawn(process.execPath,[
+    viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  const browser=await launchPrintBrowser();
+  const installMocks=async page=>{
+    await page.route("**/api/deals",route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({deals:[
+        {_id:"deal-1",title:"Supply contract renewal",clientId:null,contactName:"Shree Fabric Traders",value:125000,stageKey:"new-enquiry",status:"open",nextAction:"Share revised quotation",nextActionAt:"2026-12-20T10:00:00.000Z",expectedCloseDate:"2026-12-28T00:00:00.000Z",source:"Referral",updatedAt:"2026-12-17T08:00:00.000Z"},
+        {_id:"deal-2",title:"Embroidery production order",clientId:null,contactName:"Aarav Apparel Works",value:84000,stageKey:"new-enquiry",status:"open",nextAction:"Call about samples",nextActionAt:"2026-12-19T10:00:00.000Z",expectedCloseDate:"2027-01-05T00:00:00.000Z",source:"WhatsApp",updatedAt:"2026-12-16T08:00:00.000Z"}
+      ]})
+    }));
+    await page.route("**/api/deals/pipeline",route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({
+        name:"Sales pipeline",stages:[
+          {key:"new-enquiry",label:"New enquiry",outcome:"open",probability:20,order:0},
+          {key:"won",label:"Won",outcome:"won",probability:100,order:1},
+          {key:"lost",label:"Lost",outcome:"lost",probability:0,order:2}
+        ]
+      })
+    }));
+    await page.route("**/api/deals/summary",route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({openCount:2,pipelineValue:209000,weightedValue:41800,overdueCount:0,noNextActionCount:0})
+    }));
+  };
+  try{
+    await waitForHttp(baseUrl,vite);
+    const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await installMocks(mobile);
+    await mobile.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    await mobile.locator(".deals-list-row").first().waitFor({state:"visible"});
+    assert.equal(await mobile.locator(".deals-view-toggle button[aria-label='List view']").getAttribute("class").then(value=>value.includes("is-active")),true,
+      "the CRM should open on its readable list view on a phone");
+
+    for(const width of [320,360,390,430]){
+      await mobile.setViewportSize({width,height:844});
+      const layout=await mobile.evaluate(()=>({
+        documentWidth:document.documentElement.scrollWidth,
+        bodyWidth:document.body.scrollWidth,
+        listWidth:document.querySelector(".deals-list")?.getBoundingClientRect().width||0,
+        rowWidth:document.querySelector(".deals-list-row")?.getBoundingClientRect().width||0,
+        headerDisplay:getComputedStyle(document.querySelector(".deals-list-header")).display,
+        rowMinWidth:getComputedStyle(document.querySelector(".deals-list-row")).minWidth,
+        labels:Array.from(document.querySelectorAll(".deals-list-label")).map(item=>item.textContent.trim())
+      }));
+      assert.ok(layout.documentWidth<=width+1,
+        "CRM list must not create horizontal page overflow at "+width+"px: "+JSON.stringify(layout));
+      assert.ok(layout.bodyWidth<=width+1,
+        "CRM page body must fit at "+width+"px: "+JSON.stringify(layout));
+      assert.ok(layout.rowWidth>0&&layout.rowWidth<=width-15,
+        "CRM opportunity cards must fit the available width at "+width+"px");
+      assert.equal(layout.headerDisplay,"none","wide list headings are replaced by labelled cards on phones");
+      assert.equal(layout.rowMinWidth,"0px","phone rows must not force a wide minimum width");
+      assert.ok(["Customer","Stage","Value","Next step","Expected close"].every(label=>layout.labels.includes(label)),
+        "each mobile opportunity card keeps its business details labelled");
+    }
+
+    await mobile.getByRole("button",{name:"Board view"}).click();
+    const mobileBoard=await mobile.evaluate(()=>({
+      documentWidth:document.documentElement.scrollWidth,
+      bodyWidth:document.body.scrollWidth,
+      boardWidth:document.querySelector(".deals-board-viewport")?.getBoundingClientRect().width||0,
+      boardScrollWidth:document.querySelector(".deals-board-viewport")?.scrollWidth||0,
+      boardClientWidth:document.querySelector(".deals-board-viewport")?.clientWidth||0
+    }));
+    assert.ok(mobileBoard.documentWidth<=430+1&&mobileBoard.bodyWidth<=430+1,
+      "the optional Kanban board's internal scroll must never widen the mobile page");
+    assert.ok(mobileBoard.boardScrollWidth>mobileBoard.boardClientWidth,
+      "the full board remains available through its own contained horizontal scroll");
+    assert.ok(mobileBoard.boardWidth<=430,
+      "the Kanban board container remains within the phone viewport");
+    await mobile.close();
+
+    const desktop=await browser.newPage({viewport:{width:1280,height:900}});
+    await installMocks(desktop);
+    await desktop.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    await desktop.locator(".deals-stage-column").first().waitFor({state:"visible"});
+    const desktopLayout=await desktop.evaluate(()=>({
+      documentWidth:document.documentElement.scrollWidth,
+      bodyWidth:document.body.scrollWidth,
+      boardColumns:document.querySelectorAll(".deals-stage-column").length,
+      activeBoard:document.querySelector(".deals-view-toggle button[aria-label='Board view']")?.classList.contains("is-active")
+    }));
+    assert.ok(desktopLayout.documentWidth<=1281&&desktopLayout.bodyWidth<=1281,
+      "desktop pipeline should remain within the viewport");
+    assert.equal(desktopLayout.activeBoard,true,"wide screens retain the full Kanban board as their default");
+    assert.equal(desktopLayout.boardColumns,3,"desktop pipeline retains all open, won and lost columns when All is chosen");
+    await desktop.close();
+  }finally{
+    await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+    fs.unlinkSync(fixtureJsPath);
+    fs.unlinkSync(fixtureHtmlPath);
+  }
+});
+
 test("Chromium print output matches invoice page geometry across supported paper sizes and orientations",{
   timeout:180000
 },async()=>{

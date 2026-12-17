@@ -286,6 +286,11 @@ window.__invoiceBuilderMobileFixture={root};
     await lrFieldOption.waitFor({state:"visible"});
     assert.equal(await lrFieldOption.count(),1,
       "the mobile field picker must offer LR / consignment number for custom transport layouts");
+    await fieldSearch.fill("Challan / reference number");
+    const challanFieldOption=page.locator(".invoice-builder-palette button").filter({hasText:"Challan / reference number"});
+    await challanFieldOption.waitFor({state:"visible"});
+    assert.equal(await challanFieldOption.count(),1,
+      "the custom invoice field picker must describe generic challan references without assuming transport");
     await fieldSearch.fill("");
 
     const sizes=[

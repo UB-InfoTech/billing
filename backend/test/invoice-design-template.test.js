@@ -68,14 +68,19 @@ test("intra-state invoices print CGST and SGST while inter-state invoices print 
 test("custom invoice designs show only the applicable GST field blocks",async()=>{
   const design={
     id:"tax-field-design",name:"Tax field check",pageSize:"A4",orientation:"portrait",
-    blocks:["cgst","sgst","igst"].map((key,index)=>({
+    blocks:[...["cgst","sgst","igst"].map((key,index)=>({
       id:"tax-"+key,type:"field",fieldKey:key,label:key.toUpperCase(),
       x:5+index*20,y:85,w:15,h:3,fontSize:9,bold:false,italic:false,
       fontFamily:"Arial",align:"left",lineHeight:1.2,letterSpacing:0,
       textDecoration:"none",textTransform:"none",color:"#172335",
       backgroundColor:"transparent",borderColor:"#d8e0e9",borderWidth:0,
       borderRadius:0,padding:0,opacity:1,visible:true,showLabel:true,verticalAlign:"top"
-    }))
+    })),{
+      id:"invoice-totals",type:"totals",fieldKey:"totals",label:"Invoice totals",
+      x:60,y:70,w:35,h:25,fontSize:9,color:"#172335",backgroundColor:"transparent",
+      borderColor:"#d8e0e9",borderWidth:0,borderRadius:0,padding:0,opacity:1,
+      visible:true,align:"right"
+    }]
   };
   const render=async(tax)=>ejs.renderFile(templatePath,{
     ...locals,

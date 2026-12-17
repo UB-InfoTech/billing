@@ -198,3 +198,22 @@ test("Ship ODC transport requires a valid vehicle number",()=>{
   assert.throws(()=>normalizeEwaybillValues({...base,vehicleNo:"GJ123"}),/vehicle number.*ship odc/i);
   assert.equal(normalizeEwaybillValues({...base,vehicleNo:"GJ01AB1234"}).vehicleNo,"GJ01AB1234");
 });
+
+
+test("Other sub-supply type requires a trimmed description of at most 20 characters",()=>{
+  const base={supplyType:"O",subSupplyType:"8",transactionType:"1",transMode:"5",vehicleType:"R",transDistance:0};
+  assert.throws(()=>normalizeEwaybillValues(base),/description when Sub Supply Type is Others/i);
+  assert.throws(()=>normalizeEwaybillValues({...base,subSupplyDesc:"X".repeat(21)}),/cannot exceed 20 characters/i);
+  assert.equal(normalizeEwaybillValues({...base,subSupplyDesc:"  Special movement  "}).subSupplyDesc,"Special movement");
+  assert.equal(normalizeEwaybillValues({...base,subSupplyType:"1"}).subSupplyDesc,"");
+});
+
+test("saved form settings cannot remove the protected Other sub-supply rule",()=>{
+  const field=mergeConfiguredEwaybillFields([
+    {key:"subSupplyDesc",visible:false,locked:false,conditions:[],showMatchMode:"all"}
+  ]).find(item=>item.key==="subSupplyDesc");
+  assert.equal(field.visible,true);
+  assert.equal(field.locked,true);
+  assert.equal(field.showMatchMode,"any");
+  assert.ok(field.conditions.some(rule=>rule.action==="require"&&rule.fieldKey==="subSupplyType"&&rule.value==="8"));
+});

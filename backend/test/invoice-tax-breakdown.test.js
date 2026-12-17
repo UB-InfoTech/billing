@@ -35,3 +35,18 @@ test("zero-rated inter-state invoices retain their supply type",()=>{
 test("legacy records with missing state codes preserve the existing same-state fallback",()=>{
   assert.equal(getInvoiceTaxBreakdown({stateCode:"",taxPercentage:5,taxAmount:5},{stateCode:""}).isInterStateSupply,false);
 });
+
+
+test("legacy invoices fall back to matching state names when one GST state code is missing",()=>{
+  const result=getInvoiceTaxBreakdown({State:" Gujarat ",taxPercentage:18,taxAmount:180},{state:"gujarat"});
+  assert.equal(result.isInterStateSupply,false);
+  assert.equal(result.orderTaxAmount,90);
+  assert.equal(result.orderIgstTaxAmount,0);
+});
+
+test("legacy invoices detect interstate supply from state names when state codes are unavailable",()=>{
+  const result=getInvoiceTaxBreakdown({State:"Maharashtra",taxPercentage:18,taxAmount:180},{state:"Gujarat"});
+  assert.equal(result.isInterStateSupply,true);
+  assert.equal(result.orderTaxAmount,0);
+  assert.equal(result.orderIgstTaxAmount,180);
+});

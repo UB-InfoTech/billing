@@ -130,7 +130,7 @@ const PROFILES={
   totals:{subtotal:"₹ 18,000.00",discount:"₹ 0.00",taxable_value:"₹ 18,000.00",cgst:"₹ 1,620.00",sgst:"₹ 1,620.00",grand_total:"₹ 21,240.00",amount_paid:"₹ 10,000.00",balance_due:"₹ 11,240.00"}
  },
  "transport-logistics":{
-  fields:{company_name:"Your Logistics Company",company_address:"Hazira Road · Surat, Gujarat",customer_name:"Western Trade Movers",customer_address:"Pandesara · Surat",invoice_no:"LG-208",challan_no:"LR-208",eway_bill:"2410 2080 0031",amount_words:"Thirty-one thousand eight hundred sixty only"},
+  fields:{company_name:"Your Logistics Company",company_address:"Hazira Road · Surat, Gujarat",customer_name:"Western Trade Movers",customer_address:"Pandesara · Surat",invoice_no:"LG-208",lr_no:"LR-208",challan_no:"DC-208",eway_bill:"2410 2080 0031",amount_words:"Thirty-one thousand eight hundred sixty only"},
   items:[
    {description:"Local freight · textile goods",hsnCode:"9965",quantity:"12",qtyUnit:"PKG",unitPrice:"₹ 1,500",amount:"₹ 18,000",taxable:"₹ 18,000"},
    {description:"Handling & loading charges",hsnCode:"9967",quantity:"1",qtyUnit:"JOB",unitPrice:"₹ 9,000",amount:"₹ 9,000",taxable:"₹ 9,000"}

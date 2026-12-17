@@ -113,7 +113,7 @@ const FIELD_GROUPS=[
     ["customer_name","Customer name"],["customer_address","Customer address"],["customer_phone","Customer phone"],["customer_gstin","Customer GSTIN"],["customer_state","Customer state"]
   ]},
   {title:"Invoice details",items:[
-    ["invoice_title","Invoice title"],["invoice_no","Invoice number"],["invoice_date","Invoice date"],["due_date","Due date"],["challan_no","Challan number"],["payment_terms","Payment terms"],["eway_bill","E-Way Bill"]
+    ["invoice_title","Invoice title"],["invoice_no","Invoice number"],["invoice_date","Invoice date"],["due_date","Due date"],["lr_no","LR / consignment no."],["challan_no","Delivery challan number"],["payment_terms","Payment terms"],["eway_bill","E-Way Bill"]
   ]},
   {title:"Amounts and payment",items:[
     ["subtotal","Subtotal"],["discount","Discount"],["taxable_value","Taxable value"],["cgst","CGST"],["sgst","SGST"],["igst","IGST"],["round_off","Round off"],["grand_total","Invoice total"],["amount_paid","Amount paid"],["balance_due","Balance due"],["amount_words","Amount in words"],["bank_details","Bank details"],["terms","Terms and conditions"],["signature","Authorised signatory"]
@@ -123,7 +123,7 @@ const FIELD_LABELS=Object.fromEntries(FIELD_GROUPS.flatMap(group=>group.items));
 const FIELD_ICONS={
   company_name:"bi-building",company_address:"bi-geo-alt",company_gstin:"bi-shield-check",company_phone:"bi-telephone",company_email:"bi-envelope",logo:"bi-image",
   customer_name:"bi-person",customer_address:"bi-geo-alt",customer_phone:"bi-telephone",customer_gstin:"bi-shield-check",customer_state:"bi-geo",
-  invoice_title:"bi-file-earmark-text",invoice_no:"bi-hash",invoice_date:"bi-calendar3",due_date:"bi-calendar-check",challan_no:"bi-file-earmark",payment_terms:"bi-clock",eway_bill:"bi-truck",
+  invoice_title:"bi-file-earmark-text",invoice_no:"bi-hash",invoice_date:"bi-calendar3",due_date:"bi-calendar-check",lr_no:"bi-truck",challan_no:"bi-file-earmark",payment_terms:"bi-clock",eway_bill:"bi-truck",
   subtotal:"bi-calculator",discount:"bi-tag",taxable_value:"bi-cash-coin",cgst:"bi-percent",sgst:"bi-percent",igst:"bi-percent",round_off:"bi-arrow-left-right",grand_total:"bi-wallet2",
   amount_paid:"bi-check-circle",balance_due:"bi-hourglass-split",amount_words:"bi-card-text",bank_details:"bi-bank",terms:"bi-list-check",signature:"bi-pen"
 };
@@ -147,7 +147,7 @@ const DEFAULT_PRINT_MARGINS=Object.freeze({top:0,right:0,bottom:0,left:0});
 const SAMPLE_VALUES={
   company_name:"Your Business Name",company_address:"Business address · City · PIN",company_gstin:"GSTIN: 24ABCDE1234F1Z5",company_phone:"+91 98765 43210",company_email:"hello@yourbusiness.com",
   customer_name:"Customer / Company name",customer_address:"Customer billing address",customer_phone:"+91 98765 43210",customer_gstin:"Customer GSTIN",customer_state:"Gujarat",
-  invoice_title:"TAX INVOICE",invoice_no:"INV-00001",invoice_date:"18 Nov 2026",due_date:"25 Nov 2026",challan_no:"CH-001",payment_terms:"Net 7 days",eway_bill:"E-Way Bill number",
+  invoice_title:"TAX INVOICE",invoice_no:"INV-00001",invoice_date:"18 Nov 2026",due_date:"25 Nov 2026",lr_no:"LR-001",challan_no:"DC-001",payment_terms:"Net 7 days",eway_bill:"E-Way Bill number",
   subtotal:"₹ 10,000.00",discount:"− ₹ 500.00",taxable_value:"₹ 9,500.00",cgst:"₹ 855.00",sgst:"₹ 855.00",igst:"₹ 0.00",round_off:"₹ 0.00",grand_total:"₹ 11,210.00",amount_paid:"₹ 5,000.00",balance_due:"₹ 6,210.00",amount_words:"Eleven thousand two hundred ten only",bank_details:"Bank name · Account number · IFSC",terms:"Thank you for your business. Please contact us if you have any questions.",signature:"For Your Business · Authorised Signatory"
 };
 const makeBlock=(id,type,fieldKey,label,x,y,w,h,extra={})=>({id,type,fieldKey:fieldKey||"",label:label||"",text:"",x,y,w,h,fontSize:12,bold:false,align:"left",color:"#172335",backgroundColor:"transparent",borderColor:"#d8e0e9",borderWidth:0,borderRadius:0,padding:1,fontFamily:"Arial",italic:false,opacity:1,visible:true,showLabel:true,...extra});
@@ -208,7 +208,8 @@ const TEMPLATE_THUMBNAIL_VALUES={
   invoice_no:"INV-001",
   invoice_date:"Invoice Date · 20/11/2026",
   due_date:"Due Date · 27/11/2026",
-  challan_no:"CH-001",
+  lr_no:"LR-001",
+  challan_no:"DC-001",
   payment_terms:"Net 7 days",
   eway_bill:"E-Way Bill · 2410 1234 5678",
   subtotal:"₹ 10,000.00",

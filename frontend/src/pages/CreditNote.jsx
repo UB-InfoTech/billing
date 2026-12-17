@@ -149,6 +149,8 @@ export default function CreditNote() {
     const [searchResultsOpen, setSearchResultsOpen] = useState(false);
     const searchTimer = useRef(null);
     const searchAbort = useRef(null);
+    const invoiceSearchRequestRef=useRef(0);
+    const loadOrderRequestRef=useRef(0);
 
     const [filters, setFilters] = useState({
         search: "",
@@ -339,16 +341,20 @@ export default function CreditNote() {
 
     useEffect(() => {
         return () => {
+            invoiceSearchRequestRef.current+=1;
+            loadOrderRequestRef.current+=1;
             if (searchTimer.current) clearTimeout(searchTimer.current);
             if (searchAbort.current) searchAbort.current.abort();
         };
     }, []);
 
     const searchInvoices = (value) => {
+        const requestId=++invoiceSearchRequestRef.current;
         setInvoiceSearch(value);
         setSearchResultsOpen(true);
         if (searchTimer.current) clearTimeout(searchTimer.current);
         if (searchAbort.current) searchAbort.current.abort();
+        setOrderLoading(false);
 
         if (!value.trim()) {
             setOrders([]);
@@ -356,6 +362,7 @@ export default function CreditNote() {
         }
 
         searchTimer.current = setTimeout(async () => {
+            if(requestId!==invoiceSearchRequestRef.current)return;
             const controller = new AbortController();
             searchAbort.current = controller;
             try {
@@ -365,16 +372,24 @@ export default function CreditNote() {
                     params: { q: value.trim(), limit: 15 },
                     signal: controller.signal,
                 });
+                if(requestId!==invoiceSearchRequestRef.current||controller.signal.aborted)return;
                 setOrders(response.data?.orders || []);
             } catch (error) {
-                if (error?.code !== "ERR_CANCELED") setError(getErrorMessage(error));
+                if(requestId===invoiceSearchRequestRef.current&&error?.code!=="ERR_CANCELED"){
+                    setError(getErrorMessage(error));
+                }
             } finally {
-                setOrderLoading(false);
+                if(requestId===invoiceSearchRequestRef.current)setOrderLoading(false);
             }
         }, 300);
     };
 
     const loadOrder = async (orderId, excludeCreditNoteId = "", existingNote = null) => {
+        const requestId=++loadOrderRequestRef.current;
+        invoiceSearchRequestRef.current+=1;
+        if(searchTimer.current)clearTimeout(searchTimer.current);
+        if(searchAbort.current)searchAbort.current.abort();
+        setOrderLoading(false);
         try {
             setLoading(true);
             setError("");
@@ -382,6 +397,7 @@ export default function CreditNote() {
                 ...getAuthConfig(),
                 params: excludeCreditNoteId ? { excludeCreditNoteId } : undefined,
             });
+            if(requestId!==loadOrderRequestRef.current)return;
             const availableResponse = response.data;
             const payload = availableResponse?.order;
             if (!payload) throw new Error("Invoice not found.");
@@ -439,14 +455,20 @@ export default function CreditNote() {
                 }));
             }
         } catch (error) {
-            setError(getErrorMessage(error));
+            if(requestId===loadOrderRequestRef.current)setError(getErrorMessage(error));
         } finally {
-            setLoading(false);
+            if(requestId===loadOrderRequestRef.current)setLoading(false);
         }
     };
     loadOrderRef.current=loadOrder;
 
     const startNew = () => {
+        loadOrderRequestRef.current+=1;
+        invoiceSearchRequestRef.current+=1;
+        if(searchTimer.current)clearTimeout(searchTimer.current);
+        if(searchAbort.current)searchAbort.current.abort();
+        setLoading(false);
+        setOrderLoading(false);
         setSearchParams(previous=>{const next=new URLSearchParams(previous);next.delete("customize");return next;});
         setView("create");
         setSelectedOrder(null);

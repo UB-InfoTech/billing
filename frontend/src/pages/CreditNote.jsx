@@ -350,6 +350,10 @@ export default function CreditNote() {
 
     const searchInvoices = (value) => {
         const requestId=++invoiceSearchRequestRef.current;
+        // Once the user starts a different search, a still-loading previous
+        // invoice must not replace the text or close the new results menu.
+        loadOrderRequestRef.current+=1;
+        setLoading(false);
         setInvoiceSearch(value);
         setSearchResultsOpen(true);
         if (searchTimer.current) clearTimeout(searchTimer.current);

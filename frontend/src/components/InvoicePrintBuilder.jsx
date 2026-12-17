@@ -15,7 +15,7 @@ import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeIn
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
-import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate,getInvoiceTemplatePrimaryEditableBlockId} from "../utils/invoiceTemplateLibrary.js";
+import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate,getInvoiceTemplatePrimaryEditableBlockId,getInvoiceTemplatePaletteChoices,getInvoiceTemplateActivePaletteKey,applyInvoiceTemplateColorPalette} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
 import {getInvoiceBlockResizePatch,getInvoiceBlockAlignmentPatch,getInvoiceContextToolbarPosition,getInvoiceGroupAlignmentPatches,getInvoiceGroupDistributionPatches,getInvoiceGroupMovePatches,getInvoiceGroupResizePatches,getInvoiceGroupSnapMove,getInvoiceGridSnapPosition,getInvoiceGroupGridSnapMove,getInvoiceMarqueeSelection,getInvoiceBlockMeasurement,getInvoiceBlockMeasurementBounds,getInvoiceBlockMeasurementPatch,isInvoicePointerIdMatch,getInvoiceDragCancelSnapshot} from "../utils/invoiceBlockGeometry.js";
 import {getInvoiceBlockPositionPresetPatch,getInvoiceTextFitHeightPatch} from "../utils/invoiceBlockPresets.js";
@@ -1021,6 +1021,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   );
   const visibleTemplatePresets=INVOICE_DESIGN_PRESETS.filter(preset=>(templateCategory==="All industries"||preset.category===templateCategory)&&(!templateSearch.trim()||(preset.name+" "+preset.category+" "+preset.description).toLowerCase().includes(templateSearch.trim().toLowerCase())));
   const selectedTemplatePreset=visibleTemplatePresets.find(preset=>preset.key===selectedTemplateKey)||visibleTemplatePresets[0]||null;
+  const activeTemplatePaletteChoices=getInvoiceTemplatePaletteChoices(activeTemplate);
+  const activeTemplatePaletteKey=getInvoiceTemplateActivePaletteKey(activeTemplate);
   const openTemplateLibrary=()=>{
     templateDialogOpenerRef.current=typeof document!=="undefined"?document.activeElement:null;
     const currentPreset=INVOICE_DESIGN_PRESETS.find(preset=>preset.key===activeTemplate.templateKey);
@@ -3498,7 +3500,38 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
 
           <aside className="invoice-builder-sidebar invoice-builder-properties">
             <div className="invoice-builder-panel-heading"><strong>{selectedBlock?"Edit selected element":"Design settings"}</strong><small>{selectedBlock?"Change its text, size, position and appearance":"Manage your page, layers and saved designs"}</small></div>
-            
+            {activeTemplatePaletteChoices.length>0&&(
+              <section className="invoice-builder-property-card invoice-builder-color-theme-picker" aria-label="Invoice colour style">
+                <div className="invoice-builder-color-theme-heading">
+                  <h3>Overall colour style</h3>
+                  <p>Change the matching brand colours across the invoice together. Text, field links, table widths and element positions stay the same.</p>
+                </div>
+                <div className="invoice-builder-color-theme-options" role="group" aria-label="Choose invoice colours">
+                  {activeTemplatePaletteChoices.map(choice=>(
+                    <button
+                      type="button"
+                      key={choice.key}
+                      className={activeTemplatePaletteKey===choice.key?"is-active":""}
+                      aria-pressed={activeTemplatePaletteKey===choice.key}
+                      onClick={()=>{
+                        const themedTemplate=applyInvoiceTemplateColorPalette(activeTemplate,choice.key);
+                        if(!themedTemplate)return;
+                        updateActive({themeColors:themedTemplate.themeColors,blocks:themedTemplate.blocks});
+                        setMessage(choice.key==="original"
+                          ?"Restored the original colours for "+activeTemplate.name+"."
+                          :choice.name+" colours applied across the invoice. Your content and layout are unchanged.");
+                      }}
+                    >
+                      <span className="invoice-builder-color-theme-swatch" style={{
+                        backgroundColor:choice.colors.accent,
+                        borderColor:choice.colors.border
+                      }}><i style={{backgroundColor:choice.colors.deep}}/></span>
+                      <span>{choice.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
             {(selectedBlocks.length>1||Boolean(selectedPersistentGroupId))&&(
               <section className="invoice-builder-property-card invoice-builder-group-arrange">
                 <div className="d-flex justify-content-between align-items-center gap-2 mb-2">

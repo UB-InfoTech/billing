@@ -48,7 +48,71 @@ const EWAYBILL_BASE_FIELDS=[
     key:"vehicleType",label:"Vehicle Type",fieldType:"select",width:3,section:"transport",order:9,defaultValue:"R",
     options:[{value:"R",label:"Regular"},{value:"O",label:"ODC"}]
   },
-  {key:"transDistance",label:"Distance (KM)",fieldType:"number",width:3,section:"transport",order:10,defaultValue:0,validation:{min:0}}
+  {key:"transDistance",label:"Distance (KM)",fieldType:"number",width:3,section:"transport",order:10,defaultValue:0,validation:{min:0}},
+  {
+    key:"dispatchFromAddress",label:"Dispatch-from address",fieldType:"text",width:6,section:"dispatch",order:11,system:true,locked:true,
+    conditions:[
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"3"},
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"4"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"3"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"4"}
+    ],showMatchMode:"any",helpText:"The actual place from which the goods leave the supplier."
+  },
+  {key:"dispatchFromAddressLine2",label:"Dispatch-from address line 2",fieldType:"text",width:6,section:"dispatch",order:12,system:true,locked:true,
+    conditions:[{action:"show",fieldKey:"transactionType",operator:"equals",value:"3"},{action:"show",fieldKey:"transactionType",operator:"equals",value:"4"}],showMatchMode:"any"},
+  {key:"dispatchFromCity",label:"Dispatch-from city / place",fieldType:"text",width:3,section:"dispatch",order:13,system:true,locked:true,
+    conditions:[
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"3"},
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"4"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"3"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"4"}
+    ],showMatchMode:"any"},
+  {key:"dispatchFromPinCode",label:"Dispatch-from PIN code",fieldType:"text",width:3,section:"dispatch",order:14,system:true,locked:true,
+    conditions:[
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"3"},
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"4"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"3"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"4"}
+    ],showMatchMode:"any"},
+  {key:"dispatchFromStateCode",label:"Dispatch-from state code",fieldType:"text",width:3,section:"dispatch",order:15,system:true,locked:true,
+    conditions:[
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"3"},
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"4"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"3"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"4"}
+    ],showMatchMode:"any"},
+  {
+    key:"shipToAddress",label:"Ship-to address",fieldType:"text",width:6,section:"shipping",order:16,system:true,locked:true,
+    conditions:[
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"2"},
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"4"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"2"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"4"}
+    ],showMatchMode:"any",helpText:"The actual destination where the goods will be delivered."
+  },
+  {key:"shipToAddressLine2",label:"Ship-to address line 2",fieldType:"text",width:6,section:"shipping",order:17,system:true,locked:true,
+    conditions:[{action:"show",fieldKey:"transactionType",operator:"equals",value:"2"},{action:"show",fieldKey:"transactionType",operator:"equals",value:"4"}],showMatchMode:"any"},
+  {key:"shipToCity",label:"Ship-to city / place",fieldType:"text",width:3,section:"shipping",order:18,system:true,locked:true,
+    conditions:[
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"2"},
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"4"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"2"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"4"}
+    ],showMatchMode:"any"},
+  {key:"shipToPinCode",label:"Ship-to PIN code",fieldType:"text",width:3,section:"shipping",order:19,system:true,locked:true,
+    conditions:[
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"2"},
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"4"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"2"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"4"}
+    ],showMatchMode:"any"},
+  {key:"shipToStateCode",label:"Ship-to state code",fieldType:"text",width:3,section:"shipping",order:20,system:true,locked:true,
+    conditions:[
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"2"},
+      {action:"show",fieldKey:"transactionType",operator:"equals",value:"4"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"2"},
+      {action:"require",fieldKey:"transactionType",operator:"equals",value:"4"}
+    ],showMatchMode:"any"}
 ];
 
 const EWAYBILL_ROOT_KEYS=EWAYBILL_BASE_FIELDS.map(field=>field.key);
@@ -175,6 +239,47 @@ const normalizeEwaybillValues=values=>{
   }
   next.vehicleNo=vehicleNo;
   next.transDocNo=transDocNo;
+
+  const transactionType=next.transactionType;
+  const requiresDispatchFrom=["3","4"].includes(transactionType);
+  const requiresShipTo=["2","4"].includes(transactionType);
+  const validateRequiredAddress=(key,label,maxLength)=>{
+    const value=String(next[key]??"").trim();
+    if(!value)throw ewaybillError(label+" is required for this transaction type.");
+    if(value.length>maxLength)throw ewaybillError(label+" cannot exceed "+maxLength+" characters.");
+    next[key]=value;
+  };
+  const validateOptionalAddress=(key,label,maxLength)=>{
+    const value=String(next[key]??"").trim();
+    if(value.length>maxLength)throw ewaybillError(label+" cannot exceed "+maxLength+" characters.");
+    next[key]=value;
+  };
+  const validateLocation=(prefix,label,required)=>{
+    const addressKey=prefix+"Address";
+    const addressLine2Key=prefix+"AddressLine2";
+    const cityKey=prefix+"City";
+    const pinCodeKey=prefix+"PinCode";
+    const stateCodeKey=prefix+"StateCode";
+    if(!required){
+      validateOptionalAddress(addressKey,label+" address",120);
+      validateOptionalAddress(addressLine2Key,label+" address line 2",120);
+      validateOptionalAddress(cityKey,label+" city / place",50);
+      return;
+    }
+    validateRequiredAddress(addressKey,label+" address",120);
+    validateOptionalAddress(addressLine2Key,label+" address line 2",120);
+    validateRequiredAddress(cityKey,label+" city / place",50);
+    const pinCode=String(next[pinCodeKey]??"").trim();
+    if(!/^\\d{6}$/.test(pinCode))throw ewaybillError(label+" PIN code must contain exactly 6 digits.");
+    next[pinCodeKey]=pinCode;
+    const stateCode=Number(next[stateCodeKey]);
+    if(!Number.isInteger(stateCode)||stateCode<1||stateCode>99){
+      throw ewaybillError(label+" state code must be a valid GST state code.");
+    }
+    next[stateCodeKey]=String(stateCode);
+  };
+  validateLocation("dispatchFrom","Dispatch-from",requiresDispatchFrom);
+  validateLocation("shipTo","Ship-to",requiresShipTo);
   return next;
 };
 

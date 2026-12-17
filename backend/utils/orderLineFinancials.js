@@ -83,7 +83,7 @@ function buildInvoiceLineFinancials(items=[],discountRate=0,options={}) {
     &&Number.isFinite(Number(options.targetTaxableTotal));
   const requestedTaxableCents=hasTargetTaxable
     ?currencyToCents(options.targetTaxableTotal)
-    :subtotalCents-currencyToCents(subtotalCents/100*rate);
+    :subtotalCents-currencyToCents(subtotalCents/100*rate/100);
   const taxableTotalCents=Math.min(subtotalCents,Math.max(0,requestedTaxableCents));
   const discountTotalCents=subtotalCents-taxableTotalCents;
   const discountCents=allocateCents(discountTotalCents,amountCents);

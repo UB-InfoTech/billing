@@ -209,7 +209,7 @@ const TEMPLATE_THUMBNAIL_VALUES={
   invoice_date:"Invoice Date · 20/11/2026",
   due_date:"Due Date · 27/11/2026",
   lr_no:"LR-001",
-  challan_no:"DC-001",
+  challan_no:"CH-001",
   payment_terms:"Net 7 days",
   eway_bill:"E-Way Bill · 2410 1234 5678",
   subtotal:"₹ 10,000.00",

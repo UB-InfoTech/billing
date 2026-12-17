@@ -120,6 +120,8 @@ test("industry-specific presets expose useful reference columns and populated sa
     assert.ok(preset,templateKey+" preset exists");
     const referenceColumn=preset.columns.find(column=>column.key==="designNumber");
     assert.equal(referenceColumn?.label,label,templateKey+" gives the existing reference field an industry-relevant label");
+    assertMoney(preset.columns.reduce((sum,column)=>sum+Number(column.width||0),0),100,
+      templateKey+" item columns must still fill exactly one table width",0.001);
     const preview=getInvoiceTemplatePreviewData(templateKey);
     assert.ok(preview.items.every(item=>String(item.designNumber||"").trim().length>0),
       templateKey+" sample items must show realistic item references");

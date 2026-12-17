@@ -1034,9 +1034,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     }
     if(step===2){
       switchMobilePanel("fields");
-      const fieldsPanel=document.querySelector(".invoice-builder-fields");
-      fieldsPanel?.scrollIntoView?.({behavior:"smooth",block:"nearest"});
-      fieldsPanel?.querySelector('input[aria-label="Search invoice details"]')?.focus({preventScroll:true});
+      window.requestAnimationFrame(()=>{
+        const fieldsPanel=document.querySelector(".invoice-builder-fields");
+        fieldsPanel?.scrollIntoView?.({behavior:"smooth",block:"nearest"});
+        fieldsPanel?.querySelector('input[aria-label="Search invoice details"]')?.focus({preventScroll:true});
+      });
       return;
     }
     if(step===3&&!printPreviewLoading){

@@ -234,3 +234,33 @@ test("Combination transaction routes both physical parties without changing thei
   assert.equal(payload.toPincode,380015);
   assert.equal(payload.actToStateCode,24);
 });
+
+
+test("E-Way Bill uses CHL document type when a challan is the source document",()=>{
+  const payload=buildEwaybillPayload({
+    challanNumber:"CH-2026-001",orderDate:"2026-12-17",
+    gstNumber:"24ABCDE1234F1Z5",stateCode:"24",pinCode:"395007",
+    companyName:"Customer",Address:"Customer Address",City:"Surat",
+    totalCost:0,roundOffFinalRevenue:0,totalAmount:0,subOrders:[]
+  },{},{ 
+    gstin:"24ABCDE1234F1Z5",companyName:"Business",
+    companyAddress:"Business Address",city:"Surat",stateCode:"24",pinCode:"395010"
+  });
+  assert.equal(payload.docType,"CHL");
+  assert.equal(payload.docNo,"CH-2026-001");
+});
+
+test("E-Way Bill requires a description for Other sub-supply movements",()=>{
+  const order={
+    orderNumber:"INV-OTHER-01",orderDate:"2026-12-17",
+    gstNumber:"24ABCDE1234F1Z5",stateCode:"24",pinCode:"395007",
+    companyName:"Customer",Address:"Customer Address",City:"Surat",
+    totalCost:0,roundOffFinalRevenue:0,totalAmount:0,subOrders:[]
+  };
+  const profile={
+    gstin:"24ABCDE1234F1Z5",companyName:"Business",
+    companyAddress:"Business Address",city:"Surat",stateCode:"24",pinCode:"395010"
+  };
+  assert.equal(buildEwaybillPayload(order,{subSupplyType:"8",subSupplyDesc:"Other transport"},profile).subSupplyDesc,"Other transport");
+  assert.throws(()=>buildEwaybillPayload(order,{subSupplyType:"8",subSupplyDesc:""},profile),/sub-supply description/i);
+});

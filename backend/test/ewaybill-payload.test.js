@@ -10,6 +10,7 @@ test("E-Way Bill payload uses the stored rounded invoice total for legacy record
       orderDate:"2026-10-13",
       gstNumber:"24ABCDE1234F1Z5",
       stateCode:"24",
+      pinCode:"395007",
       companyName:"Customer",
       totalCost:720,
       taxPercentage:18,
@@ -38,6 +39,7 @@ test("E-Way Bill payload rounds finalRevenue only when stored totals are unavail
       orderDate:"2026-10-13",
       gstNumber:"24ABCDE1234F1Z5",
       stateCode:"24",
+      pinCode:"395007",
       totalCost:100,
       taxPercentage:0,
       discountRate:0,
@@ -58,7 +60,7 @@ test("E-Way Bill item taxable values exactly reconcile to discounted invoice tot
     orderName:"Small item",hsnCode:5208,qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:0.05
   }));
   const payload=buildEwaybillPayload({
-    orderNumber:"INV-PAISE-001",orderDate:"2026-12-17",gstNumber:"24ABCDE1234F1Z5",stateCode:"24",
+    orderNumber:"INV-PAISE-001",orderDate:"2026-12-17",gstNumber:"24ABCDE1234F1Z5",stateCode:"24",pinCode:"395007",
     companyName:"Customer",discountRate:10,discountAmount:0.02,totalCost:0.13,taxPercentage:0,
     finalRevenue:0.13,roundOffFinalRevenue:0.13,totalAmount:0.13,dueAmount:0.13,subOrders
   },{}, {gstin:"24ABCDE1234F1Z5",stateCode:"24",pinCode:"390001",companyName:"Business"});
@@ -119,9 +121,22 @@ test("E-Way Bill payload rejects invoice numbers longer than the statutory docum
 
 test("E-Way Bill payload rejects billable items without a valid HSN code",()=>{
   assert.throws(()=>buildEwaybillPayload({
-    orderNumber:"INV-HSN-01",gstNumber:"24ABCDE1234F1Z5",
+    orderNumber:"INV-HSN-01",gstNumber:"24ABCDE1234F1Z5",stateCode:"24",pinCode:"395007",
     subOrders:[{orderName:"Unclassified item",qtyUnit:"PCS",quantity:1,unitPrice:10}]
   },{},{
     gstin:"24ABCDE1234F1Z5",pinCode:"395010",stateCode:"24"
   }),/valid HSN code/i);
+});
+
+
+test("E-Way Bill payload requires six-digit PIN codes and valid state codes",()=>{
+  const order={
+    orderNumber:"INV-ADDRESS-01",gstNumber:"24ABCDE1234F1Z5",stateCode:"24",pinCode:"395007",
+    totalCost:100,roundOffFinalRevenue:100,totalAmount:100,subOrders:[]
+  };
+  const profile={gstin:"24ABCDE1234F1Z5",stateCode:"24",pinCode:"395010"};
+  assert.throws(()=>buildEwaybillPayload({...order,pinCode:"123"}, {}, profile),/Customer.*6-digit PIN/i);
+  assert.throws(()=>buildEwaybillPayload(order, {}, {...profile,pinCode:0}),/Company.*6-digit PIN/i);
+  assert.throws(()=>buildEwaybillPayload({...order,stateCode:"0"}, {}, profile),/Customer.*GST state code/i);
+  assert.throws(()=>buildEwaybillPayload(order, {}, {...profile,stateCode:"99x"}),/Company.*GST state code/i);
 });

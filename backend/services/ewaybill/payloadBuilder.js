@@ -1,6 +1,7 @@
 function round2(v){return Math.round((Number(v||0)+Number.EPSILON)*100)/100;}
 
 const {getInvoiceRevenue}=require("../../utils/syncClientData");
+const {buildInvoiceLineFinancials}=require("../../utils/orderLineFinancials");
 
 function buildEwaybillPayload(order,body,profile){
   if(!profile?.gstin)throw new Error("Company GSTIN is required for E-Way Bill.");
@@ -10,17 +11,21 @@ function buildEwaybillPayload(order,body,profile){
   const formatDate=d=>{const x=new Date(d);return String(x.getUTCDate()).padStart(2,"0")+"/"+String(x.getUTCMonth()+1).padStart(2,"0")+"/"+x.getUTCFullYear();};
   const taxRate=Number(order.taxPercentage||0);
   const sameState=Number(order.stateCode)===Number(profile.stateCode);
-  const taxableTotal=round2(order.totalCost||0);
   const discountRate=Number(order.discountRate||0);
+  const lineOptions={};
+  if(order.discountAmount!==undefined&&order.discountAmount!==null){
+    lineOptions.targetSubtotal=round2(Number(order.totalCost||0)+Number(order.discountAmount||0));
+  }
+  if(order.totalCost!==undefined&&order.totalCost!==null){
+    lineOptions.targetTaxableTotal=round2(order.totalCost);
+  }
+  const lineFinancials=buildInvoiceLineFinancials(order.subOrders||[],discountRate,lineOptions);
+  const taxableTotal=lineFinancials.taxableTotal;
 
-  const itemList=(order.subOrders||[]).map(sub=>{
+  const itemList=lineFinancials.lines.map(line=>{
+    const sub=line.item||{};
     const qtyUnit=String(sub.qtyUnit||"PCS").toUpperCase();
-    const rawQty=qtyUnit==="MTR"?Number(sub.MTR||0):Number(sub.quantity||0);
-    const short=Number(sub.shortPcs||0);
-    const quantity=round2(Math.max(0,rawQty-short));
-    const gross=round2(quantity*Number(sub.unitPrice||0));
-    const discount=round2(gross*discountRate/100);
-    const taxableAmount=round2(gross-discount);
+    const quantity=round2(line.billableQuantity);
     const itemTaxRate=taxRate;
     return{
       productName:String(sub.orderName||sub.designNumber||"Item"),
@@ -33,7 +38,7 @@ function buildEwaybillPayload(order,body,profile){
       igstRate:sameState?0:itemTaxRate,
       cessRate:0,
       cessNonadvol:0,
-      taxableAmount
+      taxableAmount:line.taxableAmount
     };
   }).filter(x=>x.quantity>0);
 

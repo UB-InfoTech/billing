@@ -270,7 +270,7 @@ const normalizeEwaybillValues=values=>{
     validateOptionalAddress(addressLine2Key,label+" address line 2",120);
     validateRequiredAddress(cityKey,label+" city / place",50);
     const pinCode=String(next[pinCodeKey]??"").trim();
-    if(!/^\\d{6}$/.test(pinCode))throw ewaybillError(label+" PIN code must contain exactly 6 digits.");
+    if(!/^\d{6}$/.test(pinCode))throw ewaybillError(label+" PIN code must contain exactly 6 digits.");
     next[pinCodeKey]=pinCode;
     const stateCode=Number(next[stateCodeKey]);
     if(!Number.isInteger(stateCode)||stateCode<1||stateCode>99){

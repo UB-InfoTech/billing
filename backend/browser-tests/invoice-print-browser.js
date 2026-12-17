@@ -715,6 +715,10 @@ window.__purchasesMobileFixture={root};
       await page.setViewportSize({width,height:844});
       const layout=await page.evaluate(()=>({
         viewport:innerWidth,
+        screenWidth:screen.width,
+        clientWidth:document.documentElement.clientWidth,
+        visualViewportWidth:Math.round(window.visualViewport?.width||0),
+        visualViewportScale:window.visualViewport?.scale||0,
         documentWidth:document.documentElement.scrollWidth,
         bodyWidth:document.body.scrollWidth,
         wideElements:Array.from(document.querySelectorAll("body *")).map(element=>{
@@ -729,10 +733,11 @@ window.__purchasesMobileFixture={root};
             width:Math.round(rect.width),
             scrollWidth:element.scrollWidth,
             minWidth:style.minWidth,
+            widthStyle:style.width,
             whiteSpace:style.whiteSpace,
             display:style.display
           };
-        }).filter(element=>element.width>0&&element.right>innerWidth+1).slice(0,18),
+        }).filter(element=>element.width>0&&(element.width>=innerWidth-2||element.scrollWidth>element.width+2)).slice(0,24),
         tableDisplay:getComputedStyle(document.querySelector(".purchase-detail-table-wrap")).display,
         cardsDisplay:getComputedStyle(document.querySelector(".purchase-detail-mobile-items")).display,
         cardWidth:document.querySelector(".purchase-detail-mobile-item")?.getBoundingClientRect().width||0,

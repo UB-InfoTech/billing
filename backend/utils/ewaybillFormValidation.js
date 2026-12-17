@@ -230,9 +230,11 @@ const normalizeEwaybillValues=values=>{
 
   const vehicleNo=String(next.vehicleNo??"").trim().toUpperCase();
   const transDocNo=String(next.transDocNo??"").trim().toUpperCase();
-  if(next.transMode==="1"){
+  const vehicleNumberRequired=next.transMode==="1"||(next.transMode==="4"&&next.vehicleType==="O");
+  if(vehicleNumberRequired){
     if(vehicleNo.length<7||vehicleNo.length>15){
-      throw ewaybillError("Enter a valid vehicle number (7 to 15 characters) for road transport.");
+      const modeLabel=next.transMode==="4"?"ship ODC":"road transport";
+      throw ewaybillError("Enter a valid vehicle number (7 to 15 characters) for "+modeLabel+".");
     }
   }
   if(["2","3","4","6"].includes(next.transMode)){

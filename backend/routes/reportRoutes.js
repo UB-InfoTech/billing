@@ -9,7 +9,7 @@ const Machine=require("../models/Machine");
 const Supplier=require("../models/Supplier");
 const CreditNote=require("../models/CreditNote");
 const auth=require("../middleware/auth");
-const {buildMongoBillableQuantityExpression}=require("../utils/orderLineFinancials");
+const {buildMongoBillableQuantityExpression,buildMongoLineRevenueExpression}=require("../utils/orderLineFinancials");
 const {getInvoiceRevenue}=require("../utils/syncClientData");
 const router=express.Router();
 const round2=v=>Math.round((Number(v||0)+Number.EPSILON)*100)/100;
@@ -78,7 +78,7 @@ router.get("/top-selling-sarees",auth,async(req,res)=>{
           unit:{$ifNull:["$subOrders.qtyUnit","PCS"]}
         },
         quantity:{$sum:billableQuantity},
-        revenue:{$sum:{$multiply:[billableQuantity,{$max:[0,{$ifNull:["$subOrders.unitPrice",0]}]}]}}
+        revenue:{$sum:buildMongoLineRevenueExpression()}
       }},
       {$sort:{revenue:-1,quantity:-1}},
       {$limit:20}

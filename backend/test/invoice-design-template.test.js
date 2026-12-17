@@ -92,11 +92,15 @@ test("custom invoice designs show only the applicable GST field blocks",async()=
   assert.match(interStateHtml,/class="field-label">IGST:/);
 
   const intraStateHtml=await render({
-    isInterStateSupply:false,orderTax:9,orderTaxAmount:18,orderIgstTax:0,orderIgstTaxAmount:0
+    isInterStateSupply:false,orderTax:9,orderTaxAmount:50.01,orderSgstTaxAmount:50,orderIgstTax:0,orderIgstTaxAmount:0
   });
   assert.match(intraStateHtml,/class="field-label">CGST:/);
   assert.match(intraStateHtml,/class="field-label">SGST:/);
   assert.doesNotMatch(intraStateHtml,/class="field-label">IGST:/);
+  assert.match(intraStateHtml,/data-field-key="cgst"[^>]*>[\\s\\S]*?50\\.01/);
+  assert.match(intraStateHtml,/data-field-key="sgst"[^>]*>[\\s\\S]*?50(?:\\.00)?/);
+  assert.match(intraStateHtml,/SGST<\\/span><b>₹ 50\\.00<\\/b>/,
+    "the custom invoice summary preserves the exact SGST paise remainder");
 });
 
 test("legacy invoice print still renders from the existing print settings",async()=>{

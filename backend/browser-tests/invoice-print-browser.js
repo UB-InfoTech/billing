@@ -440,63 +440,111 @@ window.__salesPerformanceMobileFixture={root};
   const browser=await launchPrintBrowser();
   try{
     await waitForHttp(baseUrl,vite);
-    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-    await page.route("**/api/deals/performance**",route=>route.fulfill({
-      status:200,
-      contentType:"application/json",
-      body:JSON.stringify({
-        summary:{createdCount:5,createdValue:200000,wonCount:2,wonValue:80000,closedCount:4,winRate:50,pipelineValue:120000,pipelineCount:3,weightedForecast:60000,averageSalesCycleDays:12},
-        comparison:{createdCountChange:0,wonCountChange:0,winRateChangePoints:0},
-        range:{startAt:"2026-09-18T00:00:00.000Z",endAt:"2026-12-18T00:00:00.000Z",trendTimeframe:"monthly"},
-        closedTrend:[],
-        pipelineStages:[{key:"proposal",label:"Proposal",count:2,value:120000,weightedValue:60000,probability:50}],
-        sources:[
-          {source:"Referral Partner",leadCount:4,wonCount:2,winRate:50,wonValue:80000},
-          {source:"Website",leadCount:3,wonCount:1,winRate:33.3,wonValue:30000}
-        ],
-        followUps:{
-          dueCount:4,completedDueCount:2,openDueCount:2,overdueOpenCount:1,completedDuringPeriod:3,completionRate:50,
-          customers:{completedDueCount:1,dueCount:2},
-          opportunities:{completedDueCount:1,dueCount:2}
-        }
-      })
-    }));
-    await page.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
-    await page.locator(".sp-source-card").first().waitFor({state:"visible"});
+    const installMocks=async page=>{
+      await page.route(/\/api\/purchases\/purchase-1(?:\?.*)?$/,route=>route.fulfill({
+        status:200,contentType:"application/json",body:JSON.stringify({
+          purchase:{
+            _id:"purchase-1",purchaseNumber:"PUR-2026-001",supplierName:"Aarav Textile Supply",
+            supplierId:"supplier-1",purchaseDate:"2026-12-01T00:00:00.000Z",
+            supplierInvoiceNumber:"SUP-INV-208",status:"Received",grandTotal:4800,
+            paidAmount:2000,dueAmount:2800,
+            items:[
+              {_id:"line-1",productId:"product-1",productName:"Premium cotton fabric",productCode:"FAB-CT-01",quantity:12,unit:"MTR",unitCost:250,totalAmount:3000},
+              {_id:"line-2",productId:"product-2",productName:"Embroidery thread assorted colours",productCode:"THR-EM-02",quantity:20,unit:"PCS",unitCost:90,totalAmount:1800}
+            ],
+            payments:[{_id:"payment-1",paidAt:"2026-12-05T00:00:00.000Z",method:"UPI",reference:"UPI-208",amount:2000}]
+          },
+          movements:[]
+        })
+      }));
+      await page.route(/\/api\/purchases(?:\?.*)?$/,route=>route.fulfill({
+        status:200,contentType:"application/json",body:JSON.stringify({
+          purchases:[],pagination:{page:1,pages:1,total:0},
+          summary:{purchaseCount:0,totalPurchased:0,totalPaid:0,outstanding:0}
+        })
+      }));
+      await page.route(/\/api\/suppliers(?:\?.*)?$/,route=>route.fulfill({
+        status:200,contentType:"application/json",body:JSON.stringify({suppliers:[]})
+      }));
+      await page.route(/\/api\/products(?:\?.*)?$/,route=>route.fulfill({
+        status:200,contentType:"application/json",body:JSON.stringify({products:[],pages:1,total:0})
+      }));
+    };
 
     for(const width of [320,360,390,430]){
-      await page.setViewportSize({width,height:844});
-      const layout=await page.evaluate(()=>({
-        viewport:innerWidth,
-        documentWidth:document.documentElement.scrollWidth,
-        bodyWidth:document.body.scrollWidth,
-        tableDisplay:getComputedStyle(document.querySelector(".sp-table-wrap")).display,
-        cardsDisplay:getComputedStyle(document.querySelector(".sp-source-cards")).display,
-        cardWidth:document.querySelector(".sp-source-card")?.getBoundingClientRect().width||0,
-        cardLabels:Array.from(document.querySelectorAll(".sp-source-card dt")).map(item=>item.textContent.trim())
-      }));
-      assert.ok(layout.documentWidth<=width+1,
-        "Sales performance must not create horizontal page overflow at "+width+"px: "+JSON.stringify(layout));
-      assert.ok(layout.bodyWidth<=width+1,
-        "Sales performance body must fit the screen at "+width+"px: "+JSON.stringify(layout));
-      assert.equal(layout.tableDisplay,"none",
-        "the wide lead-source table must be hidden on a "+width+"px phone");
-      assert.equal(layout.cardsDisplay,"grid",
-        "lead sources must use readable cards on a "+width+"px phone");
-      assert.ok(layout.cardWidth>0&&layout.cardWidth<=width-20,
-        "each lead-source card must fit the phone screen at "+width+"px");
-      assert.ok(["Opportunities","Won","Won value"].every(label=>layout.cardLabels.includes(label)),
-        "mobile cards must retain all lead-source metrics");
+      // A separate mobile context per width avoids stale VisualViewport values
+      // when Playwright resizes an already-emulated device.
+      const page=await browser.newPage({viewport:{width,height:844},isMobile:true,hasTouch:true});
+      try{
+        await installMocks(page);
+        await page.goto(baseUrl+"/"+fixtureHtmlName+"?openPurchase=purchase-1",{waitUntil:"domcontentloaded"});
+        await page.locator(".purchase-detail-modal").waitFor({state:"visible"});
+        await page.locator(".purchase-detail-mobile-item").first().waitFor({state:"visible"});
+        const layout=await page.evaluate(()=>({
+          viewport:innerWidth,
+          screenWidth:screen.width,
+          clientWidth:document.documentElement.clientWidth,
+          visualViewportWidth:Math.round(window.visualViewport?.width||0),
+          visualViewportScale:window.visualViewport?.scale||0,
+          documentWidth:document.documentElement.scrollWidth,
+          bodyWidth:document.body.scrollWidth,
+          wideElements:Array.from(document.querySelectorAll("body *")).map(element=>{
+            const rect=element.getBoundingClientRect();
+            const style=getComputedStyle(element);
+            return {
+              tag:element.tagName,
+              className:typeof element.className==="string"?element.className:"",
+              id:element.id,
+              left:Math.round(rect.left),
+              right:Math.round(rect.right),
+              width:Math.round(rect.width),
+              scrollWidth:element.scrollWidth,
+              minWidth:style.minWidth,
+              widthStyle:style.width,
+              whiteSpace:style.whiteSpace,
+              display:style.display
+            };
+          }).filter(element=>element.width>0&&(element.width>=innerWidth-2||element.scrollWidth>element.width+2)).slice(0,24),
+          tableDisplay:getComputedStyle(document.querySelector(".purchase-detail-table-wrap")).display,
+          cardsDisplay:getComputedStyle(document.querySelector(".purchase-detail-mobile-items")).display,
+          cardWidth:document.querySelector(".purchase-detail-mobile-item")?.getBoundingClientRect().width||0,
+          metrics:Array.from(document.querySelectorAll(".purchase-detail-mobile-item-values span")).map(item=>item.textContent.trim()),
+          totals:Array.from(document.querySelectorAll(".purchase-detail-mobile-item-heading>strong")).map(item=>item.textContent.trim()),
+          headings:Array.from(document.querySelectorAll(".purchase-detail-mobile-item-heading .btn-link")).map(item=>item.textContent.trim())
+        }));
+        assert.equal(layout.clientWidth,width,
+          "the browser layout viewport must match the "+width+"px mobile context: "+JSON.stringify(layout));
+        assert.ok(layout.documentWidth<=width+1&&layout.bodyWidth<=width+1,
+          "purchase details must fit the screen without page-level horizontal scrolling at "+width+"px: "+JSON.stringify(layout));
+        assert.equal(layout.tableDisplay,"none","the wide detail table is hidden on phones");
+        assert.equal(layout.cardsDisplay,"grid","purchase line items appear as cards on phones");
+        assert.ok(layout.cardWidth>0&&layout.cardWidth<=width+1,
+          "each purchase item card must fit the phone viewport at "+width+"px");
+        assert.ok(["Quantity","Rate"].every(label=>layout.metrics.includes(label))&&layout.totals.length===2&&layout.totals.every(Boolean),
+          "purchase cards keep quantity, rate and total visible");
+        assert.equal(layout.headings.length,2,"all received purchase items remain visible");
+      }finally{
+        await page.close();
+      }
     }
 
-    await page.setViewportSize({width:1280,height:900});
-    const desktop=await page.evaluate(()=>({
-      tableDisplay:getComputedStyle(document.querySelector(".sp-table-wrap")).display,
-      cardsDisplay:getComputedStyle(document.querySelector(".sp-source-cards")).display
-    }));
-    assert.notEqual(desktop.tableDisplay,"none","desktop users keep the full comparison table");
-    assert.equal(desktop.cardsDisplay,"none","duplicate mobile cards stay hidden on desktop");
-    await page.close();
+    const desktop=await browser.newPage({viewport:{width:1280,height:900}});
+    try{
+      await installMocks(desktop);
+      await desktop.goto(baseUrl+"/"+fixtureHtmlName+"?openPurchase=purchase-1",{waitUntil:"domcontentloaded"});
+      await desktop.locator(".purchase-detail-modal").waitFor({state:"visible"});
+      await desktop.locator(".purchase-detail-table tbody tr").first().waitFor({state:"visible"});
+      const desktopLayout=await desktop.evaluate(()=>({
+        tableDisplay:getComputedStyle(document.querySelector(".purchase-detail-table-wrap")).display,
+        cardsDisplay:getComputedStyle(document.querySelector(".purchase-detail-mobile-items")).display,
+        rowCount:document.querySelectorAll(".purchase-detail-table tbody tr").length
+      }));
+      assert.notEqual(desktopLayout.tableDisplay,"none","desktop users keep the purchase detail table");
+      assert.equal(desktopLayout.cardsDisplay,"none","mobile item cards stay hidden on desktop");
+      assert.equal(desktopLayout.rowCount,2,"desktop purchase table retains all line items");
+    }finally{
+      await desktop.close();
+    }
   }finally{
     await browser.close();
     if(vite.exitCode===null){

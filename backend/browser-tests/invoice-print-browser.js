@@ -402,6 +402,110 @@ window.__invoiceBuilderMobileFixture={root};
   }
 });
 
+test("Sales performance lead sources become readable cards on phones without horizontal scrolling",{
+  timeout:180000
+},async()=>{
+  const port=4177;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const fixtureToken=""+process.pid+"-"+Date.now();
+  const fixtureHtmlName="sales-performance-mobile-"+fixtureToken+".html";
+  const fixtureJsName="__sales_performance_mobile_"+fixtureToken+".jsx";
+  const fixtureHtmlPath=path.join(frontendDirectory,fixtureHtmlName);
+  const fixtureJsPath=path.join(frontendDirectory,"src",fixtureJsName);
+  const fixtureJs=`import React from "react";
+import {createRoot} from "react-dom/client";
+import {MemoryRouter} from "react-router-dom";
+import SalesPerformance from "./pages/SalesPerformance.jsx";
+const root=createRoot(document.getElementById("root"));
+root.render(React.createElement(MemoryRouter,null,React.createElement(SalesPerformance)));
+window.__salesPerformanceMobileFixture={root};
+`;
+  const fixtureHtml='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Sales performance mobile regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
+  fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
+  const vite=spawn(process.execPath,[
+    viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  const browser=await launchPrintBrowser();
+  try{
+    await waitForHttp(baseUrl,vite);
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await page.route("**/api/deals/performance**",route=>route.fulfill({
+      status:200,
+      contentType:"application/json",
+      body:JSON.stringify({
+        summary:{createdCount:5,createdValue:200000,wonCount:2,wonValue:80000,closedCount:4,winRate:50,pipelineValue:120000,pipelineCount:3,weightedForecast:60000,averageSalesCycleDays:12},
+        comparison:{createdCountChange:0,wonCountChange:0,winRateChangePoints:0},
+        range:{startAt:"2026-09-18T00:00:00.000Z",endAt:"2026-12-18T00:00:00.000Z",trendTimeframe:"monthly"},
+        closedTrend:[],
+        pipelineStages:[{key:"proposal",label:"Proposal",count:2,value:120000,weightedValue:60000,probability:50}],
+        sources:[
+          {source:"Referral Partner",leadCount:4,wonCount:2,winRate:50,wonValue:80000},
+          {source:"Website",leadCount:3,wonCount:1,winRate:33.3,wonValue:30000}
+        ],
+        followUps:{
+          dueCount:4,completedDueCount:2,openDueCount:2,overdueOpenCount:1,completedDuringPeriod:3,completionRate:50,
+          customers:{completedDueCount:1,dueCount:2},
+          opportunities:{completedDueCount:1,dueCount:2}
+        }
+      })
+    }));
+    await page.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    await page.locator(".sp-source-card").first().waitFor({state:"visible"});
+
+    for(const width of [320,360,390,430]){
+      await page.setViewportSize({width,height:844});
+      const layout=await page.evaluate(()=>({
+        viewport:innerWidth,
+        documentWidth:document.documentElement.scrollWidth,
+        bodyWidth:document.body.scrollWidth,
+        tableDisplay:getComputedStyle(document.querySelector(".sp-table-wrap")).display,
+        cardsDisplay:getComputedStyle(document.querySelector(".sp-source-cards")).display,
+        cardWidth:document.querySelector(".sp-source-card")?.getBoundingClientRect().width||0,
+        cardLabels:Array.from(document.querySelectorAll(".sp-source-card dt")).map(item=>item.textContent.trim())
+      }));
+      assert.ok(layout.documentWidth<=width+1,
+        "Sales performance must not create horizontal page overflow at "+width+"px: "+JSON.stringify(layout));
+      assert.ok(layout.bodyWidth<=width+1,
+        "Sales performance body must fit the screen at "+width+"px: "+JSON.stringify(layout));
+      assert.equal(layout.tableDisplay,"none",
+        "the wide lead-source table must be hidden on a "+width+"px phone");
+      assert.equal(layout.cardsDisplay,"grid",
+        "lead sources must use readable cards on a "+width+"px phone");
+      assert.ok(layout.cardWidth>0&&layout.cardWidth<=width-20,
+        "each lead-source card must fit the phone screen at "+width+"px");
+      assert.ok(["Opportunities","Won","Won value"].every(label=>layout.cardLabels.includes(label)),
+        "mobile cards must retain all lead-source metrics");
+    }
+
+    await page.setViewportSize({width:1280,height:900});
+    const desktop=await page.evaluate(()=>({
+      tableDisplay:getComputedStyle(document.querySelector(".sp-table-wrap")).display,
+      cardsDisplay:getComputedStyle(document.querySelector(".sp-source-cards")).display
+    }));
+    assert.notEqual(desktop.tableDisplay,"none","desktop users keep the full comparison table");
+    assert.equal(desktop.cardsDisplay,"none","duplicate mobile cards stay hidden on desktop");
+    await page.close();
+  }finally{
+    await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+    fs.unlinkSync(fixtureJsPath);
+    fs.unlinkSync(fixtureHtmlPath);
+  }
+});
+
 test("Chromium print output matches invoice page geometry across supported paper sizes and orientations",{
   timeout:180000
 },async()=>{

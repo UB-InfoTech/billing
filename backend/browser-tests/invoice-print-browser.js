@@ -444,6 +444,14 @@ window.__salesAnalyticsRetryFixture={root};
   try{
     await waitForHttp(baseUrl,vite);
     const page=await browser.newPage({viewport:{width:1280,height:900}});
+    const pageErrors=[];
+    const consoleErrors=[];
+    const observedRequests=[];
+    page.on("pageerror",error=>pageErrors.push(error.message));
+    page.on("console",message=>{if(message.type()==="error")consoleErrors.push(message.text());});
+    page.on("request",request=>{
+      if(request.url().includes("/api/"))observedRequests.push(request.url());
+    });
     page.on("dialog",async dialog=>{
       unexpectedDialog=dialog.message();
       await dialog.dismiss();
@@ -467,7 +475,18 @@ window.__salesAnalyticsRetryFixture={root};
     });
 
     await page.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    await page.waitForTimeout(1200);
+    const diagnostic={
+      bodyText:await page.locator("body").innerText(),
+      pageErrors,
+      consoleErrors,
+      observedRequests,
+      salesRequests,
+      ordersRequests
+    };
     const error=page.getByRole("alert").filter({hasText:"Sales reports could not be loaded"});
+    assert.ok(await error.count()>0,
+      "Sales Analytics should mount and show its inline load error: "+JSON.stringify(diagnostic));
     await error.waitFor({state:"visible"});
     assert.equal(salesRequests,1,"the first report endpoint is requested once");
     assert.equal(ordersRequests,1,"the invoice list is requested as part of the same load");

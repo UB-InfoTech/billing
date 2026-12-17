@@ -3,7 +3,8 @@ const assert = require("node:assert/strict");
 const {
   getBillableQuantity,
   getLineRevenue,
-  buildMongoBillableQuantityExpression
+  buildMongoBillableQuantityExpression,
+  buildMongoLineRevenueExpression
 } = require("../utils/orderLineFinancials");
 
 test("piece-based items deduct short pieces without going negative", () => {
@@ -65,6 +66,27 @@ test("Mongo analytics expression switches quantity field by unit and clamps at z
           { $ifNull: ["$subOrders.shortPcs", 0] }
         ]
       }
+    ]
+  });
+});
+
+
+test("keeps fractional metre precision and rounds each line amount to cents",()=>{
+  const item={qtyUnit:"MTR",MTR:1.234,shortPcs:0,unitPrice:12.34};
+  assert.equal(getBillableQuantity(item),1.234);
+  assert.equal(getLineRevenue(item),15.23);
+});
+
+test("Mongo line revenue expression rounds each product line before aggregation",()=>{
+  assert.deepEqual(buildMongoLineRevenueExpression(),{
+    $round:[
+      {
+        $multiply:[
+          buildMongoBillableQuantityExpression(),
+          {$max:[0,{$ifNull:["$subOrders.unitPrice",0]}]}
+        ]
+      },
+      2
     ]
   });
 });

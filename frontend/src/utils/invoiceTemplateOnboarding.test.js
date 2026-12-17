@@ -97,6 +97,18 @@ test("template selection opens a useful field instead of the first decorative bl
   assert.ok(builder.includes("Choose a complete layout for your business."));
 });
 
+test("choosing, duplicating or starting a blank design opens the mobile invoice canvas",()=>{
+  const installStart=builder.indexOf("const installSelectedTemplate=template=>{");
+  const installEnd=builder.indexOf("const chooseTemplate=",installStart);
+  const blankStart=builder.indexOf("const createBlankDesign=()=>{");
+  const blankEnd=builder.indexOf("const deleteActiveTemplate=",blankStart);
+  const duplicateStart=builder.indexOf("const duplicateTemplate=()=>{");
+  const duplicateEnd=builder.indexOf("const renameTemplate=",duplicateStart);
+  assert.ok(builder.slice(installStart,installEnd).includes('switchMobilePanel("design");'));
+  assert.ok(builder.slice(blankStart,blankEnd).includes('switchMobilePanel("design");'));
+  assert.ok(builder.slice(duplicateStart,duplicateEnd).includes('switchMobilePanel("design");'));
+});
+
 test("the three setup steps are actionable by mouse, Enter and Space",()=>{
   const start=builder.indexOf('<nav className="invoice-builder-steps"');
   const end=builder.indexOf("</nav>",start);

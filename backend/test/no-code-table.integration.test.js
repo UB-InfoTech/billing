@@ -934,6 +934,7 @@ test("custom table values persist with correct types and enforce business owners
         subSupplyType:"1",
         transactionType:"1",
         transMode:"1",
+        vehicleNo:"GJ06AB1234",
         vehicleType:"R",
         transDistance:"15",
         customFields:{

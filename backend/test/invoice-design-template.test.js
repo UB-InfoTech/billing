@@ -698,9 +698,9 @@ test("printed invoice line values use the same currency rounding as the saved su
     dueAmount:46,
     invoiceConfig:baseConfig
   });
-  const roundedLineAmounts=html.match(/<td[^>]*>15\\.23<\\/td>/g)||[];
+  const roundedLineAmounts=html.match(/<td[^>]*>15\.23<\/td>/g)||[];
   assert.equal(roundedLineAmounts.length,3,
     "each displayed line must be rounded before it contributes to the subtotal");
-  assert.match(html,/<td class="right"><b>45\\.69<\\/b><\\/td>/,
+  assert.match(html,/<td class="right"><b>45\.69<\/b><\/td>/,
     "the displayed subtotal must equal the sum of the printed line amounts");
 });

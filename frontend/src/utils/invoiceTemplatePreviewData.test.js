@@ -101,3 +101,27 @@ test("industry-specific templates have unique names and stable keys",()=>{
     names.add(preset.name);
   }
 });
+
+
+test("industry-specific presets expose useful reference columns and populated sample values",()=>{
+  const expectations={
+    "retail-counter":"Product code",
+    "electronics-distribution":"Model / SKU",
+    "pharma-distribution":"Batch / lot",
+    "building-materials":"Grade / size",
+    "professional-services":"Service code",
+    "transport-logistics":"Consignment ref.",
+    "food-catering":"Package code",
+    "gst-wholesale":"SKU / item code",
+    "modern-business":"Reference"
+  };
+  for(const [templateKey,label] of Object.entries(expectations)){
+    const preset=INVOICE_DESIGN_PRESETS.find(item=>item.key===templateKey);
+    assert.ok(preset,templateKey+" preset exists");
+    const referenceColumn=preset.columns.find(column=>column.key==="designNumber");
+    assert.equal(referenceColumn?.label,label,templateKey+" gives the existing reference field an industry-relevant label");
+    const preview=getInvoiceTemplatePreviewData(templateKey);
+    assert.ok(preview.items.every(item=>String(item.designNumber||"").trim().length>0),
+      templateKey+" sample items must show realistic item references");
+  }
+});

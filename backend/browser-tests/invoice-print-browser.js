@@ -485,7 +485,7 @@ window.__salesAnalyticsRetryFixture={root};
       ordersRequests
     };
     const error=page.getByRole("alert").filter({
-      hasText:/Sales report service is temporarily unavailable\\.|Invoice list is temporarily unavailable\\./
+      hasText:/Sales report service is temporarily unavailable\.|Invoice list is temporarily unavailable\./
     });
     assert.ok(await error.count()>0,
       "Sales Analytics should mount and show its inline load error: "+JSON.stringify(diagnostic));

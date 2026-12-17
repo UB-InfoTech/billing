@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useMemo,useState} from "react";
+import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import axios from "axios";
 import {useNavigate,useSearchParams} from "react-router-dom";
 import BusinessPageHeader from "../components/BusinessPageHeader";
@@ -32,28 +32,44 @@ export default function Suppliers(){
  const [formError,setFormError]=useState("");
  const [viewingSupplier,setViewingSupplier]=useState(null);
  const [viewLoading,setViewLoading]=useState(false);
+ const suppliersLoadRequestRef=useRef(0);
+ const supplierDetailRequestRef=useRef(0);
 
  const load=useCallback(async()=>{
+  const requestId=++suppliersLoadRequestRef.current;
   setLoading(true);setError("");
   try{
    const response=await axios.get(API+"/api/suppliers",{...auth(),params:{search:search.trim(),status,page:pagination.page,limit:50}});
+   if(requestId!==suppliersLoadRequestRef.current)return;
    setSuppliers(Array.isArray(response.data?.suppliers)?response.data.suppliers:[]);
    setPagination(previous=>({...previous,...(response.data?.pagination||{})}));
   }catch(loadError){
-   setError(loadError.response?.data?.message||"Suppliers could not be loaded. Please try again.");
-  }finally{setLoading(false);}
+   if(requestId===suppliersLoadRequestRef.current){
+    setError(loadError.response?.data?.message||"Suppliers could not be loaded. Please try again.");
+   }
+  }finally{
+   if(requestId===suppliersLoadRequestRef.current)setLoading(false);
+  }
  },[search,status,pagination.page]);
 
- useEffect(()=>{load();},[load]);
+ useEffect(()=>{
+  load();
+  return()=>{suppliersLoadRequestRef.current+=1;};
+ },[load]);
 
  const openSupplier=useCallback(async id=>{
+  const requestId=++supplierDetailRequestRef.current;
   setViewLoading(true);setViewingSupplier(null);
   try{
    const response=await axios.get(API+"/api/suppliers/"+encodeURIComponent(id),auth());
-   setViewingSupplier(response.data);
+   if(requestId===supplierDetailRequestRef.current)setViewingSupplier(response.data);
   }catch(loadError){
-   setError(loadError.response?.data?.message||"Supplier details could not be opened.");
-  }finally{setViewLoading(false);}
+   if(requestId===supplierDetailRequestRef.current){
+    setError(loadError.response?.data?.message||"Supplier details could not be opened.");
+   }
+  }finally{
+   if(requestId===supplierDetailRequestRef.current)setViewLoading(false);
+  }
  },[]);
 
  useEffect(()=>{

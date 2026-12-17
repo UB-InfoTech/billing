@@ -365,6 +365,14 @@ function createBlankInvoiceDesignTemplate(id,name="Blank design"){
   };
 }
 
+const INVOICE_DESIGN_COLOR_PALETTES=[
+  {key:"ocean",name:"Ocean blue",accent:"#2f6b9a",deep:"#183c59",soft:"#edf4f9",border:"#cbdce8"},
+  {key:"forest",name:"Forest green",accent:"#347158",deep:"#1e4737",soft:"#edf5f0",border:"#cddfd3"},
+  {key:"plum",name:"Plum",accent:"#76548e",deep:"#49315e",soft:"#f4f0f7",border:"#ddd2e8"},
+  {key:"warm",name:"Warm amber",accent:"#a56b35",deep:"#69431f",soft:"#fbf4e9",border:"#ead8bd"},
+  {key:"slate",name:"Slate",accent:"#596b7c",deep:"#354655",soft:"#f0f3f6",border:"#d7dfe6"}
+];
+
 function getInvoiceTemplatePrimaryEditableBlockId(template){
   const blocks=Array.isArray(template?.blocks)?template.blocks:[];
   const preferred=
@@ -374,9 +382,85 @@ function getInvoiceTemplatePrimaryEditableBlockId(template){
     blocks.find(item=>item.type==="text");
   return String(preferred?.id||"");
 }
+
+function getInvoiceTemplateOriginalThemeColors(template){
+  const preset=INVOICE_DESIGN_PRESETS.find(item=>item.key===template?.templateKey);
+  if(!preset)return null;
+  return {accent:preset.accent,deep:preset.deep,soft:preset.soft,border:preset.border};
+}
+
+function getInvoiceTemplateThemeColors(template){
+  const current=template?.themeColors;
+  const isValid=current&&["accent","deep","soft","border"].every(key=>
+    /^#[0-9a-f]{6}$/i.test(String(current[key]||""))
+  );
+  return isValid
+    ?{accent:current.accent,deep:current.deep,soft:current.soft,border:current.border}
+    :getInvoiceTemplateOriginalThemeColors(template);
+}
+
+function getInvoiceTemplatePaletteChoices(template){
+  const original=getInvoiceTemplateOriginalThemeColors(template);
+  if(!original)return [];
+  return [
+    {key:"original",name:"Original",colors:original},
+    ...INVOICE_DESIGN_COLOR_PALETTES.map(palette=>({...palette,colors:{
+      accent:palette.accent,deep:palette.deep,soft:palette.soft,border:palette.border
+    }}))
+  ];
+}
+
+function getInvoiceTemplateActivePaletteKey(template){
+  const current=getInvoiceTemplateThemeColors(template);
+  if(!current)return "";
+  const match=getInvoiceTemplatePaletteChoices(template).find(choice=>
+    ["accent","deep","soft","border"].every(key=>
+      String(current[key]).toLowerCase()===String(choice.colors[key]).toLowerCase()
+    )
+  );
+  return match?.key||"custom";
+}
+
+function applyInvoiceTemplateColorPalette(template,paletteKey){
+  if(!template||typeof template!=="object")return null;
+  const choices=getInvoiceTemplatePaletteChoices(template);
+  const targetChoice=choices.find(choice=>choice.key===paletteKey);
+  const source=getInvoiceTemplateThemeColors(template);
+  if(!targetChoice||!source)return null;
+  const target=targetChoice.colors;
+  const replacementMap=new Map([
+    [source.accent.toLowerCase(),target.accent],
+    [source.deep.toLowerCase(),target.deep],
+    [source.soft.toLowerCase(),target.soft],
+    [source.border.toLowerCase(),target.border]
+  ]);
+  const recolor=value=>{
+    if(typeof value!=="string")return value;
+    return replacementMap.get(value.toLowerCase())||value;
+  };
+  const blocks=(Array.isArray(template.blocks)?template.blocks:[]).map(block=>({
+    ...block,
+    color:recolor(block.color),
+    backgroundColor:recolor(block.backgroundColor),
+    borderColor:recolor(block.borderColor),
+    tableHeaderBackground:recolor(block.tableHeaderBackground),
+    tableHeaderColor:recolor(block.tableHeaderColor),
+    tableRowBackground:recolor(block.tableRowBackground),
+    tableAlternateRowBackground:recolor(block.tableAlternateRowBackground),
+    tableBorderColor:recolor(block.tableBorderColor)
+  }));
+  return {...template,themeColors:{...target},blocks};
+}
+
 export {
   INVOICE_DESIGN_PRESETS,
+  INVOICE_DESIGN_COLOR_PALETTES,
   createInvoiceDesignTemplate,
   createBlankInvoiceDesignTemplate,
-  getInvoiceTemplatePrimaryEditableBlockId
+  getInvoiceTemplatePrimaryEditableBlockId,
+  getInvoiceTemplateOriginalThemeColors,
+  getInvoiceTemplateThemeColors,
+  getInvoiceTemplatePaletteChoices,
+  getInvoiceTemplateActivePaletteKey,
+  applyInvoiceTemplateColorPalette
 };

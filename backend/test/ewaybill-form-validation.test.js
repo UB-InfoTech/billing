@@ -30,6 +30,7 @@ test("server accepts valid E-Way Bill statutory values and normalizes distance",
     subSupplyType:1,
     transactionType:"4",
     transMode:3,
+    transDocNo:"awb-12345",
     vehicleType:"R",
     transDistance:"125"
   });
@@ -37,6 +38,7 @@ test("server accepts valid E-Way Bill statutory values and normalizes distance",
   assert.equal(result.subSupplyType,"1");
   assert.equal(result.transactionType,"4");
   assert.equal(result.transMode,"3");
+  assert.equal(result.transDocNo,"AWB-12345");
   assert.equal(result.vehicleType,"R");
   assert.equal(result.transDistance,125);
 });
@@ -52,7 +54,7 @@ test("server rejects unsupported statutory values even if a saved builder option
     assert.throws(
       ()=>normalizeEwaybillValues({
         supplyType:"O",subSupplyType:"1",transactionType:"1",
-        transMode:"1",vehicleType:"R",transDistance:0,[key]:value
+        transMode:"5",vehicleType:"R",vehicleNo:"",transDocNo:"",transDistance:0,[key]:value
       }),
       /valid/i,
       `expected ${key} to be rejected`
@@ -61,7 +63,41 @@ test("server rejects unsupported statutory values even if a saved builder option
 });
 
 test("server rejects negative and non-numeric transport distances",()=>{
-  const base={supplyType:"O",subSupplyType:"1",transactionType:"1",transMode:"1",vehicleType:"R"};
-  assert.throws(()=>normalizeEwaybillValues({...base,transDistance:-1}),/non-negative/i);
-  assert.throws(()=>normalizeEwaybillValues({...base,transDistance:"many"}),/non-negative/i);
+  const base={supplyType:"O",subSupplyType:"1",transactionType:"1",transMode:"5",vehicleType:"R"};
+  assert.throws(()=>normalizeEwaybillValues({...base,transDistance:-1}),/between 0 and 4,000/i);
+  assert.throws(()=>normalizeEwaybillValues({...base,transDistance:"many"}),/between 0 and 4,000/i);
+  assert.throws(()=>normalizeEwaybillValues({...base,transDistance:4001}),/between 0 and 4,000/i);
+});
+
+
+test("server supports the current In-transit and Metro Rail transport modes",()=>{
+  const modeField=mergeConfiguredEwaybillFields([
+    {key:"transMode",options:[{value:"1",label:"Road"}]}
+  ]).find(field=>field.key==="transMode");
+  assert.deepEqual(modeField.options.map(option=>option.value),["1","2","3","4","5","6"]);
+
+  for(const transMode of ["5","6"]){
+    const result=normalizeEwaybillValues({
+      supplyType:"O",subSupplyType:"1",transactionType:"1",
+      transMode,vehicleType:"R",transDistance:0,
+      transDocNo:transMode==="6"?"METRO-12345":""
+    });
+    assert.equal(result.transMode,transMode);
+  }
+});
+
+test("road transport requires a valid vehicle number",()=>{
+  const base={supplyType:"O",subSupplyType:"1",transactionType:"1",transMode:"1",vehicleType:"R",transDistance:0};
+  assert.throws(()=>normalizeEwaybillValues(base),/vehicle number.*7 to 15/i);
+  assert.throws(()=>normalizeEwaybillValues({...base,vehicleNo:"GJ123"}),/vehicle number.*7 to 15/i);
+  assert.equal(normalizeEwaybillValues({...base,vehicleNo:"gj05ab1234"}).vehicleNo,"GJ05AB1234");
+});
+
+test("rail, air, ship and metro rail require a transport document number",()=>{
+  for(const transMode of ["2","3","4","6"]){
+    const base={supplyType:"O",subSupplyType:"1",transactionType:"1",transMode,vehicleType:"R",transDistance:0};
+    assert.throws(()=>normalizeEwaybillValues(base),/transport document number is required/i);
+    assert.throws(()=>normalizeEwaybillValues({...base,transDocNo:"X".repeat(16)}),/cannot exceed 15/i);
+    assert.equal(normalizeEwaybillValues({...base,transDocNo:"DOC-12345"}).transDocNo,"DOC-12345");
+  }
 });

@@ -47,7 +47,7 @@ test("intra-state invoices print CGST and SGST while inter-state invoices print 
   assert.match(intraStateHtml,/CGST \(9%\)/);
   assert.match(intraStateHtml,/SGST \(9%\)/);
   assert.doesNotMatch(intraStateHtml,/IGST \(/);
-  assert.match(intraStateHtml,/rowspan="6" class="bank"/);
+  assert.match(intraStateHtml,/rowspan="5" class="bank"/);
 
   const interStateHtml=await ejs.renderFile(templatePath,{
     ...locals,

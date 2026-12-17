@@ -280,6 +280,13 @@ window.__invoiceBuilderMobileFixture={root};
       "Add",
       "the second setup step must switch to the Add panel"
     );
+    const fieldSearch=page.getByRole("searchbox",{name:"Search invoice details"});
+    await fieldSearch.fill("LR / consignment no.");
+    const lrFieldOption=page.locator(".invoice-builder-palette button").filter({hasText:"LR / consignment no."});
+    await lrFieldOption.waitFor({state:"visible"});
+    assert.equal(await lrFieldOption.count(),1,
+      "the mobile field picker must offer LR / consignment number for custom transport layouts");
+    await fieldSearch.fill("");
 
     const sizes=[
       {width:320,height:740},

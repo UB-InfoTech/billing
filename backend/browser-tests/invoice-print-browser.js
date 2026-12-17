@@ -543,7 +543,7 @@ window.__dealsMobileFixture={root};
   });
   const browser=await launchPrintBrowser();
   const installMocks=async page=>{
-    await page.route("**/api/deals",route=>route.fulfill({
+    await page.route(/\/api\/deals(?:\?.*)?$/,route=>route.fulfill({
       status:200,contentType:"application/json",body:JSON.stringify({deals:[
         {_id:"deal-1",title:"Supply contract renewal",clientId:null,contactName:"Shree Fabric Traders",value:125000,stageKey:"new-enquiry",status:"open",nextAction:"Share revised quotation",nextActionAt:"2026-12-20T10:00:00.000Z",expectedCloseDate:"2026-12-28T00:00:00.000Z",source:"Referral",updatedAt:"2026-12-17T08:00:00.000Z"},
         {_id:"deal-2",title:"Embroidery production order",clientId:null,contactName:"Aarav Apparel Works",value:84000,stageKey:"new-enquiry",status:"open",nextAction:"Call about samples",nextActionAt:"2026-12-19T10:00:00.000Z",expectedCloseDate:"2027-01-05T00:00:00.000Z",source:"WhatsApp",updatedAt:"2026-12-16T08:00:00.000Z"}

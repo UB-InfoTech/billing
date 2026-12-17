@@ -15,7 +15,7 @@ function getBillableQuantity(item = {}) {
   const unit = item.qtyUnit || "PCS";
   const quantity = numberOrZero(unit === "MTR" ? item.MTR : item.quantity);
   const shortQuantity = numberOrZero(item.shortPcs);
-  return round2(Math.max(0, quantity - shortQuantity));
+  return Math.max(0, quantity - shortQuantity);
 }
 
 function getLineRevenue(item = {}) {
@@ -50,8 +50,28 @@ function buildMongoBillableQuantityExpression(prefix = "$subOrders") {
   };
 }
 
+/**
+ * Mongo aggregation equivalent of getLineRevenue. Each item line is rounded
+ * to currency precision before invoice/report totals are summed.
+ */
+function buildMongoLineRevenueExpression(prefix = "$subOrders") {
+  const field = name => `${prefix}.${name}`;
+  return {
+    $round: [
+      {
+        $multiply: [
+          buildMongoBillableQuantityExpression(prefix),
+          { $max: [0, { $ifNull: [field("unitPrice"), 0] }] }
+        ]
+      },
+      2
+    ]
+  };
+}
+
 module.exports = {
   getBillableQuantity,
   getLineRevenue,
-  buildMongoBillableQuantityExpression
+  buildMongoBillableQuantityExpression,
+  buildMongoLineRevenueExpression
 };

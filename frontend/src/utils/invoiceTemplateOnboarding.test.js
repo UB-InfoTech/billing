@@ -5,7 +5,8 @@ import {
   INVOICE_DESIGN_PRESETS,
   createInvoiceDesignTemplate,
   createBlankInvoiceDesignTemplate,
-  getInvoiceTemplatePrimaryEditableBlockId
+  getInvoiceTemplatePrimaryEditableBlockId,
+  shouldOpenInvoiceTemplateLibrary
 } from "./invoiceTemplateLibrary.js";
 
 const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
@@ -34,10 +35,30 @@ test("template focus falls back to item table, then a normal editable field or t
   assert.equal(getInvoiceTemplatePrimaryEditableBlockId({blocks:[{id:"stripe",type:"shape"}]}),"");
 });
 
-test("brand-new invoice designs open the ready-to-use template library first",()=>{
-  assert.ok(builder.includes('const [showTemplateLibrary,setShowTemplateLibrary]=useState(()=>('));
-  assert.ok(builder.includes('!Array.isArray(design?.templates)||design.templates.length===0'));
-  assert.ok(builder.includes('const firstRunTemplateSelectionRef=useRef('));
+test("brand-new invoice designs open the ready-to-use template library first, including the server's untouched starter",()=>{
+  assert.equal(shouldOpenInvoiceTemplateLibrary(null),true);
+  assert.equal(shouldOpenInvoiceTemplateLibrary({templates:[]}),true);
+  assert.equal(shouldOpenInvoiceTemplateLibrary({
+    enabled:false,activeTemplateId:"clean-default",
+    templates:[{id:"clean-default",templateKey:"clean",blocks:[]}]
+  }),true);
+  assert.ok(builder.includes("useState(()=>shouldOpenInvoiceTemplateLibrary(design))"));
+  assert.ok(builder.includes("useRef(shouldOpenInvoiceTemplateLibrary(design))"));
+});
+
+test("an active or saved custom invoice design opens in the editor instead of forcing template selection",()=>{
+  assert.equal(shouldOpenInvoiceTemplateLibrary({
+    enabled:true,templates:[{id:"saved",templateKey:"modern-business"}]
+  }),false);
+  assert.equal(shouldOpenInvoiceTemplateLibrary({
+    enabled:false,templates:[{id:"saved",templateKey:"modern-business"}]
+  }),false);
+  assert.equal(shouldOpenInvoiceTemplateLibrary({
+    enabled:false,templates:[
+      {id:"clean-default",templateKey:"clean"},
+      {id:"saved",templateKey:"modern-business"}
+    ]
+  }),false);
 });
 
 test("selecting or starting a blank design replaces only an untouched first-run starter",()=>{

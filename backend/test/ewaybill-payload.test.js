@@ -55,7 +55,7 @@ test("E-Way Bill payload rounds finalRevenue only when stored totals are unavail
 
 test("E-Way Bill item taxable values exactly reconcile to discounted invoice total",()=>{
   const subOrders=Array.from({length:3},()=>({
-    orderName:"Small item",qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:0.05
+    orderName:"Small item",hsnCode:5208,qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:0.05
   }));
   const payload=buildEwaybillPayload({
     orderNumber:"INV-PAISE-001",orderDate:"2026-12-17",gstNumber:"24ABCDE1234F1Z5",stateCode:"24",
@@ -68,4 +68,60 @@ test("E-Way Bill item taxable values exactly reconcile to discounted invoice tot
   assert.equal(Number(payload.itemList.reduce((sum,item)=>sum+item.taxableAmount,0).toFixed(2)),payload.totalValue);
   const calculated=buildInvoiceLineFinancials(subOrders,10,{targetSubtotal:0.15,targetTaxableTotal:0.13});
   assert.equal(payload.itemList.reduce((sum,item)=>sum+item.taxableAmount,0),calculated.taxableTotal);
+});
+
+
+test("E-Way Bill payload uses the company city and supports an unregistered customer",()=>{
+  const payload=buildEwaybillPayload({
+    orderNumber:"INV-UNREG-01",
+    orderDate:"2026-12-17",
+    gstNumber:"",
+    stateCode:"24",
+    companyName:"Walk-in Customer",
+    Address:"Market Road, Vesu",
+    City:"Surat",
+    pinCode:"395007",
+    totalCost:100,
+    discountRate:0,
+    taxPercentage:0,
+    roundOffFinalRevenue:100,
+    totalAmount:100,
+    subOrders:[{orderName:"Cotton fabric",hsnCode:5208,qtyUnit:"PCS",quantity:1,unitPrice:100}]
+  },{},{
+    gstin:"24ABCDE1234F1Z5",
+    companyName:"Sample Business",
+    companyAddress:"Plot 12, Industrial Estate",
+    addressLine2:"Near Main Road",
+    city:"Surat",
+    state:"Gujarat",
+    pinCode:"395010",
+    stateCode:"24"
+  });
+
+  assert.equal(payload.toGstin,"URP");
+  assert.equal(payload.fromAddr1,"Plot 12, Industrial Estate");
+  assert.equal(payload.fromAddr2,"Near Main Road");
+  assert.equal(payload.fromPlace,"Surat");
+  assert.equal(payload.toPlace,"Surat");
+});
+
+test("E-Way Bill payload rejects invoice numbers longer than the statutory document field",()=>{
+  assert.throws(()=>buildEwaybillPayload({
+    orderNumber:"INVOICE-NUMBER-IS-TOO-LONG",
+    gstNumber:"24ABCDE1234F1Z5",
+    subOrders:[]
+  },{},{
+    gstin:"24ABCDE1234F1Z5",
+    pinCode:"395010",
+    stateCode:"24"
+  }),/cannot exceed 16 characters/i);
+});
+
+test("E-Way Bill payload rejects billable items without a valid HSN code",()=>{
+  assert.throws(()=>buildEwaybillPayload({
+    orderNumber:"INV-HSN-01",gstNumber:"24ABCDE1234F1Z5",
+    subOrders:[{orderName:"Unclassified item",qtyUnit:"PCS",quantity:1,unitPrice:10}]
+  },{},{
+    gstin:"24ABCDE1234F1Z5",pinCode:"395010",stateCode:"24"
+  }),/valid HSN code/i);
 });

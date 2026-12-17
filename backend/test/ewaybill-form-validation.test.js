@@ -20,7 +20,7 @@ test("server keeps statutory E-Way Bill field types and choices fixed",()=>{
   assert.equal(supplyType.required,true);
   assert.deepEqual(supplyType.options,EWAYBILL_BASE_FIELDS[0].options);
   assert.equal(transactionType.fieldType,"select");
-  assert.deepEqual(transactionType.options,EWAYBILL_BASE_FIELDS[2].options);
+  assert.deepEqual(transactionType.options,EWAYBILL_BASE_FIELDS.find(field=>field.key==="transactionType").options);
   assert.ok(fields.some(field=>field.key==="extraNote"&&field.custom));
 });
 
@@ -182,7 +182,7 @@ test("saved form settings cannot hide statutory E-Way Bill party requirements",(
   assert.equal(shipTo.showMatchMode,"any");
   assert.ok(shipTo.conditions.some(rule=>rule.action==="require"&&rule.value==="2"));
   assert.equal(transaction.visible,true);
-  assert.deepEqual(transaction.options,EWAYBILL_BASE_FIELDS[2].options);
+  assert.deepEqual(transaction.options,EWAYBILL_BASE_FIELDS.find(field=>field.key==="transactionType").options);
   assert.equal(mode.visible,true);
   assert.deepEqual(mode.options,["1","2","3","4","5","6"].map((value,index)=>({
     value,label:["Road","Rail","Air","Ship","In-transit","Metro Rail"][index]

@@ -373,6 +373,15 @@ const INVOICE_DESIGN_COLOR_PALETTES=[
   {key:"slate",name:"Slate",accent:"#596b7c",deep:"#354655",soft:"#f0f3f6",border:"#d7dfe6"}
 ];
 
+function shouldOpenInvoiceTemplateLibrary(design){
+  const templates=Array.isArray(design?.templates)?design.templates:[];
+  if(!templates.length)return true;
+  if(design?.enabled===true)return false;
+  return templates.length===1&&
+    templates[0]?.id==="clean-default"&&
+    templates[0]?.templateKey==="clean";
+}
+
 function getInvoiceTemplatePrimaryEditableBlockId(template){
   const blocks=Array.isArray(template?.blocks)?template.blocks:[];
   const preferred=
@@ -457,6 +466,7 @@ export {
   INVOICE_DESIGN_COLOR_PALETTES,
   createInvoiceDesignTemplate,
   createBlankInvoiceDesignTemplate,
+  shouldOpenInvoiceTemplateLibrary,
   getInvoiceTemplatePrimaryEditableBlockId,
   getInvoiceTemplateOriginalThemeColors,
   getInvoiceTemplateThemeColors,

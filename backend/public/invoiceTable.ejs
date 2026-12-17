@@ -20,6 +20,7 @@
     const rawPrintMargins=activeDesignTemplate?.printMargins||{};
     const printMargin=value=>Math.max(0,Math.min(25,Number(value)||0));
     const designPrintMargins={top:printMargin(rawPrintMargins.top),right:printMargin(rawPrintMargins.right),bottom:printMargin(rawPrintMargins.bottom),left:printMargin(rawPrintMargins.left)};
+    const roundInvoiceAmount=value=>Math.round((Number(value||0)+Number.EPSILON)*100)/100;
   const escapeInvoiceText=value=>String(value??"").replace(/[&<>"']/gu,character=>({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   })[character]);
@@ -162,8 +163,8 @@
     const enteredQty=unit==="MTR"?Number(item.MTR||0):Number(item.quantity||0);
     const shortQty=Math.max(0,Number(item.shortPcs||0));
     const qty=Math.max(0,enteredQty-shortQty);
-    const amount=qty*Number(item.unitPrice||0);
-    const taxable=amount*(1-Number(orderDisRate||0)/100);
+    const amount=roundInvoiceAmount(qty*Number(item.unitPrice||0));
+    const taxable=roundInvoiceAmount(amount*(1-Number(orderDisRate||0)/100));
     switch(column.key){
       case "sr":return item._index;
       case "description":return item.orderName||"";
@@ -174,10 +175,10 @@
       case "cut":return item.cut||0;
       case "MTR":return unit==="MTR"?qty:(item.MTR||0);
       case "shortPcs":return shortQty;
-      case "unitPrice":return Number(item.unitPrice||0).toFixed(2);
-      case "amount":return Number(amount||0).toFixed(2);
+      case "unitPrice":return roundInvoiceAmount(item.unitPrice||0).toFixed(2);
+      case "amount":return amount.toFixed(2);
       case "discount":return Number(orderDisRate||0).toFixed(2)+"%";
-      case "taxable":return Number(taxable||0).toFixed(2);
+      case "taxable":return taxable.toFixed(2);
       default:return item[column.key]??"";
     }
   };
@@ -360,8 +361,8 @@
         const shortQty=Math.max(0,Number(item.shortPcs||0));
         // Use the exact billable quantity rule from the invoice financial model.
         const qty=Math.max(0,enteredQty-shortQty);
-        const amount=Number(qty||0)*Number(item.unitPrice||0);
-        const taxable=amount*(1-Number(orderDisRate||0)/100);
+        const amount=roundInvoiceAmount(qty*Number(item.unitPrice||0));
+        const taxable=roundInvoiceAmount(amount*(1-Number(orderDisRate||0)/100));
       %>
         <tr>
           <% itemColumns.forEach(column=>{
@@ -376,10 +377,10 @@
               case "cut": value=item.cut||0; break;
               case "MTR": value=unit==="MTR"?qty:(item.MTR||0); break;
               case "shortPcs": value=shortQty; break;
-              case "unitPrice": value=Number(item.unitPrice||0).toFixed(2); break;
-              case "amount": value=Number(amount||0).toFixed(2); break;
+              case "unitPrice": value=roundInvoiceAmount(item.unitPrice||0).toFixed(2); break;
+              case "amount": value=amount.toFixed(2); break;
               case "discount": value=Number(orderDisRate||0).toFixed(2)+"%"; break;
-              case "taxable": value=Number(taxable||0).toFixed(2); break;
+              case "taxable": value=taxable.toFixed(2); break;
             }
           %><td class="<%= itemCellClass(column.key) %>"><%- renderInvoiceScriptText(value) %></td><% }) %>
         </tr>

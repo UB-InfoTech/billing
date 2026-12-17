@@ -752,7 +752,7 @@ test("standard and visual-builder print layouts use the shared paise allocation"
     .slice(0,3);
   assert.deepEqual(standardTaxableValues,["0.04","0.04","0.05"],
     "standard print allocates the two discount paise to the exact taxable item cells");
-  assert.match(standardHtml,/<td class="right"><b>0\.13<\/b><\/td>/,
+  assert.match(standardHtml,/<td class="right total">0\.13<\/td>/,
     "standard print taxable line values reconcile exactly to its summary");
 
   const design={

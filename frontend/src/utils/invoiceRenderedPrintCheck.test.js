@@ -1349,3 +1349,63 @@ test("scroll-dimension fallback blocks printing when critical GST and totals con
     "the same clipped block must not produce duplicate scroll and text-range warnings");
   assert.equal(result.hasErrors,true);
 });
+
+
+test("hidden invoice elements are excluded from visible-content print audits",()=>{
+  const bounds={left:24,top:24,right:180,bottom:72};
+  const hiddenOverflow={
+    measured:true,overflowAxes:["height","width"],textLength:36,actualLines:3
+  };
+  const result=audit([page(1,[],{
+    width:794,height:1123,
+    itemCount:0,
+    pageNumberLabel:{
+      source:"badge",visible:true,
+      bounds:{left:30,top:30,right:110,bottom:66}
+    },
+    blocks:[
+      {
+        id:"hidden-items",type:"items_table",visible:false,
+        rows:[
+          {itemNumber:1,height:20,geometryAvailable:true,renderedFragmentCount:1,cellOverflowAxes:[]},
+          {itemNumber:2,height:20,geometryAvailable:true,renderedFragmentCount:1,cellOverflowAxes:[]}
+        ]
+      },
+      {
+        id:"hidden-gst",type:"field",fieldKey:"company_gstin",label:"Company GSTIN",
+        visible:false,bounds:{left:-12,top:-8,right:120,bottom:46},
+        contentHeight:56,clientHeight:24,contentWidth:160,clientWidth:90,
+        textMetrics:hiddenOverflow,rows:[],images:[]
+      },
+      {
+        id:"hidden-totals",type:"totals",label:"Invoice totals",
+        visible:false,hasContent:true,bounds,contentHeight:90,clientHeight:28,
+        contentWidth:180,clientWidth:180,textMetrics:hiddenOverflow,rows:[],images:[]
+      },
+      {
+        id:"hidden-terms",type:"field",fieldKey:"terms",label:"Payment terms",
+        visible:false,hasContent:true,bounds,contentHeight:40,clientHeight:20,
+        contentWidth:180,clientWidth:180,textMetrics:{measured:true,overflowAxes:["height"]},
+        rows:[],images:[]
+      },
+      {
+        id:"hidden-logo",type:"logo",label:"Business logo",visible:false,
+        bounds:{left:-10,top:-10,right:80,bottom:60},rows:[],images:[]
+      }
+    ]
+  })]);
+
+  assert.equal(warning(result,"page-item-count-mismatch-1"),undefined,
+    "hidden item-table rows must not be counted as printed rows");
+  assert.equal(warning(result,"rendered-text-overflow-1-hidden-gst"),undefined,
+    "hidden critical GST fields must not block printing for content that is not printed");
+  assert.equal(warning(result,"rendered-text-overflow-1-hidden-totals"),undefined);
+  assert.equal(warning(result,"rendered-text-overflow-1-hidden-terms"),undefined);
+  assert.equal(warning(result,"closing-block-overlap-1-hidden-totals-hidden-terms"),undefined,
+    "hidden closing elements must not create overlap errors");
+  assert.equal(warning(result,"page-number-badge-overlap-1-hidden-gst"),undefined,
+    "a hidden field must not be considered under the visible page-number badge");
+  assert.equal(warning(result,"page-boundary-1-hidden-gst"),undefined);
+  assert.equal(warning(result,"print-margin-overflow-1-hidden-gst"),undefined);
+  assert.equal(warning(result,"missing-invoice-logo-1-hidden-logo"),undefined);
+});

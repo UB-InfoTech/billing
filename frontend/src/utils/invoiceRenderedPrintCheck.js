@@ -2459,6 +2459,9 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       }
     });
     const pageBlocks=Array.isArray(page.blocks)?page.blocks:[];
+    // Measurements include hidden editor elements; only rendered blocks belong in print-layout audits.
+    // Keep unknown visibility for legacy callers, but exclude elements measured as hidden.
+    const renderedPageBlocks=pageBlocks.filter(block=>block&&block.visible!==false);
     const hasVisibleBackgroundImages=hasDeclaration(page.visibleBackgroundImageCount)
       ?Number(page.visibleBackgroundImageCount)>0
       :Array.isArray(page.backgroundImages)&&page.backgroundImages.length>0;
@@ -2493,7 +2496,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           blockId:"page-number-badge"
         });
       }
-      pageBlocks.filter(block=>block&&!["shape","divider"].includes(block.type)).forEach(block=>{
+      renderedPageBlocks.filter(block=>!["shape","divider"].includes(block.type)).forEach(block=>{
         const bounds=block.bounds||{};
         const overlapWidth=Math.min(Number(pageLabelBounds.right),Number(bounds.right))-
           Math.max(Number(pageLabelBounds.left),Number(bounds.left));
@@ -2513,7 +2516,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         });
       });
     }
-    const itemTables=pageBlocks.filter(block=>block.type==="items_table");
+    const itemTables=renderedPageBlocks.filter(block=>block.type==="items_table");
     const measuredItemCount=itemTables.reduce((sum,table)=>sum+(Array.isArray(table.rows)?table.rows.length:0),0);
     const expectedItemCount=page.itemCount===null||page.itemCount===undefined?null:Math.max(0,Number(page.itemCount)||0);
     if(expectedItemCount!==null&&measuredItemCount!==expectedItemCount){
@@ -2605,8 +2608,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     itemTables.forEach(table=>
       auditInvoiceItemRowsAgainstPrinterSafeArea(table,page,pageNumber,printMargins,warnings)
     );
-    auditInvoiceClosingBlockGroup(pageBlocks,pageNumber,page,warnings);
-    pageBlocks.forEach(block=>{
+    auditInvoiceClosingBlockGroup(renderedPageBlocks,pageNumber,page,warnings);
+    renderedPageBlocks.forEach(block=>{
       const bounds=block.bounds||{};
       const blockName=block.label||block.id||"Invoice element";
       const textOverflowAxes=new Set(
@@ -3031,7 +3034,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     itemTables.forEach(table=>{
       auditInvoiceTableHeaderHeight(table,page,pageNumber,warnings);
       auditInvoiceItemRowGeometry(table,pageNumber,warnings);
-      auditInvoiceRowsAgainstClosingBlocks(table,pageBlocks,pageNumber,page,warnings);
+      auditInvoiceRowsAgainstClosingBlocks(table,renderedPageBlocks,pageNumber,page,warnings);
       auditInvoiceTableFormatting(table,pageNumber,warnings);
     });
     if(itemTables.length>1){

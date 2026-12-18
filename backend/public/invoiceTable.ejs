@@ -21,6 +21,16 @@
     const printMargin=value=>Math.max(0,Math.min(25,Number(value)||0));
     const designPrintMargins={top:printMargin(rawPrintMargins.top),right:printMargin(rawPrintMargins.right),bottom:printMargin(rawPrintMargins.bottom),left:printMargin(rawPrintMargins.left)};
     const roundInvoiceAmount=value=>Math.round((Number(value||0)+Number.EPSILON)*100)/100;
+    const safeLineNumber=value=>{
+      const number=Number(value??0);
+      return Number.isFinite(number)?Math.max(0,number):0;
+    };
+    const getMeasuredMetres=item=>{
+      const storedMetres=safeLineNumber(item?.MTR);
+      return storedMetres>0
+        ?storedMetres
+        :safeLineNumber(item?.quantity)*safeLineNumber(item?.cut);
+    };
   const escapeInvoiceText=value=>String(value??"").replace(/[&<>"']/gu,character=>({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   })[character]);

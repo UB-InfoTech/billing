@@ -2625,7 +2625,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         addWarning(warnings,{
           id:"rendered-text-overflow-"+pageNumber+"-"+block.id,
           severity:criticalText?"error":"warning",
-          title:criticalText?"Critical invoice content may be clipped":"Invoice text may be clipped",
+          title:criticalText?"Critical invoice content may be clipped":"Text or totals may be clipped",
           detail:criticalText
             ?blockName+" does not fit its available "+measuredTextOverflowAxes.join(" and ")+" area on page "+pageNumber+". Printing is paused because financial or compliance information may be incomplete. Increase the element's available space or adjust its typography, then reopen Actual print."
             :blockName+" does not fit its available "+measuredTextOverflowAxes.join(" and ")+" area on page "+pageNumber+". Increase its size or adjust the text size and spacing.",

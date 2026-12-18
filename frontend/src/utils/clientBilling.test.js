@@ -6,6 +6,8 @@ import {
  getClientBillingFilterCounts,
  getClientBillingSummary,
  getClientInvoiceDueStatus,
+ getInvoiceDueDate,
+ getInvoiceDueExportFields,
  buildClientCollectionReminder,
  getClientCollectionReminderMinAt,
  getDefaultClientCollectionReminderAt
@@ -217,4 +219,57 @@ test("collection reminder tasks retain an invoice link in Follow-ups and custome
  assert.ok(followUps.includes('navigate("/orders?openInvoice="+encodeURIComponent(item.relatedOrderId))'));
  assert.ok(customerTimeline.includes('navigate("/orders?openInvoice="+encodeURIComponent(activity.relatedOrderId))'));
  assert.ok(customerTimeline.includes("Boolean(activity.relatedOrderId)"));
+});
+
+ 
+test("invoice export uses the actual due date and signed days to due",()=>{
+ const now=new Date(2026,11,12,12);
+ const overdue=getInvoiceDueExportFields({
+  orderDate:new Date(2026,10,1),paymentTerms:"30",dueAmount:100,status:"Pending"
+ },now);
+ assert.equal(overdue.Due_Date.getFullYear(),2026);
+ assert.equal(overdue.Due_Date.getMonth(),11);
+ assert.equal(overdue.Due_Date.getDate(),1);
+ assert.equal(overdue.Due_Days,-11);
+ assert.equal(overdue.Due_Status,"Overdue");
+
+ const upcoming=getInvoiceDueExportFields({
+  orderDate:new Date(2026,11,1),paymentTerms:"30",dueAmount:100,status:"Pending"
+ },now);
+ assert.equal(upcoming.Due_Date.getDate(),31);
+ assert.equal(upcoming.Due_Days,19);
+ assert.equal(upcoming.Due_Status,"Not due");
+});
+
+test("invoice export handles Advance terms, paid invoices and cancelled invoices",()=>{
+ const now=new Date(2026,11,12,12);
+ const advance=getInvoiceDueExportFields({
+  orderDate:new Date(2026,11,12,8),paymentTerms:"Advance",dueAmount:100,status:"Pending"
+ },now);
+ assert.equal(advance.Due_Date.getDate(),12);
+ assert.equal(advance.Due_Days,0);
+ assert.equal(advance.Due_Status,"Due today");
+
+ const paid=getInvoiceDueExportFields({
+  orderDate:new Date(2026,10,1),paymentTerms:"30",dueAmount:0,status:"Completed"
+ },now);
+ assert.equal(paid.Due_Date.getDate(),1);
+ assert.equal(paid.Due_Days,null);
+ assert.equal(paid.Due_Status,"Paid");
+
+ const cancelled=getInvoiceDueExportFields({
+  orderDate:new Date(2026,10,1),paymentTerms:"30",dueAmount:100,status:"Cancelled"
+ },now);
+ assert.equal(cancelled.Due_Status,"Cancelled");
+ assert.equal(cancelled.Due_Days,null);
+});
+
+test("invoice export leaves missing or invalid dates blank instead of creating invalid spreadsheet dates",()=>{
+ assert.equal(getInvoiceDueDate({orderDate:"not-a-date",paymentTerms:"30"}),null);
+ const missing=getInvoiceDueExportFields({
+  orderDate:"not-a-date",paymentTerms:"invalid",dueAmount:100,status:"Pending"
+ },new Date(2026,11,12));
+ assert.equal(missing.Due_Date,null);
+ assert.equal(missing.Due_Days,null);
+ assert.equal(missing.Due_Status,"Due date unavailable");
 });

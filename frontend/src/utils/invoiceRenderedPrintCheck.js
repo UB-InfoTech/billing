@@ -78,7 +78,7 @@ function isElementVisiblyRendered(documentRef,element,measuredRect=null){
     if(current!==element&&visibleBounds){
       const overflowX=String(style?.overflowX||style?.overflow||"visible").toLowerCase();
       const overflowY=String(style?.overflowY||style?.overflow||"visible").toLowerCase();
-      const contain=String(style?.contain||"").toLowerCase().split(/\\s+/u);
+      const contain=String(style?.contain||"").toLowerCase().split(/\s+/u);
       const clipsPaint=contain.includes("paint")||contain.includes("strict")||contain.includes("content");
       const clipsX=clipsPaint||["hidden","clip"].includes(overflowX);
       const clipsY=clipsPaint||["hidden","clip"].includes(overflowY);

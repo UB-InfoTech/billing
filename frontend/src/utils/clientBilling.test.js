@@ -17,6 +17,7 @@ const panel=readFileSync(new URL("../components/ClientBillingPanel.jsx",import.m
 const styles=readFileSync(new URL("../components/ClientBillingPanel.css",import.meta.url),"utf8");
 const followUps=readFileSync(new URL("../pages/ClientFollowUps.jsx",import.meta.url),"utf8");
 const customerTimeline=readFileSync(new URL("../components/ClientActivityPanel.jsx",import.meta.url),"utf8");
+const customersPage=readFileSync(new URL("../pages/Clients.jsx",import.meta.url),"utf8");
 
 const entries=[
  {type:"Invoice",orderNumber:"INV-100",amount:1200,paid:500,due:700,orderStatus:"Pending",date:"2026-12-01",paymentTerms:"Advance"},
@@ -272,4 +273,14 @@ test("invoice export leaves missing or invalid dates blank instead of creating i
  assert.equal(missing.Due_Date,null);
  assert.equal(missing.Due_Days,null);
  assert.equal(missing.Due_Status,"Due date unavailable");
+});
+
+
+test("saving a collection reminder refreshes the open customer profile totals",()=>{
+ assert.ok(panel.includes("await onClientRefresh(clientId)"));
+ assert.ok(panel.includes("if(typeof onClientRefresh===\"function\")"));
+ assert.ok(customersPage.includes('onClientRefresh={refreshClientProfile}'));
+ assert.ok(customersPage.includes("const refreshClientProfile=useCallback(async clientId=>"));
+ assert.ok(customersPage.includes("current&&String(current._id)===id?{...current,...updated}:current"));
+ assert.ok(customersPage.includes("openFollowUpCount"));
 });

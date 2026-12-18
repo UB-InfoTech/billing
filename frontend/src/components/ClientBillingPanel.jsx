@@ -50,6 +50,11 @@ export default function ClientBillingPanel({clientId,apiBase,client=null,onClien
    });
    if(!requestTrackerRef.current.isCurrent(requestId))return;
    setTransactions(Array.isArray(response.data)?response.data:[]);
+   if(typeof onClientRefresh==="function"){
+    Promise.resolve(onClientRefresh(clientId)).catch(refreshError=>{
+     console.warn("Customer profile refresh after billing history load failed:",refreshError);
+    });
+   }
   }catch(loadError){
    if(requestTrackerRef.current.isCurrent(requestId)){
     setError(loadError.response?.data?.message||"Billing history could not be loaded. Please try again.");
@@ -57,7 +62,7 @@ export default function ClientBillingPanel({clientId,apiBase,client=null,onClien
   }finally{
    if(requestTrackerRef.current.isCurrent(requestId))setLoading(false);
   }
- },[apiBase,clientId]);
+ },[apiBase,clientId,onClientRefresh]);
  useEffect(()=>{
   mountedRef.current=true;
   load();

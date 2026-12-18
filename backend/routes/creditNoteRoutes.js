@@ -15,7 +15,7 @@ const { createSettlementHistoryEvent, appendSettlementHistoryEvent } = require("
 const { prepareCreditNoteCustomFields, plainCustomFields } = require("../utils/creditNoteFormValidation");
 const FormConfiguration=require("../models/FormConfiguration");
 const {recordStockMovement,rollbackStockMovements}=require("../utils/stockMovement");
-const {getMeasuredMetres,getBillableQuantity}=require("../utils/orderLineFinancials");
+const {getBillableQuantity}=require("../utils/orderLineFinancials");
 const {getConfiguredFieldState}=require("../utils/configuredFormValidation");
 
 
@@ -162,7 +162,7 @@ function invoiceBilledQty(sub) {
 
 function requestedQty(item, qtyUnit) {
   return qtyUnit === "MTR"
-    ? getMeasuredMetres(item)
+    ? Number(item?.MTR || 0)
     : Number(item?.quantity || 0);
 }
 

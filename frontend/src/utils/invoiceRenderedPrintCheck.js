@@ -540,6 +540,28 @@ function measureRenderedTextContent(documentRef,element) {
   }
 }
 
+function isElementStyledVisible(documentRef,element){
+  if(!element)return false;
+  const ownStyle=getElementStyle(documentRef,element);
+  const ownVisibility=String(ownStyle?.visibility||"").toLowerCase();
+  // Hidden descendants can retain layout dimensions but are not printed.
+  if(["hidden","collapse"].includes(ownVisibility))return false;
+  let current=element;
+  let depth=0;
+  while(current&&depth<100){
+    const style=current===element?ownStyle:getElementStyle(documentRef,current);
+    const display=String(style?.display||"").toLowerCase();
+    const contentVisibility=String(style?.contentVisibility||"").toLowerCase();
+    const opacity=Number.parseFloat(style?.opacity);
+    if(display==="none"||contentVisibility==="hidden"||
+      Number.isFinite(opacity)&&opacity<=0)return false;
+    if(current.classList?.contains?.("design-sheet"))break;
+    current=current.parentElement||null;
+    depth+=1;
+  }
+  return true;
+}
+
 function measureClippedTextElements(documentRef,block){
   return Array.from(block?.querySelectorAll?.("*")||[]).flatMap((element,elementIndex)=>{
     if(!String(element?.textContent||"").trim())return [];
@@ -547,6 +569,7 @@ function measureClippedTextElements(documentRef,block){
     if(!style)return [];
     const rect=element.getBoundingClientRect?.();
     if(rect&&(!(Number(rect.width)>0)||!(Number(rect.height)>0)))return [];
+    if(!isElementStyledVisible(documentRef,element))return [];
 
     const overflowX=String(style.overflowX||style.overflow||"").toLowerCase();
     const overflowY=String(style.overflowY||style.overflow||"").toLowerCase();

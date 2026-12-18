@@ -18,6 +18,7 @@ const EMPTY_QUANTITY_SUMMARY={
   UNT_Short_Qty:0,
   OTHER_Billable_Qty:0,
   OTHER_Short_Qty:0,
+  Other_Unit_MTR:0,
   MTR_Pieces:0,
   MTR_Gross:0,
   MTR_Short:0,
@@ -35,21 +36,23 @@ export function getInvoiceExportQuantitySummary(items=[]){
     total.Qty+=enteredQuantity;
     total.Cut+=cut;
 
+    const storedMetres=item?.MTR;
+    const hasStoredMetres=storedMetres!==null&&storedMetres!==undefined
+      &&String(storedMetres).trim()!==""
+      &&Number.isFinite(Number(storedMetres))
+      &&Number(storedMetres)>=0;
+    const measuredMetres=hasStoredMetres?safeNonNegativeNumber(storedMetres):enteredQuantity*cut;
+
     if(unit==="MTR"){
-      const storedMetres=item?.MTR;
-      const hasStoredMetres=storedMetres!==null&&storedMetres!==undefined
-        &&String(storedMetres).trim()!==""
-        &&Number.isFinite(Number(storedMetres))
-        &&Number(storedMetres)>=0;
-      const grossMetres=hasStoredMetres?safeNonNegativeNumber(storedMetres):enteredQuantity*cut;
       total.MTR_Pieces+=enteredQuantity;
-      total.MTR_Gross+=grossMetres;
-      total.MTR_Short+=Math.min(grossMetres,shortQuantity);
-      total.MTR_Billable+=Math.max(0,grossMetres-shortQuantity);
+      total.MTR_Gross+=measuredMetres;
+      total.MTR_Short+=Math.min(measuredMetres,shortQuantity);
+      total.MTR_Billable+=Math.max(0,measuredMetres-shortQuantity);
     }else{
       const unitKey=unit==="PCS"||unit==="BOX"||unit==="UNT"?unit:"OTHER";
       total[unitKey+"_Billable_Qty"]+=Math.max(0,enteredQuantity-shortQuantity);
       total[unitKey+"_Short_Qty"]+=Math.min(enteredQuantity,shortQuantity);
+      total.Other_Unit_MTR+=measuredMetres;
     }
     return total;
   },{...EMPTY_QUANTITY_SUMMARY});

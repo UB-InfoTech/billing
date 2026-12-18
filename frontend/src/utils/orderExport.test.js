@@ -10,7 +10,7 @@ const EMPTY_QUANTITY_SUMMARY={
   BOX_Billable_Qty:0,BOX_Short_Qty:0,
   UNT_Billable_Qty:0,UNT_Short_Qty:0,
   OTHER_Billable_Qty:0,OTHER_Short_Qty:0,
-  MTR_Pieces:0,MTR_Gross:0,MTR_Short:0,MTR_Billable:0
+  Other_Unit_MTR:0,MTR_Pieces:0,MTR_Gross:0,MTR_Short:0,MTR_Billable:0
 };
 
 test("invoice export preserves fractional quantities and cuts",()=>{
@@ -24,7 +24,8 @@ test("invoice export preserves fractional quantities and cuts",()=>{
     Qty:3.75,
     Cut:0.75,
     PCS_Billable_Qty:2,
-    PCS_Short_Qty:1.75
+    PCS_Short_Qty:1.75,
+    Other_Unit_MTR:1.25
   });
 });
 
@@ -62,6 +63,21 @@ test("invoice export separates metre gross, short and billable totals from piece
     MTR_Short:1,
     MTR_Billable:4.25
   });
+});
+
+
+test("PCS, BOX and UNT items retain their informational fabric-length measurement",()=>{
+  const summary=getInvoiceExportQuantitySummary([
+    {qtyUnit:"PCS",quantity:2.5,cut:1.25},
+    {qtyUnit:"BOX",quantity:2,cut:0.5},
+    {qtyUnit:"UNT",quantity:1,cut:0.25}
+  ]);
+
+  assert.equal(summary.Other_Unit_MTR,4.375);
+  assert.equal(summary.MTR_Billable,0);
+  assert.equal(summary.PCS_Billable_Qty,2.5);
+  assert.equal(summary.BOX_Billable_Qty,2);
+  assert.equal(summary.UNT_Billable_Qty,1);
 });
 
 test("invoice export derives missing metre totals from piece quantity and cut",()=>{

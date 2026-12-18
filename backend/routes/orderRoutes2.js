@@ -32,7 +32,7 @@ const {appendStatusTransition}=require("../utils/statusHistory");
 const {hasInvoiceSensitiveChanges,wouldReduceTotalBelowApplied}=require("../utils/orderEditPolicy");
 const {buildInvoiceLedger}=require("../utils/customerStatement");
 const {getInvoiceTaxBreakdown}=require("../utils/invoiceTaxBreakdown");
-const {buildInvoiceLineFinancials}=require("../utils/orderLineFinancials");
+const {buildInvoiceLineFinancials,getMeasuredMetres}=require("../utils/orderLineFinancials");
 function buildInvoiceFinancialSnapshot(order={},invoiceTotal) {
   const total=invoiceTotal===undefined
     ?(order.roundOffFinalRevenue??order.totalAmount??order.finalRevenue??0)
@@ -1493,6 +1493,7 @@ async function renderInvoice(order,res,request,designOverride){
       invoiceConfig,
       invoicePages,
       invoiceLineFinancials,
+      getMeasuredMetres,
       profileLogoUrl,
       publicUploadBaseUrl,
       profileHeaderTitle:profile.headerTitle||"Invoice",profileCompanyName:profile.companyName||"Company",profileCompanyAddress:profileAddress,profileEmailAddress:profile.emailAddress||"",profileWebsite:profile.website||"",profilePhoneNumber1:profile.phoneNumber1||"",profilePhoneNumber2:profile.phoneNumber2||"",profileGstNumber:profile.gstin||"",profilePanNumber:profile.pan||"",profileBankName:profile.bankName||"",profileAccountNo:profile.accountNo||"",profileBranchName:profile.branchName||"",profileIfsc:profile.ifsc||"",

@@ -482,7 +482,7 @@ test("browser measurement audits nested auto and scroll clipping without treatin
   clientWidth:794,clientHeight:1123,
   getBoundingClientRect:()=>rect(0,0,794,1123),
   getAttribute:name=>name==="data-page-number"?"1":null,
-  classList:{contains:name=>name==="is-last-page"},
+  classList:{contains:name=>name==="is-last-page"||name==="design-sheet"},
   querySelector:()=>null,
   querySelectorAll:()=>[]
  };

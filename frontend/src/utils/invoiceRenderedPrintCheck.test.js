@@ -1241,3 +1241,66 @@ test("font-load audit prefers the block that actually uses a failed Indic font o
  assert.deepEqual(issue.scriptLanguages,["gu"]);
  assert.match(issue.detail,/Customer address Gujarati text/);
 });
+
+
+test("hidden alternate text is excluded from nested print truncation warnings",()=>{
+  const rect=(left,top,right,bottom)=>({left,top,right,bottom,width:right-left,height:bottom-top});
+  const makeText=(name)=>({
+    textContent:name+" GST registration value",
+    scrollWidth:180,clientWidth:82,scrollHeight:72,clientHeight:30,
+    tagName:"SPAN",
+    getBoundingClientRect:()=>rect(20,20,102,50),
+    getAttribute:key=>key==="class"?name:null
+  });
+  const hiddenText=makeText("hidden-alternate");
+  const transparentText=makeText("transparent-alternate");
+  const visibleText=makeText("visible-value");
+  const block={
+    parentElement:null,
+    textContent:"GST registration",
+    scrollWidth:120,clientWidth:120,scrollHeight:40,clientHeight:40,
+    getBoundingClientRect:()=>rect(10,10,130,50),
+    getAttribute:key=>({
+      "data-block-id":"gst",
+      "data-block-type":"field",
+      "data-field-key":"company_gstin",
+      "data-block-label":"GST registration"
+    }[key]||null),
+    querySelector:()=>null,
+    querySelectorAll:selector=>selector==="*"?[hiddenText,transparentText,visibleText]:[]
+  };
+  const sheet={
+    parentElement:null,
+    clientWidth:794,clientHeight:1123,
+    getBoundingClientRect:()=>rect(0,0,794,1123),
+    getAttribute:key=>key==="data-page-number"?"1":null,
+    classList:{contains:key=>key==="design-sheet"||key==="is-last-page"},
+    querySelector:()=>null,
+    querySelectorAll:selector=>selector===".design-block"?[block]:[]
+  };
+  block.parentElement=sheet;
+  const styles=new Map([
+    [hiddenText,{display:"block",visibility:"hidden",opacity:"1",overflowX:"auto",overflowY:"scroll"}],
+    [transparentText,{display:"block",visibility:"visible",opacity:"0",overflowX:"hidden",overflowY:"hidden"}],
+    [visibleText,{display:"block",visibility:"visible",opacity:"1",overflowX:"auto",overflowY:"scroll"}]
+  ]);
+  const documentRef={
+    documentElement:{},styleSheets:[],
+    querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+    defaultView:{
+      getComputedStyle:element=>styles.get(element)||{
+        display:"block",visibility:"visible",opacity:"1",
+        overflowX:"visible",overflowY:"visible",contentVisibility:"visible"
+      }
+    }
+  };
+
+  const measurements=measureRenderedInvoiceDocument(documentRef);
+  const nested=measurements.pages[0].blocks[0].clippedTextElements;
+  assert.deepEqual(nested.map(item=>item.className),["visible-value"],
+    "visibility:hidden and zero-opacity text must not be reported as truncated printed content");
+  const result=analyzeRenderedInvoiceMetrics(measurements,{pageSize:"A4",orientation:"portrait"});
+  const issue=warning(result,"truncated-text-1-gst-0");
+  assert.equal(issue?.severity,"error",
+    "only the genuinely visible GST value should produce a print-blocking clipping warning");
+});

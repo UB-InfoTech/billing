@@ -284,3 +284,16 @@ test("saving a collection reminder refreshes the open customer profile totals",(
  assert.ok(customersPage.includes("current&&String(current._id)===id?{...current,...updated}:current"));
  assert.ok(customersPage.includes("openFollowUpCount"));
 });
+
+
+test("opening or refreshing Billing synchronizes the parent customer profile",()=>{
+ const loadProfileRefresh=panel.indexOf("setTransactions(Array.isArray(response.data)?response.data:[])");
+ const loadRefreshCall=panel.indexOf("Promise.resolve(onClientRefresh(clientId))",loadProfileRefresh);
+ const reminderRefreshCall=panel.indexOf("await onClientRefresh(clientId)");
+ assert.ok(loadProfileRefresh>=0&&loadRefreshCall>loadProfileRefresh,
+  "a successful fresh billing response also refreshes the parent customer balances");
+ assert.ok(reminderRefreshCall>loadRefreshCall,
+  "saving a collection reminder also refreshes the parent follow-up totals");
+ assert.ok(panel.includes("[apiBase,clientId,onClientRefresh]"),
+  "the billing loader follows the current parent refresh callback");
+});

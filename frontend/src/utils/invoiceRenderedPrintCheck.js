@@ -46,7 +46,8 @@ function getElementStyle(documentRef,element){
 
 function isElementVisiblyRendered(documentRef,element,measuredRect=null){
   if(!element)return false;
-  const rect=measuredRect||element.getBoundingClientRect?.()||null;
+  const viewportRect=element.getBoundingClientRect?.()||null;
+  const rect=measuredRect||viewportRect;
   if(rect&&(!(Number(rect.width)>0)||!(Number(rect.height)>0)))return false;
 
   // display:none and zero opacity on any ancestor hide the full subtree.
@@ -56,6 +57,12 @@ function isElementVisiblyRendered(documentRef,element,measuredRect=null){
   const ownVisibility=String(ownStyle?.visibility||"").toLowerCase();
   if(["hidden","collapse"].includes(ownVisibility))return false;
 
+  const hasViewportBounds=viewportRect&&
+    ["left","top","right","bottom"].every(key=>Number.isFinite(Number(viewportRect[key])));
+  const visibleBounds=hasViewportBounds?{
+    left:Number(viewportRect.left),top:Number(viewportRect.top),
+    right:Number(viewportRect.right),bottom:Number(viewportRect.bottom)
+  }:null;
   let current=element;
   let depth=0;
   while(current&&depth<100){
@@ -65,6 +72,41 @@ function isElementVisiblyRendered(documentRef,element,measuredRect=null){
     const opacity=Number.parseFloat(style?.opacity);
     if(display==="none"||contentVisibility==="hidden"||
       Number.isFinite(opacity)&&opacity<=0)return false;
+
+    // Check clipping ancestors only inside the invoice sheet. The editor's
+    // outer scroll viewport must not hide content that is still printable.
+    if(current!==element&&visibleBounds){
+      const overflowX=String(style?.overflowX||style?.overflow||"visible").toLowerCase();
+      const overflowY=String(style?.overflowY||style?.overflow||"visible").toLowerCase();
+      const contain=String(style?.contain||"").toLowerCase().split(/\\s+/u);
+      const clipsPaint=contain.includes("paint")||contain.includes("strict")||contain.includes("content");
+      const clipsX=clipsPaint||["hidden","clip"].includes(overflowX);
+      const clipsY=clipsPaint||["hidden","clip"].includes(overflowY);
+      if(clipsX||clipsY){
+        const ancestorRect=current.getBoundingClientRect?.();
+        if(ancestorRect){
+          const clientLeft=Number(current.clientLeft)||0;
+          const clientTop=Number(current.clientTop)||0;
+          const clientWidth=Number(current.clientWidth);
+          const clientHeight=Number(current.clientHeight);
+          if(clipsX&&Number.isFinite(clientWidth)){
+            const clipLeft=Number(ancestorRect.left)+clientLeft;
+            const clipRight=clipLeft+Math.max(0,clientWidth);
+            visibleBounds.left=Math.max(visibleBounds.left,clipLeft);
+            visibleBounds.right=Math.min(visibleBounds.right,clipRight);
+          }
+          if(clipsY&&Number.isFinite(clientHeight)){
+            const clipTop=Number(ancestorRect.top)+clientTop;
+            const clipBottom=clipTop+Math.max(0,clientHeight);
+            visibleBounds.top=Math.max(visibleBounds.top,clipTop);
+            visibleBounds.bottom=Math.min(visibleBounds.bottom,clipBottom);
+          }
+          if(visibleBounds.right<=visibleBounds.left||visibleBounds.bottom<=visibleBounds.top)return false;
+        }
+      }
+    }
+    const isInvoiceSheet=Boolean(current.classList?.contains?.("design-sheet"));
+    if(isInvoiceSheet)break;
     current=current.parentElement||null;
     depth+=1;
   }

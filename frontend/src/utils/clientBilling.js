@@ -63,20 +63,42 @@ export function buildClientCollectionReminder(item,dueAt,now=new Date()){
  };
 }
 
+export function getInvoiceDueDate(item){
+ const invoiceDate=validDate(item?.date||item?.orderDate||item?.createdAt);
+ const rawTerms=String(item?.paymentTerms??"30");
+ const days=rawTerms==="Advance"?0:Number(rawTerms);
+ if(!invoiceDate||!Number.isInteger(days)||days<0||days>3650)return null;
+ const dueDate=new Date(invoiceDate);
+ dueDate.setHours(0,0,0,0);
+ dueDate.setDate(dueDate.getDate()+days);
+ return dueDate;
+}
+
+export function getInvoiceDueExportFields(order={},now=new Date()){
+ const dueDate=getInvoiceDueDate(order);
+ const currentDate=validDate(now);
+ const isCancelled=order?.status==="Cancelled";
+ const isPaid=!isCancelled&&safeAmount(order?.dueAmount)<=0;
+ if(!dueDate||!currentDate){
+  return {Due_Date:dueDate,Due_Days:null,Due_Status:isCancelled?"Cancelled":isPaid?"Paid":"Due date unavailable"};
+ }
+ const today=new Date(currentDate);
+ today.setHours(0,0,0,0);
+ const dayDifference=Math.floor((localDayNumber(dueDate)-localDayNumber(today))/86400000);
+ const dueDays=isCancelled||isPaid?null:dayDifference;
+ const dueStatus=isCancelled?"Cancelled":isPaid?"Paid":dayDifference<0?"Overdue":dayDifference===0?"Due today":"Not due";
+ return {Due_Date:dueDate,Due_Days:dueDays,Due_Status:dueStatus};
+}
+
 export function getClientInvoiceDueStatus(item,now=new Date()){
  if(item?.type!=="Invoice"||item.orderStatus==="Cancelled"||safeAmount(item.due)<=0){
   return {dueDate:null,isOverdue:false,isDueToday:false,daysOverdue:0,daysUntilDue:0};
  }
- const invoiceDate=validDate(item.date);
+ const dueDate=getInvoiceDueDate(item);
  const currentDate=validDate(now);
- const rawTerms=String(item.paymentTerms??"30");
- const days=rawTerms==="Advance"?0:Number(rawTerms);
- if(!invoiceDate||!currentDate||!Number.isInteger(days)||days<0||days>3650){
+ if(!dueDate||!currentDate){
   return {dueDate:null,isOverdue:false,isDueToday:false,daysOverdue:0,daysUntilDue:0};
  }
- const dueDate=new Date(invoiceDate);
- dueDate.setHours(0,0,0,0);
- dueDate.setDate(dueDate.getDate()+days);
  const today=new Date(currentDate);
  today.setHours(0,0,0,0);
  const dayDifference=Math.floor((localDayNumber(today)-localDayNumber(dueDate))/86400000);

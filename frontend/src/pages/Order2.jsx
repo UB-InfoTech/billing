@@ -39,7 +39,8 @@ import {moveInvoiceItemRow} from "../utils/invoiceItemOrdering.js";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 import {buildInvoiceReviewSummary} from "../utils/invoiceReviewSummary.js";
 import {getInvoicePaymentPreview} from "../utils/invoicePaymentPreview.js";
-import {getClientInvoiceDueStatus,getInvoiceDueExportFields} from "../utils/clientBilling.js";
+import {getClientInvoiceDueStatus} from "../utils/clientBilling.js";
+import {getInvoiceDueExportFields} from "../utils/clientBilling.js";
 import {getInvoiceFollowUpDueDate,getInvoiceFollowUpEarliestDate} from "../utils/invoiceFollowUpSchedule.js";
 
 function Order2() {

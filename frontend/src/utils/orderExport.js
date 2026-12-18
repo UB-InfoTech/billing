@@ -37,11 +37,14 @@ export function getInvoiceExportQuantitySummary(items=[]){
     total.Cut+=cut;
 
     const storedMetres=item?.MTR;
+    const storedMetresNumber=Number(storedMetres);
     const hasStoredMetres=storedMetres!==null&&storedMetres!==undefined
       &&String(storedMetres).trim()!==""
-      &&Number.isFinite(Number(storedMetres))
-      &&Number(storedMetres)>=0;
-    const measuredMetres=hasStoredMetres?safeNonNegativeNumber(storedMetres):enteredQuantity*cut;
+      &&Number.isFinite(storedMetresNumber)
+      &&storedMetresNumber>0;
+    // MTR is calculated from quantity × cut. Older records can still contain
+    // the default value 0, which must not hide a valid calculated measurement.
+    const measuredMetres=hasStoredMetres?storedMetresNumber:enteredQuantity*cut;
 
     if(unit==="MTR"){
       total.MTR_Pieces+=enteredQuantity;

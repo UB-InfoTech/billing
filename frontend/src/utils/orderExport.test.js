@@ -65,7 +65,6 @@ test("invoice export separates metre gross, short and billable totals from piece
   });
 });
 
-
 test("PCS, BOX and UNT items retain their informational fabric-length measurement",()=>{
   const summary=getInvoiceExportQuantitySummary([
     {qtyUnit:"PCS",quantity:2.5,cut:1.25},
@@ -78,6 +77,27 @@ test("PCS, BOX and UNT items retain their informational fabric-length measuremen
   assert.equal(summary.PCS_Billable_Qty,2.5);
   assert.equal(summary.BOX_Billable_Qty,2);
   assert.equal(summary.UNT_Billable_Qty,1);
+});
+
+test("invoice export derives non-metre fabric length when stored MTR is zero",()=>{
+  const summary=getInvoiceExportQuantitySummary([
+    {qtyUnit:"PCS",quantity:4,cut:2,MTR:0},
+    {qtyUnit:"BOX",quantity:2.5,cut:0.5,MTR:"0"},
+    {qtyUnit:"UNT",quantity:3,cut:4,MTR:10}
+  ]);
+
+  assert.equal(summary.Other_Unit_MTR,19.25);
+});
+
+test("invoice export derives metre totals when stored MTR is zero",()=>{
+  const summary=getInvoiceExportQuantitySummary([
+    {qtyUnit:"MTR",quantity:2.5,cut:1.25,MTR:0,shortPcs:0.5}
+  ]);
+
+  assert.equal(summary.MTR_Pieces,2.5);
+  assert.equal(summary.MTR_Gross,3.125);
+  assert.equal(summary.MTR_Short,0.5);
+  assert.equal(summary.MTR_Billable,2.625);
 });
 
 test("invoice export derives missing metre totals from piece quantity and cut",()=>{

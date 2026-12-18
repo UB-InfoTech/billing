@@ -567,6 +567,7 @@ export function measureRenderedInvoiceDocument(documentRef){
         .map(frame=>measureBackgroundFrame(frame,documentRef));
       const blocks=Array.from(sheet.querySelectorAll(".design-block")).map((block,blockIndex)=>{
         const bounds=getRect(block,sheetRect);
+        const blockStyle=getElementStyle(documentRef,block);
         const blockVisible=Boolean(bounds&&isElementVisiblyRendered(documentRef,block,bounds));
         const type=block.getAttribute("data-block-type")||"";
         const scriptFontRuns=measureRenderedInvoiceScriptFontRuns(documentRef,block);

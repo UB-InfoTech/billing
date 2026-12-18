@@ -39,7 +39,7 @@ import {moveInvoiceItemRow} from "../utils/invoiceItemOrdering.js";
 import {getActiveInvoiceFormStep} from "../utils/invoiceFormStepTracking";
 import {buildInvoiceReviewSummary} from "../utils/invoiceReviewSummary.js";
 import {getInvoicePaymentPreview} from "../utils/invoicePaymentPreview.js";
-import {getClientInvoiceDueStatus} from "../utils/clientBilling.js";
+import {getClientInvoiceDueStatus,getInvoiceDueExportFields} from "../utils/clientBilling.js";
 import {getInvoiceFollowUpDueDate,getInvoiceFollowUpEarliestDate} from "../utils/invoiceFollowUpSchedule.js";
 
 function Order2() {
@@ -1799,12 +1799,7 @@ function Order2() {
             //     minute: "2-digit",
             //     second: "2-digit",
             // }),
-            Due_Date: new Date(Date.parse(order.orderDate) + order.paymentTerms * 86400000),
-            Due_Days: Math.floor((new Date(order.orderDate) - new Date()) / 86400000),
-
-            // Due_Date: new Date(order.orderDate.getTime() + order.paymentTerms * 86400000),
-            // Due_Days: Math.floor((order.orderDate - new Date()) / 86400000),
-            // ...order,
+            ...getInvoiceDueExportFields(order),
 
         }));
         const worksheet = XLSX.utils.json_to_sheet(exportData);

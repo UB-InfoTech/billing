@@ -581,15 +581,20 @@ test("blank-page visibility ignores blocks fully clipped by invoice ancestors bu
     getBoundingClientRect:()=>rect(0,0,794,1123),
     getAttribute:name=>name==="data-page-number"?"1":null,
     querySelector:()=>null,
-    querySelectorAll:selector=>selector===".design-block"?[fullyClipped,partiallyVisible]:[]
+    querySelectorAll:selector=>selector===".design-block"?[fullyClipped,partiallyVisible,paintClipped]:[]
   };
   const clipContainer={
     parentElement:sheet,
     clientLeft:0,clientTop:0,clientWidth:100,clientHeight:100,
     getBoundingClientRect:()=>rect(10,10,100,100)
   };
-  const makeBlock=(id,bounds)=>({
-    parentElement:clipContainer,
+  const paintContainer={
+    parentElement:sheet,
+    clientLeft:0,clientTop:0,clientWidth:80,clientHeight:80,
+    getBoundingClientRect:()=>rect(200,200,80,80)
+  };
+  const makeBlock=(id,bounds,parent=clipContainer)=>({
+    parentElement:parent,
     textContent:"Visible text",
     getBoundingClientRect:()=>bounds,
     getAttribute:name=>({
@@ -603,6 +608,7 @@ test("blank-page visibility ignores blocks fully clipped by invoice ancestors bu
   });
   const fullyClipped=makeBlock("clipped",{...rect(150,30,20,20)});
   const partiallyVisible=makeBlock("partial",{...rect(95,95,20,20)});
+  const paintClipped=makeBlock("paint-clipped",{...rect(300,300,20,20)},paintContainer);
   const editorScroll={parentElement:null,clientLeft:0,clientTop:0,clientWidth:20,clientHeight:20,
     getBoundingClientRect:()=>rect(0,0,20,20)};
   sheet.parentElement=editorScroll;
@@ -610,15 +616,19 @@ test("blank-page visibility ignores blocks fully clipped by invoice ancestors bu
     querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
     defaultView:{getComputedStyle:element=>element===clipContainer
       ?{display:"block",visibility:"visible",opacity:"1",overflowX:"hidden",overflowY:"hidden",contain:"none"}
-      :element===editorScroll
-        ?{display:"block",visibility:"visible",opacity:"1",overflowX:"hidden",overflowY:"hidden",contain:"none"}
-        :{display:"block",visibility:"visible",opacity:"1",overflowX:"visible",overflowY:"visible",contain:"none"}}
+      :element===paintContainer
+        ?{display:"block",visibility:"visible",opacity:"1",overflowX:"visible",overflowY:"visible",contain:"paint"}
+        :element===editorScroll
+          ?{display:"block",visibility:"visible",opacity:"1",overflowX:"hidden",overflowY:"hidden",contain:"none"}
+          :{display:"block",visibility:"visible",opacity:"1",overflowX:"visible",overflowY:"visible",contain:"none"}}
   };
   const measured=measureRenderedInvoiceDocument(documentRef);
   assert.equal(measured.pages[0].blocks[0].visible,false,
     "a block with no intersection with its sheet-level clipping ancestor is not visible");
   assert.equal(measured.pages[0].blocks[1].visible,true,
     "a partially visible block still counts as page content");
+  assert.equal(measured.pages[0].blocks[2].visible,false,
+    "paint containment must clip fully hidden invoice elements");
   assert.equal(measured.pages[0].visibleBlockCount,1);
 });
 

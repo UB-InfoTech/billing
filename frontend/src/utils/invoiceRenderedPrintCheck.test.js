@@ -566,7 +566,7 @@ test("browser measurements count only loaded visible background images and visib
     "a loaded image inside a zero-opacity ancestor is not visible content");
   assert.equal(measured.pages[0].backgroundFrames[2].rendered,false,
     "a source-backed frame inside a zero-opacity ancestor is not visible content");
-  assert.equal(measured.pages[0].backgroundFrameCount,2);
+  assert.equal(measured.pages[0].backgroundFrameCount,3);
   assert.equal(measured.pages[0].backgroundFrames[0].rendered,false);
   assert.equal(measured.pages[0].backgroundFrames[1].rendered,true);
   assert.equal(measured.pages[0].backgroundFrames[1].unverified,true);

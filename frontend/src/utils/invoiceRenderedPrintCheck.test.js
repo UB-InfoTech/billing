@@ -1358,12 +1358,17 @@ test("hidden invoice elements are excluded from visible-content print audits",()
   };
   const pages=[page(1,[],{
     width:794,height:1123,
-    itemCount:0,
+    itemCount:1,
     pageNumberLabel:{
       source:"badge",visible:true,
       bounds:{left:30,top:30,right:110,bottom:66}
     },
     blocks:[
+      {
+        id:"visible-items",type:"items_table",visible:true,
+        rows:[{itemNumber:1,height:20,geometryAvailable:false,renderedFragmentCount:0,
+          cellOverflowAxes:[],breakInside:"avoid",pageBreakInside:"avoid",cells:[]}]
+      },
       {
         id:"hidden-items",type:"items_table",visible:false,
         rows:[
@@ -1395,21 +1400,29 @@ test("hidden invoice elements are excluded from visible-content print audits",()
         bounds:{left:-10,top:-10,right:80,bottom:60},rows:[],images:[]
       }
     ]
-  })]);
+  })];
   const result=analyzeRenderedInvoiceMetrics({
     pages,
-    fontSetStatus:"loaded",
-    fontFaces:[{family:"Unavailable Demo Font",status:"error"}]
+    fontSetStatus:"loading",
+    fontFaces:[{family:"Unavailable Demo Font",status:"loading"}]
   },{pageSize:"A4",orientation:"portrait"});
 
   assert.equal(warning(result,"page-item-count-mismatch-1"),undefined,
     "hidden item-table rows must not be counted as printed rows");
+  assert.equal(warning(result,"duplicate-item-number-1-hidden-items-1"),undefined,
+    "hidden item rows must not create duplicate-number errors");
+  assert.equal(warning(result,"item-sequence-1-hidden-items-2"),undefined,
+    "hidden item rows must not disturb the cross-page item sequence");
+  assert.equal(warning(result,"multiple-item-tables-1"),undefined,
+    "hidden item tables must not be counted as additional visible tables");
   assert.equal(warning(result,"rendered-text-overflow-1-hidden-gst"),undefined,
     "hidden critical GST fields must not block printing for content that is not printed");
   assert.equal(warning(result,"rendered-text-overflow-1-hidden-totals"),undefined);
   assert.equal(warning(result,"rendered-text-overflow-1-hidden-terms"),undefined);
   assert.equal(warning(result,"invoice-font-load-failed-unavailable-demo-font"),undefined,
     "fonts used only by hidden elements must not create print warnings");
+  assert.equal(warning(result,"invoice-fonts-still-loading"),undefined,
+    "a font still loading only for hidden content must not pause printing");
   assert.equal(warning(result,"closing-block-overlap-1-hidden-totals-hidden-terms"),undefined,
     "hidden closing elements must not create overlap errors");
   assert.equal(warning(result,"page-number-badge-overlap-1-hidden-gst"),undefined,

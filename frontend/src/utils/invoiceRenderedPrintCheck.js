@@ -2278,7 +2278,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       return {face,family,usage:measuredFontFamilies.get(family)};
     })
     .filter(item=>item.family&&item.usage);
-  if(measurements.fontSetStatus==="loading"||loadingFontFaces.length){
+  const hasVisibleFontUsage=measuredFontFamilies.size>0;
+  if(loadingFontFaces.length||(measurements.fontSetStatus==="loading"&&hasVisibleFontUsage)){
     const firstLoadingFont=loadingFontFaces[0];
     addWarning(warnings,{
       id:"invoice-fonts-still-loading",
@@ -2462,7 +2463,6 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         });
       }
     });
-    const pageBlocks=Array.isArray(page.blocks)?page.blocks:[];
     const renderedPageBlocks=getRenderedInvoiceBlocks(page);
     const hasVisibleBackgroundImages=hasDeclaration(page.visibleBackgroundImageCount)
       ?Number(page.visibleBackgroundImageCount)>0

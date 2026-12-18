@@ -451,11 +451,11 @@ test("browser measurement audits nested auto and scroll clipping without treatin
   getBoundingClientRect:()=>rect(92,24,174,54),
   getAttribute:name=>name==="class"?"invoice-scroll-text":null
  });
- const makeBlock=(id,bounds)=>{
-  const textElement=makeTextElement();
+ const makeBlock=(id,bounds,hasNestedText=false)=>{
+  const textElement=hasNestedText?makeTextElement():null;
   return {
    parentElement:null,
-   textContent:textElement.textContent,
+   textContent:textElement?.textContent||"",
    clientWidth:bounds.right-bounds.left,
    clientHeight:bounds.bottom-bounds.top,
    scrollWidth:bounds.right-bounds.left,
@@ -463,11 +463,12 @@ test("browser measurement audits nested auto and scroll clipping without treatin
    getBoundingClientRect:()=>rect(bounds.left,bounds.top,bounds.right,bounds.bottom),
    getAttribute:name=>({
     "data-block-id":id,
-    "data-block-type":"shape",
-    "data-block-label":id
+    "data-block-type":"field",
+    "data-field-key":"company_gstin",
+    "data-block-label":"GST registration"
    }[name]||null),
    querySelector:()=>null,
-   querySelectorAll:selector=>selector==="*"?[textElement]:[]
+   querySelectorAll:selector=>selector==="*"&&textElement?[textElement]:[]
   };
  };
 
@@ -491,7 +492,7 @@ test("browser measurement audits nested auto and scroll clipping without treatin
   getBoundingClientRect:()=>rect(10,10,110,110)
  };
  const fullyClipped=makeBlock("fully-clipped",{left:130,top:20,right:170,bottom:60});
- const partiallyVisible=makeBlock("partially-visible",{left:90,top:20,right:130,bottom:60});
+ const partiallyVisible=makeBlock("partially-visible",{left:90,top:20,right:130,bottom:60},true);
  fullyClipped.parentElement=scrollContainer;
  partiallyVisible.parentElement=scrollContainer;
  sheet.querySelectorAll=selector=>selector===".design-block"?[fullyClipped,partiallyVisible]:[];
@@ -524,4 +525,10 @@ test("browser measurement audits nested auto and scroll clipping without treatin
   "nested scroll containers with overflowing text must be audited");
  assert.deepEqual(page.blocks[1].clippedTextElements[0].axes,["width","height"],
   "horizontal auto-scroll and vertical scroll clipping must both be reported");
+ const audit=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const result=audit.analyzeRenderedInvoiceMetrics(measured,{pageSize:"A4",orientation:"portrait"});
+ const truncated=result.warnings.find(issue=>issue.id==="truncated-text-1-partially-visible-0");
+ assert.equal(truncated?.severity,"error",
+  "clipped GST registration text must prevent printing rather than being downgraded to a generic warning");
+ assert.equal(result.hasErrors,true);
 });

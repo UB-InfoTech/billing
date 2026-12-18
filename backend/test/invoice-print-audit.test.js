@@ -439,3 +439,89 @@ test("rendered overflow in GST fields and totals blocks printing, while descript
  assert.equal(noteIssue.severity,"warning");
  assert.equal(descriptive.hasErrors,false);
 });
+
+
+test("browser measurement audits nested auto and scroll clipping without treating the editor viewport as printable clipping",async()=>{
+ const {measureRenderedInvoiceDocument}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const rect=(left,top,right,bottom)=>({left,top,right,bottom,width:right-left,height:bottom-top});
+
+ const makeTextElement=()=>({
+  textContent:"A long customer address that must remain fully visible",
+  scrollWidth:190,clientWidth:82,scrollHeight:72,clientHeight:30,
+  getBoundingClientRect:()=>rect(92,24,174,54),
+  getAttribute:name=>name==="class"?"invoice-scroll-text":null
+ });
+ const makeBlock=(id,bounds)=>{
+  const textElement=makeTextElement();
+  return {
+   parentElement:null,
+   textContent:textElement.textContent,
+   clientWidth:bounds.right-bounds.left,
+   clientHeight:bounds.bottom-bounds.top,
+   scrollWidth:bounds.right-bounds.left,
+   scrollHeight:bounds.bottom-bounds.top,
+   getBoundingClientRect:()=>rect(bounds.left,bounds.top,bounds.right,bounds.bottom),
+   getAttribute:name=>({
+    "data-block-id":id,
+    "data-block-type":"shape",
+    "data-block-label":id
+   }[name]||null),
+   querySelector:()=>null,
+   querySelectorAll:selector=>selector==="*"?[textElement]:[]
+  };
+ };
+
+ const editorViewport={
+  parentElement:null,
+  clientLeft:0,clientTop:0,clientWidth:50,clientHeight:30,
+  getBoundingClientRect:()=>rect(0,0,50,30)
+ };
+ const sheet={
+  parentElement:editorViewport,
+  clientWidth:794,clientHeight:1123,
+  getBoundingClientRect:()=>rect(0,0,794,1123),
+  getAttribute:name=>name==="data-page-number"?"1":null,
+  classList:{contains:name=>name==="is-last-page"},
+  querySelector:()=>null,
+  querySelectorAll:()=>[]
+ };
+ const scrollContainer={
+  parentElement:sheet,
+  clientLeft:0,clientTop:0,clientWidth:100,clientHeight:100,
+  getBoundingClientRect:()=>rect(10,10,110,110)
+ };
+ const fullyClipped=makeBlock("fully-clipped",{left:130,top:20,right:170,bottom:60});
+ const partiallyVisible=makeBlock("partially-visible",{left:90,top:20,right:130,bottom:60});
+ fullyClipped.parentElement=scrollContainer;
+ partiallyVisible.parentElement=scrollContainer;
+ sheet.querySelectorAll=selector=>selector===".design-block"?[fullyClipped,partiallyVisible]:[];
+
+ const styles=new Map([
+  [editorViewport,{display:"block",visibility:"visible",opacity:"1",overflowX:"hidden",overflowY:"hidden"}],
+  [sheet,{display:"block",visibility:"visible",opacity:"1"}],
+  [scrollContainer,{display:"block",visibility:"visible",opacity:"1",overflowX:"auto",overflowY:"scroll"}],
+  [fullyClipped,{display:"block",visibility:"visible",opacity:"1"}],
+  [partiallyVisible,{display:"block",visibility:"visible",opacity:"1"}]
+ ]);
+ const documentRef={
+  documentElement:{},styleSheets:[],
+  querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+  defaultView:{
+   getComputedStyle:element=>styles.get(element)||{
+    display:"block",visibility:"visible",opacity:"1",
+    overflowX:"auto",overflowY:"scroll"
+   }
+  }
+ };
+
+ const measured=measureRenderedInvoiceDocument(documentRef);
+ const page=measured.pages[0];
+ assert.deepEqual(page.blocks.map(block=>block.visible),[false,true],
+  "overflow:auto and overflow:scroll ancestors inside the paper must clip offscreen blocks");
+ assert.equal(page.visibleBlockCount,1,
+  "only blocks with a visible intersection inside the invoice sheet should count as page content");
+ assert.equal(page.blocks[1].clippedTextElements.length,1,
+  "nested scroll containers with overflowing text must be audited");
+ assert.deepEqual(page.blocks[1].clippedTextElements[0].axes,["width","height"],
+  "horizontal auto-scroll and vertical scroll clipping must both be reported");
+});

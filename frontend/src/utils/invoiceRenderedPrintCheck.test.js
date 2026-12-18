@@ -15,6 +15,40 @@ const page=(pageNumber,itemNumbers,metadata={})=>({
 const audit=pages=>analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
 const warning=(result,id)=>result.warnings.find(item=>item.id===id);
 
+test("item rows without an explicit page keep-together rule are warned before printing",()=>{
+ const result=audit([page(1,[1],{width:794,height:1123})]);
+ const issue=warning(result,"item-row-break-1-items-1-1");
+ assert.ok(issue,"missing CSS declarations must not silently pass pagination validation");
+ assert.equal(issue.severity,"warning");
+ assert.equal(issue.breakInside,"auto");
+ assert.equal(issue.pageBreakInside,"auto");
+});
+
+test("item rows accept only page-level keep-together rules, not column-only avoidance",()=>{
+ const result=audit([page(1,[1],{
+  width:794,height:1123,
+  blocks:[{
+   id:"items-1",type:"items_table",
+   rows:[{itemNumber:1,height:20,geometryAvailable:true,renderedFragmentCount:1,
+    cellOverflowAxes:[],breakInside:"avoid-column",pageBreakInside:"auto"}]
+  }]
+ })]);
+ assert.ok(warning(result,"item-row-break-1-items-1-1"),
+  "avoid-column does not guarantee that a row stays on one printed page");
+});
+
+test("item rows with an explicit page keep-together rule do not produce pagination warnings",()=>{
+ const result=audit([page(1,[1],{
+  width:794,height:1123,
+  blocks:[{
+   id:"items-1",type:"items_table",
+   rows:[{itemNumber:1,height:20,geometryAvailable:true,renderedFragmentCount:1,
+    cellOverflowAxes:[],breakInside:"avoid",pageBreakInside:"auto"}]
+  }]
+ })]);
+ assert.equal(warning(result,"item-row-break-1-items-1-1"),undefined);
+});
+
 test("blank-table cell measurements detect text outside the available cell content box",()=>{
  const textElement={textContent:"A long note",scrollWidth:110,clientWidth:90,scrollHeight:12,clientHeight:12};
  const cell={

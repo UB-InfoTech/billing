@@ -2827,17 +2827,24 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             axes:row.cellOverflowAxes
           });
         }
-        const breakRules=[row.breakInside,row.pageBreakInside].filter(Boolean);
-        if(breakRules.length&&!breakRules.some(value=>value==="avoid"||value==="avoid-page"||value.includes("avoid"))){
+        const pageKeepTogetherValues=[row.breakInside,row.pageBreakInside]
+          .map(value=>String(value||"").trim().toLowerCase())
+          .filter(Boolean);
+        const hasPageKeepTogether=pageKeepTogetherValues.some(value=>
+          value==="avoid"||value==="avoid-page"
+        );
+        if(!hasPageKeepTogether){
           addWarning(warnings,{
             id:"item-row-break-"+pageNumber+"-"+block.id+"-"+row.itemNumber,
             severity:"warning",
             title:"An item row may split across printed pages",
-            detail:"Item "+row.itemNumber+" does not have a keep-together print rule. Keep break-inside: avoid on item rows so a line item stays on one page.",
+            detail:"Item "+row.itemNumber+" does not have a verified page keep-together rule. Set break-inside: avoid (or page-break-inside: avoid) on item rows so a line item stays on one page.",
             pageNumber,
             blockId:block.id,
             blockType:block.type,
-            itemNumber:row.itemNumber
+            itemNumber:Number(row.itemNumber)||null,
+            breakInside:pageKeepTogetherValues[0]||"auto",
+            pageBreakInside:pageKeepTogetherValues[1]||"auto"
           });
         }
         if(row.geometryAvailable===false){

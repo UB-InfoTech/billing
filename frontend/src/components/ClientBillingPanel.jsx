@@ -123,12 +123,15 @@ export default function ClientBillingPanel({clientId,apiBase,client=null,onClien
       :"A collection reminder for "+(item.orderNumber||"this invoice")+" was added to Follow-ups.";
     }
     setCollectionReminderSuccess(successMessage);
-    if(typeof onClientRefresh==="function"){
-     try{
-      await onClientRefresh(clientId);
-     }catch(refreshError){
-      console.warn("Customer profile refresh after collection reminder failed:",refreshError);
-     }
+   }
+   // Refresh the parent customer profile even if the Billing tab was closed
+   // while the reminder request was in flight. The parent verifies the ID
+   // before applying the response, so a different open customer is untouched.
+   if(typeof onClientRefresh==="function"){
+    try{
+     await onClientRefresh(clientId);
+    }catch(refreshError){
+     console.warn("Customer profile refresh after collection reminder failed:",refreshError);
     }
    }
   }catch(reminderError){

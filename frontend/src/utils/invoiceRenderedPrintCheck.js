@@ -44,6 +44,33 @@ function getElementStyle(documentRef,element){
   }
 }
 
+function isElementVisiblyRendered(documentRef,element,measuredRect=null){
+  if(!element)return false;
+  const rect=measuredRect||element.getBoundingClientRect?.()||null;
+  if(rect&&(!(Number(rect.width)>0)||!(Number(rect.height)>0)))return false;
+
+  // display:none and zero opacity on any ancestor hide the full subtree.
+  // Visibility is checked on the element itself because a descendant may
+  // explicitly restore visibility inside a visibility:hidden parent.
+  const ownStyle=getElementStyle(documentRef,element);
+  const ownVisibility=String(ownStyle?.visibility||"").toLowerCase();
+  if(["hidden","collapse"].includes(ownVisibility))return false;
+
+  let current=element;
+  let depth=0;
+  while(current&&depth<100){
+    const style=current===element?ownStyle:getElementStyle(documentRef,current);
+    const display=String(style?.display||"").toLowerCase();
+    const contentVisibility=String(style?.contentVisibility||"").toLowerCase();
+    const opacity=Number.parseFloat(style?.opacity);
+    if(display==="none"||contentVisibility==="hidden"||
+      Number.isFinite(opacity)&&opacity<=0)return false;
+    current=current.parentElement||null;
+    depth+=1;
+  }
+  return true;
+}
+
 /**
  * Capture language-specific child font stacks because Gujarati and Devanagari
  * spans override the parent block's font-family and must be audited separately.
@@ -129,11 +156,7 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
   const style=getElementStyle(documentRef,image);
   const rect=image?.getBoundingClientRect?.();
   const hasMeasuredRect=Boolean(rect&&Number.isFinite(Number(rect.width))&&Number.isFinite(Number(rect.height)));
-  const opacity=Number.parseFloat(style?.opacity);
-  const styleVisible=String(style?.display||"").toLowerCase()!=="none"&&
-    !["hidden","collapse"].includes(String(style?.visibility||"").toLowerCase())&&
-    !(Number.isFinite(opacity)&&opacity<=0);
-  const rendered=styleVisible&&(!hasMeasuredRect||(Number(rect.width)>0&&Number(rect.height)>0));
+  const rendered=isElementVisiblyRendered(documentRef,image,hasMeasuredRect?rect:null);
   const renderedWidthPx=hasMeasuredRect?Number(rect.width):null;
   const renderedHeightPx=hasMeasuredRect?Number(rect.height):null;
   const objectFit=String(style?.objectFit||"fill").toLowerCase();
@@ -176,14 +199,9 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
 
 function measureBackgroundFrame(frame,documentRef){
   const source=String(frame?.getAttribute?.("src")||frame?.src||"").trim();
-  const style=getElementStyle(documentRef,frame);
   const rect=frame?.getBoundingClientRect?.();
   const hasMeasuredRect=Boolean(rect&&Number.isFinite(Number(rect.width))&&Number.isFinite(Number(rect.height)));
-  const opacity=Number.parseFloat(style?.opacity);
-  const styleVisible=String(style?.display||"").toLowerCase()!=="none"&&
-    !["hidden","collapse"].includes(String(style?.visibility||"").toLowerCase())&&
-    !(Number.isFinite(opacity)&&opacity<=0);
-  const rendered=styleVisible&&(!hasMeasuredRect||(Number(rect.width)>0&&Number(rect.height)>0));
+  const rendered=isElementVisiblyRendered(documentRef,frame,hasMeasuredRect?rect:null);
   let documentAccessible=false;
   let readyState=null;
   try{
@@ -549,13 +567,7 @@ export function measureRenderedInvoiceDocument(documentRef){
         .map(frame=>measureBackgroundFrame(frame,documentRef));
       const blocks=Array.from(sheet.querySelectorAll(".design-block")).map((block,blockIndex)=>{
         const bounds=getRect(block,sheetRect);
-        const blockStyle=getElementStyle(documentRef,block);
-        const blockDisplay=String(blockStyle?.display||"").toLowerCase();
-        const blockVisibility=String(blockStyle?.visibility||"").toLowerCase();
-        const blockOpacity=Number.parseFloat(blockStyle?.opacity);
-        const blockVisible=Boolean(bounds&&bounds.width>0&&bounds.height>0&&
-          blockDisplay!=="none"&&blockVisibility!=="hidden"&&blockVisibility!=="collapse"&&
-          !(Number.isFinite(blockOpacity)&&blockOpacity<=0));
+        const blockVisible=Boolean(bounds&&isElementVisiblyRendered(documentRef,block,bounds));
         const type=block.getAttribute("data-block-type")||"";
         const scriptFontRuns=measureRenderedInvoiceScriptFontRuns(documentRef,block);
         const textMetrics=["field","text","totals"].includes(type)

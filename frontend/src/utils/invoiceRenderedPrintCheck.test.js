@@ -504,6 +504,32 @@ test("browser measurements count only loaded visible background images and visib
     getBoundingClientRect:()=>rect(0,0,794,1123),
     contentDocument:null
   };
+  const ancestorHiddenImage={
+    complete:true,naturalWidth:1200,naturalHeight:1600,currentSrc:"/ancestor-hidden.png",
+    getAttribute:name=>name==="src"?"/ancestor-hidden.png":null,
+    getBoundingClientRect:()=>rect(0,0,794,1123)
+  };
+  const ancestorHiddenFrame={
+    src:"/ancestor-hidden.pdf",
+    getAttribute:name=>name==="src"?"/ancestor-hidden.pdf":null,
+    getBoundingClientRect:()=>rect(0,0,794,1123),
+    contentDocument:null
+  };
+  const hiddenParent={parentElement:null};
+  ancestorHiddenImage.parentElement=hiddenParent;
+  ancestorHiddenFrame.parentElement=hiddenParent;
+  const hiddenBlock={
+    parentElement:hiddenParent,
+    textContent:"",
+    getBoundingClientRect:()=>rect(10,10,110,50),
+    getAttribute:name=>({
+      "data-block-id":"ancestor-hidden-shape",
+      "data-block-type":"shape"
+    }[name]||null),
+    querySelector:()=>null,
+    querySelectorAll:()=>[],
+    scrollWidth:100,clientWidth:100,scrollHeight:40,clientHeight:40
+  };
   const visibleFrame={
     src:"/reference.pdf",
     getAttribute:name=>name==="src"?"/reference.pdf":null,
@@ -517,21 +543,29 @@ test("browser measurements count only loaded visible background images and visib
     classList:{contains:()=>true},
     querySelector:()=>null,
     querySelectorAll:selector=>selector===".design-background"
-      ?[hiddenBrokenImage,visibleImage]
-      :selector===".design-background-frame"?[hiddenFrame,visibleFrame]:[]
+      ?[hiddenBrokenImage,visibleImage,ancestorHiddenImage]
+      :selector===".design-background-frame"?[hiddenFrame,visibleFrame,ancestorHiddenFrame]
+        :selector===".design-block"?[hiddenBlock]:[]
   };
   const documentRef={
     querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
     defaultView:{getComputedStyle:element=>({
       display:element===hiddenBrokenImage||element===hiddenFrame?"none":"block",
       visibility:"visible",
-      opacity:"1",
+      opacity:element===hiddenParent?"0":"1",
+      contentVisibility:"visible",
       objectFit:"contain"
     })}
   };
   const measured=measureRenderedInvoiceDocument(documentRef);
   assert.equal(measured.pages[0].visibleBackgroundImageCount,1);
   assert.equal(measured.pages[0].visibleBackgroundFrameCount,1);
+  assert.equal(measured.pages[0].visibleBlockCount,0,
+    "a child block inside a zero-opacity ancestor must not count as visible");
+  assert.equal(measured.pages[0].backgroundImages[2].rendered,false,
+    "a loaded image inside a zero-opacity ancestor is not visible content");
+  assert.equal(measured.pages[0].backgroundFrames[2].rendered,false,
+    "a source-backed frame inside a zero-opacity ancestor is not visible content");
   assert.equal(measured.pages[0].backgroundFrameCount,2);
   assert.equal(measured.pages[0].backgroundFrames[0].rendered,false);
   assert.equal(measured.pages[0].backgroundFrames[1].rendered,true);

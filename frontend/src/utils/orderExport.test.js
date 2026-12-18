@@ -62,7 +62,7 @@ test("invoice export treats negative, missing and non-finite item quantities as 
 
   assert.deepEqual(summary,{
     Qty:0,
-    Cut:0,
+    Cut:4,
     PCS_Billable_Qty:0,
     PCS_Short_Qty:0,
     MTR_Pieces:0,

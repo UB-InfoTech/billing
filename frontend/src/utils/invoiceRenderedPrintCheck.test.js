@@ -572,6 +572,56 @@ test("browser measurements count only loaded visible background images and visib
   assert.equal(measured.pages[0].backgroundFrames[1].unverified,true);
 });
 
+test("blank-page visibility ignores blocks fully clipped by invoice ancestors but keeps partially visible blocks",()=>{
+  const rect=(left,top,width,height)=>({left,top,right:left+width,bottom:top+height,width,height});
+  const sheet={
+    parentElement:{parentElement:null},
+    clientWidth:794,clientHeight:1123,
+    classList:{contains:name=>name==="design-sheet"},
+    getBoundingClientRect:()=>rect(0,0,794,1123),
+    getAttribute:name=>name==="data-page-number"?"1":null,
+    querySelector:()=>null,
+    querySelectorAll:selector=>selector===".design-block"?[fullyClipped,partiallyVisible]:[]
+  };
+  const clipContainer={
+    parentElement:sheet,
+    clientLeft:0,clientTop:0,clientWidth:100,clientHeight:100,
+    getBoundingClientRect:()=>rect(10,10,100,100)
+  };
+  const makeBlock=(id,bounds)=>({
+    parentElement:clipContainer,
+    textContent:"Visible text",
+    getBoundingClientRect:()=>bounds,
+    getAttribute:name=>({
+      "data-block-id":id,
+      "data-block-type":"text",
+      "data-block-label":id
+    }[name]||null),
+    querySelector:()=>null,
+    querySelectorAll:()=>[],
+    scrollWidth:20,clientWidth:20,scrollHeight:20,clientHeight:20
+  });
+  const fullyClipped=makeBlock("clipped",{...rect(150,30,20,20)});
+  const partiallyVisible=makeBlock("partial",{...rect(95,95,20,20)});
+  const editorScroll={parentElement:null,clientLeft:0,clientTop:0,clientWidth:20,clientHeight:20,
+    getBoundingClientRect:()=>rect(0,0,20,20)};
+  sheet.parentElement=editorScroll;
+  const documentRef={
+    querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+    defaultView:{getComputedStyle:element=>element===clipContainer
+      ?{display:"block",visibility:"visible",opacity:"1",overflowX:"hidden",overflowY:"hidden",contain:"none"}
+      :element===editorScroll
+        ?{display:"block",visibility:"visible",opacity:"1",overflowX:"hidden",overflowY:"hidden",contain:"none"}
+        :{display:"block",visibility:"visible",opacity:"1",overflowX:"visible",overflowY:"visible",contain:"none"}}
+  };
+  const measured=measureRenderedInvoiceDocument(documentRef);
+  assert.equal(measured.pages[0].blocks[0].visible,false,
+    "a block with no intersection with its sheet-level clipping ancestor is not visible");
+  assert.equal(measured.pages[0].blocks[1].visible,true,
+    "a partially visible block still counts as page content");
+  assert.equal(measured.pages[0].visibleBlockCount,1);
+});
+
 test("a visible logo placeholder without an image is reported before printing",()=>{
   const result=audit([page(1,[1],{
     visibilityMeasured:true,

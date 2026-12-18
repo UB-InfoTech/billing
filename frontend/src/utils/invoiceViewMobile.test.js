@@ -76,3 +76,10 @@ test("invoice payment follow-ups use the shared collection lifecycle and retain 
   assert.ok(orderPage.includes("A payment follow-up is already scheduled for this invoice."));
   assert.ok(followUpsPage.includes('navigate("/orders?openInvoice="+encodeURIComponent(item.relatedOrderId))'));
 });
+
+
+test("Orders Excel export uses payment terms for due dates and explicit due status",()=>{
+  assert.ok(orderPage.includes("...getInvoiceDueExportFields(order)"));
+  assert.ok(orderPage.includes('import {getInvoiceDueExportFields} from "../utils/clientBilling.js";'));
+  assert.ok(!orderPage.includes("Due_Days: Math.floor((new Date(order.orderDate) - new Date()) / 86400000)"));
+});

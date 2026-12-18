@@ -1820,6 +1820,10 @@ export function applySafeInvoicePrintGeometryFix(documentRef,measurements={},exp
   return {...plan,applied:true};
 }
 
+function getRenderedInvoiceBlocks(page){
+  return (Array.isArray(page?.blocks)?page.blocks:[]).filter(block=>block&&block.visible!==false);
+}
+
 export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const pages=Array.isArray(measurements.pages)?measurements.pages:[];
   const warnings=[];
@@ -1972,8 +1976,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const expectedPageCount=declaredPageCounts.length?declaredPageCounts[0]:null;
   const expectedInvoiceItemCount=declaredItemCounts.length?declaredItemCounts[0]:null;
   const renderedItemRows=pages.flatMap(page=>
-    (Array.isArray(page?.blocks)?page.blocks:[])
-      .filter(block=>block?.type==="items_table")
+    getRenderedInvoiceBlocks(page)
+      .filter(block=>block.type==="items_table")
       .flatMap(block=>Array.isArray(block.rows)?block.rows:[])
   );
   const renderedInvoiceItemCount=renderedItemRows.length;
@@ -2166,8 +2170,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   // item count can still match when rows have silently moved between pages.
   pages.forEach((page,pageIndex)=>{
     const pageNumber=Number(page?.pageNumber)||pageIndex+1;
-    const pageRows=(Array.isArray(page?.blocks)?page.blocks:[])
-      .filter(block=>block?.type==="items_table")
+    const pageRows=getRenderedInvoiceBlocks(page)
+      .filter(block=>block.type==="items_table")
       .flatMap(block=>Array.isArray(block.rows)?block.rows:[]);
     const hasDeclaredItemCount=page?.itemCount!==null&&page?.itemCount!==undefined&&page?.itemCount!=="";
     const expectedPageItemCount=Number(page?.itemCount);
@@ -2251,7 +2255,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     }
   };
   pages.forEach((page,pageIndex)=>{
-    (Array.isArray(page.blocks)?page.blocks:[]).forEach(block=>{
+    getRenderedInvoiceBlocks(page).forEach(block=>{
       const fallbackFontFamilies=[
         ...getFontFamilyNames(block?.fontFamily),
         ...(Array.isArray(block?.headerCells)?block.headerCells.flatMap(cell=>getFontFamilyNames(cell?.fontFamily)):[]),
@@ -2459,9 +2463,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       }
     });
     const pageBlocks=Array.isArray(page.blocks)?page.blocks:[];
-    // Measurements include hidden editor elements; only rendered blocks belong in print-layout audits.
-    // Keep unknown visibility for legacy callers, but exclude elements measured as hidden.
-    const renderedPageBlocks=pageBlocks.filter(block=>block&&block.visible!==false);
+    const renderedPageBlocks=getRenderedInvoiceBlocks(page);
     const hasVisibleBackgroundImages=hasDeclaration(page.visibleBackgroundImageCount)
       ?Number(page.visibleBackgroundImageCount)>0
       :Array.isArray(page.backgroundImages)&&page.backgroundImages.length>0;
@@ -3049,7 +3051,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   });
 
   const tablesWithHeaders=pages.flatMap((page,pageIndex)=>
-    (Array.isArray(page.blocks)?page.blocks:[])
+    getRenderedInvoiceBlocks(page)
       .filter(block=>block.type==="items_table"&&Array.isArray(block.headerLabels)&&block.headerLabels.length>0)
       .map(block=>({pageIndex,pageNumber:Number(page.pageNumber)||pageIndex+1,pageWidth:Number(page.width)||null,block,labels:block.headerLabels}))
   );
@@ -3071,10 +3073,10 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   }
   auditInvoiceContinuationTableConsistency(tablesWithHeaders,warnings);
 
-  const anyItemTable=pages.some(page=>(Array.isArray(page.blocks)?page.blocks:[]).some(block=>block.type==="items_table"));
+  const anyItemTable=pages.some(page=>getRenderedInvoiceBlocks(page).some(block=>block.type==="items_table"));
   const invoiceHasRenderedItemRows=pages.some(candidate=>
-    (Array.isArray(candidate?.blocks)?candidate.blocks:[]).some(block=>
-      block?.type==="items_table"&&Array.isArray(block.rows)&&block.rows.length>0
+    getRenderedInvoiceBlocks(candidate).some(block=>
+      block.type==="items_table"&&Array.isArray(block.rows)&&block.rows.length>0
     )
   );
   if(anyItemTable){
@@ -3082,7 +3084,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     let nextExpected=1;
     pages.forEach((page,pageIndex)=>{
       const pageNumber=Number(page.pageNumber)||pageIndex+1;
-      const tables=(Array.isArray(page.blocks)?page.blocks:[]).filter(block=>block.type==="items_table");
+      const tables=getRenderedInvoiceBlocks(page).filter(block=>block.type==="items_table");
       tables.forEach(table=>{
         const rows=Array.isArray(table.rows)?table.rows:[];
         if(!rows.length&&page.closingOnly!==true&&invoiceHasRenderedItemRows){
@@ -3130,10 +3132,11 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     });
   }
   const pageLayouts=pages.map((page,index)=>{
-    const blocks=Array.isArray(page.blocks)?page.blocks:[];
-    const measuredItemCount=blocks.reduce((sum,block)=>sum+(Array.isArray(block.rows)?block.rows.length:0),0);
+    const blocks=getRenderedInvoiceBlocks(page);
+    const itemTables=blocks.filter(block=>block.type==="items_table");
+    const measuredItemCount=itemTables.reduce((sum,block)=>sum+(Array.isArray(block.rows)?block.rows.length:0),0);
     const itemCount=page.itemCount===null||page.itemCount===undefined?measuredItemCount:Math.max(0,Number(page.itemCount)||0);
-    const itemTable=blocks.find(block=>block.type==="items_table");
+    const itemTable=itemTables[0];
     const rows=Array.isArray(itemTable?.rows)?itemTable.rows:[];
     const rowsFullyMeasured=rows.length>0&&rows.every(row=>
       row.geometryAvailable!==false&&Number.isFinite(Number(row.height))&&Number(row.height)>0

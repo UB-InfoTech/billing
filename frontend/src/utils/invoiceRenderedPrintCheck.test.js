@@ -1356,7 +1356,7 @@ test("hidden invoice elements are excluded from visible-content print audits",()
   const hiddenOverflow={
     measured:true,overflowAxes:["height","width"],textLength:36,actualLines:3
   };
-  const result=audit([page(1,[],{
+  const pages=[page(1,[],{
     width:794,height:1123,
     itemCount:0,
     pageNumberLabel:{
@@ -1386,6 +1386,8 @@ test("hidden invoice elements are excluded from visible-content print audits",()
         id:"hidden-terms",type:"field",fieldKey:"terms",label:"Payment terms",
         visible:false,hasContent:true,bounds,contentHeight:40,clientHeight:20,
         contentWidth:180,clientWidth:180,textMetrics:{measured:true,overflowAxes:["height"]},
+        fontFamily:"'Unavailable Demo Font', sans-serif",
+        scriptFontRuns:[{language:"gu",fontFamily:"'Unavailable Demo Font', sans-serif",fontSizePx:10,textLength:12}],
         rows:[],images:[]
       },
       {
@@ -1394,6 +1396,11 @@ test("hidden invoice elements are excluded from visible-content print audits",()
       }
     ]
   })]);
+  const result=analyzeRenderedInvoiceMetrics({
+    pages,
+    fontSetStatus:"loaded",
+    fontFaces:[{family:"Unavailable Demo Font",status:"error"}]
+  },{pageSize:"A4",orientation:"portrait"});
 
   assert.equal(warning(result,"page-item-count-mismatch-1"),undefined,
     "hidden item-table rows must not be counted as printed rows");
@@ -1401,6 +1408,8 @@ test("hidden invoice elements are excluded from visible-content print audits",()
     "hidden critical GST fields must not block printing for content that is not printed");
   assert.equal(warning(result,"rendered-text-overflow-1-hidden-totals"),undefined);
   assert.equal(warning(result,"rendered-text-overflow-1-hidden-terms"),undefined);
+  assert.equal(warning(result,"invoice-font-load-failed-unavailable-demo-font"),undefined,
+    "fonts used only by hidden elements must not create print warnings");
   assert.equal(warning(result,"closing-block-overlap-1-hidden-totals-hidden-terms"),undefined,
     "hidden closing elements must not create overlap errors");
   assert.equal(warning(result,"page-number-badge-overlap-1-hidden-gst"),undefined,

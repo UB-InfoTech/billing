@@ -80,8 +80,8 @@ function isElementVisiblyRendered(documentRef,element,measuredRect=null){
       const overflowY=String(style?.overflowY||style?.overflow||"visible").toLowerCase();
       const contain=String(style?.contain||"").toLowerCase().split(/\s+/u);
       const clipsPaint=contain.includes("paint")||contain.includes("strict")||contain.includes("content");
-      const clipsX=clipsPaint||["hidden","clip"].includes(overflowX);
-      const clipsY=clipsPaint||["hidden","clip"].includes(overflowY);
+      const clipsX=clipsPaint||["hidden","clip","scroll","auto"].includes(overflowX);
+      const clipsY=clipsPaint||["hidden","clip","scroll","auto"].includes(overflowY);
       if(clipsX||clipsY){
         const ancestorRect=current.getBoundingClientRect?.();
         if(ancestorRect){
@@ -558,8 +558,8 @@ function measureClippedTextElements(documentRef,block){
     const clientWidth=Number(element.clientWidth)||0;
     const scrollHeight=Number(element.scrollHeight)||0;
     const clientHeight=Number(element.clientHeight)||0;
-    const hidesWidth=textOverflow==="ellipsis"||["hidden","clip"].includes(overflowX);
-    const hidesHeight=lineClamp>0||["hidden","clip"].includes(overflowY);
+    const hidesWidth=textOverflow==="ellipsis"||["hidden","clip","scroll","auto"].includes(overflowX);
+    const hidesHeight=lineClamp>0||["hidden","clip","scroll","auto"].includes(overflowY);
     const axes=[];
     if(hidesWidth&&scrollWidth>clientWidth+RECT_TOLERANCE_PX)axes.push("width");
     if(hidesHeight&&scrollHeight>clientHeight+RECT_TOLERANCE_PX)axes.push("height");

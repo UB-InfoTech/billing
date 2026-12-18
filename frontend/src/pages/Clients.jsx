@@ -280,6 +280,23 @@ function Clients() {
     const parsed=value?new Date(value):null;
     return parsed&&!Number.isNaN(parsed.getTime())?parsed.toLocaleDateString("en-IN"):"—";
   };
+  const refreshClientProfile=useCallback(async clientId=>{
+    const id=String(clientId||"");
+    if(!id||!clientsMountedRef.current)return null;
+    const response=await axios.get(linkone+"/api/clients/"+encodeURIComponent(id),{
+      headers:{"x-auth-token":localStorage.getItem("token")||""}
+    });
+    const updated=response.data;
+    if(!clientsMountedRef.current||String(updated?._id||"")!==id)return null;
+    setViewingClient(current=>
+      current&&String(current._id)===id?{...current,...updated}:current
+    );
+    setClients(current=>current.map(item=>
+      String(item._id)===id?{...item,...updated}:item
+    ));
+    return updated;
+  },[linkone]);
+
   const fetchClients = useCallback(async () => {
     if(!clientsMountedRef.current)return;
     const requestId=++clientsRequestRef.current;
@@ -884,7 +901,7 @@ function Clients() {
                     {clientProfileTab==="timeline"&&<ClientActivityPanel key={String(viewingClient._id)+"-timeline"} clientId={viewingClient._id} apiBase={linkone} mode="timeline"/>}
                     {clientProfileTab==="notes"&&<ClientNotesPanel key={String(viewingClient._id)+"-notes"} clientId={viewingClient._id} apiBase={linkone}/>}
                     {clientProfileTab==="activities"&&<ClientActivityPanel key={String(viewingClient._id)+"-activities"} clientId={viewingClient._id} apiBase={linkone} mode="activities"/>}
-                    {clientProfileTab==="billing"&&<ClientBillingPanel key={String(viewingClient._id)+"-billing"} clientId={viewingClient._id} apiBase={linkone} client={viewingClient}/>}
+                    {clientProfileTab==="billing"&&<ClientBillingPanel key={String(viewingClient._id)+"-billing"} clientId={viewingClient._id} apiBase={linkone} client={viewingClient} onClientRefresh={refreshClientProfile}/ >}
                     {clientProfileTab==="opportunities"&&<ClientOpportunitiesPanel key={String(viewingClient._id)+"-opportunities"} clientId={viewingClient._id}/>}
 
                     {clientProfileTab==="overview"&&(

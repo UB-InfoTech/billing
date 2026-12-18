@@ -2279,7 +2279,10 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     })
     .filter(item=>item.family&&item.usage);
   const hasVisibleFontUsage=measuredFontFamilies.size>0;
-  if(loadingFontFaces.length||(measurements.fontSetStatus==="loading"&&hasVisibleFontUsage)){
+  const hasVisibilityMeasurements=pages.some(page=>page?.visibilityMeasured===true);
+  const shouldBlockForFontSetLoading=measurements.fontSetStatus==="loading"&&
+    (!hasVisibilityMeasurements||hasVisibleFontUsage);
+  if(loadingFontFaces.length||shouldBlockForFontSetLoading){
     const firstLoadingFont=loadingFontFaces[0];
     addWarning(warnings,{
       id:"invoice-fonts-still-loading",

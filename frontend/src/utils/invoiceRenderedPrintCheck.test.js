@@ -1358,6 +1358,7 @@ test("hidden invoice elements are excluded from visible-content print audits",()
   };
   const pages=[page(1,[],{
     width:794,height:1123,
+    visibilityMeasured:true,
     itemCount:1,
     pageNumberLabel:{
       source:"badge",visible:true,

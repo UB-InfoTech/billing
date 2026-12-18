@@ -7,6 +7,23 @@ const safeNonNegativeNumber=value=>{
 const roundQuantity=value=>
   Math.round((safeNonNegativeNumber(value)+Number.EPSILON)*1000)/1000;
 
+const EMPTY_QUANTITY_SUMMARY={
+  Qty:0,
+  Cut:0,
+  PCS_Billable_Qty:0,
+  PCS_Short_Qty:0,
+  BOX_Billable_Qty:0,
+  BOX_Short_Qty:0,
+  UNT_Billable_Qty:0,
+  UNT_Short_Qty:0,
+  OTHER_Billable_Qty:0,
+  OTHER_Short_Qty:0,
+  MTR_Pieces:0,
+  MTR_Gross:0,
+  MTR_Short:0,
+  MTR_Billable:0
+};
+
 export function getInvoiceExportQuantitySummary(items=[]){
   const rows=Array.isArray(items)?items:[];
   const summary=rows.reduce((total,item)=>{
@@ -20,28 +37,22 @@ export function getInvoiceExportQuantitySummary(items=[]){
 
     if(unit==="MTR"){
       const storedMetres=item?.MTR;
-      const grossMetres=storedMetres!==null&&storedMetres!==undefined&&String(storedMetres).trim()!==""
-        ?safeNonNegativeNumber(storedMetres)
-        :enteredQuantity*cut;
+      const hasStoredMetres=storedMetres!==null&&storedMetres!==undefined
+        &&String(storedMetres).trim()!==""
+        &&Number.isFinite(Number(storedMetres))
+        &&Number(storedMetres)>=0;
+      const grossMetres=hasStoredMetres?safeNonNegativeNumber(storedMetres):enteredQuantity*cut;
       total.MTR_Pieces+=enteredQuantity;
       total.MTR_Gross+=grossMetres;
       total.MTR_Short+=Math.min(grossMetres,shortQuantity);
       total.MTR_Billable+=Math.max(0,grossMetres-shortQuantity);
     }else{
-      total.PCS_Billable_Qty+=Math.max(0,enteredQuantity-shortQuantity);
-      total.PCS_Short_Qty+=Math.min(enteredQuantity,shortQuantity);
+      const unitKey=unit==="PCS"||unit==="BOX"||unit==="UNT"?unit:"OTHER";
+      total[unitKey+"_Billable_Qty"]+=Math.max(0,enteredQuantity-shortQuantity);
+      total[unitKey+"_Short_Qty"]+=Math.min(enteredQuantity,shortQuantity);
     }
     return total;
-  },{
-    Qty:0,
-    Cut:0,
-    PCS_Billable_Qty:0,
-    PCS_Short_Qty:0,
-    MTR_Pieces:0,
-    MTR_Gross:0,
-    MTR_Short:0,
-    MTR_Billable:0
-  });
+  },{...EMPTY_QUANTITY_SUMMARY});
 
   return Object.fromEntries(Object.entries(summary).map(([key,value])=>[key,roundQuantity(value)]));
 }

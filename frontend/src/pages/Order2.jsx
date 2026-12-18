@@ -41,6 +41,7 @@ import {buildInvoiceReviewSummary} from "../utils/invoiceReviewSummary.js";
 import {getInvoicePaymentPreview} from "../utils/invoicePaymentPreview.js";
 import {getClientInvoiceDueStatus} from "../utils/clientBilling.js";
 import {getInvoiceDueExportFields} from "../utils/clientBilling.js";
+import {getInvoiceExportQuantitySummary} from "../utils/orderExport.js";
 import {getInvoiceFollowUpDueDate,getInvoiceFollowUpEarliestDate} from "../utils/invoiceFollowUpSchedule.js";
 
 function Order2() {
@@ -1787,8 +1788,7 @@ function Order2() {
             Inv_No: order.orderNumber,
             Ch_No: order.challanNumber,
             Company_Name: order.companyName,
-            Qty: order.subOrders.reduce((acc, subOrder) => acc + parseInt(subOrder.quantity), 0),
-            Cut: order.subOrders.reduce((acc, subOrder) => acc + parseInt(subOrder.cut), 0),
+            ...getInvoiceExportQuantitySummary(order.subOrders),
             Inv_Amt: order.roundOffFinalRevenue,
             Paid_Amt: order.paidAmount,
             Due_Amt: order.dueAmount,

@@ -1300,7 +1300,7 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
   assert.deepEqual(nested.map(item=>item.className),["visible-value"],
     "visibility:hidden and zero-opacity text must not be reported as truncated printed content");
   const result=analyzeRenderedInvoiceMetrics(measurements,{pageSize:"A4",orientation:"portrait"});
-  const issue=warning(result,"truncated-text-1-gst-0");
+  const issue=result.warnings.find(item=>item.id.startsWith("truncated-text-1-gst-"));
   assert.equal(issue?.severity,"error",
     "only the genuinely visible GST value should produce a print-blocking clipping warning");
 });

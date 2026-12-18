@@ -2609,26 +2609,36 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     pageBlocks.forEach(block=>{
       const bounds=block.bounds||{};
       const blockName=block.label||block.id||"Invoice element";
-      const textOverflowAxes=Array.isArray(block.textMetrics?.overflowAxes)
-        ?block.textMetrics.overflowAxes:[];
-      if(textOverflowAxes.length){
+      const textOverflowAxes=new Set(
+        Array.isArray(block.textMetrics?.overflowAxes)?block.textMetrics.overflowAxes:[]
+      );
+      const overflowsVertically=Number(block.contentHeight)>Number(block.clientHeight)+RECT_TOLERANCE_PX;
+      const overflowsHorizontally=Number(block.contentWidth)>Number(block.clientWidth)+RECT_TOLERANCE_PX;
+      if(["field","text","totals"].includes(block.type)){
+        if(overflowsVertically)textOverflowAxes.add("height");
+        if(overflowsHorizontally)textOverflowAxes.add("width");
+      }
+      const measuredTextOverflowAxes=Array.from(textOverflowAxes);
+      if(measuredTextOverflowAxes.length){
         const criticalText=block.type==="totals"||
           (block.type==="field"&&CRITICAL_PRINT_FIELD_KEYS.has(String(block.fieldKey||"").trim().toLowerCase()));
         addWarning(warnings,{
           id:"rendered-text-overflow-"+pageNumber+"-"+block.id,
           severity:criticalText?"error":"warning",
-          title:criticalText?"Critical invoice text extends beyond its box":"Invoice text extends beyond its box",
-          detail:blockName+" has browser-measured text extending beyond its available "+
-            textOverflowAxes.join(" and ")+" area on page "+pageNumber+
-            ". Increase the element's available space or adjust its typography. The printed wording and financial values have not been changed.",
+          title:criticalText?"Critical invoice content may be clipped":"Invoice text may be clipped",
+          detail:criticalText
+            ?blockName+" does not fit its available "+measuredTextOverflowAxes.join(" and ")+" area on page "+pageNumber+". Printing is paused because financial or compliance information may be incomplete. Increase the element's available space or adjust its typography, then reopen Actual print."
+            :blockName+" does not fit its available "+measuredTextOverflowAxes.join(" and ")+" area on page "+pageNumber+". Increase its size or adjust the text size and spacing.",
           pageNumber,
           blockId:block.id,
           blockType:block.type,
           fieldKey:block.fieldKey||null,
-          axes:textOverflowAxes,
+          axes:measuredTextOverflowAxes,
           measuredTextLength:Number(block.textMetrics?.textLength)||null,
           measuredLines:Number(block.textMetrics?.actualLines)||null,
-          renderedTextBounds:block.textMetrics?.bounds||null
+          renderedTextBounds:block.textMetrics?.bounds||null,
+          textGeometryMeasured:block.textMetrics?.measured===true,
+          scrollGeometryDetected:overflowsVertically||overflowsHorizontally
         });
       }
       if(block.type==="logo"&&block.visible===true&&
@@ -2673,19 +2683,6 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             edges
           });
         }
-      }
-      const overflowsVertically=Number(block.contentHeight)>Number(block.clientHeight)+RECT_TOLERANCE_PX;
-      const overflowsHorizontally=Number(block.contentWidth)>Number(block.clientWidth)+RECT_TOLERANCE_PX;
-      if(["field","text","totals"].includes(block.type)&&(overflowsVertically||overflowsHorizontally)){
-        addWarning(warnings,{
-          id:"clipped-content-"+pageNumber+"-"+block.id,
-          severity:"warning",
-          title:"Text or totals may be clipped",
-          detail:blockName+" does not fit its box on page "+pageNumber+". Increase its size or reduce the text size.",
-          pageNumber,
-          blockId:block.id,
-          blockType:block.type
-        });
       }
       (Array.isArray(block.clippedTextElements)?block.clippedTextElements:[]).forEach((clippedElement,index)=>{
         const classLabel=String(clippedElement?.className||"").trim();

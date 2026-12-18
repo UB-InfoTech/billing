@@ -19,7 +19,7 @@ const formatDateTime=value=>{
   :"time not set";
 };
 
-export default function ClientBillingPanel({clientId,apiBase,client=null}){
+export default function ClientBillingPanel({clientId,apiBase,client=null,onClientRefresh=null}){
  const navigate=useNavigate();
  const [transactions,setTransactions]=useState([]);
  const [filter,setFilter]=useState("all");
@@ -123,6 +123,13 @@ export default function ClientBillingPanel({clientId,apiBase,client=null}){
       :"A collection reminder for "+(item.orderNumber||"this invoice")+" was added to Follow-ups.";
     }
     setCollectionReminderSuccess(successMessage);
+    if(typeof onClientRefresh==="function"){
+     try{
+      await onClientRefresh(clientId);
+     }catch(refreshError){
+      console.warn("Customer profile refresh after collection reminder failed:",refreshError);
+     }
+    }
    }
   }catch(reminderError){
    if(mountedRef.current)setCollectionReminderError(reminderError.response?.data?.message||"The collection reminder could not be saved. Please try again.");

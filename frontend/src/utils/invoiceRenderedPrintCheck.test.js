@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeRenderedInvoiceMetrics,measureRenderedTextBoundsFromRects,measureRenderedInvoiceTableCellText,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns} from "./invoiceRenderedPrintCheck.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument,measureRenderedTextBoundsFromRects,measureRenderedInvoiceTableCellText,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns} from "./invoiceRenderedPrintCheck.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
   pageNumber,
@@ -437,6 +437,105 @@ test("a measured empty sheet in a multipage invoice is reported as an unexpected
   ]);
   assert.ok(warning(result,"unexpected-blank-page-2"));
   assert.equal(result.hasErrors,true);
+});
+
+test("a hidden or failed background asset cannot make an otherwise empty page count as populated",()=>{
+  const result=audit([
+    page(1,[1],{visibilityMeasured:true,visibleBlockCount:1,visibleBackgroundImageCount:0,visibleBackgroundFrameCount:0}),
+    page(2,[],{
+      visibilityMeasured:true,
+      visibleBlockCount:0,
+      backgroundImages:[{rendered:false,loaded:false,broken:true}],
+      backgroundFrames:[{rendered:false,sourceMissing:false}],
+      backgroundFrameCount:1,
+      visibleBackgroundImageCount:0,
+      visibleBackgroundFrameCount:0
+    })
+  ]);
+  const issue=warning(result,"unexpected-blank-page-2");
+  assert.ok(issue,"only actually rendered reference content should suppress the blank-page warning");
+  assert.equal(issue.severity,"error");
+});
+
+test("a loaded visible background image or source-backed visible PDF frame prevents a false blank-page warning",()=>{
+  const imageResult=audit([
+    page(1,[1],{visibilityMeasured:true,visibleBlockCount:1}),
+    page(2,[],{
+      visibilityMeasured:true,
+      visibleBlockCount:0,
+      backgroundImages:[{rendered:true,loaded:true}],
+      visibleBackgroundImageCount:1,
+      visibleBackgroundFrameCount:0
+    })
+  ]);
+  assert.equal(warning(imageResult,"unexpected-blank-page-2"),undefined);
+
+  const frameResult=audit([
+    page(1,[1],{visibilityMeasured:true,visibleBlockCount:1}),
+    page(2,[],{
+      visibilityMeasured:true,
+      visibleBlockCount:0,
+      backgroundFrames:[{rendered:true,sourceMissing:false,unverified:true}],
+      backgroundFrameCount:1,
+      visibleBackgroundImageCount:0,
+      visibleBackgroundFrameCount:1
+    })
+  ]);
+  assert.equal(warning(frameResult,"unexpected-blank-page-2"),undefined);
+  assert.ok(warning(frameResult,"incomplete-invoice-background-frame-2-0"),
+    "the frame's contents must still receive the separate verification warning");
+});
+
+test("browser measurements count only loaded visible background images and visible source-backed PDF frames",()=>{
+  const rect=(left,top,width,height)=>({left,top,right:left+width,bottom:top+height,width,height});
+  const hiddenBrokenImage={
+    complete:true,naturalWidth:0,naturalHeight:0,currentSrc:"/hidden-broken.png",
+    getAttribute:name=>name==="src"?"/hidden-broken.png":null,
+    getBoundingClientRect:()=>rect(0,0,794,1123)
+  };
+  const visibleImage={
+    complete:true,naturalWidth:1200,naturalHeight:1600,currentSrc:"/letterhead.png",
+    getAttribute:name=>name==="src"?"/letterhead.png":null,
+    getBoundingClientRect:()=>rect(0,0,794,1123)
+  };
+  const hiddenFrame={
+    src:"/hidden-reference.pdf",
+    getAttribute:name=>name==="src"?"/hidden-reference.pdf":null,
+    getBoundingClientRect:()=>rect(0,0,794,1123),
+    contentDocument:null
+  };
+  const visibleFrame={
+    src:"/reference.pdf",
+    getAttribute:name=>name==="src"?"/reference.pdf":null,
+    getBoundingClientRect:()=>rect(0,0,794,1123),
+    contentDocument:null
+  };
+  const sheet={
+    clientWidth:794,clientHeight:1123,
+    getBoundingClientRect:()=>rect(0,0,794,1123),
+    getAttribute:name=>name==="data-page-number"?"1":null,
+    classList:{contains:()=>true},
+    querySelector:()=>null,
+    querySelectorAll:selector=>selector===".design-background"
+      ?[hiddenBrokenImage,visibleImage]
+      :selector===".design-background-frame"?[hiddenFrame,visibleFrame]:[]
+  };
+  const documentRef={
+    querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+    defaultView:{getComputedStyle:element=>({
+      display:element===hiddenBrokenImage||element===hiddenFrame?"none":"block",
+      visibility:"visible",
+      opacity:"1",
+      objectFit:"contain"
+    })}
+  };
+  const measured=measureRenderedInvoiceDocument(documentRef);
+  assert.equal(measured.pages[0].visibleBackgroundImageCount,1);
+  assert.equal(measured.pages[0].visibleBackgroundFrameCount,1);
+  assert.equal(measured.pages[0].backgroundFrameCount,2);
+  assert.equal(measured.pages[0].backgroundFrames[0].rendered,false);
+  assert.equal(measured.pages[0].backgroundFrames[1].rendered,true);
+  assert.equal(measured.pages[0].backgroundFrames[1].unverified,true);
 });
 
 test("a visible logo placeholder without an image is reported before printing",()=>{

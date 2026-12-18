@@ -174,8 +174,16 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
   };
 }
 
-function measureBackgroundFrame(frame){
+function measureBackgroundFrame(frame,documentRef){
   const source=String(frame?.getAttribute?.("src")||frame?.src||"").trim();
+  const style=getElementStyle(documentRef,frame);
+  const rect=frame?.getBoundingClientRect?.();
+  const hasMeasuredRect=Boolean(rect&&Number.isFinite(Number(rect.width))&&Number.isFinite(Number(rect.height)));
+  const opacity=Number.parseFloat(style?.opacity);
+  const styleVisible=String(style?.display||"").toLowerCase()!=="none"&&
+    !["hidden","collapse"].includes(String(style?.visibility||"").toLowerCase())&&
+    !(Number.isFinite(opacity)&&opacity<=0);
+  const rendered=styleVisible&&(!hasMeasuredRect||(Number(rect.width)>0&&Number(rect.height)>0));
   let documentAccessible=false;
   let readyState=null;
   try{
@@ -185,14 +193,18 @@ function measureBackgroundFrame(frame){
   }catch{
     documentAccessible=false;
   }
+  const sourceMissing=!source||source==="about:blank";
   return {
     source,
     required:frame?.getAttribute?.("data-invoice-background-required")==="true",
-    sourceMissing:!source||source==="about:blank",
+    sourceMissing,
     documentAccessible,
     readyState,
+    rendered,
+    renderedWidthPx:hasMeasuredRect?Number(rect.width):null,
+    renderedHeightPx:hasMeasuredRect?Number(rect.height):null,
     incomplete:documentAccessible&&readyState!==null&&readyState!=="complete",
-    unverified:Boolean(source&&source!=="about:blank"&&!documentAccessible)
+    unverified:Boolean(!sourceMissing&&!documentAccessible)
   };
 }
 
@@ -534,7 +546,7 @@ export function measureRenderedInvoiceDocument(documentRef){
       const backgroundImages=Array.from(sheet.querySelectorAll?.(".design-background")||[])
         .map(image=>measureRenderedInvoiceImageAsset(image,documentRef));
       const backgroundFrames=Array.from(sheet.querySelectorAll?.(".design-background-frame")||[])
-        .map(measureBackgroundFrame);
+        .map(frame=>measureBackgroundFrame(frame,documentRef));
       const blocks=Array.from(sheet.querySelectorAll(".design-block")).map((block,blockIndex)=>{
         const bounds=getRect(block,sheetRect);
         const blockStyle=getElementStyle(documentRef,block);
@@ -761,6 +773,12 @@ export function measureRenderedInvoiceDocument(documentRef){
         backgroundFrames,
         visibilityMeasured:true,
         visibleBlockCount:blocks.filter(block=>block.visible===true).length,
+        visibleBackgroundImageCount:backgroundImages.filter(image=>
+          image.rendered===true&&image.loaded===true
+        ).length,
+        visibleBackgroundFrameCount:backgroundFrames.filter(frame=>
+          frame.rendered===true&&!frame.sourceMissing
+        ).length,
         backgroundFrameCount:backgroundFrames.length,
         blocks
       };
@@ -2363,9 +2381,14 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       }
     });
     const pageBlocks=Array.isArray(page.blocks)?page.blocks:[];
+    const hasVisibleBackgroundImages=hasDeclaration(page.visibleBackgroundImageCount)
+      ?Number(page.visibleBackgroundImageCount)>0
+      :Array.isArray(page.backgroundImages)&&page.backgroundImages.length>0;
+    const hasVisibleBackgroundFrames=hasDeclaration(page.visibleBackgroundFrameCount)
+      ?Number(page.visibleBackgroundFrameCount)>0
+      :Number(page.backgroundFrameCount)>0;
     if(pages.length>1&&page.visibilityMeasured===true&&Number(page.visibleBlockCount)===0&&
-      !(Array.isArray(page.backgroundImages)&&page.backgroundImages.length)&&
-      !(Number(page.backgroundFrameCount)>0)){
+      !hasVisibleBackgroundImages&&!hasVisibleBackgroundFrames){
       addWarning(warnings,{
         id:"unexpected-blank-page-"+pageNumber,
         severity:"error",

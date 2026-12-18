@@ -1304,3 +1304,48 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
   assert.equal(issue?.severity,"error",
     "only the genuinely visible GST value should produce a print-blocking clipping warning");
 });
+
+
+test("scroll-dimension fallback blocks printing when critical GST and totals content may be clipped",()=>{
+  const result=audit([page(1,[1],{
+    blocks:[
+      {
+        id:"gst",type:"field",fieldKey:"company_gstin",label:"GST registration",
+        contentHeight:52,clientHeight:30,contentWidth:140,clientWidth:140,
+        textMetrics:{measured:false,overflowAxes:[]},rows:[],images:[]
+      },
+      {
+        id:"totals",type:"totals",label:"Invoice totals",
+        contentHeight:78,clientHeight:48,contentWidth:180,clientWidth:180,
+        textMetrics:{measured:false,overflowAxes:[]},rows:[],images:[]
+      },
+      {
+        id:"customer-note",type:"text",label:"Customer note",
+        contentHeight:30,clientHeight:30,contentWidth:170,clientWidth:110,
+        textMetrics:{measured:false,overflowAxes:[]},rows:[],images:[]
+      }
+    ]
+  })]);
+
+  const gst=warning(result,"rendered-text-overflow-1-gst");
+  const totals=warning(result,"rendered-text-overflow-1-totals");
+  const note=warning(result,"rendered-text-overflow-1-customer-note");
+
+  assert.equal(gst?.severity,"error",
+    "GST content overflow must block printing even when Range text geometry is unavailable");
+  assert.deepEqual(gst.axes,["height"]);
+  assert.equal(gst.textGeometryMeasured,false);
+  assert.equal(gst.scrollGeometryDetected,true);
+
+  assert.equal(totals?.severity,"error",
+    "totals overflow must block printing even when precise text geometry is unavailable");
+  assert.deepEqual(totals.axes,["height"]);
+
+  assert.equal(note?.severity,"warning",
+    "non-critical descriptive text should remain a warning");
+  assert.deepEqual(note.axes,["width"]);
+
+  assert.equal(result.warnings.some(issue=>issue.id.startsWith("clipped-content-")),false,
+    "the same clipped block must not produce duplicate scroll and text-range warnings");
+  assert.equal(result.hasErrors,true);
+});

@@ -41,7 +41,7 @@ test("actual print audit checks table headers, horizontal overflow, page boundar
 
 test("actual print audit validates multipage item continuity and repeated headings",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
- const table=(id,rows)=>({id,type:"items_table",bounds:{left:10,top:100,right:780,bottom:900},contentHeight:800,clientHeight:800,contentWidth:770,clientWidth:770,headerVisible:true,rows,images:[]});
+ const table=(id,rows)=>({id,type:"items_table",bounds:{left:10,top:100,right:780,bottom:900},contentHeight:800,clientHeight:800,contentWidth:770,clientWidth:770,headerVisible:true,rows:rows.map(row=>({breakInside:"avoid",pageBreakInside:"auto",...row})),images:[]});
  const result=analyzeRenderedInvoiceMetrics({pages:[
   {pageNumber:1,width:794,height:1123,blocks:[table("items-1",[{itemNumber:1,label:"A",bottom:250},{itemNumber:2,label:"B",bottom:300}])]},
   {pageNumber:2,width:794,height:1123,blocks:[table("items-2",[{itemNumber:3,label:"C",bottom:250},{itemNumber:4,label:"D",bottom:300}])]}

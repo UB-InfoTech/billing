@@ -191,3 +191,40 @@ test("pagination audit reports a print sequence that starts after item one", () 
   assert.ok(warning);
   assert.match(warning.detail, /missing item numbers 1/);
 });
+
+test("measured page rebalance refuses rows when browser geometry is not positively confirmed", () => {
+  const missingGeometry = row(2, 25);
+  delete missingGeometry.geometryAvailable;
+  const plan = buildMeasuredPageRebalancePlan([
+    page(1, 100, [row(1, 30), missingGeometry]),
+    page(2, 100, [row(3, 20), row(4, 30)])
+  ]);
+  assert.deepEqual(plan.moves, []);
+});
+
+test("measured page rebalance refuses rows when fragment count or cell-overflow checks are missing", () => {
+  const missingFragments = row(2, 25);
+  delete missingFragments.renderedFragmentCount;
+  const missingOverflowCheck = row(4, 25);
+  delete missingOverflowCheck.cellOverflowAxes;
+  const missingFragmentPlan = buildMeasuredPageRebalancePlan([
+    page(1, 100, [row(1, 30), missingFragments]),
+    page(2, 100, [row(3, 20), row(4, 30)])
+  ]);
+  const missingOverflowPlan = buildMeasuredPageRebalancePlan([
+    page(1, 100, [row(1, 30), row(2, 25)]),
+    page(2, 100, [row(3, 20), missingOverflowCheck])
+  ]);
+  assert.deepEqual(missingFragmentPlan.moves, []);
+  assert.deepEqual(missingOverflowPlan.moves, []);
+});
+
+test("measured page rebalance refuses rows split into multiple rendered fragments", () => {
+  const fragmented = row(2, 25);
+  fragmented.renderedFragmentCount = 2;
+  const plan = buildMeasuredPageRebalancePlan([
+    page(1, 100, [row(1, 30), fragmented]),
+    page(2, 100, [row(3, 20), row(4, 30)])
+  ]);
+  assert.deepEqual(plan.moves, []);
+});

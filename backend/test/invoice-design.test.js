@@ -914,7 +914,7 @@ test("browser-measured invoice print check detects clipped text, overflowing row
 test("browser-measured invoice print check reports a clean multi-page layout",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
  const result=analyzeRenderedInvoiceMetrics({pages:[
-  {pageNumber:1,width:800,height:1100,blocks:[{id:"items",type:"items_table",bounds:{left:20,top:100,right:780,bottom:900},contentHeight:800,clientHeight:800,rows:[{itemNumber:1,label:"Shirt",bottom:400}],images:[]}]},
+  {pageNumber:1,width:800,height:1100,blocks:[{id:"items",type:"items_table",bounds:{left:20,top:100,right:780,bottom:900},contentHeight:800,clientHeight:800,rows:[{itemNumber:1,label:"Shirt",bottom:400,breakInside:"avoid",pageBreakInside:"auto"}],images:[]}]},
   {pageNumber:2,width:800,height:1100,blocks:[{id:"totals",type:"totals",bounds:{left:600,top:900,right:780,bottom:1050},contentHeight:100,clientHeight:150,rows:[],images:[]}]}
  ]});
  assert.equal(result.pageCount,2);

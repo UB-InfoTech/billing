@@ -79,10 +79,12 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
     const tableBounds = page.table.bounds || {};
     return page.rows.every(row => {
       const height = measuredRowHeightMm(row);
-      if (!Number.isFinite(height) || row?.geometryAvailable === false) return false;
+      if (!Number.isFinite(height) || row?.geometryAvailable !== true) return false;
       const fragments = Number(row?.renderedFragmentCount);
-      if (Number.isFinite(fragments) && fragments > 1) return false;
-      if (Array.isArray(row?.cellOverflowAxes) && row.cellOverflowAxes.length) return false;
+      // Only a positively measured, single-fragment row with a completed
+      // cell-overflow check may be considered for a layout recommendation.
+      if (!Number.isInteger(fragments) || fragments !== 1) return false;
+      if (!Array.isArray(row?.cellOverflowAxes) || row.cellOverflowAxes.length) return false;
       const bottom = Number(row?.bottom);
       const tableBottom = Number(tableBounds.bottom);
       if (Number.isFinite(bottom) && Number.isFinite(tableBottom) && bottom > tableBottom + 2) return false;

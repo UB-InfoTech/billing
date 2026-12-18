@@ -1,6 +1,7 @@
 const {getInvoiceRevenue}=require("./syncClientData");
 const {numberToWords}=require("./numberToWords");
 const {getPublicOrganizationLogoUrl}=require("./organizationLogo");
+const {getMeasuredMetres}=require("./orderLineFinancials");
 
 const DEFAULT_COLUMNS=[
   {key:"sr",label:"#",width:5,order:0,visible:true},
@@ -74,7 +75,7 @@ function buildInvoicePrintPreview({order={},profile={},client=null,invoiceConfig
   const discountRate=number(order.discountRate);
   const items=(Array.isArray(order.subOrders)?order.subOrders:[]).map((item,index)=>{
     const unit=String(item.qtyUnit||"PCS");
-    const entered=unit==="MTR"?number(item.MTR):number(item.quantity);
+    const entered=unit==="MTR"?getMeasuredMetres(item):number(item.quantity);
     const short=Math.max(0,number(item.shortPcs));
     const quantity=Math.max(0,entered-short);
     const amount=quantity*number(item.unitPrice);
@@ -87,7 +88,7 @@ function buildInvoicePrintPreview({order={},profile={},client=null,invoiceConfig
       quantity:String(unit==="MTR"?(item.quantity??0):quantity),
       qtyUnit:unit,
       cut:String(item.cut??0),
-      MTR:String(unit==="MTR"?quantity:(item.MTR??0)),
+      MTR:String(unit==="MTR"?quantity:getMeasuredMetres(item)),
       shortPcs:String(short),
       unitPrice:number(item.unitPrice).toFixed(2),
       amount:number(amount).toFixed(2),

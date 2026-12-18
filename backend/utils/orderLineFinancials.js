@@ -3,6 +3,13 @@ const numberOrZero = value => {
   return Number.isFinite(number) ? number : 0;
 };
 
+function getMeasuredMetres(item = {}) {
+  const storedMetres = numberOrZero(item?.MTR);
+  if (storedMetres > 0) return storedMetres;
+  return Math.max(0, numberOrZero(item?.quantity))
+    * Math.max(0, numberOrZero(item?.cut));
+}
+
 const round2 = value =>
   Math.round((numberOrZero(value) + Number.EPSILON) * 100) / 100;
 
@@ -13,7 +20,9 @@ const round2 = value =>
  */
 function getBillableQuantity(item = {}) {
   const unit = item.qtyUnit || "PCS";
-  const quantity = numberOrZero(unit === "MTR" ? item.MTR : item.quantity);
+  const quantity = unit === "MTR"
+    ? getMeasuredMetres(item)
+    : numberOrZero(item.quantity);
   const shortQuantity = numberOrZero(item.shortPcs);
   return Math.max(0, quantity - shortQuantity);
 }
@@ -115,10 +124,24 @@ function buildInvoiceLineFinancials(items=[],discountRate=0,options={}) {
  */
 function buildMongoBillableQuantityExpression(prefix = "$subOrders") {
   const field = name => `${prefix}.${name}`;
+  const storedMetres = { $ifNull: [field("MTR"), 0] };
+  const calculatedMetres = {
+    $multiply: [
+      { $max: [0, { $ifNull: [field("quantity"), 0] }] },
+      { $max: [0, { $ifNull: [field("cut"), 0] }] }
+    ]
+  };
+  const measuredMetres = {
+    $cond: [
+      { $gt: [storedMetres, 0] },
+      storedMetres,
+      calculatedMetres
+    ]
+  };
   const quantity = {
     $cond: [
       { $eq: [{ $ifNull: [field("qtyUnit"), "PCS"] }, "MTR"] },
-      { $ifNull: [field("MTR"), 0] },
+      measuredMetres,
       { $ifNull: [field("quantity"), 0] }
     ]
   };
@@ -166,6 +189,7 @@ function buildMongoLineRevenueExpression(prefix = "$subOrders") {
 }
 
 module.exports = {
+  getMeasuredMetres,
   getBillableQuantity,
   getLineRevenue,
   buildInvoiceLineFinancials,

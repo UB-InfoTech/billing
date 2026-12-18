@@ -1,3 +1,5 @@
+import {getInvoiceItemMetres} from "./invoiceMeasurements.js";
+
 const ALLOWED_UNITS=new Set(["PCS","MTR","BOX","UNT"]);
 
 const numericValue=value=>{
@@ -60,7 +62,9 @@ export function getInvoiceItemValidationIssue(items=[],products=[],existingItems
         return {index,fieldKey:key,message:prefix+label+" cannot be negative."};
       }
     }
-    const enteredQuantity=numericValue(unit==="MTR"?item.MTR:item.quantity);
+    const enteredQuantity=unit==="MTR"
+      ?getInvoiceItemMetres(item)
+      :numericValue(item.quantity);
     if(enteredQuantity===null||enteredQuantity<=0){
       return {index,fieldKey:unit==="MTR"?"MTR":"quantity",message:prefix+"Enter a quantity greater than zero."};
     }

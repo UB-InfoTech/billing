@@ -1,3 +1,5 @@
+import {getInvoiceItemMetres} from "./invoiceMeasurements.js";
+
 const safeNonNegativeNumber=value=>{
   if(value===null||value===undefined||String(value).trim()==="")return 0;
   const number=Number(value);
@@ -36,15 +38,7 @@ export function getInvoiceExportQuantitySummary(items=[]){
     total.Qty+=enteredQuantity;
     total.Cut+=cut;
 
-    const storedMetres=item?.MTR;
-    const storedMetresNumber=Number(storedMetres);
-    const hasStoredMetres=storedMetres!==null&&storedMetres!==undefined
-      &&String(storedMetres).trim()!==""
-      &&Number.isFinite(storedMetresNumber)
-      &&storedMetresNumber>0;
-    // MTR is calculated from quantity × cut. Older records can still contain
-    // the default value 0, which must not hide a valid calculated measurement.
-    const measuredMetres=hasStoredMetres?storedMetresNumber:enteredQuantity*cut;
+    const measuredMetres=getInvoiceItemMetres(item);
 
     if(unit==="MTR"){
       total.MTR_Pieces+=enteredQuantity;

@@ -14,6 +14,12 @@ const validItem=overrides=>({
   ...overrides
 });
 
+test("legacy MTR lines can validate using quantity × cut when MTR is zero",()=>{
+  const line=validItem({qtyUnit:"MTR",quantity:2.5,cut:1.25,MTR:0,shortPcs:0.5});
+  assert.equal(getInvoiceItemValidationIssue([line]),null);
+  assert.equal(getInvoiceItemValidationIssue([{...line,shortPcs:3.2}]).fieldKey,"shortPcs");
+});
+
 test("complete invoice item lines are accepted, including zero-priced samples",()=>{
   assert.equal(getInvoiceItemValidationIssue([validItem()]),null);
   assert.equal(getInvoiceItemValidationIssue([validItem({unitPrice:0})]),null);

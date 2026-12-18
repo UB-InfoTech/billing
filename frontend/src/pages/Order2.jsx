@@ -42,6 +42,7 @@ import {getInvoicePaymentPreview} from "../utils/invoicePaymentPreview.js";
 import {getClientInvoiceDueStatus} from "../utils/clientBilling.js";
 import {getInvoiceDueExportFields} from "../utils/clientBilling.js";
 import {getInvoiceExportQuantitySummary} from "../utils/orderExport.js";
+import {getInvoiceItemMetres} from "../utils/invoiceMeasurements.js";
 import {getInvoiceFollowUpDueDate,getInvoiceFollowUpEarliestDate} from "../utils/invoiceFollowUpSchedule.js";
 
 function Order2() {
@@ -808,7 +809,7 @@ function Order2() {
             };
             const quantity=toNonNegativeNumber(item.quantity);
             const cut=toNonNegativeNumber(item.cut);
-            const mtr=toNonNegativeNumber(item.MTR);
+            const mtr=getInvoiceItemMetres(item);
             const shortQuantity=toNonNegativeNumber(item.shortPcs);
             const unitPrice=toNonNegativeNumber(item.unitPrice);
             const grossQuantity=unit==="MTR"?mtr:quantity;
@@ -961,7 +962,7 @@ function Order2() {
             ])),
             quantity: Math.max(0, Number(item.quantity || 0)),
             cut: Math.max(0, Number(item.cut || 0)),
-            MTR: Math.max(0, Number(item.MTR || 0)),
+            MTR: getInvoiceItemMetres(item),
             unitPrice: Math.max(0, Number(item.unitPrice || 0)),
             shortPcs: Math.max(0, Number(item.shortPcs || 0)),
             hsnCode: item.hsnCode === "" ? 0 : Number(item.hsnCode || 0),

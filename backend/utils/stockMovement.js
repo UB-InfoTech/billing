@@ -1,6 +1,7 @@
 const mongoose=require("mongoose");
 const Product=require("../models/Product");
 const StockMovement=require("../models/StockMovement");
+const {getMeasuredMetres}=require("./orderLineFinancials");
 
 function stockError(message,status=400){
  const error=new Error(message);
@@ -10,7 +11,7 @@ function stockError(message,status=400){
 
 function movementQuantity(item={}){
  const unit=item.unit||item.qtyUnit||"PCS";
- const entered=unit==="MTR"?Number(item.MTR??item.quantity??0):Number(item.quantity||0);
+ const entered=unit==="MTR"?getMeasuredMetres(item):Number(item.quantity||0);
  const short=Math.max(0,Number(item.shortPcs||0));
  return {
   unit,

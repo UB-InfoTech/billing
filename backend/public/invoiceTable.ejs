@@ -161,7 +161,15 @@
   };
   const itemValue=(item,column,lineFinancials=null)=>{
     const unit=item.qtyUnit||"PCS";
-    const enteredQty=unit==="MTR"?Number(item.MTR||0):Number(item.quantity||0);
+    const safeLineNumber=value=>{
+      const number=Number(value??0);
+      return Number.isFinite(number)?Math.max(0,number):0;
+    };
+    const storedMetres=safeLineNumber(item.MTR);
+    const measuredMetres=storedMetres>0
+      ?storedMetres
+      :safeLineNumber(item.quantity)*safeLineNumber(item.cut);
+    const enteredQty=unit==="MTR"?measuredMetres:safeLineNumber(item.quantity);
     const shortQty=Math.max(0,Number(item.shortPcs||0));
     const qty=Math.max(0,enteredQty-shortQty);
     const amount=Number.isFinite(Number(lineFinancials?.amount))
@@ -178,7 +186,7 @@
       case "quantity":return unit==="MTR"?(item.quantity||0):qty;
       case "qtyUnit":return unit;
       case "cut":return item.cut||0;
-      case "MTR":return unit==="MTR"?qty:(item.MTR||0);
+      case "MTR":return unit==="MTR"?qty:measuredMetres;
       case "shortPcs":return shortQty;
       case "unitPrice":return roundInvoiceAmount(item.unitPrice||0).toFixed(2);
       case "amount":return amount.toFixed(2);

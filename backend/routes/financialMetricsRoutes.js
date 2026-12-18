@@ -5,6 +5,7 @@ const Expense=require("../models/Expense");
 const Product=require("../models/Product");
 const ReportConfiguration=require("../models/ReportConfiguration");
 const auth=require("../middleware/auth");
+const {getBillableQuantity}=require("../utils/orderLineFinancials");
 const {getInvoiceRevenue}=require("../utils/syncClientData");
 const {ratio,pct,getPeriodDayCount}=require("../utils/financialMetricMath");
 
@@ -50,9 +51,7 @@ router.get("/",auth,async(req,res)=>{
       paid+=num(order.paidAmount);
       due+=num(order.dueAmount);
       (order.subOrders||[]).forEach(item=>{
-        const unit=String(item.qtyUnit||"PCS").toUpperCase();
-        const qty=unit==="MTR"?num(item.MTR):num(item.quantity);
-        const billable=Math.max(0,qty-num(item.shortPcs));
+        const billable=getBillableQuantity(item);
         if(billable<=0)return;
         costLines++;
         const price=productCost.get(String(item.productId));

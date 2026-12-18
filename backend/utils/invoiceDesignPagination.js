@@ -7,7 +7,7 @@ const HEADER_HEIGHT_MM=8;
 const MIN_ROW_HEIGHT_MM=9;
 const SAFETY_GAP_MM=3;
 const CLOSING_FIELD_KEYS=new Set(["amount_words","amount_paid","balance_due","bank_details","terms","signature"]);
-const {buildInvoiceLineFinancials}=require("./orderLineFinancials");
+const {buildInvoiceLineFinancials,getMeasuredMetres}=require("./orderLineFinancials");
 const DEFAULT_ITEM_COLUMNS=[
   {key:"sr",label:"Sr",width:5,visible:true,order:0},
   {key:"description",label:"Desc.",width:17,visible:true,order:1},
@@ -93,7 +93,7 @@ const roundInvoiceCurrency=value=>
 
 function getInvoiceItemCellValue(item,column,discountRate=0,itemNumber=0,lineFinancials=null){
   const unit=item?.qtyUnit||"PCS";
-  const enteredQty=unit==="MTR"?Number(item?.MTR||0):Number(item?.quantity||0);
+  const enteredQty=unit==="MTR"?getMeasuredMetres(item):Number(item?.quantity||0);
   const shortQty=Math.max(0,Number(item?.shortPcs||0));
   const billableQty=Math.max(0,enteredQty-shortQty);
   const calculated=buildInvoiceLineFinancials([item],discountRate).lines[0]||{};
@@ -113,7 +113,7 @@ function getInvoiceItemCellValue(item,column,discountRate=0,itemNumber=0,lineFin
     case "quantity":return unit==="MTR"?(item?.quantity||0):billableQty;
     case "qtyUnit":return unit;
     case "cut":return item?.cut||0;
-    case "MTR":return unit==="MTR"?billableQty:(item?.MTR||0);
+    case "MTR":return unit==="MTR"?billableQty:getMeasuredMetres(item);
     case "shortPcs":return shortQty;
     case "unitPrice":return roundInvoiceCurrency(item?.unitPrice||0).toFixed(2);
     case "amount":return amount.toFixed(2);

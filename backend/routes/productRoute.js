@@ -11,6 +11,7 @@ const CreditNote=require("../models/CreditNote");
 const Purchase=require("../models/Purchase");
 const StockMovement=require("../models/StockMovement");
 const {recordStockMovement}=require("../utils/stockMovement");
+const {getBillableQuantity}=require("../utils/orderLineFinancials");
 const auth=require("../middleware/auth");
 const {getSafeUploadExtension,isAllowedUploadType}=require("../utils/uploadFileTypes");
 const {escapeRegex}=require("../utils/escapeRegex");
@@ -199,11 +200,10 @@ router.get("/:id/usage",auth,async(req,res)=>{
           const movement=movementNet.get(String(order._id)+"|"+sourceItemId);
           if(movement&&movement.quantity>=-0.0001)return null;
           const unit=movement?.unit||item.qtyUnit||"PCS";
-          const fallbackEntered=unit==="MTR"?Number(item.MTR||0):Number(item.quantity||0);
-          const fallbackShort=Math.max(0,Number(item.shortPcs||0));
+          const fallbackBillable=getBillableQuantity({...item,qtyUnit:unit});
           const soldQuantity=movement
             ?Math.abs(Number(movement.quantity||0))
-            :Math.max(0,fallbackEntered-fallbackShort);
+            :fallbackBillable;
           if(soldQuantity<=0)return null;
           return {
             productName:item.orderName||product.productName,

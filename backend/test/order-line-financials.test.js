@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  getMeasuredMetres,
   getBillableQuantity,
   getLineRevenue,
   buildMongoBillableQuantityExpression,
@@ -20,6 +21,19 @@ test("piece-based items deduct short pieces without going negative", () => {
     quantity: 2,
     shortPcs: 5
   }), 0);
+});
+
+test("zero or invalid stored metres fall back to quantity × cut", () => {
+  const legacyItem = {
+    qtyUnit: "MTR", quantity: 2.5, cut: 1.25, MTR: 0,
+    shortPcs: 0.5, unitPrice: 10
+  };
+  assert.equal(getMeasuredMetres(legacyItem), 3.125);
+  assert.equal(getBillableQuantity(legacyItem), 2.625);
+  assert.equal(getLineRevenue(legacyItem), 26.25);
+  assert.equal(getMeasuredMetres({...legacyItem, MTR: 2.75}), 2.75);
+  assert.equal(getMeasuredMetres({...legacyItem, MTR: "invalid"}), 3.125);
+  assert.equal(getMeasuredMetres({quantity: 4, cut: 0, MTR: 0}), 0);
 });
 
 test("metre-based items bill from MTR rather than piece quantity", () => {
@@ -51,8 +65,15 @@ test("line revenue uses billable quantity and never a negative rate", () => {
   }), 0);
 });
 
-test("Mongo analytics expression switches quantity field by unit and clamps at zero", () => {
+test("Mongo analytics expression falls back to quantity × cut for zero stored metres", () => {
   const expression = buildMongoBillableQuantityExpression();
+  const storedMetres = {$ifNull:["$subOrders.MTR",0]};
+  const calculatedMetres = {
+    $multiply:[
+      {$max:[0,{$ifNull:["$subOrders.quantity",0]}]},
+      {$max:[0,{$ifNull:["$subOrders.cut",0]}]}
+    ]
+  };
   assert.deepEqual(expression, {
     $max: [
       0,
@@ -61,7 +82,7 @@ test("Mongo analytics expression switches quantity field by unit and clamps at z
           {
             $cond: [
               { $eq: [{ $ifNull: ["$subOrders.qtyUnit", "PCS"] }, "MTR"] },
-              { $ifNull: ["$subOrders.MTR", 0] },
+              {$cond:[{$gt:[storedMetres,0]},storedMetres,calculatedMetres]},
               { $ifNull: ["$subOrders.quantity", 0] }
             ]
           },
@@ -101,6 +122,14 @@ test("Mongo line revenue expression matches JavaScript cent rounding before aggr
   });
 });
 
+
+test("invoice pagination prints derived metres consistently for legacy MTR and PCS lines",()=>{
+  const metreItem={qtyUnit:"MTR",quantity:2.5,cut:1.25,MTR:0,shortPcs:0.5,unitPrice:10};
+  assert.equal(getInvoiceItemCellValue(metreItem,{key:"MTR"}),2.625);
+  assert.equal(getInvoiceItemCellValue(metreItem,{key:"amount"}),"26.25");
+  const pieceItem={qtyUnit:"PCS",quantity:4,cut:2,MTR:0};
+  assert.equal(getInvoiceItemCellValue(pieceItem,{key:"MTR"}),8);
+});
 
 test("invoice pagination displays the same rounded unit rate and line amount",()=>{
   const item={qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:1.005};

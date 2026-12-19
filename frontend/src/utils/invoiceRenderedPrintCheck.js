@@ -282,9 +282,11 @@ function getFontFamilyNames(value){
   return names;
 }
 
-function getCellOverflowAxes(cells){
+function getCellOverflowAxes(cells,cellMeasurements=[]){
   const axes=new Set();
-  cells.forEach(cell=>{
+  cells.forEach((cell,index)=>{
+    const metrics=cellMeasurements[index]?.cellTextMetrics;
+    if(metrics?.scrollGeometryReliable===false||metrics?.hasVisibleText===false)return;
     if(Number(cell.scrollWidth)>Number(cell.clientWidth)+RECT_TOLERANCE_PX)axes.add("width");
     if(Number(cell.scrollHeight)>Number(cell.clientHeight)+RECT_TOLERANCE_PX)axes.add("height");
   });
@@ -333,8 +335,30 @@ export function countRenderedTextLinesFromRects(rectangles=[]){
 
 export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightPx=0){
   const textElement=cell?.querySelector?.(".design-blank-cell")||cell?.querySelector?.(".design-cell-text")||cell;
-  const text=String(textElement?.textContent||"").replace(/\s+/gu," ").trim();
-  if(!text)return null;
+  let range=null;
+  let visibleText=null;
+  try{
+    range=documentRef?.createRange?.();
+    if(range?.selectNodeContents&&range?.getClientRects){
+      visibleText=collectVisibleRenderedText(documentRef,textElement,range);
+    }else{
+      const descendants=Array.from(textElement?.querySelectorAll?.("*")||[]);
+      const hasHiddenText=!isElementStyledVisible(documentRef,textElement)||
+        descendants.some(node=>
+          String(node?.textContent||"").trim()&&!isElementStyledVisible(documentRef,node)
+        );
+      if(hasHiddenText)visibleText={visibleText:"",fragments:[],excludedText:true};
+    }
+  }catch{
+    visibleText=null;
+  }finally{
+    try{range?.detach?.();}catch(error){void error;}
+  }
+  const sourceText=visibleText
+    ?String(visibleText.visibleText||"")
+    :String(textElement?.textContent||"");
+  const text=sourceText.replace(/\s+/gu," ").trim();
+  const scrollGeometryReliable=visibleText?.excludedText!==true;
   const cellRect=cell?.getBoundingClientRect?.();
   const textRect=textElement?.getBoundingClientRect?.();
   const style=getElementStyle(documentRef,cell);
@@ -353,29 +377,42 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
     right:Number(cellRect.left)+clientLeft+Math.max(0,clientWidth-paddingRight),
     bottom:Number(cellRect.top)+clientTop+Math.max(0,clientHeight-paddingBottom)
   }:null;
-  let range=null;
-  let rangeRects=[];
-  let geometry=null;
-  let textGeometry=null;
+  if(!text){
+    if(!visibleText?.excludedText)return null;
+    const contentWidthPx=contentRect
+      ?Math.max(0,Number(contentRect.right)-Number(contentRect.left))
+      :Math.max(0,clientWidth-paddingLeft-paddingRight);
+    return {
+      text:"",
+      textLength:0,
+      hasVisibleText:false,
+      fontSizePx:Number.parseFloat(textStyle?.fontSize)||0,
+      fontFamily:String(textStyle?.fontFamily||""),
+      actualLines:null,
+      lineCountSource:null,
+      overflowAxes:[],
+      rangeOverflowAxes:[],
+      widthOverflowRatio:1,
+      contentWidthPx:Number(contentWidthPx.toFixed(2)),
+      renderedTextBounds:null,
+      scrollGeometryReliable:false
+    };
+  }
+
+  const rangeRects=Array.isArray(visibleText?.fragments)?visibleText.fragments:[];
+  const geometry=rangeRects.length
+    ?measureRenderedTextBoundsFromRects(rangeRects,contentRect,RECT_TOLERANCE_PX)
+    :null;
+  const textGeometry=rangeRects.length
+    ?measureRenderedTextBoundsFromRects(rangeRects,textRect,RECT_TOLERANCE_PX)
+    :null;
   let actualLines=null;
   let lineCountSource=null;
-  try{
-    range=documentRef?.createRange?.();
-    if(range?.selectNodeContents&&range?.getClientRects){
-      range.selectNodeContents(textElement);
-      rangeRects=Array.from(range.getClientRects()||[]);
-      geometry=measureRenderedTextBoundsFromRects(rangeRects,contentRect,RECT_TOLERANCE_PX);
-      textGeometry=measureRenderedTextBoundsFromRects(rangeRects,textRect,RECT_TOLERANCE_PX);
-      actualLines=countRenderedTextLinesFromRects(rangeRects);
-      if(actualLines>0)lineCountSource="range";
-    }
-  }catch{
-    geometry=null;
-    textGeometry=null;
-  }finally{
-    try{range?.detach?.();}catch(error){void error;}
+  if(rangeRects.length){
+    actualLines=countRenderedTextLinesFromRects(rangeRects);
+    if(actualLines>0)lineCountSource="range";
   }
-  if(!(Number(actualLines)>0)){
+  if(!(Number(actualLines)>0)&&scrollGeometryReliable){
     const height=Number(textRect?.height)||0;
     const suppliedLineHeight=Math.max(0,Number(lineHeightPx)||0);
     const computedLineHeight=Number.parseFloat(textStyle?.lineHeight);
@@ -391,10 +428,10 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
     }
   }
   const overflowAxes=new Set(geometry?.overflowAxes||[]);
-  const cellScrollWidth=Math.max(0,Number(cell?.scrollWidth)||0);
-  const cellScrollHeight=Math.max(0,Number(cell?.scrollHeight)||0);
-  const textScrollWidth=Math.max(0,Number(textElement?.scrollWidth)||0);
-  const textScrollHeight=Math.max(0,Number(textElement?.scrollHeight)||0);
+  const cellScrollWidth=scrollGeometryReliable?Math.max(0,Number(cell?.scrollWidth)||0):0;
+  const cellScrollHeight=scrollGeometryReliable?Math.max(0,Number(cell?.scrollHeight)||0):0;
+  const textScrollWidth=scrollGeometryReliable?Math.max(0,Number(textElement?.scrollWidth)||0):0;
+  const textScrollHeight=scrollGeometryReliable?Math.max(0,Number(textElement?.scrollHeight)||0):0;
   if((clientWidth>0&&cellScrollWidth>clientWidth+RECT_TOLERANCE_PX)||
     (Number(textElement?.clientWidth)>0&&textScrollWidth>Number(textElement.clientWidth)+RECT_TOLERANCE_PX)){
     overflowAxes.add("width");
@@ -407,9 +444,10 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
     ?Math.max(0,Number(contentRect.right)-Number(contentRect.left))
     :Math.max(0,clientWidth-paddingLeft-paddingRight);
   const textClientWidthPx=Math.max(0,Number(textElement?.clientWidth)||0);
-  const cellScrollContentWidthPx=clientWidth>0&&cellScrollWidth>clientWidth+RECT_TOLERANCE_PX
-    ?Math.max(0,cellScrollWidth-paddingLeft-paddingRight)
-    :0;
+  const cellScrollContentWidthPx=scrollGeometryReliable&&clientWidth>0&&
+    cellScrollWidth>clientWidth+RECT_TOLERANCE_PX
+      ?Math.max(0,cellScrollWidth-paddingLeft-paddingRight)
+      :0;
   const widthOverflowRatios=[1];
   if(geometry?.overflowAxes?.includes("width")&&contentWidthPx>0){
     widthOverflowRatios.push(Number(geometry.bounds.width)/contentWidthPx);
@@ -418,7 +456,7 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
   if(textGeometry?.overflowAxes?.includes("width")&&textRectWidthPx>0){
     widthOverflowRatios.push(Number(textGeometry.bounds.width)/textRectWidthPx);
   }
-  if(textClientWidthPx>0&&textScrollWidth>textClientWidthPx+RECT_TOLERANCE_PX){
+  if(scrollGeometryReliable&&textClientWidthPx>0&&textScrollWidth>textClientWidthPx+RECT_TOLERANCE_PX){
     widthOverflowRatios.push(textScrollWidth/textClientWidthPx);
   }
   if(cellScrollContentWidthPx>0&&contentWidthPx>0){
@@ -431,6 +469,7 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
   return {
     text,
     textLength:text.length,
+    hasVisibleText:true,
     fontSizePx:Number.parseFloat(textStyle?.fontSize)||0,
     fontFamily:String(textStyle?.fontFamily||""),
     actualLines,
@@ -439,7 +478,8 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
     rangeOverflowAxes:textGeometry?.overflowAxes||[],
     widthOverflowRatio,
     contentWidthPx:Number(contentWidthPx.toFixed(2)),
-    renderedTextBounds:textGeometry?.bounds||geometry?.bounds||null
+    renderedTextBounds:textGeometry?.bounds||geometry?.bounds||null,
+    scrollGeometryReliable
   };
 }
 
@@ -828,7 +868,11 @@ export function measureRenderedInvoiceDocument(documentRef){
             clientHeight:Number(blankTableElement.clientHeight)||0
           }:null,
           headerCells:blankTableHeaderCells,
-          rows:blankTableRows
+          rows:blankTableRows,
+          scrollGeometryReliable:[
+            ...blankTableHeaderCells,
+            ...blankTableRows.flatMap(row=>row.cells||[])
+          ].every(cell=>cell?.scrollGeometryReliable!==false)
         }:null;
         const header=table?.querySelector?.("thead");
         const headerStyle=header?getElementStyle(documentRef,header):null;
@@ -842,7 +886,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           const lineHeightPx=Number.isFinite(parsedLineHeight)&&parsedLineHeight>0
             ?parsedLineHeight:fontSizePx>0?fontSizePx*1.2:0;
           const cellTextMetrics=measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightPx);
-          const text=String(textElement?.textContent||cell.textContent||"").replace(/\s+/g," ").trim();
+          const text=cellTextMetrics?.text||"";
           return {
             columnIndex:index,
             columnKey:String(cell.getAttribute?.("data-column-key")||""),
@@ -852,7 +896,7 @@ export function measureRenderedInvoiceDocument(documentRef){
             estimatedLines:1,
             fontSizePx,
             fontFamily:String(textStyle?.fontFamily||""),
-            fontUsageVisible:isElementVisiblyRendered(documentRef,textElement),
+            fontUsageVisible:Boolean(cellTextMetrics?.hasVisibleText)&&isElementVisiblyRendered(documentRef,textElement),
             fontWeight:String(textStyle?.fontWeight||""),
             textAlign:String(style?.textAlign||"").toLowerCase(),
             verticalAlign:String(style?.verticalAlign||"").toLowerCase(),
@@ -886,8 +930,8 @@ export function measureRenderedInvoiceDocument(documentRef){
             const lineHeightPx=Number.isFinite(parsedLineHeight)&&parsedLineHeight>0
               ?parsedLineHeight:fontSizePx>0?fontSizePx*1.2:0;
             const textHeightPx=Number(textRect?.height)||0;
-            const hasContent=String(textElement?.textContent||"").trim().length>0;
             const cellTextMetrics=measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightPx);
+            const hasContent=Boolean(cellTextMetrics?.hasVisibleText);
             return {
               columnKey:cell.getAttribute?.("data-column-key")||"",
               columnLabel:cell.getAttribute?.("data-column-label")||"",
@@ -902,7 +946,7 @@ export function measureRenderedInvoiceDocument(documentRef){
               rangeOverflowAxes:cellTextMetrics?.rangeOverflowAxes||[],
               fontSizePx,
               fontFamily:String(textStyle?.fontFamily||""),
-              fontUsageVisible:isElementVisiblyRendered(documentRef,textElement),
+              fontUsageVisible:Boolean(cellTextMetrics?.hasVisibleText)&&isElementVisiblyRendered(documentRef,textElement),
               fontWeight:String(textStyle?.fontWeight||""),
               textAlign:String(cellStyle?.textAlign||"").toLowerCase(),
               verticalAlign:String(cellStyle?.verticalAlign||"").toLowerCase(),
@@ -911,7 +955,7 @@ export function measureRenderedInvoiceDocument(documentRef){
               paddingBottomPx:Number.parseFloat(cellStyle?.paddingBottom)||0,
               paddingLeftPx:Number.parseFloat(cellStyle?.paddingLeft)||0,
               widthPx:Number(cell.getBoundingClientRect?.().width)||Number(cell.clientWidth)||0,
-              textLength:String(textElement?.textContent||"").trim().length,
+              textLength:Number(cellTextMetrics?.textLength)||0,
               hasContent
             };
           });
@@ -934,7 +978,7 @@ export function measureRenderedInvoiceDocument(documentRef){
             breakInside:String(rowStyle?.breakInside||"").toLowerCase(),
             pageBreakInside:String(rowStyle?.pageBreakInside||"").toLowerCase(),
             cellOverflowAxes:Array.from(new Set([
-              ...getCellOverflowAxes(cells),
+              ...getCellOverflowAxes(cells,cellMeasurements),
               ...cellMeasurements.flatMap(cell=>Array.isArray(cell.rangeOverflowAxes)?cell.rangeOverflowAxes:[])
             ])),
             cells:cellMeasurements,
@@ -2880,10 +2924,15 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         const metrics=block.blankTableMetrics||{};
         const wrapper=metrics.wrapper||{};
         const tableMetrics=metrics.table||{};
-        const wrapperWidthOverflow=Number(wrapper.scrollWidth)>Number(wrapper.clientWidth)+RECT_TOLERANCE_PX;
-        const wrapperHeightOverflow=Number(wrapper.scrollHeight)>Number(wrapper.clientHeight)+RECT_TOLERANCE_PX;
-        const tableWidthOverflow=Number(tableMetrics.scrollWidth)>Number(tableMetrics.clientWidth)+RECT_TOLERANCE_PX;
-        const tableHeightOverflow=Number(tableMetrics.scrollHeight)>Number(tableMetrics.clientHeight)+RECT_TOLERANCE_PX;
+        const tableScrollGeometryReliable=metrics.scrollGeometryReliable!==false;
+        const wrapperWidthOverflow=tableScrollGeometryReliable&&
+          Number(wrapper.scrollWidth)>Number(wrapper.clientWidth)+RECT_TOLERANCE_PX;
+        const wrapperHeightOverflow=tableScrollGeometryReliable&&
+          Number(wrapper.scrollHeight)>Number(wrapper.clientHeight)+RECT_TOLERANCE_PX;
+        const tableWidthOverflow=tableScrollGeometryReliable&&
+          Number(tableMetrics.scrollWidth)>Number(tableMetrics.clientWidth)+RECT_TOLERANCE_PX;
+        const tableHeightOverflow=tableScrollGeometryReliable&&
+          Number(tableMetrics.scrollHeight)>Number(tableMetrics.clientHeight)+RECT_TOLERANCE_PX;
         const overflowingBlankCells=[
           ...(Array.isArray(metrics.headerCells)?metrics.headerCells.map(cell=>({
             ...cell,

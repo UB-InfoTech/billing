@@ -144,6 +144,89 @@ test("table cell line-count measurement falls back to rendered height if Range i
  assert.deepEqual(measured.overflowAxes,[]);
 });
 
+
+test("table-cell text audit ignores hidden alternate runs and their scroll dimensions",()=>{
+  const rect=(left,top,right,bottom)=>({
+    left,top,right,bottom,width:right-left,height:bottom-top
+  });
+  const cell={
+    textContent:"Visible item descriptionHidden long cell fallback",
+    clientLeft:0,clientTop:0,clientWidth:100,clientHeight:30,
+    scrollWidth:260,scrollHeight:90,
+    getBoundingClientRect:()=>rect(0,0,100,30),
+    querySelector:selector=>selector===".design-cell-text"?textElement:null
+  };
+  const textElement={
+    nodeType:1,textContent:cell.textContent,
+    clientWidth:100,clientHeight:30,scrollWidth:240,scrollHeight:84,
+    getBoundingClientRect:()=>rect(0,0,100,30),
+    childNodes:[],parentElement:cell,
+    classList:{contains:()=>false}
+  };
+  const makeSpan=(text,visibility,textAlign,coordinates)=>{
+    const textNode={nodeType:3,textContent:text};
+    const span={
+      nodeType:1,textContent:text,childNodes:[textNode],parentElement:textElement,
+      classList:{contains:()=>false}
+    };
+    textNode.parentNode=span;
+    textNode.parentElement=span;
+    return {span,textNode,visibility,textAlign,coordinates};
+  };
+  const visiblePart=makeSpan("Visible item description","visible","left",rect(6,8,86,18));
+  const hiddenPart=makeSpan("Hidden long cell fallback","hidden","right",rect(105,8,245,18));
+  textElement.childNodes=[visiblePart.span,hiddenPart.span];
+  const styles=new Map([
+    [cell,{paddingLeft:"0px",paddingRight:"0px",paddingTop:"0px",paddingBottom:"0px"}],
+    [textElement,{display:"block",visibility:"visible",opacity:"1",fontSize:"9px",fontFamily:"Arial",lineHeight:"11px"}],
+    [visiblePart.span,{display:"inline",visibility:"visible",opacity:"1",textAlign:"left"}],
+    [hiddenPart.span,{display:"inline",visibility:"hidden",opacity:"1",textAlign:"right"}]
+  ]);
+  const rangeRects=new Map([
+    [visiblePart.textNode,[visiblePart.coordinates]],
+    [hiddenPart.textNode,[hiddenPart.coordinates]]
+  ]);
+  const documentRef={
+    defaultView:{getComputedStyle:element=>styles.get(element)||{
+      display:"inline",visibility:"visible",opacity:"1",fontSize:"9px",
+      fontFamily:"Arial",lineHeight:"11px",textAlign:"left"
+    }},
+    createRange:()=>{
+      let selected=null;
+      return {
+        selectNodeContents:node=>{selected=node;},
+        getClientRects:()=>rangeRects.get(selected)||[],
+        detach:()=>{}
+      };
+    }
+  };
+
+  const measured=measureRenderedInvoiceTableCellText(documentRef,cell,11);
+  assert.equal(measured.text,"Visible item description");
+  assert.equal(measured.textLength,"Visible item description".length);
+  assert.equal(measured.hasVisibleText,true);
+  assert.equal(measured.actualLines,1);
+  assert.deepEqual(measured.overflowAxes,[]);
+  assert.deepEqual(measured.rangeOverflowAxes,[]);
+  assert.equal(measured.widthOverflowRatio,1);
+  assert.equal(measured.renderedTextBounds.right,86);
+  assert.equal(measured.scrollGeometryReliable,false,
+    "hidden alternate text makes the parent cell's scroll dimensions untrustworthy");
+  const hiddenOnlyCell={
+    ...cell,
+    textContent:"Hidden long cell fallback",
+    querySelector:()=>({
+      ...textElement,
+      textContent:"Hidden long cell fallback",
+      childNodes:[hiddenPart.span]
+    })
+  };
+  const hiddenOnly=measureRenderedInvoiceTableCellText(documentRef,hiddenOnlyCell,11);
+  assert.equal(hiddenOnly.hasVisibleText,false);
+  assert.equal(hiddenOnly.textLength,0);
+  assert.deepEqual(hiddenOnly.overflowAxes,[]);
+});
+
 test("blank-table audit pinpoints an overflowing heading and the exact data row and column",()=>{
  const result=audit([page(1,[],{
   blocks:[{

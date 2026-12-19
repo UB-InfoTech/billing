@@ -3140,11 +3140,11 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     const clippedIndicCellMeasurements=await page.evaluate(async()=>{
       const {measureRenderedInvoiceTableCellText}=await import("/src/utils/invoiceRenderedPrintCheck.js");
       const host=document.createElement("div");
-      host.style.cssText="position:fixed;left:2px;top:2px;width:76px;height:34px;z-index:999999;background:#fff";
+      host.style.cssText="position:fixed;left:2px;top:2px;width:112px;height:34px;z-index:999999;background:#fff";
       const table=document.createElement("table");
-      table.style.cssText="table-layout:fixed;width:72px;border-collapse:collapse";
+      table.style.cssText="table-layout:fixed;width:108px;border-collapse:collapse";
       const colgroup=document.createElement("colgroup");
-      for(let index=0;index<2;index+=1){
+      for(let index=0;index<3;index+=1){
         const col=document.createElement("col");
         col.style.width="36px";
         colgroup.appendChild(col);
@@ -3153,7 +3153,8 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       const row=document.createElement("tr");
       const samples=[
         {language:"gu",text:"ગુજરાતી લંબાણવાળું ઉદાહરણ લખાણ",font:"'Noto Sans Gujarati',sans-serif"},
-        {language:"hi",text:"हिन्दी में बहुत लंबा उदाहरण पाठ",font:"'Noto Sans Devanagari',sans-serif"}
+        {language:"hi",text:"हिन्दी में बहुत लंबा उदाहरण पाठ",font:"'Noto Sans Devanagari',sans-serif"},
+        {language:"or",text:"ଓଡ଼ିଆରେ ଦୀର୍ଘ ଉଦାହରଣ ଲେଖା",font:"'Noto Sans Oriya','Nirmala UI','Kalinga',sans-serif"}
       ];
       const cells=samples.map(sample=>{
         const cell=document.createElement("td");
@@ -3162,7 +3163,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         text.className="design-cell-text";
         text.style.cssText="display:block;width:28px;max-width:28px;height:10px;overflow:hidden;white-space:nowrap;line-height:10px;font-size:8px";
         const script=document.createElement("span");
-        script.className=sample.language==="gu"?"invoice-script-gu":"invoice-script-hi";
+        script.className=sample.language==="gu"?"invoice-script-gu":sample.language==="or"?"invoice-script-or":"invoice-script-hi";
         script.setAttribute("lang",sample.language);
         script.style.fontFamily=sample.font;
         script.textContent=sample.text;
@@ -3189,7 +3190,8 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       const verticalRow=document.createElement("tr");
       const verticalSamples=[
         {language:"gu",text:"ગુજરાતી લખાણની ઘણી બધી પંક્તિઓ અહીં ચકાસો",font:"'Noto Sans Gujarati',sans-serif"},
-        {language:"hi",text:"हिन्दी पाठ की कई पंक्तियों को यहाँ जाँचें",font:"'Noto Sans Devanagari',sans-serif"}
+        {language:"hi",text:"हिन्दी पाठ की कई पंक्तियों को यहाँ जाँचें",font:"'Noto Sans Devanagari',sans-serif"},
+        {language:"or",text:"ଓଡ଼ିଆ ଲେଖାର ଅନେକ ପଙ୍କ୍ତି ଏଠାରେ ଯାଞ୍ଚ କରନ୍ତୁ",font:"'Noto Sans Oriya','Nirmala UI','Kalinga',sans-serif"}
       ];
       const verticalCells=verticalSamples.map(sample=>{
         const cell=document.createElement("td");
@@ -3198,7 +3200,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         text.className="design-cell-text";
         text.style.cssText="display:block;width:28px;max-width:28px;height:10px;max-height:10px;overflow:hidden;overflow-wrap:anywhere;white-space:normal;line-height:10px;font-size:8px";
         const script=document.createElement("span");
-        script.className=sample.language==="gu"?"invoice-script-gu":"invoice-script-hi";
+        script.className=sample.language==="gu"?"invoice-script-gu":sample.language==="or"?"invoice-script-or":"invoice-script-hi";
         script.setAttribute("lang",sample.language);
         script.style.fontFamily=sample.font;
         script.textContent=sample.text;
@@ -3212,19 +3214,19 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       host.remove();
       return {horizontal:horizontalMeasured,vertical:verticalMeasured};
     });
-    assert.deepEqual(clippedIndicCellMeasurements.horizontal.map(cell=>cell.language),["gu","hi"]);
+    assert.deepEqual(clippedIndicCellMeasurements.horizontal.map(cell=>cell.language),["gu","hi","or"]);
     assert.ok(clippedIndicCellMeasurements.horizontal.every(cell=>cell.actualLines===1&&cell.lineCountSource==="range"),
       "clipped Indic text must retain its true one-line measurement when nowrap is applied");
     assert.ok(clippedIndicCellMeasurements.horizontal.every(cell=>cell.overflowAxes.includes("width")),
-      "the live cell audit must detect horizontally clipped Gujarati and Devanagari text");
+      "the live cell audit must detect horizontally clipped Gujarati, Devanagari and Odia text");
     assert.ok(clippedIndicCellMeasurements.horizontal.every(cell=>cell.rangeOverflowAxes.includes("width")),
-      "Range geometry must independently confirm both horizontal clipping cases");
+      "Range geometry must independently confirm all three horizontal clipping cases");
     assert.ok(clippedIndicCellMeasurements.vertical.every(cell=>cell.actualLines>=2&&cell.lineCountSource==="range"),
       "wrapped Indic text must report all actual visual lines even when its cell clips them");
     assert.ok(clippedIndicCellMeasurements.vertical.every(cell=>cell.overflowAxes.includes("height")),
-      "the live cell audit must detect vertically clipped Gujarati and Devanagari text");
+      "the live cell audit must detect vertically clipped Gujarati, Devanagari and Odia text");
     assert.ok(clippedIndicCellMeasurements.vertical.every(cell=>cell.rangeOverflowAxes.includes("height")),
-      "Range geometry must independently confirm both vertical clipping cases");
+      "Range geometry must independently confirm all three vertical clipping cases");
     const renderedSourceText=await page.locator(".design-items").innerText();
     const normalizeExtractedText=value=>String(value||"").normalize("NFC")
       .replaceAll(" ","").replaceAll("\n","").replaceAll("\r","").replaceAll("\t","")

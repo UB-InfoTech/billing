@@ -1540,11 +1540,14 @@ function getInvoiceTablePrintProfile(block,pageWidth){
   const headers=Array.isArray(block?.headerCells)?block.headerCells:[];
   const visibleHeaders=headers.filter(cell=>cell?.fontUsageVisible!==false);
   const rows=(Array.isArray(block?.rows)?block.rows:[]).filter(row=>row?.visible!==false);
-  const cells=rows.flatMap(row=>Array.isArray(row?.cells)?row.cells:[]);
+  const cells=rows.flatMap(row=>Array.isArray(row?.cells)?row.cells:[])
+    .filter(cell=>cell?.fontUsageVisible!==false&&cell?.hasContent!==false);
   // Auto-fitted long rows may legitimately use smaller text or tighter padding.
   // Compare the stable rows when checking the template's normal body style.
+  // Cells without printed text do not contribute to typography or spacing.
   const stableCells=rows.filter(row=>row?.autoFitted!==true)
-    .flatMap(row=>Array.isArray(row?.cells)?row.cells:[]);
+    .flatMap(row=>Array.isArray(row?.cells)?row.cells:[])
+    .filter(cell=>cell?.fontUsageVisible!==false&&cell?.hasContent!==false);
   const headerWidths=headers.map(cell=>Number(cell?.widthPx)||0);
   const totalHeaderWidth=headerWidths.reduce((sum,width)=>sum+width,0);
   const columnWidthRatios=totalHeaderWidth>0&&headerWidths.length===headers.length&&headerWidths.every(width=>width>0)
@@ -1761,7 +1764,8 @@ function auditInvoiceTableFormatting(table,pageNumber,warnings){
   const rows=(Array.isArray(table?.rows)?table.rows:[]).filter(row=>row?.visible!==false);
   const columns=new Map();
   rows.forEach((row,rowIndex)=>{
-    const cells=Array.isArray(row?.cells)?row.cells:[];
+    const cells=(Array.isArray(row?.cells)?row.cells:[])
+      .filter(cell=>cell?.fontUsageVisible!==false&&cell?.hasContent!==false);
     const populated=cells.filter(cell=>cell?.hasContent&&Number(cell.fontSizePx)>0);
     const rowFontSizes=populated.map(cell=>Number(cell.fontSizePx));
     const itemNumber=Number(row.itemNumber)||rowIndex+1;

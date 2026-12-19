@@ -919,6 +919,69 @@ test("blank-table overflow can build and apply a safe width preview without over
  },issue),null,"duplicate column IDs cannot receive an ambiguous repair");
 });
 
+
+test("hidden item-table cells do not skew row formatting or continuation-page typography",()=>{
+  const styleCell=(overrides={})=>({
+    fontUsageVisible:true,hasContent:true,fontSizePx:10,fontFamily:"Arial",
+    fontWeight:"400",lineHeightPx:12,verticalAlign:"middle",textAlign:"left",
+    paddingTopPx:2,paddingRightPx:2,paddingBottomPx:2,paddingLeftPx:2,
+    ...overrides
+  });
+  const heading={
+    columnIndex:0,label:"Description",fontUsageVisible:true,fontSizePx:10,
+    fontFamily:"Arial",fontWeight:"700",textAlign:"left",verticalAlign:"middle",
+    letterSpacing:"normal",textTransform:"none",lineHeightPx:12,
+    paddingTopPx:2,paddingRightPx:2,paddingBottomPx:2,paddingLeftPx:2,
+    widthPx:350,estimatedLines:1,actualLines:1
+  };
+  const visibleCell=styleCell({
+    columnIndex:0,columnKey:"description",columnLabel:"Description"
+  });
+  const hiddenCell=styleCell({
+    columnIndex:1,columnKey:"hsnCode",columnLabel:"HSN",
+    fontUsageVisible:false,hasContent:false,fontSizePx:28,
+    fontFamily:"Hidden HSN Font",fontWeight:"700",lineHeightPx:30,
+    verticalAlign:"top",textAlign:"left",
+    paddingTopPx:20,paddingRightPx:24,paddingBottomPx:20,paddingLeftPx:24
+  });
+  const makeTable=(pageNumber,cells)=>({
+    id:"items",type:"items_table",label:"Items",
+    visible:true,headerPresent:true,headerVisible:true,
+    headerDisplay:"table-header-group",
+    tableBounds:{left:20,top:80,right:420,bottom:240,width:400,height:160},
+    headerCells:[{...heading}],
+    headerLabels:["description"],
+    rows:[{
+      itemNumber:pageNumber,label:"Item "+pageNumber,
+      height:24,visible:true,geometryAvailable:true,
+      renderedFragmentCount:1,cellOverflowAxes:[],
+      autoFitted:false,cells
+    }]
+  });
+  const result=audit([
+    page(1,[1],{
+      width:794,height:1123,itemCount:1,firstItemNumber:1,lastItemNumber:1,
+      blocks:[makeTable(1,[{...visibleCell}])]
+    }),
+    page(2,[2],{
+      width:794,height:1123,itemCount:1,firstItemNumber:2,lastItemNumber:2,
+      blocks:[makeTable(2,[{...visibleCell},{...hiddenCell}])]
+    })
+  ]);
+
+  assert.equal(warning(result,"table-cell-spacing-inconsistent-2-items-2"),undefined,
+    "padding from a hidden HSN cell must not create a visible row-spacing warning");
+  assert.equal(warning(result,"table-cell-vertical-alignment-2-items-2"),undefined,
+    "vertical alignment from a hidden cell must not create a visible text-alignment warning");
+  assert.equal(warning(result,"table-column-alignment-expected-2-items-hsnCode"),undefined,
+    "alignment of a hidden value must not trigger a column recommendation");
+  assert.equal(warning(result,"table-row-font-inconsistent-2-items-2"),undefined);
+  assert.equal(warning(result,"continuation-table-typography-mismatch-2-items"),undefined,
+    "a font used only by a hidden cell must not change the continuation-page typography profile");
+  assert.equal(warning(result,"continuation-table-spacing-mismatch-2-items"),undefined,
+    "spacing from a hidden cell must not skew the continuation-page spacing profile");
+});
+
 test("item-table headings and data cells identify their exact overflowing columns and support safe fixes",async()=>{
  const result=audit([page(1,[1],{
   blocks:[{

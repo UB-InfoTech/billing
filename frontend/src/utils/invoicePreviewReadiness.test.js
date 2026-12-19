@@ -19,6 +19,50 @@ test("preview readiness waits for fonts and decoded images and eagerly loads laz
   assert.equal(result.fontsPending, false);
 });
 
+test("hidden invoice images do not delay preview readiness or get forced eager", async () => {
+  const styles = new Map();
+  const decoded = [];
+  const makeImage = (name, parentElement, loading = "lazy") => ({
+    name,
+    parentElement,
+    loading,
+    getAttribute: () => null,
+    decode: async () => { decoded.push(name); }
+  });
+  const hiddenParent = {};
+  const transparentParent = {};
+  const visibleParent = {};
+  styles.set(hiddenParent, { display: "none", visibility: "visible", opacity: "1" });
+  styles.set(transparentParent, { display: "block", visibility: "visible", opacity: "0" });
+  styles.set(visibleParent, { display: "block", visibility: "visible", opacity: "1" });
+
+  const visibleImage = makeImage("visible", visibleParent);
+  const hiddenImage = makeImage("hidden", hiddenParent);
+  const transparentImage = makeImage("transparent", transparentParent);
+  const documentRef = {
+    images: [visibleImage, hiddenImage, transparentImage],
+    defaultView: {
+      getComputedStyle: element => styles.get(element) || {
+        display: "block", visibility: "visible", opacity: "1"
+      }
+    }
+  };
+
+  const result = await waitForInvoicePreviewAssets(documentRef, {
+    timeoutMs: 50
+  });
+
+  assert.equal(result.timedOut, false);
+  assert.equal(result.imageCount, 3);
+  assert.equal(result.visibleImageCount, 1);
+  assert.equal(result.skippedImageCount, 2);
+  assert.equal(result.pendingImageCount, 0);
+  assert.equal(visibleImage.loading, "eager");
+  assert.equal(hiddenImage.loading, "lazy");
+  assert.equal(transparentImage.loading, "lazy");
+  assert.deepEqual(decoded, ["visible"]);
+});
+
 test("a stalled font and image decode time out instead of freezing the print audit", async () => {
   const never = new Promise(() => {});
   const result = await waitForInvoicePreviewAssets({
@@ -47,7 +91,15 @@ test("failed image and font resources settle without rejecting preview readiness
 test("preview readiness accepts documents without image or font APIs", async () => {
   assert.deepEqual(
     await waitForInvoicePreviewAssets({}, { timeoutMs: 50 }),
-    { timedOut: false, timeoutMs: 50, imageCount: 0, pendingImageCount: 0, fontsPending: false }
+    {
+      timedOut: false,
+      timeoutMs: 50,
+      imageCount: 0,
+      visibleImageCount: 0,
+      skippedImageCount: 0,
+      pendingImageCount: 0,
+      fontsPending: false
+    }
   );
 });
 

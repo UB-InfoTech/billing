@@ -132,7 +132,7 @@ function readAllPdfBoxes(pdfBuffer,boxName){
   const source=pdfBuffer.toString("latin1");
   const pattern=new RegExp("\\/"+boxName+"\\s*\\[([^\\]]+)\\]","gu");
   return Array.from(source.matchAll(pattern)).map(match=>{
-    const values=match[1].trim().split(/\\s+/u).map(Number);
+    const values=match[1].trim().split(/\s+/u).map(Number);
     if(values.length!==4||values.some(value=>!Number.isFinite(value)))return null;
     return {
       left:values[0],

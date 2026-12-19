@@ -15,6 +15,51 @@ const page=(pageNumber,itemNumbers,metadata={})=>({
 const audit=pages=>analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
 const warning=(result,id)=>result.warnings.find(item=>item.id===id);
 
+
+test("badge-numbered continuation pages still require a visible continued item heading",()=>{
+  const pages=[
+    page(1,[1],{
+      width:794,height:1123,
+      pageNumberLabel:{
+        measured:true,source:"badge",visible:true,
+        text:"Page 1 of 2",pageNumber:1,totalPages:2
+      },
+      continuationCaption:{
+        measured:true,exists:true,visible:true,
+        text:"ITEM DETAILS",containsContinuation:false
+      }
+    }),
+    page(2,[2],{
+      width:794,height:1123,
+      isContinuation:true,
+      pageNumberLabel:{
+        measured:true,source:"badge",visible:true,
+        text:"Page 2 of 2",pageNumber:2,totalPages:2
+      },
+      continuationCaption:{
+        measured:true,exists:true,visible:true,
+        text:"ITEM DETAILS",containsContinuation:false
+      }
+    })
+  ];
+  const result=audit(pages);
+  const issue=warning(result,"continuation-caption-missing-2");
+  assert.ok(issue,
+    "a page-number badge must not disable the independent continuation-heading audit");
+  assert.equal(result.pageLayouts[1].continuationCaptionChecked,true);
+  assert.equal(result.pageLayouts[1].continuationCaptionCorrect,false);
+
+  const correctlyLabelled=audit(pages.map((item,index)=>index===1?{
+    ...item,
+    continuationCaption:{
+      measured:true,exists:true,visible:true,
+      text:"ITEM DETAILS · CONTINUED",containsContinuation:true
+    }
+  }:item));
+  assert.equal(warning(correctlyLabelled,"continuation-caption-missing-2"),undefined);
+  assert.equal(correctlyLabelled.pageLayouts[1].continuationCaptionCorrect,true);
+});
+
 test("item rows without an explicit page keep-together rule are warned before printing",()=>{
  const result=audit([page(1,[1],{width:794,height:1123})]);
  const issue=warning(result,"item-row-break-1-items-1-1");

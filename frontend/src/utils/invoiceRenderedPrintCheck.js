@@ -2308,7 +2308,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       }
 
       const caption=page?.continuationCaption||{};
-      if(page?.isContinuation===true&&label.source==="caption"&&caption.measured===true&&
+      if(page?.isContinuation===true&&caption.measured===true&&
         (caption.visible!==true||caption.containsContinuation!==true)){
         addWarning(warnings,{
           id:"continuation-caption-missing-"+pageNumber,
@@ -3428,7 +3428,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       !warnings.some(issue=>Number(issue?.pageNumber)===pageNumber&&
         String(issue?.id||"").startsWith("page-number-badge-"));
     const continuationCaption=page.continuationCaption||{};
-    const continuationCaptionChecked=page.isContinuation===true&&pageNumberLabel.source==="caption"&&
+    const continuationCaptionChecked=page.isContinuation===true&&
       continuationCaption.measured===true;
     const continuationCaptionCorrect=continuationCaptionChecked&&continuationCaption.visible===true&&
       continuationCaption.containsContinuation===true;

@@ -146,19 +146,40 @@ function parsePageCounterLabel(value){
  };
 }
 
+function readVisibleElementText(documentRef,element){
+ if(!element)return "";
+ let range=null;
+ try{
+  range=documentRef?.createRange?.();
+  if(range?.selectNodeContents&&range?.getClientRects){
+   const measured=collectVisibleRenderedText(documentRef,element,range);
+   return String(measured?.visibleText||"");
+  }
+  const hiddenText=Array.from(element?.querySelectorAll?.("*")||[]).some(node=>
+   String(node?.textContent||"").trim()&&!isElementStyledVisible(documentRef,node)
+  );
+  return !hiddenText&&isElementStyledVisible(documentRef,element)
+   ?String(element?.textContent||""):"";
+ }catch{
+  return "";
+ }finally{
+  try{range?.detach?.();}catch(error){void error;}
+ }
+}
+
 function measurePageIndicators(documentRef,sheet,sheetRect){
  const measured=typeof sheet?.querySelector==="function";
  const captionMeta=sheet?.querySelector?.(".design-item-caption-meta")||null;
  const pageBadge=sheet?.querySelector?.(".design-page-number")||null;
  const labelElement=captionMeta||pageBadge;
  const labelBounds=getRect(labelElement,sheetRect);
- const labelText=String(labelElement?.textContent||"").replace(/\s+/gu," ").trim();
+ const labelText=readVisibleElementText(documentRef,labelElement).replace(/\s+/gu," ").trim();
  const counter=parsePageCounterLabel(labelText);
  const labelVisible=Boolean(labelElement&&labelBounds&&labelBounds.width>0&&labelBounds.height>0&&
   isElementVisiblyRendered(documentRef,labelElement));
  const continuationTitle=sheet?.querySelector?.(".design-item-caption-title")||null;
  const continuationBounds=getRect(continuationTitle,sheetRect);
- const continuationText=String(continuationTitle?.textContent||"").replace(/\s+/gu," ").trim();
+ const continuationText=readVisibleElementText(documentRef,continuationTitle).replace(/\s+/gu," ").trim();
  const continuationVisible=Boolean(continuationTitle&&continuationBounds&&continuationBounds.width>0&&continuationBounds.height>0&&
   isElementVisiblyRendered(documentRef,continuationTitle));
  return {

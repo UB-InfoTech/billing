@@ -17,6 +17,108 @@ const warning=(result,id)=>result.warnings.find(item=>item.id===id);
 
 
 
+
+test("page counters and continued headings use only visible child text runs",()=>{
+  const rect=(left,top,width,height)=>({
+    left,top,right:left+width,bottom:top+height,width,height
+  });
+  const styles=new Map();
+  const rangeRects=new Map();
+  const makeText=(text,parent)=>{
+    const node={nodeType:3,textContent:text,parentElement:parent,parentNode:parent};
+    rangeRects.set(node,[]);
+    return node;
+  };
+  const makeSpan=(text,parent,visibility)=>{
+    const span={nodeType:1,textContent:text,childNodes:[],parentElement:parent,
+      classList:{contains:()=>false}};
+    const textNode=makeText(text,span);
+    span.childNodes=[textNode];
+    styles.set(span,{display:"inline",visibility,opacity:"1"});
+    return span;
+  };
+  const makeSheet=pageNumber=>{
+    const sheet={
+      parentElement:null,
+      clientWidth:794,clientHeight:1123,
+      classList:{contains:name=>name==="design-sheet"||(name==="is-last-page"&&pageNumber===2)},
+      getBoundingClientRect:()=>rect(0,0,794,1123),
+      getAttribute:name=>({
+        "data-page-number":String(pageNumber),
+        "data-page-total-pages":"2",
+        "data-page-continuation":pageNumber===2?"true":"false"
+      }[name]??null),
+      querySelector:selector=>{
+        if(selector===".design-content-area")return null;
+        if(selector===".design-item-caption-meta")return label;
+        if(selector===".design-page-number")return null;
+        if(selector===".design-item-caption-title")return title;
+        return null;
+      },
+      querySelectorAll:()=>[]
+    };
+    const label={
+      nodeType:1,parentElement:sheet,
+      getBoundingClientRect:()=>rect(30,30,120,18),
+      childNodes:[],textContent:""
+    };
+    const title={
+      nodeType:1,parentElement:sheet,
+      getBoundingClientRect:()=>rect(30,55,300,20),
+      childNodes:[],textContent:""
+    };
+    const labelVisible=makeText("Page "+pageNumber+" of 2",label);
+    const titleVisible=makeText("ITEM DETAILS",title);
+    label.childNodes=[labelVisible];
+    title.childNodes=[titleVisible];
+    label.textContent=labelVisible.textContent;
+    title.textContent=titleVisible.textContent;
+    if(pageNumber===2){
+      const hiddenCounter=makeSpan(" Page 1 of 2",label,"hidden");
+      const hiddenContinued=makeSpan(" · CONTINUED",title,"hidden");
+      label.childNodes.push(hiddenCounter);
+      title.childNodes.push(hiddenContinued);
+      label.textContent+=hiddenCounter.textContent;
+      title.textContent+=hiddenContinued.textContent;
+    }
+    styles.set(sheet,{display:"block",visibility:"visible",opacity:"1"});
+    styles.set(label,{display:"block",visibility:"visible",opacity:"1"});
+    styles.set(title,{display:"block",visibility:"visible",opacity:"1"});
+    return sheet;
+  };
+  const first=makeSheet(1);
+  const second=makeSheet(2);
+  const documentRef={
+    styleSheets:[],
+    fonts:{status:"loaded"},
+    querySelectorAll:selector=>selector===".design-sheet"?[first,second]:[],
+    defaultView:{getComputedStyle:element=>styles.get(element)||{
+      display:"block",visibility:"visible",opacity:"1",contentVisibility:"visible",
+      overflow:"visible",overflowX:"visible",overflowY:"visible",contain:"none"
+    }},
+    createRange:()=>{
+      let selected=null;
+      return {
+        selectNodeContents:node=>{selected=node;},
+        getClientRects:()=>rangeRects.get(selected)||[],
+        detach:()=>{}
+      };
+    }
+  };
+
+  const measured=measureRenderedInvoiceDocument(documentRef);
+  assert.equal(measured.pages[1].pageNumberLabel.text,"Page 2 of 2",
+    "hidden alternate numbering text must not affect page-counter parsing");
+  assert.equal(measured.pages[1].pageNumberLabel.pageNumber,2);
+  assert.equal(measured.pages[1].continuationCaption.text,"ITEM DETAILS",
+    "hidden continuation fallback text must not make a missing heading appear present");
+  assert.equal(measured.pages[1].continuationCaption.containsContinuation,false);
+  const result=analyzeRenderedInvoiceMetrics(measured,{pageSize:"A4",orientation:"portrait"});
+  assert.ok(warning(result,"continuation-caption-missing-2"));
+  assert.equal(warning(result,"page-number-label-mismatch-2"),undefined,
+    "the actual visible page counter remains correct");
+});
+
 test("page numbers and continuation headings inside transparent ancestors are not considered visible",()=>{
   const rect=(left,top,width,height)=>({
     left,top,right:left+width,bottom:top+height,width,height

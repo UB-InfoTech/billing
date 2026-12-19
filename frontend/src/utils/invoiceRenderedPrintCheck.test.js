@@ -2284,6 +2284,7 @@ test("font-load audit prefers the block that actually uses a failed Indic font o
 test("hidden alternate text is excluded from nested print truncation warnings",()=>{
   const rect=(left,top,right,bottom)=>({left,top,right,bottom,width:right-left,height:bottom-top});
   const makeText=(name)=>({
+    nodeType:1,
     textContent:name+" GST registration value",
     scrollWidth:180,clientWidth:82,scrollHeight:72,clientHeight:30,
     tagName:"SPAN",
@@ -2293,6 +2294,19 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
   const hiddenText=makeText("hidden-alternate");
   const transparentText=makeText("transparent-alternate");
   const visibleText=makeText("visible-value");
+  const textWrapper={
+    nodeType:1,
+    textContent:hiddenText.textContent+transparentText.textContent+visibleText.textContent,
+    childNodes:[hiddenText,transparentText,visibleText],
+    scrollWidth:280,clientWidth:100,scrollHeight:72,clientHeight:30,
+    clientLeft:0,clientTop:0,
+    tagName:"SPAN",
+    getBoundingClientRect:()=>rect(20,20,120,50),
+    getAttribute:key=>key==="class"?"design-cell-text":null
+  };
+  hiddenText.parentElement=textWrapper;
+  transparentText.parentElement=textWrapper;
+  visibleText.parentElement=textWrapper;
   const block={
     parentElement:null,
     textContent:"GST registration",
@@ -2305,7 +2319,7 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
       "data-block-label":"GST registration"
     }[key]||null),
     querySelector:()=>null,
-    querySelectorAll:selector=>selector==="*"?[hiddenText,transparentText,visibleText]:[]
+    querySelectorAll:selector=>selector==="*"?[textWrapper,hiddenText,transparentText,visibleText]:[]
   };
   const sheet={
     parentElement:null,
@@ -2318,9 +2332,15 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
   };
   block.parentElement=sheet;
   const styles=new Map([
+    [textWrapper,{display:"block",visibility:"visible",opacity:"1",overflowX:"hidden",overflowY:"hidden"}],
     [hiddenText,{display:"block",visibility:"hidden",opacity:"1",overflowX:"auto",overflowY:"scroll"}],
     [transparentText,{display:"block",visibility:"visible",opacity:"0",overflowX:"hidden",overflowY:"hidden"}],
     [visibleText,{display:"block",visibility:"visible",opacity:"1",overflowX:"auto",overflowY:"scroll"}]
+  ]);
+  const rangeRects=new Map([
+    [visibleText,[rect(20,20,82,32)]],
+    [hiddenText,[rect(120,20,260,32)]],
+    [transparentText,[rect(130,20,270,32)]]
   ]);
   const documentRef={
     documentElement:{},styleSheets:[],
@@ -2330,6 +2350,14 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
         display:"block",visibility:"visible",opacity:"1",
         overflowX:"visible",overflowY:"visible",contentVisibility:"visible"
       }
+    },
+    createRange:()=>{
+      let selected=null;
+      return {
+        selectNodeContents:node=>{selected=node;},
+        getClientRects:()=>rangeRects.get(selected)||[],
+        detach:()=>{}
+      };
     }
   };
 
@@ -2337,6 +2365,8 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
   const nested=measurements.pages[0].blocks[0].clippedTextElements;
   assert.deepEqual(nested.map(item=>item.className),["visible-value"],
     "visibility:hidden and zero-opacity text must not be reported as truncated printed content");
+  assert.equal(nested[0].measurementSource,"scroll-dimensions",
+    "ordinary visible cells retain the existing scroll-dimension clipping audit");
   const result=analyzeRenderedInvoiceMetrics(measurements,{pageSize:"A4",orientation:"portrait"});
   const issue=result.warnings.find(item=>item.id.startsWith("truncated-text-1-gst-"));
   assert.equal(issue?.severity,"error",

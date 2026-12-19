@@ -823,15 +823,54 @@ function measureClippedTextElements(documentRef,block){
     const lineClamp=Number.parseInt(
       style.webkitLineClamp||style.WebkitLineClamp||style.lineClamp||"0",10
     )||0;
-    const scrollWidth=Number(element.scrollWidth)||0;
-    const clientWidth=Number(element.clientWidth)||0;
-    const scrollHeight=Number(element.scrollHeight)||0;
-    const clientHeight=Number(element.clientHeight)||0;
     const hidesWidth=textOverflow==="ellipsis"||["hidden","clip","scroll","auto"].includes(overflowX);
     const hidesHeight=lineClamp>0||["hidden","clip","scroll","auto"].includes(overflowY);
+    const hiddenTextDescendants=Array.from(element?.querySelectorAll?.("*")||[]).filter(node=>
+      String(node?.textContent||"").trim()&&!isElementStyledVisible(documentRef,node)
+    );
+    const hasHiddenText=hiddenTextDescendants.length>0;
+    const scrollWidth=Math.max(0,Number(element.scrollWidth)||0);
+    const clientWidth=Math.max(0,Number(element.clientWidth)||0);
+    const scrollHeight=Math.max(0,Number(element.scrollHeight)||0);
+    const clientHeight=Math.max(0,Number(element.clientHeight)||0);
     const axes=[];
-    if(hidesWidth&&scrollWidth>clientWidth+RECT_TOLERANCE_PX)axes.push("width");
-    if(hidesHeight&&scrollHeight>clientHeight+RECT_TOLERANCE_PX)axes.push("height");
+    let textLength=String(element.textContent||"").trim().length;
+    if(hasHiddenText){
+      // A parent's scroll dimensions include visibility:hidden and transparent
+      // fallback runs. Measure only the text that is actually painted instead.
+      let range=null;
+      try{
+        range=documentRef?.createRange?.();
+        if(!range?.selectNodeContents||!range?.getClientRects||!rect)return [];
+        const visibleText=collectVisibleRenderedText(documentRef,element,range);
+        textLength=String(visibleText?.visibleText||"").trim().length;
+        const clientLeft=Number(element.clientLeft)||0;
+        const clientTop=Number(element.clientTop)||0;
+        const measuredClientWidth=clientWidth||Math.max(0,Number(rect.width)||0);
+        const measuredClientHeight=clientHeight||Math.max(0,Number(rect.height)||0);
+        const contentRect={
+          left:Number(rect.left)+clientLeft,
+          top:Number(rect.top)+clientTop,
+          right:Number(rect.left)+clientLeft+measuredClientWidth,
+          bottom:Number(rect.top)+clientTop+measuredClientHeight
+        };
+        const geometry=measureRenderedTextBoundsFromRects(
+          Array.isArray(visibleText?.fragments)?visibleText.fragments:[],
+          contentRect,
+          RECT_TOLERANCE_PX
+        );
+        const rangeAxes=geometry?.overflowAxes||[];
+        if(hidesWidth&&rangeAxes.includes("width"))axes.push("width");
+        if(hidesHeight&&rangeAxes.includes("height"))axes.push("height");
+      }catch{
+        return [];
+      }finally{
+        try{range?.detach?.();}catch(error){void error;}
+      }
+    }else{
+      if(hidesWidth&&scrollWidth>clientWidth+RECT_TOLERANCE_PX)axes.push("width");
+      if(hidesHeight&&scrollHeight>clientHeight+RECT_TOLERANCE_PX)axes.push("height");
+    }
     if(!axes.length)return [];
 
     return [{
@@ -839,14 +878,16 @@ function measureClippedTextElements(documentRef,block){
       tagName:String(element.tagName||"").toLowerCase(),
       className:String(element.getAttribute?.("class")||"").trim(),
       axes,
-      textLength:String(element.textContent||"").trim().length,
-      scrollWidth,
+      textLength,
+      scrollWidth:hasHiddenText?null:scrollWidth,
       clientWidth,
-      scrollHeight,
-      clientHeight
+      scrollHeight:hasHiddenText?null:scrollHeight,
+      clientHeight,
+      measurementSource:hasHiddenText?"visible-text-ranges":"scroll-dimensions"
     }];
   });
 }
+
 
 export function measureRenderedInvoiceDocument(documentRef){
   if(!documentRef?.querySelectorAll)return {pages:[]};

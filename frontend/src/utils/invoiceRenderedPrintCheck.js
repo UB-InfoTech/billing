@@ -273,6 +273,38 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
   };
 }
 
+function inspectPdfBackgroundFrameDocument(frameDocument){
+  const contentType=String(frameDocument?.contentType||"").trim().toLowerCase();
+  const title=String(frameDocument?.title||"").replace(/\\s+/gu," ").trim();
+  const body=frameDocument?.body;
+  const bodyText=String(body?.textContent||"").replace(/\\s+/gu," ").trim();
+  const bodyMarkup=String(body?.innerHTML||"").trim();
+  let pdfViewerDetected=contentType==="application/pdf";
+  try{
+    pdfViewerDetected=pdfViewerDetected||Boolean(frameDocument?.querySelector?.(
+      "#viewerContainer,#viewer,.pdfViewer,embed[type='application/pdf'],object[type='application/pdf']"
+    ));
+  }catch{
+    // Keep the document unverified when its viewer surface cannot be inspected.
+  }
+  if(!pdfViewerDetected){
+    pdfViewerDetected=/\\b(?:id|class)\\s*=\\s*["'][^"']*(?:viewerContainer|pdfViewer|pdfjs-viewer)[^"']*["']/iu.test(bodyMarkup);
+  }
+  const diagnosticText=[title,bodyText].filter(Boolean).join(" ");
+  const looksLikeError=/\\b(?:404(?:\\s+not\\s+found)?|page not found|file not found|access denied|forbidden|failed to load (?:the )?(?:pdf|document)|unable to (?:load|open) (?:the )?(?:pdf|document)|could not load (?:the )?(?:pdf|document)|invalid pdf|unsupported pdf|network error|internal server error|bad gateway|service unavailable)\\b/iu.test(diagnosticText);
+  const emptyDocument=!bodyText&&!bodyMarkup&&!pdfViewerDetected;
+  const htmlDocument=/^(?:text\\/html|application\\/xhtml\\+xml)(?:\\s*;|$)/iu.test(contentType);
+  const rejected=htmlDocument&&(looksLikeError||emptyDocument);
+  return {
+    contentType:contentType||null,
+    title:title||null,
+    pdfViewerDetected,
+    looksLikeError,
+    emptyDocument,
+    rejected
+  };
+}
+
 function measureBackgroundFrame(frame,documentRef){
   const source=String(frame?.getAttribute?.("src")||frame?.src||"").trim();
   const rect=frame?.getBoundingClientRect?.();
@@ -280,25 +312,38 @@ function measureBackgroundFrame(frame,documentRef){
   const rendered=isElementVisiblyRendered(documentRef,frame,hasMeasuredRect?rect:null);
   let documentAccessible=false;
   let readyState=null;
+  let documentInspection={
+    contentType:null,title:null,pdfViewerDetected:false,
+    looksLikeError:false,emptyDocument:false,rejected:false
+  };
   try{
     const frameDocument=frame?.contentDocument;
     documentAccessible=Boolean(frameDocument);
     readyState=String(frameDocument?.readyState||"").toLowerCase()||null;
+    if(documentAccessible)documentInspection=inspectPdfBackgroundFrameDocument(frameDocument);
   }catch{
     documentAccessible=false;
   }
   const sourceMissing=!source||source==="about:blank";
+  const incomplete=documentAccessible&&readyState!==null&&readyState!=="complete";
+  const documentRejected=documentAccessible&&!incomplete&&documentInspection.rejected;
   return {
     source,
     required:frame?.getAttribute?.("data-invoice-background-required")==="true",
     sourceMissing,
     documentAccessible,
     readyState,
+    documentContentType:documentInspection.contentType,
+    documentTitle:documentInspection.title,
+    pdfViewerDetected:documentInspection.pdfViewerDetected,
+    documentLooksLikeError:documentInspection.looksLikeError,
+    documentEmpty:documentInspection.emptyDocument,
+    documentRejected,
     rendered,
     renderedWidthPx:hasMeasuredRect?Number(rect.width):null,
     renderedHeightPx:hasMeasuredRect?Number(rect.height):null,
-    incomplete:documentAccessible&&readyState!==null&&readyState!=="complete",
-    unverified:Boolean(!sourceMissing&&!documentAccessible)
+    incomplete,
+    unverified:Boolean(!sourceMissing&&(!documentAccessible||documentRejected))
   };
 }
 

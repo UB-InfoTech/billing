@@ -125,21 +125,106 @@ function countPdfPages(pdfBuffer){
   return (source.match(/\/Type\s*\/Page\b/g)||[]).length;
 }
 
-function readAllMediaBoxes(pdfBuffer){
+function readAllPdfBoxes(pdfBuffer,boxName){
+  if(!["MediaBox","CropBox"].includes(String(boxName||""))){
+    throw new Error("Unsupported PDF page box: "+boxName);
+  }
   const source=pdfBuffer.toString("latin1");
-  return Array.from(source.matchAll(/\/MediaBox\s*\[([^\]]+)\]/gu)).map(match=>{
-    const values=match[1].trim().split(/\s+/u).map(Number);
+  const pattern=new RegExp("\\/"+boxName+"\\s*\\[([^\\]]+)\\]","gu");
+  return Array.from(source.matchAll(pattern)).map(match=>{
+    const values=match[1].trim().split(/\\s+/u).map(Number);
     if(values.length!==4||values.some(value=>!Number.isFinite(value)))return null;
     return {
+      left:values[0],
+      bottom:values[1],
+      right:values[2],
+      top:values[3],
       widthPt:Math.abs(values[2]-values[0]),
       heightPt:Math.abs(values[3]-values[1])
     };
   }).filter(Boolean);
 }
 
+function readAllMediaBoxes(pdfBuffer){
+  return readAllPdfBoxes(pdfBuffer,"MediaBox");
+}
+
 function readFirstMediaBox(pdfBuffer){
   return readAllMediaBoxes(pdfBuffer)[0]||null;
 }
+
+function assertPdfCropBoxesMatchMediaBoxes(pdfBuffer,pageCount,label="Invoice PDF"){
+  const expectedPages=Math.max(0,Math.floor(Number(pageCount)||0));
+  const mediaBoxes=readAllMediaBoxes(pdfBuffer);
+  assert.ok(mediaBoxes.length===1||mediaBoxes.length===expectedPages,
+    label+" must expose one inherited MediaBox or one MediaBox per physical page");
+  const cropBoxes=readAllPdfBoxes(pdfBuffer,"CropBox");
+  if(!cropBoxes.length){
+    // An omitted CropBox defaults to the MediaBox.
+    return {explicitCropBox:false,pageCount:expectedPages};
+  }
+  assert.ok(cropBoxes.length===1||cropBoxes.length===expectedPages,
+    label+" must expose one inherited CropBox or one CropBox per physical page");
+  for(let index=0;index<expectedPages;index+=1){
+    const media=mediaBoxes.length===1?mediaBoxes[0]:mediaBoxes[index];
+    const crop=cropBoxes.length===1?cropBoxes[0]:cropBoxes[index];
+    assert.ok(media&&crop,
+      label+" page "+(index+1)+" must have measurable MediaBox and CropBox declarations");
+    const coordinates=["left","bottom","right","top"];
+    const mismatches=coordinates.filter(key=>Math.abs(crop[key]-media[key])>0.5);
+    assert.deepEqual(mismatches,[],
+      label+" page "+(index+1)+" CropBox must match its full physical MediaBox; mismatched coordinates: "+
+        JSON.stringify({media,crop,mismatches}));
+  }
+  return {explicitCropBox:true,pageCount:expectedPages};
+}
+
+test("PDF CropBox declarations must preserve every physical invoice page",()=>{
+  const inherited=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 /MediaBox [0 0 595 842] /CropBox [0 0 595 842] >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "3 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "%%EOF"
+  ].join("\\n"),"latin1");
+  assert.deepEqual(assertPdfCropBoxesMatchMediaBoxes(inherited,2,"Inherited box fixture"),{
+    explicitCropBox:true,pageCount:2
+  });
+
+  const perPage=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R /MediaBox [0 0 595 842] /CropBox [0 0 595 842] >> endobj",
+    "3 0 obj << /Type /Page /Parent 1 0 R /MediaBox [0 0 595 842] /CropBox [0 0 595 842] >> endobj",
+    "%%EOF"
+  ].join("\\n"),"latin1");
+  assert.deepEqual(assertPdfCropBoxesMatchMediaBoxes(perPage,2,"Per-page box fixture"),{
+    explicitCropBox:true,pageCount:2
+  });
+
+  const defaultCrop=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 /MediaBox [0 0 595 842] >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "3 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "%%EOF"
+  ].join("\\n"),"latin1");
+  assert.deepEqual(assertPdfCropBoxesMatchMediaBoxes(defaultCrop,2,"Default box fixture"),{
+    explicitCropBox:false,pageCount:2
+  });
+
+  const croppedPage=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 /MediaBox [0 0 595 842] >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R /CropBox [0 0 595 842] >> endobj",
+    "3 0 obj << /Type /Page /Parent 1 0 R /CropBox [0 8 595 834] >> endobj",
+    "%%EOF"
+  ].join("\\n"),"latin1");
+  assert.throws(
+    ()=>assertPdfCropBoxesMatchMediaBoxes(croppedPage,2,"Cropped invoice fixture"),
+    /page 2 CropBox must match its full physical MediaBox/
+  );
+});
 
 function readPngPixel(pngBuffer,x,y){
   const signature=pngBuffer.subarray(0,8).toString("hex");
@@ -1242,6 +1327,7 @@ test("Chromium PDF pagination preserves item sequence, continuation headings and
     assert.ok(mediaBoxes.every(box=>
       Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2
     ),"every physical page box in the multipage invoice PDF should remain A4 portrait");
+    assertPdfCropBoxesMatchMediaBoxes(pdf,pages.length,"36-item multipage invoice PDF");
     await page.close();
   }finally{
     await browser.close();
@@ -1925,6 +2011,7 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
         Math.abs(box.widthPt/72*25.4-expectedWidthMm)<1.3&&
         Math.abs(box.heightPt/72*25.4-expectedHeightMm)<1.3
       ),preset.name+" every multipage PDF MediaBox must retain its configured paper size and orientation");
+      assertPdfCropBoxesMatchMediaBoxes(pdf,pages.length,preset.name+" multipage PDF");
       await page.emulateMedia({media:"screen"});
     }
     await page.close();
@@ -3655,6 +3742,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     assert.ok(mediaBoxes.every(box=>
       Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2
     ),"the legacy invoice PDF must retain A4 portrait dimensions");
+    assertPdfCropBoxesMatchMediaBoxes(pdf,exportedPageCount,"Legacy multipage invoice PDF");
     const currentViewport=page.viewportSize();
     const invoiceDocumentTop=await page.locator(".invoice").evaluate(invoice=>
       invoice.getBoundingClientRect().top+window.scrollY

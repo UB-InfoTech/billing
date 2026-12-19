@@ -184,6 +184,44 @@ function assertPdfCropBoxesMatchMediaBoxes(pdfBuffer,pageCount,label="Invoice PD
   return {explicitCropBox:true,pageCount:expectedPages};
 }
 
+function assertPdfPageTransformsAreIdentity(pdfBuffer,pageCount,label="Invoice PDF"){
+  const expectedPages=Math.max(0,Math.floor(Number(pageCount)||0));
+  const source=pdfBuffer.toString("latin1");
+  const properties=[
+    {name:"Rotate",expected:0},
+    {name:"UserUnit",expected:1}
+  ];
+  const results={};
+  properties.forEach(property=>{
+    const referencePattern=new RegExp("\\/"+property.name+"\\s+\\d+\\s+\\d+\\s+R");
+    if(referencePattern.test(source)){
+      throw new Error(label+" has an indirect /"+property.name+" value that cannot be verified safely");
+    }
+    const declarationPattern=new RegExp(
+      "\\/"+property.name+"\\s+([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(?=\\s|/|>>|$)",
+      "gu"
+    );
+    const values=Array.from(source.matchAll(declarationPattern)).map(match=>Number(match[1]));
+    const propertyOccurrences=Array.from(source.matchAll(
+      new RegExp("\\/"+property.name+"\\b","gu")
+    )).length;
+    if(propertyOccurrences!==values.length){
+      throw new Error(label+" contains an unreadable /"+property.name+" declaration");
+    }
+    if(values.length&&values.length!==1&&values.length!==expectedPages){
+      throw new Error(label+" must expose one inherited /"+property.name+
+        " value or one value per physical page");
+    }
+    const mismatches=values.filter(value=>!Number.isFinite(value)||
+      Math.abs(value-property.expected)>0.0001);
+    assert.deepEqual(mismatches,[],
+      label+" must keep /"+property.name+" at its physical-page default of "+
+        property.expected+"; declared values: "+JSON.stringify(values));
+    results[property.name]=values.length?values:[property.expected];
+  });
+  return results;
+}
+
 test("PDF CropBox declarations must preserve every physical invoice page",()=>{
   const inherited=Buffer.from([
     "%PDF-1.4",
@@ -251,6 +289,66 @@ test("PDF CropBox declarations must preserve every physical invoice page",()=>{
   assert.throws(
     ()=>assertPdfCropBoxesMatchMediaBoxes(indirectCrop,1,"Indirect crop fixture"),
     /Unable to verify indirect PDF CropBox object references safely/
+  );
+});
+
+test("PDF page rotation and user-unit scaling cannot alter invoice paper geometry",()=>{
+  const inheritedDefaults=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 /Rotate 0 /UserUnit 1 >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "3 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "%%EOF"
+  ].join("\\n"),"latin1");
+  assert.deepEqual(assertPdfPageTransformsAreIdentity(inheritedDefaults,2,"Inherited transforms"),{
+    Rotate:[0],UserUnit:[1]
+  });
+
+  const defaultValues=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "3 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "%%EOF"
+  ].join("\\n"),"latin1");
+  assert.deepEqual(assertPdfPageTransformsAreIdentity(defaultValues,2,"Default transforms"),{
+    Rotate:[0],UserUnit:[1]
+  });
+
+  const rotatedPage=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R /Rotate 0 >> endobj",
+    "3 0 obj << /Type /Page /Parent 1 0 R /Rotate 90 >> endobj",
+    "%%EOF"
+  ].join("\\n"),"latin1");
+  assert.throws(
+    ()=>assertPdfPageTransformsAreIdentity(rotatedPage,2,"Rotated invoice"),
+    /Rotate at its physical-page default of 0/
+  );
+
+  const scaledPage=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R /UserUnit 1 >> endobj",
+    "3 0 obj << /Type /Page /Parent 1 0 R /UserUnit 2 >> endobj",
+    "%%EOF"
+  ].join("\\n"),"latin1");
+  assert.throws(
+    ()=>assertPdfPageTransformsAreIdentity(scaledPage,2,"Scaled invoice"),
+    /UserUnit at its physical-page default of 1/
+  );
+
+  const indirectRotation=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Count 1 /Rotate 8 0 R >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "8 0 obj 90 endobj",
+    "%%EOF"
+  ].join("\\n"),"latin1");
+  assert.throws(
+    ()=>assertPdfPageTransformsAreIdentity(indirectRotation,1,"Indirect transform"),
+    /indirect \/Rotate value that cannot be verified safely/
   );
 });
 
@@ -1356,6 +1454,7 @@ test("Chromium PDF pagination preserves item sequence, continuation headings and
       Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2
     ),"every physical page box in the multipage invoice PDF should remain A4 portrait");
     assertPdfCropBoxesMatchMediaBoxes(pdf,pages.length,"36-item multipage invoice PDF");
+    assertPdfPageTransformsAreIdentity(pdf,pages.length,"36-item multipage invoice PDF");
     await page.close();
   }finally{
     await browser.close();
@@ -2040,6 +2139,7 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
         Math.abs(box.heightPt/72*25.4-expectedHeightMm)<1.3
       ),preset.name+" every multipage PDF MediaBox must retain its configured paper size and orientation");
       assertPdfCropBoxesMatchMediaBoxes(pdf,pages.length,preset.name+" multipage PDF");
+      assertPdfPageTransformsAreIdentity(pdf,pages.length,preset.name+" multipage PDF");
       await page.emulateMedia({media:"screen"});
     }
     await page.close();
@@ -3771,6 +3871,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2
     ),"the legacy invoice PDF must retain A4 portrait dimensions");
     assertPdfCropBoxesMatchMediaBoxes(pdf,exportedPageCount,"Legacy multipage invoice PDF");
+    assertPdfPageTransformsAreIdentity(pdf,exportedPageCount,"Legacy multipage invoice PDF");
     const currentViewport=page.viewportSize();
     const invoiceDocumentTop=await page.locator(".invoice").evaluate(invoice=>
       invoice.getBoundingClientRect().top+window.scrollY

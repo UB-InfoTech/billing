@@ -196,6 +196,48 @@ export function analyzeInvoicePagination(pages = []) {
   });
   const warnings = [];
 
+  // Physical page labels are a separate integrity signal from item numbering.
+  // Duplicate labels can make a page appear to be missing, while a gap or
+  // reversal means the printed sequence no longer matches the preview order.
+  // Partial-page callers are supported: a single supplied page is not forced
+  // to start at page one.
+  const pageNumbers = normalized.map(page => page.pageNumber);
+  const duplicatePageNumbers = [...new Set(pageNumbers.filter((number, index) =>
+    pageNumbers.indexOf(number) !== index
+  ))];
+  const pageOrderBreaks = [];
+  for (let index = 1; index < pageNumbers.length; index += 1) {
+    if (pageNumbers[index] !== pageNumbers[index - 1] + 1) {
+      pageOrderBreaks.push({
+        previous: pageNumbers[index - 1],
+        current: pageNumbers[index]
+      });
+    }
+  }
+  if (duplicatePageNumbers.length || pageOrderBreaks.length) {
+    const details = [];
+    if (duplicatePageNumbers.length) {
+      details.push("repeated page labels " + duplicatePageNumbers.join(", "));
+    }
+    if (pageOrderBreaks.length) {
+      details.push(pageOrderBreaks.map(pair =>
+        pair.current > pair.previous
+          ? "page " + pair.previous + " is followed by page " + pair.current
+          : "page " + pair.current + " follows page " + pair.previous
+      ).join("; "));
+    }
+    warnings.push({
+      id: "printed-page-number-sequence",
+      severity: "error",
+      title: "Printed page order is incomplete or repeated",
+      detail: "The preview's physical pages contain " + details.join("; ") +
+        ". Check page breaks and page labels before printing. No invoice content has been changed.",
+      pageNumbers,
+      duplicatePageNumbers,
+      fixable: false
+    });
+  }
+
   // Audit the physical print order of numbered rows across all item tables.
   // A clipped or omitted row can otherwise leave a visually plausible invoice
   // whose printed item sequence silently skips or repeats a line.

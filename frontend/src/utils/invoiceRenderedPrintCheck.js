@@ -3152,6 +3152,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       (Array.isArray(block.rows)?block.rows.filter(row=>row?.visible!==false):[]).forEach(row=>{
         const selectedFontSizePx=Number(block.fontSizePx)||0;
         const cellFontSizes=(Array.isArray(row.cells)?row.cells:[])
+          .filter(cell=>cell?.fontUsageVisible!==false&&cell?.hasContent!==false)
           .map(cell=>Number(cell?.fontSizePx))
           .filter(size=>Number.isFinite(size)&&size>0);
         const renderedFontSizePx=Number(row.fontSizePx)>0
@@ -3189,7 +3190,9 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             usablePageHeight
           });
         }
-        const overflowingItemCells=(Array.isArray(row.cells)?row.cells:[]).map((cell,index)=>({
+        const overflowingItemCells=(Array.isArray(row.cells)?row.cells:[])
+          .filter(cell=>cell?.fontUsageVisible!==false&&cell?.hasContent!==false)
+          .map((cell,index)=>({
           cell,
           index,
           axes:Array.from(new Set([

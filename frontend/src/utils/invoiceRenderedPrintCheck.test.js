@@ -980,6 +980,44 @@ test("hidden item-table cells do not skew row formatting or continuation-page ty
     "a font used only by a hidden cell must not change the continuation-page typography profile");
   assert.equal(warning(result,"continuation-table-spacing-mismatch-2-items"),undefined,
     "spacing from a hidden cell must not skew the continuation-page spacing profile");
+
+  const hiddenSmallCell=styleCell({
+    columnIndex:1,columnKey:"hsnCode",columnLabel:"HSN",
+    fontUsageVisible:false,hasContent:false,fontSizePx:6,
+    fontFamily:"Hidden HSN Font"
+  });
+  const autoFitTable=makeTable(1,[
+    {...visibleCell},
+    {...hiddenSmallCell}
+  ]);
+  autoFitTable.id="auto-fit-items";
+  autoFitTable.fontSizePx=10;
+  autoFitTable.rows[0].autoFitted=true;
+  autoFitTable.rows[0].fontSizePx=0;
+  const autoFitResult=audit([page(1,[1],{
+    width:794,height:1123,itemCount:1,firstItemNumber:1,lastItemNumber:1,
+    blocks:[autoFitTable]
+  })]);
+  assert.equal(warning(autoFitResult,"item-font-auto-fit-1-auto-fit-items-1"),undefined,
+    "a hidden 6px cell must not make a row appear auto-fitted below the selected 10px size");
+
+  const hiddenOverflowCell=styleCell({
+    columnIndex:1,columnKey:"hsnCode",columnLabel:"HSN",
+    fontUsageVisible:false,hasContent:false,
+    cellTextMetrics:{text:"Hidden value",textLength:12,overflowAxes:["width"],widthOverflowRatio:1.5},
+    rangeOverflowAxes:["width"]
+  });
+  const overflowTable=makeTable(1,[
+    {...visibleCell},
+    {...hiddenOverflowCell}
+  ]);
+  overflowTable.id="overflow-items";
+  const overflowResult=audit([page(1,[1],{
+    width:794,height:1123,itemCount:1,firstItemNumber:1,lastItemNumber:1,
+    blocks:[overflowTable]
+  })]);
+  assert.equal(warning(overflowResult,"item-cell-overflow-1-overflow-items-1-column-2"),undefined,
+    "overflow geometry from a hidden HSN cell must not create a printed-cell clipping warning");
 });
 
 test("item-table headings and data cells identify their exact overflowing columns and support safe fixes",async()=>{

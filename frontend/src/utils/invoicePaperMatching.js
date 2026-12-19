@@ -68,3 +68,7 @@ export function getInvoiceImportedPaperWarning(pageGeometry,currentPageSize="A4"
     heightMm.toFixed(2)+" mm). The editable design remains on "+paperSize+
     " paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.";
 }
+
+export function isInvoiceImportedPaperWarning(message){
+  return String(message||"").includes("The imported PDF page is custom-sized");
+}

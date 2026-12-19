@@ -4,7 +4,7 @@ import axios from "axios";
 import "./InvoicePrintBuilder.css";
 import {buildInvoiceSmartLayout,scanImportedInvoiceLayout,scanInvoicePdfPagePixels} from "../utils/invoiceLayoutScanner.js";
 import {verifyInvoiceBackgroundImageFile} from "../utils/invoiceBackgroundFile.js";
-import {getInvoiceImportedPaperSettings,getInvoiceImportedPaperWarning} from "../utils/invoicePaperMatching.js";
+import {getInvoiceImportedPaperSettings,getInvoiceImportedPaperWarning,isInvoiceImportedPaperWarning} from "../utils/invoicePaperMatching.js";
 import {prepareInvoicePdfPage} from "../utils/invoicePdfPageScanner.js";
 import {getInvoiceBackgroundResourcesToDiscard} from "../utils/invoiceDesignDraft.js";
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
@@ -3142,7 +3142,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         {error&&<div className="alert alert-danger m-3 mb-0">{error}</div>}
         {previewError&&<div className="alert alert-warning m-3 mb-0">{previewError} You can continue with sample data.</div>}
         {printPreviewError&&<div className="alert alert-warning m-3 mb-0">{printPreviewError}<button type="button" className="btn-close float-end" aria-label="Dismiss" onClick={()=>setPrintPreviewError("")}/></div>}
-        {message&&<div className="alert alert-info m-3 mb-0">{message}<button type="button" className="btn-close float-end" aria-label="Dismiss" onClick={()=>setMessage("")}/></div>}
+        {message&&<div className={"alert "+(isInvoiceImportedPaperWarning(message)?"alert-warning":"alert-info")+" m-3 mb-0"} role={isInvoiceImportedPaperWarning(message)?"alert":"status"}>{message}<button type="button" className="btn-close float-end" aria-label="Dismiss" onClick={()=>setMessage("")}/></div>}
         <div className={"invoice-builder-workspace mobile-panel-"+mobilePanel+(touchMoveMode?" is-touch-move-mode":"")}>
           <nav className="invoice-builder-mobile-tabs" aria-label="Invoice editor panels">
             <button type="button" className={mobilePanel==="fields"?"is-active":""} aria-pressed={mobilePanel==="fields"} onClick={()=>switchMobilePanel("fields")}><i className="bi bi-plus-square me-1"/>Add</button>

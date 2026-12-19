@@ -970,9 +970,11 @@ export function measureRenderedInvoiceDocument(documentRef){
         }):[];
         const rows=table?Array.from(table.querySelectorAll("tbody tr")).map((row,index)=>{
           const rect=getRect(row,sheetRect);
-          const renderedFragments=getRenderedElementRects(row,sheetRect);
           const rowStyle=getElementStyle(documentRef,row);
           const cells=Array.from(row.querySelectorAll?.("th,td")||[]);
+          const rowVisible=isElementVisiblyRendered(documentRef,row)||
+            cells.some(cell=>isElementVisiblyRendered(documentRef,cell));
+          const renderedFragments=rowVisible?getRenderedElementRects(row,sheetRect):[];
           const cellMeasurements=cells.map(cell=>{
             const textElement=cell.querySelector?.(".design-cell-text")||cell;
             const textRect=textElement?.getBoundingClientRect?.();
@@ -1020,7 +1022,8 @@ export function measureRenderedInvoiceDocument(documentRef){
             estimatedHeightMm:readOptionalNumberAttribute(row,"data-estimated-height-mm"),
             estimatedExceedsTableArea:row.getAttribute("data-estimated-exceeds-area")==="true",
             estimatedLines:readOptionalNumberAttribute(row,"data-estimated-lines"),
-            geometryAvailable:Boolean(rect&&rect.width>0&&rect.height>0),
+            visible:rowVisible,
+            geometryAvailable:Boolean(rowVisible&&rect&&rect.width>0&&rect.height>0),
             left:rect?.left??null,
             top:rect?.top??null,
             right:rect?.right??null,
@@ -1239,7 +1242,9 @@ function auditInvoiceItemRowHeightEstimate(row,table,pageNumber,warnings){
 }
 
 function auditInvoiceItemRowGeometry(table,pageNumber,warnings){
-  const rows=(Array.isArray(table.rows)?table.rows:[]).map((row,index)=>({
+  const rows=(Array.isArray(table.rows)?table.rows:[])
+    .filter(row=>row?.visible!==false)
+    .map((row,index)=>({
     ...row,
     itemNumber:Number(row.itemNumber)||index+1,
     top:Number(row.top),
@@ -1361,7 +1366,7 @@ function auditInvoiceItemRowsAgainstPrinterSafeArea(table,page,pageNumber,printM
     left:Math.max(4,Number(printMargins?.left)||0)*96/25.4
   };
   table.rows.forEach((row,index)=>{
-    if(row?.geometryAvailable===false)return;
+    if(row?.visible===false||row?.geometryAvailable===false)return;
     const bounds={
       left:Number(row?.left),top:Number(row?.top),
       right:Number(row?.right),bottom:Number(row?.bottom)
@@ -1458,7 +1463,7 @@ function auditInvoiceRowsAgainstClosingBlocks(table,pageBlocks,pageNumber,page,w
   if(!closingBlocks.length)return;
 
   table.rows.forEach((row,index)=>{
-    if(row?.geometryAvailable===false)return;
+    if(row?.visible===false||row?.geometryAvailable===false)return;
     const rowBounds={
       left:Number(row?.left),top:Number(row?.top),
       right:Number(row?.right),bottom:Number(row?.bottom)
@@ -1520,7 +1525,7 @@ function uniqueStyleValues(cells,key){
 
 function getInvoiceTablePrintProfile(block,pageWidth){
   const headers=Array.isArray(block?.headerCells)?block.headerCells:[];
-  const rows=Array.isArray(block?.rows)?block.rows:[];
+  const rows=(Array.isArray(block?.rows)?block.rows:[]).filter(row=>row?.visible!==false);
   const cells=rows.flatMap(row=>Array.isArray(row?.cells)?row.cells:[]);
   // Auto-fitted long rows may legitimately use smaller text or tighter padding.
   // Compare the stable rows when checking the template's normal body style.
@@ -1739,7 +1744,7 @@ function normalizeCellAlignment(value){
 }
 
 function auditInvoiceTableFormatting(table,pageNumber,warnings){
-  const rows=Array.isArray(table?.rows)?table.rows:[];
+  const rows=(Array.isArray(table?.rows)?table.rows:[]).filter(row=>row?.visible!==false);
   const columns=new Map();
   rows.forEach((row,rowIndex)=>{
     const cells=Array.isArray(row?.cells)?row.cells:[];
@@ -2237,6 +2242,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     getRenderedInvoiceBlocks(page)
       .filter(block=>block.type==="items_table")
       .flatMap(block=>Array.isArray(block.rows)?block.rows:[])
+      .filter(row=>row?.visible!==false)
   );
   const renderedInvoiceItemCount=renderedItemRows.length;
 
@@ -2430,7 +2436,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     const pageNumber=Number(page?.pageNumber)||pageIndex+1;
     const pageRows=getRenderedInvoiceBlocks(page)
       .filter(block=>block.type==="items_table")
-      .flatMap(block=>Array.isArray(block.rows)?block.rows:[]);
+      .flatMap(block=>Array.isArray(block.rows)?block.rows:[])
+      .filter(row=>row?.visible!==false);
     const hasDeclaredItemCount=page?.itemCount!==null&&page?.itemCount!==undefined&&page?.itemCount!=="";
     const expectedPageItemCount=Number(page?.itemCount);
     if(hasDeclaredItemCount&&Number.isFinite(expectedPageItemCount)&&expectedPageItemCount!==pageRows.length){
@@ -2519,7 +2526,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         ...(Array.isArray(block?.headerCells)?block.headerCells.flatMap(cell=>
           cell?.fontUsageVisible===false?[]:getFontFamilyNames(cell?.fontFamily)
         ):[]),
-        ...(Array.isArray(block?.rows)?block.rows.flatMap(row=>
+        ...(Array.isArray(block?.rows)?block.rows.filter(row=>row?.visible!==false).flatMap(row=>
           Array.isArray(row?.cells)?row.cells.flatMap(cell=>
             cell?.fontUsageVisible===false?[]:getFontFamilyNames(cell?.fontFamily)
           ):[]
@@ -2784,7 +2791,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       });
     }
     const itemTables=renderedPageBlocks.filter(block=>block.type==="items_table");
-    const measuredItemCount=itemTables.reduce((sum,table)=>sum+(Array.isArray(table.rows)?table.rows.length:0),0);
+    const measuredItemCount=itemTables.reduce((sum,table)=>sum+
+      (Array.isArray(table.rows)?table.rows.filter(row=>row?.visible!==false).length:0),0);
     const expectedItemCount=page.itemCount===null||page.itemCount===undefined?null:Math.max(0,Number(page.itemCount)||0);
     if(expectedItemCount!==null&&measuredItemCount!==expectedItemCount){
       const table=itemTables[0];
@@ -2803,7 +2811,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     const itemCapacityMm=page.itemCapacityMm===null||page.itemCapacityMm===undefined?null:Number(page.itemCapacityMm);
     if(Number.isFinite(itemCapacityMm)&&itemTables.length===1){
       const table=itemTables[0];
-      const rows=Array.isArray(table.rows)?table.rows:[];
+      const rows=(Array.isArray(table.rows)?table.rows:[]).filter(row=>row?.visible!==false);
       const allRowsMeasured=rows.length>0&&rows.every(row=>
         row.geometryAvailable!==false&&Number.isFinite(Number(row.height))&&Number(row.height)>0
       );
@@ -3122,7 +3130,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           });
         });
       }
-      (Array.isArray(block.rows)?block.rows:[]).forEach(row=>{
+      (Array.isArray(block.rows)?block.rows.filter(row=>row?.visible!==false):[]).forEach(row=>{
         const selectedFontSizePx=Number(block.fontSizePx)||0;
         const cellFontSizes=(Array.isArray(row.cells)?row.cells:[])
           .map(cell=>Number(cell?.fontSizePx))
@@ -3351,7 +3359,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const anyItemTable=pages.some(page=>getRenderedInvoiceBlocks(page).some(block=>block.type==="items_table"));
   const invoiceHasRenderedItemRows=pages.some(candidate=>
     getRenderedInvoiceBlocks(candidate).some(block=>
-      block.type==="items_table"&&Array.isArray(block.rows)&&block.rows.length>0
+      block.type==="items_table"&&Array.isArray(block.rows)&&block.rows.some(row=>row?.visible!==false)
     )
   );
   if(anyItemTable){
@@ -3361,7 +3369,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       const pageNumber=Number(page.pageNumber)||pageIndex+1;
       const tables=getRenderedInvoiceBlocks(page).filter(block=>block.type==="items_table");
       tables.forEach(table=>{
-        const rows=Array.isArray(table.rows)?table.rows:[];
+        const rows=(Array.isArray(table.rows)?table.rows:[]).filter(row=>row?.visible!==false);
         if(!rows.length&&page.closingOnly!==true&&invoiceHasRenderedItemRows){
           addWarning(warnings,{
             id:"empty-item-table-page-"+pageNumber+"-"+table.id,
@@ -3409,10 +3417,11 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const pageLayouts=pages.map((page,index)=>{
     const blocks=getRenderedInvoiceBlocks(page);
     const itemTables=blocks.filter(block=>block.type==="items_table");
-    const measuredItemCount=itemTables.reduce((sum,block)=>sum+(Array.isArray(block.rows)?block.rows.length:0),0);
+    const measuredItemCount=itemTables.reduce((sum,block)=>sum+
+      (Array.isArray(block.rows)?block.rows.filter(row=>row?.visible!==false).length:0),0);
     const itemCount=page.itemCount===null||page.itemCount===undefined?measuredItemCount:Math.max(0,Number(page.itemCount)||0);
     const itemTable=itemTables[0];
-    const rows=Array.isArray(itemTable?.rows)?itemTable.rows:[];
+    const rows=(Array.isArray(itemTable?.rows)?itemTable.rows:[]).filter(row=>row?.visible!==false);
     const rowsFullyMeasured=rows.length>0&&rows.every(row=>
       row.geometryAvailable!==false&&Number.isFinite(Number(row.height))&&Number(row.height)>0
     );

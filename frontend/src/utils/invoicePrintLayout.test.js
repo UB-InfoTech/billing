@@ -3597,7 +3597,7 @@ test("PDF paper matching does not silently classify noticeably custom dimensions
     pageGeometry:custom
   }),{pageSize:"A4",orientation:"portrait"},
   "keep the supported canvas size but do not claim the PDF itself matched A4");
-  assert.match(getInvoiceImportedPaperWarning(custom,"A4"),/custom-sized \(220\.50 × 311\.85 mm\)/);
+  assert.match(getInvoiceImportedPaperWarning(custom,"A4"),/custom-sized \(220\.50 × 311\.85 mm, portrait\)/);
 });
 
 test("PDF paper geometry honors rotated pages and recognizes their landscape paper size",async()=>{

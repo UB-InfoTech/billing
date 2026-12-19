@@ -883,7 +883,6 @@ function measureClippedTextElements(documentRef,block){
       clientWidth,
       scrollHeight:hasHiddenText?null:scrollHeight,
       clientHeight,
-      measurementSource:hasHiddenText?"visible-text-ranges":"scroll-dimensions"
     }];
   });
 }

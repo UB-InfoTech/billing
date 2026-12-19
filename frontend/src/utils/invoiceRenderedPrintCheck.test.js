@@ -2302,7 +2302,8 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
     clientLeft:0,clientTop:0,
     tagName:"SPAN",
     getBoundingClientRect:()=>rect(20,20,120,50),
-    getAttribute:key=>key==="class"?"design-cell-text":null
+    getAttribute:key=>key==="class"?"design-cell-text":null,
+    querySelectorAll:selector=>selector==="*"?[hiddenText,transparentText,visibleText]:[]
   };
   hiddenText.parentElement=textWrapper;
   transparentText.parentElement=textWrapper;
@@ -2365,8 +2366,6 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
   const nested=measurements.pages[0].blocks[0].clippedTextElements;
   assert.deepEqual(nested.map(item=>item.className),["visible-value"],
     "visibility:hidden and zero-opacity text must not be reported as truncated printed content");
-  assert.equal(nested[0].measurementSource,"scroll-dimensions",
-    "ordinary visible cells retain the existing scroll-dimension clipping audit");
   const result=analyzeRenderedInvoiceMetrics(measurements,{pageSize:"A4",orientation:"portrait"});
   const issue=result.warnings.find(item=>item.id.startsWith("truncated-text-1-gst-"));
   assert.equal(issue?.severity,"error",

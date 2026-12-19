@@ -3574,6 +3574,32 @@ test("PDF paper geometry recognizes portrait A4, A5 and Letter dimensions",async
   });
 });
 
+test("PDF paper matching does not silently classify noticeably custom dimensions as A4",async()=>{
+  const {getInvoicePdfPageGeometry,getInvoiceImportedPaperSettings,getInvoiceImportedPaperWarning}=await import("./invoicePaperMatching.js");
+  const nearStandard=getInvoicePdfPageGeometry({
+    width:595.28*1.01,
+    height:841.89*1.01
+  });
+  assert.equal(nearStandard.pageSize,"A4",
+    "small PDF coordinate rounding differences should still match standard paper");
+
+  const custom=getInvoicePdfPageGeometry({
+    width:595.28*1.05,
+    height:841.89*1.05
+  });
+  assert.equal(custom.pageSize,null,
+    "a page enlarged by five percent must not be labelled as A4");
+  assert.equal(custom.orientation,"portrait");
+  assert.deepEqual(getInvoiceImportedPaperSettings({
+    isUntouchedStarter:true,
+    currentPageSize:"A4",
+    currentOrientation:"portrait",
+    pageGeometry:custom
+  }),{pageSize:"A4",orientation:"portrait"},
+  "keep the supported canvas size but do not claim the PDF itself matched A4");
+  assert.match(getInvoiceImportedPaperWarning(custom,"A4"),/custom-sized \(220\.50 × 311\.85 mm\)/);
+});
+
 test("PDF paper geometry honors rotated pages and recognizes their landscape paper size",async()=>{
   const {getInvoicePdfPageGeometry}=await import("./invoicePaperMatching.js");
   assert.deepEqual(getInvoicePdfPageGeometry({width:841.89,height:595.28}),{

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument,measureRenderedTextBoundsFromRects,measureRenderedInvoiceTableCellText,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns,measureRenderedTextContent} from "./invoiceRenderedPrintCheck.js";
+import {measureInvoicePrintSheetGeometry} from "./invoicePrintStyles.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
   pageNumber,

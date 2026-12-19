@@ -1382,7 +1382,7 @@ test("invoice preview measurement marks hidden item rows as non-rendered despite
     querySelector:()=>null,
     querySelectorAll:selector=>{
       if(selector===".design-background"||selector===".design-background-frame")return [];
-      if(selector===".design-block")return [block];
+      if(selector===".design-block")return [block,closingBlock];
       return [];
     }
   };
@@ -1460,12 +1460,36 @@ test("invoice preview measurement marks hidden item rows as non-rendered despite
     querySelector:selector=>selector===".design-items"?wrapper:null,
     querySelectorAll:()=>[]
   };
+  const hiddenTermsText={nodeType:3,textContent:"Hidden payment terms",parentElement:null,parentNode:null};
+  const hiddenTermsSpan={
+    nodeType:1,textContent:"Hidden payment terms",childNodes:[hiddenTermsText],parentElement:null,
+    classList:{contains:()=>false},getAttribute:()=>null,
+    getBoundingClientRect:()=>rect(40,112,180,18)
+  };
+  hiddenTermsText.parentElement=hiddenTermsSpan;
+  hiddenTermsText.parentNode=hiddenTermsSpan;
+  const closingBlock={
+    nodeType:1,parentElement:sheet,textContent:"Hidden payment terms",
+    childNodes:[hiddenTermsSpan],
+    getBoundingClientRect:()=>rect(40,108,220,32),
+    getAttribute:name=>({
+      "data-block-id":"terms-hidden",
+      "data-block-type":"field",
+      "data-field-key":"terms",
+      "data-block-label":"Terms"
+    }[name]??null),
+    querySelector:()=>null,
+    querySelectorAll:selector=>selector==="*"?[hiddenTermsSpan]:[]
+  };
+  hiddenTermsSpan.parentElement=closingBlock;
   table.parentElement=wrapper;
   wrapper.parentElement=block;
   header.parentElement=table;
   rows.forEach(row=>{row.parentElement=table;});
   styles.set(sheet,{display:"block",visibility:"visible",opacity:"1"});
   styles.set(block,{display:"block",visibility:"visible",opacity:"1"});
+  styles.set(closingBlock,{display:"block",visibility:"visible",opacity:"1"});
+  styles.set(hiddenTermsSpan,{display:"inline",visibility:"hidden",opacity:"1"});
   styles.set(table,{display:"table",visibility:"visible",opacity:"1"});
   styles.set(wrapper,{display:"block",visibility:"visible",opacity:"1"});
   styles.set(header,{display:"table-header-group",visibility:"visible",opacity:"1"});
@@ -1490,6 +1514,11 @@ test("invoice preview measurement marks hidden item rows as non-rendered despite
   };
   const measured=measureRenderedInvoiceDocument(documentRef);
   const tableBlock=measured.pages[0].blocks[0];
+  const measuredTerms=measured.pages[0].blocks.find(item=>item.id==="terms-hidden");
+  assert.ok(measuredTerms);
+  assert.equal(measuredTerms.textMetrics.textLength,0);
+  assert.equal(measuredTerms.hasContent,false,
+    "a visible closing block with only hidden text must not count as populated");
   assert.deepEqual(tableBlock.rows.map(row=>row.visible),[true,false,true,true]);
   assert.equal(tableBlock.headerVisible,true,"a visible header row is measured as printed");
   assert.equal(tableBlock.rows[1].geometryAvailable,false,
@@ -1502,6 +1531,8 @@ test("invoice preview measurement marks hidden item rows as non-rendered despite
   assert.equal(warning(result,"invoice-item-count-mismatch")?.renderedInvoiceItemCount,3);
   assert.deepEqual(warning(result,"invoice-item-sequence-mismatch")?.missingItemNumbers,[2]);
   assert.equal(warning(result,"page-item-count-mismatch-1")?.measuredItemCount,3);
+  assert.equal(warning(result,"item-closing-overlap-1-items-1-terms-hidden"),undefined,
+    "hidden closing text must not produce a false overlap with the first printed item row");
 
   styles.set(header,{display:"table-header-group",visibility:"hidden",opacity:"1"});
   styles.set(headerCell,{display:"table-cell",visibility:"hidden",opacity:"1",fontSize:"10px",

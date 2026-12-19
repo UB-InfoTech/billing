@@ -1062,7 +1062,11 @@ export function measureRenderedInvoiceDocument(documentRef){
           visible:blockVisible,
           fieldKey:block.getAttribute("data-field-key")||"",
           label:block.getAttribute("data-block-label")||"",
-          hasContent:String(block.textContent||"").trim().length>0,
+          hasContent:(
+            textMetrics?.measured===true
+              ?Number(textMetrics.textLength)>0
+              :String(block.textContent||"").trim().length>0
+          )||images.some(image=>image.rendered===true&&image.loaded===true),
           fontFamily:String(blockStyle?.fontFamily||""),
           fontSizePx:Number.parseFloat(blockStyle?.fontSize)||0,
           fontWeight:String(blockStyle?.fontWeight||""),

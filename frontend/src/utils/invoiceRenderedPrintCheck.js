@@ -1927,6 +1927,12 @@ export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurem
     };
   }
 
+  const overflowEdges=Array.isArray(metrics.overflowEdges)?metrics.overflowEdges:[];
+  const measuredOverflowAxes=Array.isArray(metrics.overflowAxes)?metrics.overflowAxes:[];
+  if(!measuredOverflowAxes.includes("height")||
+    overflowEdges.length!==1||overflowEdges[0]!=="bottom"){
+    return {safe:false,reason:"vertical-overflow-direction-unverified"};
+  }
   const containerHeight=Number(metrics.containerHeightPx);
   const contentHeight=Number(metrics.contentHeightPx);
   if(!Number.isFinite(containerHeight)||containerHeight<=0||

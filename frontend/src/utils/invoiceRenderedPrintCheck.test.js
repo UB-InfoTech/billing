@@ -997,7 +997,10 @@ test("safe text-box expansion uses measured overflow and only free space below t
   ];
   const pages=[{blocks:[{
     id:"note",
-    textMetrics:{measured:true,containerHeightPx:24,contentHeightPx:48}
+    textMetrics:{
+      measured:true,containerHeightPx:24,contentHeightPx:48,
+      overflowAxes:["height"],overflowEdges:["bottom"]
+    }
   }]}];
   const plan=buildSafeInvoiceTextBoxExpansionPlan(blocks,{
     blockId:"note",blockType:"text",axes:["height"]
@@ -1014,9 +1017,35 @@ test("safe text-box expansion uses measured overflow and only free space below t
   assert.equal(crowded.reason,"not-enough-empty-space");
 });
 
+
+test("vertical text-box expansion is refused unless only the bottom edge overflows",()=>{
+  const target={id:"note",type:"text",x:10,y:10,w:35,h:8,visible:true};
+  const makePlan=overflowEdges=>buildSafeInvoiceTextBoxExpansionPlan([target],{
+    blockId:"note",blockType:"text",axes:["height"]
+  },[{
+    blocks:[{
+      id:"note",
+      textMetrics:{
+        measured:true,containerHeightPx:24,contentHeightPx:40,
+        overflowAxes:["height"],overflowEdges
+      }
+    }]
+  }]);
+  for(const edges of [["top"],["top","bottom"],["left","bottom"],[]]){
+    const plan=makePlan(edges);
+    assert.equal(plan.safe,false,"unsafe edge set "+JSON.stringify(edges)+" must be rejected");
+    assert.equal(plan.reason,"vertical-overflow-direction-unverified");
+  }
+  assert.equal(makePlan(["bottom"]).safe,true,
+    "a measured bottom-only overflow may be expanded when the surrounding layout has room");
+});
+
 test("safe text-box expansion refuses horizontal overflow, missing measurements and existing overlaps",()=>{
   const target={id:"note",type:"text",x:10,y:10,w:35,h:5,visible:true};
-  const pages=[{blocks:[{id:"note",textMetrics:{measured:true,containerHeightPx:24,contentHeightPx:48}}]}];
+  const pages=[{blocks:[{id:"note",textMetrics:{
+      measured:true,containerHeightPx:24,contentHeightPx:48,
+      overflowAxes:["height"],overflowEdges:["bottom"]
+    }}]}];
   assert.equal(buildSafeInvoiceTextBoxExpansionPlan([target],{
     blockId:"note",blockType:"text",axes:["width"]
   },pages).safe,false);

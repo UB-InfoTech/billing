@@ -1793,6 +1793,23 @@ test("Print-media audit uses only visible invoice rows and visible repeating hea
     });
     assert.equal(countPdfPages(pdf),1,
       "hidden-row and header visibility must not create an extra physical PDF page");
+    if(process.platform!=="win32"){
+      const extractedText=execFileSync("pdftotext",[
+        "-enc","UTF-8","-raw","-","-"
+      ],{
+        input:Buffer.from(pdf),
+        encoding:"utf8",
+        maxBuffer:16*1024*1024
+      });
+      assert.ok(extractedText.includes("Product 1"),
+        "the PDF must retain visible item descriptions");
+      assert.ok(extractedText.includes("Product 4"),
+        "the PDF must retain later visible item descriptions");
+      assert.ok(!extractedText.includes("Product 2"),
+        "the CSS-hidden item must be absent from the actual PDF text");
+      assert.ok(!extractedText.includes("Product 3"),
+        "the partially restored row must not expose its hidden description cell");
+    }
     const mediaBox=readFirstMediaBox(pdf);
     assert.ok(mediaBox,"the visibility regression PDF should declare its physical paper size");
     assert.ok(Math.abs(mediaBox.widthPt-(210/25.4*72))<2);

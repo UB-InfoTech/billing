@@ -2294,6 +2294,8 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
   const hiddenText=makeText("hidden-alternate");
   const transparentText=makeText("transparent-alternate");
   const visibleText=makeText("visible-value");
+  const clippedHiddenText=makeText("clipped-hidden-alternate");
+  const clippedVisibleText=makeText("clipped-visible-value");
   const textWrapper={
     nodeType:1,
     textContent:hiddenText.textContent+transparentText.textContent+visibleText.textContent,
@@ -2305,9 +2307,22 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
     getAttribute:key=>key==="class"?"design-cell-text":null,
     querySelectorAll:selector=>selector==="*"?[hiddenText,transparentText,visibleText]:[]
   };
+  const clippedWrapper={
+    nodeType:1,
+    textContent:clippedHiddenText.textContent+clippedVisibleText.textContent,
+    childNodes:[clippedHiddenText,clippedVisibleText],
+    scrollWidth:280,clientWidth:100,scrollHeight:30,clientHeight:30,
+    clientLeft:0,clientTop:0,
+    tagName:"SPAN",
+    getBoundingClientRect:()=>rect(20,60,120,90),
+    getAttribute:key=>key==="class"?"clipped-with-fallback":null,
+    querySelectorAll:selector=>selector==="*"?[clippedHiddenText,clippedVisibleText]:[]
+  };
   hiddenText.parentElement=textWrapper;
   transparentText.parentElement=textWrapper;
   visibleText.parentElement=textWrapper;
+  clippedHiddenText.parentElement=clippedWrapper;
+  clippedVisibleText.parentElement=clippedWrapper;
   const block={
     parentElement:null,
     textContent:"GST registration",
@@ -2320,7 +2335,10 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
       "data-block-label":"GST registration"
     }[key]||null),
     querySelector:()=>null,
-    querySelectorAll:selector=>selector==="*"?[textWrapper,hiddenText,transparentText,visibleText]:[]
+    querySelectorAll:selector=>selector==="*"?[
+      textWrapper,clippedWrapper,hiddenText,transparentText,visibleText,
+      clippedHiddenText,clippedVisibleText
+    ]:[]
   };
   const sheet={
     parentElement:null,
@@ -2334,14 +2352,19 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
   block.parentElement=sheet;
   const styles=new Map([
     [textWrapper,{display:"block",visibility:"visible",opacity:"1",overflowX:"hidden",overflowY:"hidden"}],
+    [clippedWrapper,{display:"block",visibility:"visible",opacity:"1",overflowX:"hidden",overflowY:"visible"}],
     [hiddenText,{display:"block",visibility:"hidden",opacity:"1",overflowX:"auto",overflowY:"scroll"}],
     [transparentText,{display:"block",visibility:"visible",opacity:"0",overflowX:"hidden",overflowY:"hidden"}],
-    [visibleText,{display:"block",visibility:"visible",opacity:"1",overflowX:"auto",overflowY:"scroll"}]
+    [visibleText,{display:"block",visibility:"visible",opacity:"1",overflowX:"auto",overflowY:"scroll"}],
+    [clippedHiddenText,{display:"block",visibility:"hidden",opacity:"1",overflowX:"visible",overflowY:"visible"}],
+    [clippedVisibleText,{display:"block",visibility:"visible",opacity:"1",overflowX:"visible",overflowY:"visible"}]
   ]);
   const rangeRects=new Map([
     [visibleText,[rect(20,20,82,32)]],
     [hiddenText,[rect(120,20,260,32)]],
-    [transparentText,[rect(130,20,270,32)]]
+    [transparentText,[rect(130,20,270,32)]],
+    [clippedHiddenText,[rect(120,60,260,72)]],
+    [clippedVisibleText,[rect(20,60,140,72)]]
   ]);
   const documentRef={
     documentElement:{},styleSheets:[],
@@ -2364,8 +2387,12 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
 
   const measurements=measureRenderedInvoiceDocument(documentRef);
   const nested=measurements.pages[0].blocks[0].clippedTextElements;
-  assert.deepEqual(nested.map(item=>item.className),["visible-value"],
-    "visibility:hidden and zero-opacity text must not be reported as truncated printed content");
+  assert.deepEqual(nested.map(item=>item.className),["clipped-with-fallback","visible-value"],
+    "hidden fallback runs must not create false warnings, while genuinely clipped visible text is still found");
+  assert.deepEqual(nested[0].axes,["width"],
+    "visible text that extends beyond a clipped parent must still produce a width warning");
+  assert.equal(nested[0].scrollWidth,null,
+    "when hidden alternatives exist, the reported measurement must not trust inflated parent scroll dimensions");
   const result=analyzeRenderedInvoiceMetrics(measurements,{pageSize:"A4",orientation:"portrait"});
   const issue=result.warnings.find(item=>item.id.startsWith("truncated-text-1-gst-"));
   assert.equal(issue?.severity,"error",

@@ -296,6 +296,127 @@ test("multilingual table-cell measurement preserves visible spaces between scrip
   assert.equal(measured.scrollGeometryReliable,false);
 });
 
+
+test("cell overflow uses the content edge and preserves Range overflow when hidden scroll geometry is ignored",()=>{
+  const rect=(left,top,right,bottom)=>({
+    left,top,right,bottom,width:right-left,height:bottom-top
+  });
+  const cell={
+    clientLeft:0,clientTop:0,clientWidth:100,clientHeight:24,
+    scrollWidth:240,scrollHeight:60,
+    getBoundingClientRect:()=>rect(0,0,100,24),
+    querySelector:()=>textElement
+  };
+  const textElement={
+    nodeType:1,textContent:"Visible valueHidden alternate",
+    clientWidth:100,clientHeight:24,scrollWidth:220,scrollHeight:54,
+    getBoundingClientRect:()=>rect(0,0,100,24),
+    childNodes:[],parentElement:cell
+  };
+  const makeSpan=(text,visibility,coordinates)=>{
+    const textNode={nodeType:3,textContent:text};
+    const span={
+      nodeType:1,textContent:text,childNodes:[textNode],parentElement:textElement,
+      classList:{contains:()=>false}
+    };
+    textNode.parentElement=span;
+    textNode.parentNode=span;
+    return {span,textNode,coordinates};
+  };
+  const visible=makeSpan("Visible value","visible",rect(8,8,98,18));
+  const hidden=makeSpan("Hidden alternate","hidden",rect(112,8,230,18));
+  textElement.childNodes=[visible.span,hidden.span];
+  const styles=new Map([
+    [cell,{paddingLeft:"5px",paddingRight:"5px",paddingTop:"0px",paddingBottom:"0px"}],
+    [textElement,{display:"block",visibility:"visible",opacity:"1",fontSize:"9px",fontFamily:"Arial"}],
+    [visible.span,{display:"inline",visibility:"visible",opacity:"1"}],
+    [hidden.span,{display:"inline",visibility:"hidden",opacity:"1"}]
+  ]);
+  const rangeRects=new Map([
+    [visible.textNode,[visible.coordinates]],
+    [hidden.textNode,[hidden.coordinates]]
+  ]);
+  const documentRef={
+    defaultView:{getComputedStyle:element=>styles.get(element)||{
+      display:"inline",visibility:"visible",opacity:"1",fontSize:"9px",fontFamily:"Arial"
+    }},
+    createRange:()=>{
+      let selected=null;
+      return {
+        selectNodeContents:node=>{selected=node;},
+        getClientRects:()=>rangeRects.get(selected)||[],
+        detach:()=>{}
+      };
+    }
+  };
+  const measured=measureRenderedInvoiceTableCellText(documentRef,cell);
+  assert.deepEqual(measured.overflowAxes,["width"]);
+  assert.deepEqual(measured.rangeOverflowAxes,["width"],
+    "cell-content overflow remains visible to item-row audits even when scroll dimensions are unreliable");
+  assert.equal(measured.scrollGeometryReliable,false);
+  assert.ok(measured.widthOverflowRatio>1.02&&measured.widthOverflowRatio<1.05,
+    "the required width must include the text's offset beyond the padded content edge");
+});
+
+test("actual rendered text extent drives safe widening when hidden fallback text inflates scroll dimensions",()=>{
+  const rect=(left,top,right,bottom)=>({
+    left,top,right,bottom,width:right-left,height:bottom-top
+  });
+  const block={
+    nodeType:1,textContent:"Visible addressHidden long alternate",
+    clientWidth:100,clientHeight:30,scrollWidth:260,scrollHeight:80,
+    getBoundingClientRect:()=>rect(0,0,100,30),
+    childNodes:[],classList:{contains:()=>false}
+  };
+  const makeSpan=(text,visibility,coordinates)=>{
+    const textNode={nodeType:3,textContent:text};
+    const span={
+      nodeType:1,textContent:text,childNodes:[textNode],parentElement:block,
+      classList:{contains:()=>false}
+    };
+    textNode.parentElement=span;
+    textNode.parentNode=span;
+    return {span,textNode,coordinates};
+  };
+  const visible=makeSpan("Visible address","visible",rect(20,8,120,18));
+  const hidden=makeSpan("Hidden long alternate","hidden",rect(110,8,250,18));
+  block.childNodes=[visible.span,hidden.span];
+  const styles=new Map([
+    [block,{display:"block",visibility:"visible",opacity:"1",textAlign:"left",direction:"ltr"}],
+    [visible.span,{display:"inline",visibility:"visible",opacity:"1",textAlign:"left",direction:"ltr"}],
+    [hidden.span,{display:"inline",visibility:"hidden",opacity:"1",textAlign:"right",direction:"ltr"}]
+  ]);
+  const rangeRects=new Map([
+    [visible.textNode,[visible.coordinates]],
+    [hidden.textNode,[hidden.coordinates]]
+  ]);
+  const documentRef={
+    defaultView:{getComputedStyle:element=>styles.get(element)||{
+      display:"inline",visibility:"visible",opacity:"1",textAlign:"left",direction:"ltr"
+    }},
+    createRange:()=>{
+      let selected=null;
+      return {
+        selectNodeContents:node=>{selected=node;},
+        getClientRects:()=>rangeRects.get(selected)||[],
+        detach:()=>{}
+      };
+    }
+  };
+  const metrics=measureRenderedTextContent(documentRef,block);
+  assert.equal(metrics.contentWidthPx,120,
+    "the measured content extent must include text's actual right-edge offset");
+  assert.deepEqual(metrics.overflowEdges,["right"]);
+  assert.equal(metrics.leftAligned,true);
+  const plan=buildSafeInvoiceTextBoxExpansionPlan([
+    {id:"address",type:"field",x:10,y:10,w:35,h:8,visible:true}
+  ],{blockId:"address",blockType:"field",axes:["width"]},[
+    {blocks:[{id:"address",textMetrics:metrics}]}
+  ]);
+  assert.equal(plan.safe,true);
+  assert.equal(plan.nextWidth,44.1);
+});
+
 test("blank-table audit pinpoints an overflowing heading and the exact data row and column",()=>{
  const result=audit([page(1,[],{
   blocks:[{

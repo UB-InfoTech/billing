@@ -450,11 +450,15 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
       :0;
   const widthOverflowRatios=[1];
   if(geometry?.overflowAxes?.includes("width")&&contentWidthPx>0){
-    widthOverflowRatios.push(Number(geometry.bounds.width)/contentWidthPx);
+    widthOverflowRatios.push(
+      getRenderedTextContentExtent(geometry.bounds,contentRect,"width")/contentWidthPx
+    );
   }
   const textRectWidthPx=Math.max(0,Number(textRect?.width)||0);
   if(textGeometry?.overflowAxes?.includes("width")&&textRectWidthPx>0){
-    widthOverflowRatios.push(Number(textGeometry.bounds.width)/textRectWidthPx);
+    widthOverflowRatios.push(
+      getRenderedTextContentExtent(textGeometry.bounds,textRect,"width")/textRectWidthPx
+    );
   }
   if(scrollGeometryReliable&&textClientWidthPx>0&&textScrollWidth>textClientWidthPx+RECT_TOLERANCE_PX){
     widthOverflowRatios.push(textScrollWidth/textClientWidthPx);
@@ -466,6 +470,10 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
   const widthOverflowRatio=hasWidthOverflow
     ?Number(Math.max(1,...widthOverflowRatios.filter(Number.isFinite)).toFixed(3))
     :1;
+  const rangeOverflowAxes=Array.from(new Set([
+    ...(geometry?.overflowAxes||[]),
+    ...(textGeometry?.overflowAxes||[])
+  ]));
   return {
     text,
     textLength:text.length,
@@ -475,7 +483,7 @@ export function measureRenderedInvoiceTableCellText(documentRef,cell,lineHeightP
     actualLines,
     lineCountSource,
     overflowAxes:Array.from(overflowAxes),
-    rangeOverflowAxes:textGeometry?.overflowAxes||[],
+    rangeOverflowAxes,
     widthOverflowRatio,
     contentWidthPx:Number(contentWidthPx.toFixed(2)),
     renderedTextBounds:textGeometry?.bounds||geometry?.bounds||null,
@@ -630,6 +638,22 @@ function collectVisibleRenderedText(documentRef,element,range){
   };
 }
 
+function getRenderedTextContentExtent(bounds,containerRect,axis){
+  const startKey=axis==="width"?"left":"top";
+  const endKey=axis==="width"?"right":"bottom";
+  const boundsStart=Number(bounds?.[startKey]);
+  const boundsEnd=Number(bounds?.[endKey]);
+  const containerStart=Number(containerRect?.[startKey]);
+  const containerEnd=Number(containerRect?.[endKey]);
+  if(![boundsStart,boundsEnd,containerStart,containerEnd].every(Number.isFinite))return 0;
+  return Math.max(
+    0,
+    boundsEnd-boundsStart,
+    boundsEnd-containerStart,
+    containerEnd-boundsStart
+  );
+}
+
 export function measureRenderedTextContent(documentRef,element) {
   if(!String(element?.textContent||"").trim())return null;
   let range=null;
@@ -697,8 +721,12 @@ export function measureRenderedTextContent(documentRef,element) {
     const scrollGeometryReliable=!visibleText.excludedText;
     const scrollWidth=scrollGeometryReliable?Math.max(0,Number(element.scrollWidth)||0):0;
     const scrollHeight=scrollGeometryReliable?Math.max(0,Number(element.scrollHeight)||0):0;
-    const contentWidthPx=Math.max(clientWidth,scrollWidth,geometry.bounds.width);
-    const contentHeightPx=Math.max(clientHeight,scrollHeight,geometry.bounds.height);
+    const contentWidthPx=Math.max(
+      clientWidth,scrollWidth,getRenderedTextContentExtent(geometry.bounds,contentRect,"width")
+    );
+    const contentHeightPx=Math.max(
+      clientHeight,scrollHeight,getRenderedTextContentExtent(geometry.bounds,contentRect,"height")
+    );
     const overflowAxes=new Set(geometry.overflowAxes);
     if(scrollWidth>clientWidth+RECT_TOLERANCE_PX)overflowAxes.add("width");
     if(scrollHeight>clientHeight+RECT_TOLERANCE_PX)overflowAxes.add("height");

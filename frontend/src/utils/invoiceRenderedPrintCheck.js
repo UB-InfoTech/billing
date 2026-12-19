@@ -132,7 +132,7 @@ function isElementVisiblyRendered(documentRef,element,measuredRect=null){
  * spans override the parent block's font-family and must be audited separately.
  */
 export function measureRenderedInvoiceScriptFontRuns(documentRef,block){
-  return Array.from(block?.querySelectorAll?.(".invoice-script-gu, .invoice-script-hi")||[])
+  return Array.from(block?.querySelectorAll?.(".invoice-script-gu, .invoice-script-hi, .invoice-script-or")||[])
     .map(element=>{
       // Hidden fallback/alternate language spans are not printed and must not
       // make an unavailable Indic font look like a dependency of the invoice.
@@ -140,7 +140,7 @@ export function measureRenderedInvoiceScriptFontRuns(documentRef,block){
       const style=getElementStyle(documentRef,element);
       const language=String(element?.getAttribute?.("lang")||"").toLowerCase();
       const fontFamily=String(style?.fontFamily||"").trim();
-      if(!fontFamily||!["gu","hi"].includes(language))return null;
+      if(!fontFamily||!["gu","hi","or"].includes(language))return null;
       return {
         language,
         fontFamily,
@@ -2726,13 +2726,16 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       const affectedScriptLanguages=Array.from(new Set(usage.scriptFontRuns
         .filter(run=>getFontFamilyNames(run?.fontFamily).includes(family))
         .map(run=>run.language)));
-      const scriptDescription=affectedScriptLanguages.includes("gu")?" Gujarati":
-        affectedScriptLanguages.includes("hi")?" Devanagari":"";
+      const scriptNames={gu:"Gujarati",hi:"Devanagari",or:"Odia"};
+      const scriptDescription=affectedScriptLanguages
+        .map(language=>scriptNames[language])
+        .filter(Boolean)
+        .join(" and ");
       addWarning(warnings,{
         id:"invoice-font-load-failed-"+family.replace(/[^a-z0-9]+/g,"-"),
         severity:"warning",
         title:"A font used by the invoice could not be loaded",
-        detail:"The "+face.family+" font used by "+usage.blockLabel+scriptDescription+
+        detail:"The "+face.family+" font used by "+usage.blockLabel+(scriptDescription?" "+scriptDescription:"")+
           " text could not be loaded. The browser may substitute another font, changing line wrapping and spacing. Check the font file or choose an available font, then reopen the actual preview.",
         pageNumber:usage.pageNumber,
         blockId:usage.blockId,

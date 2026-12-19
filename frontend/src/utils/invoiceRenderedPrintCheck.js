@@ -215,6 +215,13 @@ function readOptionalNumberAttribute(element,name){
   return Number.isFinite(value)?value:null;
 }
 
+function isVectorInvoiceImageSource(source,image){
+  if(image?.getAttribute?.("data-invoice-vector-asset")==="true")return true;
+  const value=String(source||"").trim();
+  return /^data:image\/svg\+xml(?:[;,]|$)/iu.test(value)||
+    /\.svg(?:$|[?#])/iu.test(value);
+}
+
 export function measureRenderedInvoiceImageAsset(image,documentRef){
   const complete=Boolean(image?.complete);
   const naturalWidth=Math.max(0,Number(image?.naturalWidth)||0);
@@ -227,8 +234,9 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
   const renderedWidthPx=hasMeasuredRect?Number(rect.width):null;
   const renderedHeightPx=hasMeasuredRect?Number(rect.height):null;
   const objectFit=String(style?.objectFit||"fill").toLowerCase();
+  const vectorAsset=isVectorInvoiceImageSource(source,image);
   let effectiveDpi=null;
-  if(naturalWidth>0&&naturalHeight>0&&renderedWidthPx>0&&renderedHeightPx>0){
+  if(!vectorAsset&&naturalWidth>0&&naturalHeight>0&&renderedWidthPx>0&&renderedHeightPx>0){
     const containScale=Math.min(renderedWidthPx/naturalWidth,renderedHeightPx/naturalHeight);
     const coverScale=Math.max(renderedWidthPx/naturalWidth,renderedHeightPx/naturalHeight);
     let imageScale=null;
@@ -248,6 +256,7 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
     sourceMissing,
     broken,
     incomplete,
+    vectorAsset,
     required:image?.getAttribute?.("data-invoice-background-required")==="true",
     loaded:!sourceMissing&&!broken&&!incomplete&&naturalWidth>0&&naturalHeight>0,
     complete,
@@ -1201,7 +1210,7 @@ const MIN_PRINT_IMAGE_DPI=150;
 
 function addLowResolutionImageWarning(warnings,image,{id,pageNumber,blockId,label}={}){
   const dpi=Number(image?.effectiveDpi);
-  if(image?.rendered===false||!Number.isFinite(dpi)||dpi<=0||dpi>=MIN_PRINT_IMAGE_DPI)return;
+  if(image?.rendered===false||image?.vectorAsset===true||!Number.isFinite(dpi)||dpi<=0||dpi>=MIN_PRINT_IMAGE_DPI)return;
   addWarning(warnings,{
     id,
     severity:"warning",

@@ -3635,8 +3635,11 @@ test("custom-size PDF imports explain when the locked reference is scaled to sup
   assert.deepEqual(custom,{
     widthMm:419.81,heightMm:594.08,orientation:"portrait",pageSize:null
   });
-  assert.equal(getInvoiceImportedPaperWarning(custom,"A4"),
-    "The imported PDF page is custom-sized (419.81 × 594.08 mm). The editable design remains on A4 paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.");
+  assert.equal(getInvoiceImportedPaperWarning(custom,"A4","portrait"),
+    "The imported PDF page is custom-sized (419.81 × 594.08 mm, portrait). The editable design remains on A4 portrait paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.");
+  assert.equal(getInvoiceImportedPaperWarning(custom,"A5","landscape"),
+    "The imported PDF page is custom-sized (419.81 × 594.08 mm, portrait). The editable design remains on A5 landscape paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.",
+    "the warning must distinguish the source orientation from the editable design orientation");
   assert.equal(isInvoiceImportedPaperWarning(getInvoiceImportedPaperWarning(custom,"A4")),true,
     "a custom-size import warning must use the warning presentation instead of the normal success style");
   assert.equal(isInvoiceImportedPaperWarning("Scan complete. Editable fields were placed."),false,

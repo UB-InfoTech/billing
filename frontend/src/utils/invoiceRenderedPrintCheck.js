@@ -2823,7 +2823,9 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       const textOverflowAxes=new Set(
         Array.isArray(block.textMetrics?.overflowAxes)?block.textMetrics.overflowAxes:[]
       );
-      const scrollGeometryReliable=block.textMetrics?.scrollGeometryReliable!==false;
+      const scrollGeometryReliable=block.type==="blank_table"
+        ?block.blankTableMetrics?.scrollGeometryReliable!==false
+        :block.textMetrics?.scrollGeometryReliable!==false;
       const overflowsVertically=scrollGeometryReliable&&
         Number(block.contentHeight)>Number(block.clientHeight)+RECT_TOLERANCE_PX;
       const overflowsHorizontally=scrollGeometryReliable&&

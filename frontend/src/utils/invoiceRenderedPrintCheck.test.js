@@ -1488,6 +1488,28 @@ test("visible text measurement ignores hidden alternate text in geometry, overfl
     "hidden alternate text must not trigger a block-level scroll-dimension warning");
 });
 
+
+test("blank-table block scroll fallback is ignored when cell text geometry is unreliable",()=>{
+  const result=analyzeRenderedInvoiceMetrics({
+    pages:[{
+      pageNumber:1,width:794,height:1123,
+      blocks:[{
+        id:"notes-grid",type:"blank_table",visible:true,label:"Notes",
+        contentWidth:220,clientWidth:100,contentHeight:80,clientHeight:30,
+        blankTableMetrics:{
+          scrollGeometryReliable:false,
+          wrapper:{scrollWidth:220,clientWidth:100,scrollHeight:80,clientHeight:30},
+          table:{scrollWidth:210,clientWidth:100,scrollHeight:70,clientHeight:30},
+          headerCells:[],
+          rows:[]
+        }
+      }]
+    }]
+  },{pageSize:"A4",orientation:"portrait"});
+  assert.equal(warning(result,"blank-table-overflow-1-notes-grid"),undefined,
+    "hidden alternate text must not re-enter through the enclosing table or block scroll dimensions");
+});
+
 test("scroll-dimension fallback blocks printing when critical GST and totals content may be clipped",()=>{
   const result=audit([page(1,[1],{
     blocks:[

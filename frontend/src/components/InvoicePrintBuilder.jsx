@@ -2405,9 +2405,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         :resolvedPageCount>1
           ?"Page "+resolvedPageNumber+" of "+resolvedPageCount+" was scanned."
           :"The only PDF page was scanned.";
-      setMessage(scan.table
+      const selectedPagePaperWarning=getInvoiceImportedPaperWarning(
+        prepared.pageGeometry,
+        activeTemplate.pageSize,
+        activeTemplate.orientation
+      );
+      setMessage((scan.table
         ?"Likely item-table area found. "+pageScope+" Apply the suggested layout and review the editable fields."
-        :"No clear item-table grid was found. "+pageScope+" Use the standard layout or guided field placement.");
+        :"No clear item-table grid was found. "+pageScope+" Use the standard layout or guided field placement.")+
+        selectedPagePaperWarning);
     }catch(scanError){
       if(uploadedPrintImageUrl){
         await discardInvoiceBackgroundResource(uploadedPrintImageUrl);

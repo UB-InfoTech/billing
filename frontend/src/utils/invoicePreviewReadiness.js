@@ -7,6 +7,45 @@ function normalizeTimeout(value) {
   return Math.max(0, Math.min(MAX_ASSET_WAIT_TIMEOUT_MS, requested));
 }
 
+function isInvoicePreviewImageVisible(documentRef, image) {
+  if (!image) return false;
+  let current = image;
+  const visited = new Set();
+  let visibilityApiAvailable = false;
+
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    if (current.hidden === true || current.getAttribute?.("hidden") !== null) return false;
+
+    try {
+      const view = documentRef?.defaultView || current.ownerDocument?.defaultView;
+      const style = view?.getComputedStyle?.(current);
+      if (style) {
+        visibilityApiAvailable = true;
+        const display = String(style.display || "").toLowerCase();
+        const visibility = String(style.visibility || "").toLowerCase();
+        const contentVisibility = String(style.contentVisibility || "").toLowerCase();
+        const opacity = Number.parseFloat(style.opacity);
+        if (
+          display === "none" ||
+          visibility === "hidden" ||
+          visibility === "collapse" ||
+          contentVisibility === "hidden" ||
+          (Number.isFinite(opacity) && opacity <= 0)
+        ) {
+          return false;
+        }
+      }
+    } catch {
+      // A restricted or lightweight document should not prevent asset checks.
+    }
+
+    current = current.parentElement || null;
+  }
+
+  return visibilityApiAvailable ? true : true;
+}
+
 /**
  * Wait for invoice fonts and image decoding without allowing a stalled resource
  * to block the actual-print audit forever. Incomplete images without decode()
@@ -15,10 +54,12 @@ function normalizeTimeout(value) {
 export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
   const timeoutMs = normalizeTimeout(options?.timeoutMs);
   const images = Array.from(documentRef?.images || []);
+  const visibleImages = images.filter((image) => isInvoicePreviewImageVisible(documentRef, image));
+  const skippedImageCount = images.length - visibleImages.length;
   let pendingImageCount = 0;
   let fontsPending = false;
 
-  const imageTasks = images.map((image) => {
+  const imageTasks = visibleImages.map((image) => {
     try {
       if (String(image?.loading || "").toLowerCase() === "lazy") image.loading = "eager";
     } catch {
@@ -52,7 +93,15 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
 
   const tasks = [...imageTasks, fontTask];
   if (!pendingImageCount && !fontsPending) {
-    return { timedOut: false, timeoutMs, imageCount: images.length, pendingImageCount: 0, fontsPending: false };
+    return {
+      timedOut: false,
+      timeoutMs,
+      imageCount: images.length,
+      visibleImageCount: visibleImages.length,
+      skippedImageCount,
+      pendingImageCount: 0,
+      fontsPending: false
+    };
   }
 
   let timeoutHandle;
@@ -68,6 +117,8 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
     timedOut: !completed,
     timeoutMs,
     imageCount: images.length,
+    visibleImageCount: visibleImages.length,
+    skippedImageCount,
     pendingImageCount,
     fontsPending
   };

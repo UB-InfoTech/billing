@@ -3187,19 +3187,18 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             ...(Array.isArray(cell?.rangeOverflowAxes)?cell.rangeOverflowAxes:[])
           ]));
           if(!axes.length)return;
-          const columnNumber=(Number(cell.columnIndex)||index)+1;
-          const columnLabel=String(cell.label||"").trim()||("column "+columnNumber);
+          const overflowColumnLabel=String(cell.label||"").trim()||("column "+columnNumber);
           addWarning(warnings,{
             id:"item-header-cell-overflow-"+pageNumber+"-"+block.id+"-column-"+columnNumber,
             severity:"warning",
             title:"Item-table heading text may be clipped",
-            detail:"The heading for "+columnLabel+" extends beyond its cell on page "+pageNumber+" ("+axes.join(" and ")+"). Widen the column or allow the heading to wrap so the complete label remains visible.",
+            detail:"The heading for "+overflowColumnLabel+" extends beyond its cell on page "+pageNumber+" ("+axes.join(" and ")+"). Widen the column or allow the heading to wrap so the complete label remains visible.",
             pageNumber,
             blockId:block.id,
             blockType:block.type,
             columnIndex:columnNumber-1,
             columnKey:String(cell?.columnKey||"")||null,
-            columnLabel:String(cell?.columnLabel||columnLabel)||columnLabel,
+            columnLabel:String(cell?.columnLabel||overflowColumnLabel)||overflowColumnLabel,
             estimatedLines:Number(cell?.estimatedLines)||1,
             actualLines:cell?.actualLines===null||cell?.actualLines===undefined
               ?null:Number(cell.actualLines),

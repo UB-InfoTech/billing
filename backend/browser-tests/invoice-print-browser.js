@@ -1807,8 +1807,8 @@ test("Print-media audit uses only visible invoice rows and visible repeating hea
         "the PDF must retain later visible item descriptions");
       assert.ok(!extractedText.includes("Product 2"),
         "the CSS-hidden item must be absent from the actual PDF text");
-      assert.ok(!extractedText.includes("Product 3"),
-        "the partially restored row must not expose its hidden description cell");
+      assert.ok(extractedText.includes("Product 3"),
+        "the description cell explicitly restored to visible must remain in the actual PDF");
     }
     const mediaBox=readFirstMediaBox(pdf);
     assert.ok(mediaBox,"the visibility regression PDF should declare its physical paper size");

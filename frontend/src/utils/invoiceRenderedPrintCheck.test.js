@@ -2397,17 +2397,19 @@ test("horizontal expansion is not offered for centered, right-aligned or right-t
 });
 
 
-test("actual text measurement captures only visible Gujarati and Devanagari child font stacks",()=>{
+test("actual text measurement captures only visible Gujarati, Devanagari and Odia child font stacks",()=>{
  const nodes=[
   {language:"gu",textContent:"ગુજરાતી ગ્રાહકનું નામ",family:"'Noto Sans Gujarati', 'Shruti', sans-serif",visibility:"visible",opacity:"1"},
   {language:"hi",textContent:"हिन्दी ग्राहक का नाम",family:"'Noto Sans Devanagari', 'Nirmala UI', sans-serif",visibility:"visible",opacity:"1"},
+  {language:"or",textContent:"ଓଡ଼ିଆ ଗ୍ରାହકଙ୍କ નામ",family:"'Noto Sans Oriya', 'Kalinga', sans-serif",visibility:"visible",opacity:"1"},
   {language:"gu",textContent:"છુપાયેલ વિકલ્પ",family:"'Missing Gujarati Alternate', sans-serif",visibility:"hidden",opacity:"1"},
   {language:"hi",textContent:"छिपा हुआ विकल्प",family:"'Missing Devanagari Alternate', sans-serif",visibility:"visible",opacity:"0"},
+  {language:"or",textContent:"ଲୁକ୍କାୟିତ ବିକଳ୍ପ",family:"'Missing Oriya Alternate', sans-serif",visibility:"visible",opacity:"0"},
   {language:"en",textContent:"English",family:"Arial, sans-serif",visibility:"visible",opacity:"1"}
  ];
  const block={
   querySelectorAll:selector=>{
-   assert.equal(selector,".invoice-script-gu, .invoice-script-hi");
+   assert.equal(selector,".invoice-script-gu, .invoice-script-hi, .invoice-script-or");
    return nodes.map(node=>({
     textContent:node.textContent,
     getAttribute:name=>name==="lang"?node.language:null
@@ -2420,16 +2422,46 @@ test("actual text measurement captures only visible Gujarati and Devanagari chil
  }]));
  const documentRef={defaultView:{getComputedStyle:element=>styles.get(element.textContent)}};
  const runs=measureRenderedInvoiceScriptFontRuns(documentRef,block);
- assert.equal(runs.length,2);
- assert.deepEqual(runs.map(run=>run.language),["gu","hi"]);
+ assert.equal(runs.length,3);
+ assert.deepEqual(runs.map(run=>run.language),["gu","hi","or"]);
  assert.match(runs[0].fontFamily,/Noto Sans Gujarati/);
  assert.match(runs[1].fontFamily,/Noto Sans Devanagari/);
+ assert.match(runs[2].fontFamily,/Noto Sans Oriya/);
  assert.equal(runs[0].fontSizePx,9);
  assert.ok(runs.every(run=>run.textLength>0));
  assert.equal(runs.some(run=>run.fontFamily.includes("Missing Gujarati Alternate")),false,
   "visibility:hidden Gujarati alternatives must not become font dependencies");
  assert.equal(runs.some(run=>run.fontFamily.includes("Missing Devanagari Alternate")),false,
   "zero-opacity Devanagari alternatives must not become font dependencies");
+ assert.equal(runs.some(run=>run.fontFamily.includes("Missing Oriya Alternate")),false,
+  "zero-opacity Odia alternatives must not become font dependencies");
+});
+
+test("font-load audit identifies the visible Odia text that depends on a failed script font",()=>{
+ const result=analyzeRenderedInvoiceMetrics({
+  pages:[page(1,[1],{
+   blocks:[{
+    id:"customer-address",
+    type:"field",
+    label:"Customer address",
+    fieldKey:"customer_address",
+    fontFamily:"Arial, sans-serif",
+    scriptFontRuns:[{
+     language:"or",
+     fontFamily:"'Noto Sans Oriya', 'Kalinga', sans-serif",
+     fontSizePx:9,
+     textLength:24
+    }],
+    rows:[]
+   }]
+  })],
+  fontFaces:[{family:"Noto Sans Oriya",status:"error"}]
+ },{pageSize:"A4",orientation:"portrait"});
+ const issue=warning(result,"invoice-font-load-failed-noto-sans-oriya");
+ assert.ok(issue);
+ assert.equal(issue.blockId,"customer-address");
+ assert.deepEqual(issue.scriptLanguages,["or"]);
+ assert.match(issue.detail,/Customer address Odia text/);
 });
 
 test("font-load audit prefers the block that actually uses a failed Indic font over an earlier fallback stack",()=>{

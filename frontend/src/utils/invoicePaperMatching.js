@@ -56,7 +56,7 @@ export function getInvoiceImportedPaperSettings({
   return {pageSize,orientation};
 }
 
-export function getInvoiceImportedPaperWarning(pageGeometry,currentPageSize="A4"){
+export function getInvoiceImportedPaperWarning(pageGeometry,currentPageSize="A4",currentOrientation="portrait"){
   const widthMm=Number(pageGeometry?.widthMm);
   const heightMm=Number(pageGeometry?.heightMm);
   if(pageGeometry?.pageSize||!Number.isFinite(widthMm)||!Number.isFinite(heightMm)||
@@ -65,8 +65,15 @@ export function getInvoiceImportedPaperWarning(pageGeometry,currentPageSize="A4"
   }
   const supportedPaperSizes=new Set(["A4","A5","Letter"]);
   const paperSize=supportedPaperSizes.has(currentPageSize)?currentPageSize:"A4";
+  const importedOrientation=["portrait","landscape"].includes(pageGeometry?.orientation)
+    ?pageGeometry.orientation
+    :"";
+  const designOrientation=["portrait","landscape"].includes(currentOrientation)
+    ?currentOrientation
+    :"portrait";
   return "The imported PDF page is custom-sized ("+widthMm.toFixed(2)+" × "+
-    heightMm.toFixed(2)+" mm). The editable design remains on "+paperSize+
+    heightMm.toFixed(2)+" mm"+(importedOrientation?", "+importedOrientation:"")+
+    "). The editable design remains on "+paperSize+" "+designOrientation+
     " paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.";
 }
 

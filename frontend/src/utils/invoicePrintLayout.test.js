@@ -3638,8 +3638,16 @@ test("custom-size PDF imports explain when the locked reference is scaled to sup
   assert.equal(getInvoiceImportedPaperWarning(custom,"A4","portrait"),
     "The imported PDF page is custom-sized (419.81 × 594.08 mm, portrait). The editable design remains on A4 portrait paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.");
   assert.equal(getInvoiceImportedPaperWarning(custom,"A5","landscape"),
-    "The imported PDF page is custom-sized (419.81 × 594.08 mm, portrait). The editable design remains on A5 landscape paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.",
+    "The imported PDF page is custom-sized (419.81 × 594.08 mm). The editable design remains on A5 landscape paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.",
     "the warning must distinguish the source orientation from the editable design orientation");
+
+  const standardA4=getInvoicePdfPageGeometry({width:595.28,height:841.89});
+  assert.equal(getInvoiceImportedPaperWarning(standardA4,"A5","landscape"),
+    "The imported PDF page uses A4 portrait paper (210.00 × 297.00 mm). The editable design remains on A5 landscape paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.",
+    "standard source paper that differs from the existing design must not be silently scaled");
+  assert.equal(isInvoiceImportedPaperWarning(getInvoiceImportedPaperWarning(standardA4,"A5","landscape")),true);
+  assert.equal(getInvoiceImportedPaperWarning(standardA4,"A4","portrait"),"",
+    "matching standard paper size and orientation should not show a warning");
   assert.equal(isInvoiceImportedPaperWarning(getInvoiceImportedPaperWarning(custom,"A4")),true,
     "a custom-size import warning must use the warning presentation instead of the normal success style");
   assert.equal(isInvoiceImportedPaperWarning("Scan complete. Editable fields were placed."),false,

@@ -1420,6 +1420,24 @@ test("invoice preview measurement marks hidden item rows as non-rendered despite
     "a header cell that restores visibility must remain counted as printed");
   const restoredHeaderResult=analyzeRenderedInvoiceMetrics(restoredHeaderMeasurement,{pageSize:"A4",orientation:"portrait"});
   assert.equal(warning(restoredHeaderResult,"table-header-missing-1-items"),undefined);
+
+  styles.set(header,{display:"table-header-group",visibility:"visible",opacity:"1"});
+  styles.set(headerCell,{display:"table-cell",visibility:"hidden",opacity:"1",fontSize:"28px",
+    fontFamily:"Hidden Header Font",lineHeight:"30px",paddingLeft:"0px",paddingRight:"0px",
+    paddingTop:"0px",paddingBottom:"0px"});
+  const hiddenCellHeaderMeasurement=measureRenderedInvoiceDocument(documentRef);
+  const hiddenCellHeaderBlock=hiddenCellHeaderMeasurement.pages[0].blocks[0];
+  assert.equal(hiddenCellHeaderBlock.headerHeightPx,24,
+    "the heading retains its layout height even when the heading cell text is hidden");
+  assert.equal(hiddenCellHeaderBlock.headerVisible,false,
+    "a visible thead with hidden heading cells must not count as visible item headings");
+  assert.equal(hiddenCellHeaderBlock.headerCells[0].fontUsageVisible,false);
+  const hiddenCellHeaderResult=analyzeRenderedInvoiceMetrics(hiddenCellHeaderMeasurement,{
+    pageSize:"A4",orientation:"portrait"
+  });
+  assert.ok(warning(hiddenCellHeaderResult,"table-header-missing-1-items"));
+  assert.equal(warning(hiddenCellHeaderResult,"table-header-body-font-mismatch-1-items"),undefined,
+    "hidden 28px heading text must not be compared with visible item text");
 });
 
 test("blank-page visibility ignores blocks fully clipped by invoice ancestors but keeps partially visible blocks",()=>{

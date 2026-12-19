@@ -941,11 +941,6 @@ export function measureRenderedInvoiceDocument(documentRef){
         }:null;
         const header=table?.querySelector?.("thead");
         const headerStyle=header?getElementStyle(documentRef,header):null;
-        const headerCellElements=header?Array.from(header.querySelectorAll?.("th,td")||[]):[];
-        const headerVisible=Boolean(header&&(
-          isElementVisiblyRendered(documentRef,header)||
-          headerCellElements.some(cell=>isElementVisiblyRendered(documentRef,cell))
-        ));
         const headerCells=header?Array.from(header.querySelectorAll?.("th")||[]).map((cell,index)=>{
           const style=getElementStyle(documentRef,cell);
           const textElement=cell.querySelector?.(".design-cell-text")||cell;
@@ -985,6 +980,7 @@ export function measureRenderedInvoiceDocument(documentRef){
             rangeOverflowAxes:cellTextMetrics?.rangeOverflowAxes||[]
           };
         }):[];
+        const headerVisible=headerCells.some(cell=>cell.fontUsageVisible===true);
         const rows=table?Array.from(table.querySelectorAll("tbody tr")).map((row,index)=>{
           const rect=getRect(row,sheetRect);
           const rowStyle=getElementStyle(documentRef,row);
@@ -1542,6 +1538,7 @@ function uniqueStyleValues(cells,key){
 
 function getInvoiceTablePrintProfile(block,pageWidth){
   const headers=Array.isArray(block?.headerCells)?block.headerCells:[];
+  const visibleHeaders=headers.filter(cell=>cell?.fontUsageVisible!==false);
   const rows=(Array.isArray(block?.rows)?block.rows:[]).filter(row=>row?.visible!==false);
   const cells=rows.flatMap(row=>Array.isArray(row?.cells)?row.cells:[]);
   // Auto-fitted long rows may legitimately use smaller text or tighter padding.
@@ -1572,18 +1569,18 @@ function getInvoiceTablePrintProfile(block,pageWidth){
     headers,
     tableFootprint,
     columnWidthRatios,
-    headerFontSize:medianPositive(headers.map(cell=>cell?.fontSizePx)),
-    headerFamilies:uniqueStyleValues(headers,"fontFamily"),
-    headerWeights:uniqueStyleValues(headers,"fontWeight"),
-    headerAlignments:uniqueStyleValues(headers,"textAlign"),
-    headerVerticalAlignments:uniqueStyleValues(headers,"verticalAlign"),
-    headerLetterSpacing:uniqueStyleValues(headers,"letterSpacing"),
-    headerTextTransforms:uniqueStyleValues(headers,"textTransform"),
-    headerLineHeight:medianPositive(headers.map(cell=>cell?.lineHeightPx)),
-    headerHorizontalPadding:medianPositive(headers.map(cell=>
+    headerFontSize:medianPositive(visibleHeaders.map(cell=>cell?.fontSizePx)),
+    headerFamilies:uniqueStyleValues(visibleHeaders,"fontFamily"),
+    headerWeights:uniqueStyleValues(visibleHeaders,"fontWeight"),
+    headerAlignments:uniqueStyleValues(visibleHeaders,"textAlign"),
+    headerVerticalAlignments:uniqueStyleValues(visibleHeaders,"verticalAlign"),
+    headerLetterSpacing:uniqueStyleValues(visibleHeaders,"letterSpacing"),
+    headerTextTransforms:uniqueStyleValues(visibleHeaders,"textTransform"),
+    headerLineHeight:medianPositive(visibleHeaders.map(cell=>cell?.lineHeightPx)),
+    headerHorizontalPadding:medianPositive(visibleHeaders.map(cell=>
       (Number(cell?.paddingLeftPx||0)+Number(cell?.paddingRightPx||0))/2
     )),
-    headerVerticalPadding:medianPositive(headers.map(cell=>
+    headerVerticalPadding:medianPositive(visibleHeaders.map(cell=>
       (Number(cell?.paddingTopPx||0)+Number(cell?.paddingBottomPx||0))/2
     )),
     bodyFontSize:medianPositive(stableCells.map(cell=>cell?.fontSizePx)),
@@ -1875,6 +1872,7 @@ function auditInvoiceTableFormatting(table,pageNumber,warnings){
     });
   });
   const headerSizes=(Array.isArray(table.headerCells)?table.headerCells:[])
+    .filter(cell=>cell?.fontUsageVisible!==false)
     .map(cell=>Number(cell?.fontSizePx)||0).filter(value=>value>0).sort((a,b)=>a-b);
   const bodySizes=Array.from(columns.values()).flatMap(column=>column.cells).sort((a,b)=>a-b);
   if(headerSizes.length&&bodySizes.length){

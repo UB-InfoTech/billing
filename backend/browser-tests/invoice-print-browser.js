@@ -133,7 +133,9 @@ function readAllPdfBoxes(pdfBuffer,boxName){
   const pattern=new RegExp("\\/"+boxName+"\\s*\\[([^\\]]+)\\]","gu");
   return Array.from(source.matchAll(pattern)).map(match=>{
     const values=match[1].trim().split(/\s+/u).map(Number);
-    if(values.length!==4||values.some(value=>!Number.isFinite(value)))return null;
+    if(values.length!==4||values.some(value=>!Number.isFinite(value))){
+      throw new Error("Unable to parse declared PDF "+boxName+" coordinates: "+match[1]);
+    }
     return {
       left:values[0],
       bottom:values[1],
@@ -142,9 +144,8 @@ function readAllPdfBoxes(pdfBuffer,boxName){
       widthPt:Math.abs(values[2]-values[0]),
       heightPt:Math.abs(values[3]-values[1])
     };
-  }).filter(Boolean);
+  });
 }
-
 function readAllMediaBoxes(pdfBuffer){
   return readAllPdfBoxes(pdfBuffer,"MediaBox");
 }
@@ -223,6 +224,17 @@ test("PDF CropBox declarations must preserve every physical invoice page",()=>{
   assert.throws(
     ()=>assertPdfCropBoxesMatchMediaBoxes(croppedPage,2,"Cropped invoice fixture"),
     /page 2 CropBox must match its full physical MediaBox/
+  );
+
+  const malformedCrop=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Count 1 /MediaBox [0 0 595 842] /CropBox [0 0 595] >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "%%EOF"
+  ].join("\n"),"latin1");
+  assert.throws(
+    ()=>assertPdfCropBoxesMatchMediaBoxes(malformedCrop,1,"Malformed crop fixture"),
+    /Unable to parse declared PDF CropBox coordinates/
   );
 });
 

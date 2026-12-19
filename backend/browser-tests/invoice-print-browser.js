@@ -3050,7 +3050,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     await page.evaluate(()=>document.fonts.ready);
     await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
       .every(image=>image.complete&&image.naturalWidth>0));
-    const scriptRuns=await page.locator(".design-cell-text .invoice-script-gu, .design-cell-text .invoice-script-hi").evaluateAll(elements=>elements.map(element=>({
+    const scriptRuns=await page.locator(".design-cell-text .invoice-script-gu, .design-cell-text .invoice-script-hi, .design-cell-text .invoice-script-or").evaluateAll(elements=>elements.map(element=>({
       language:element.getAttribute("lang"),
       text:element.textContent,
       fontFamily:getComputedStyle(element).fontFamily
@@ -3059,6 +3059,8 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "Gujarati item text must be isolated in an explicitly language-tagged font run");
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text.includes("हिन्दी")),
       "Devanagari item text must be isolated in an explicitly language-tagged font run");
+    assert.ok(scriptRuns.some(run=>run.language==="or"&&run.text.includes("ଓଡ଼ିଆ")),
+      "Odia item text must be isolated in an explicitly language-tagged font run");
     for(const conjunct of ["क्‍ष","क्‌ष","ક્‍ષ","ક્‌ષ"]){
       const language=/[\u0A80-\u0AFF]/u.test(conjunct)?"gu":"hi";
       assert.ok(scriptRuns.some(run=>run.language===language&&run.text===conjunct),
@@ -3068,7 +3070,9 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "Gujarati text must request a Gujarati-specific font before generic fallback");
     assert.ok(scriptRuns.filter(run=>run.language==="hi").every(run=>run.fontFamily.includes("Noto Sans Devanagari")),
       "Devanagari text must request a Devanagari-specific font before generic fallback");
-    const blankTableScriptRuns=await page.locator(".design-blank-table .invoice-script-gu, .design-blank-table .invoice-script-hi").evaluateAll(elements=>elements.map(element=>({
+    assert.ok(scriptRuns.filter(run=>run.language==="or").every(run=>run.fontFamily.includes("Noto Sans Oriya")),
+      "Odia text must request an Odia-specific font before generic fallback");
+    const blankTableScriptRuns=await page.locator(".design-blank-table .invoice-script-gu, .design-blank-table .invoice-script-hi, .design-blank-table .invoice-script-or").evaluateAll(elements=>elements.map(element=>({
       language:element.getAttribute("lang"),
       text:element.textContent,
       fontFamily:getComputedStyle(element).fontFamily
@@ -3081,8 +3085,10 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "Gujarati blank-table cell values must use their script-aware font run");
     assert.ok(blankTableScriptRuns.some(run=>run.language==="hi"&&run.text==="हिन्दी"),
       "Devanagari blank-table cell values must use their script-aware font run");
+    assert.ok(blankTableScriptRuns.some(run=>run.language==="or"&&run.text==="ଓଡ଼ିଆ"),
+      "Odia blank-table cell values must use their script-aware font run");
     assert.ok(blankTableScriptRuns.every(run=>run.fontFamily.includes(
-      run.language==="gu"?"Noto Sans Gujarati":"Noto Sans Devanagari"
+      run.language==="gu"?"Noto Sans Gujarati":run.language==="or"?"Noto Sans Oriya":"Noto Sans Devanagari"
     )),"blank-table Indic text must request the matching script font before generic fallback");
     const blankTableCellMeasurements=await page.evaluate(async()=>{
       const {measureRenderedInvoiceDocument}=await import("/src/utils/invoiceRenderedPrintCheck.js");
@@ -3093,13 +3099,13 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         rows:block?.blankTableMetrics?.rows||[]
       };
     });
-    assert.deepEqual(blankTableCellMeasurements.headerCells.map(cell=>cell.text),["નોંધ","टिप्पणी"],
+    assert.deepEqual(blankTableCellMeasurements.headerCells.map(cell=>cell.text),["નોંધ","टिप्पणी","ଟିପ୍ପଣୀ"],
       "live DOM measurement must capture actual blank-table heading text");
-    assert.deepEqual(blankTableCellMeasurements.headerCells.map(cell=>cell.overflowAxes),[[],[]],
+    assert.deepEqual(blankTableCellMeasurements.headerCells.map(cell=>cell.overflowAxes),[[],[],[]],
       "properly fitted blank-table headings must not be reported as clipped");
-    assert.deepEqual(blankTableCellMeasurements.rows[0]?.cells?.map(cell=>cell.text),["ગુજરાતી નમૂનો","हिन्दी नमूना"],
+    assert.deepEqual(blankTableCellMeasurements.rows[0]?.cells?.map(cell=>cell.text),["ગુજરાતી નમૂનો","हिन्दी नमूना","ଓଡ଼ିଆ ନମୁନା"],
       "live DOM measurement must capture full multilingual blank-table cell values");
-    assert.deepEqual(blankTableCellMeasurements.rows[0]?.cells?.map(cell=>cell.overflowAxes),[[],[]],
+    assert.deepEqual(blankTableCellMeasurements.rows[0]?.cells?.map(cell=>cell.overflowAxes),[[],[],[]],
       "properly fitted multilingual blank-table values must not be reported as clipped");
     assert.ok(blankTableCellMeasurements.headerCells.every(cell=>
       Number(cell.actualLines)>=1&&cell.lineCountSource==="range"
@@ -3129,6 +3135,8 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "Gujarati item descriptions must have cell-level rendered measurements");
     assert.ok(renderedDescription?.cellTextMetrics?.text.includes("हिन्दी"),
       "Devanagari item descriptions must have cell-level rendered measurements");
+    assert.ok(renderedDescription?.cellTextMetrics?.text.includes("ଓଡ଼ିଆ"),
+      "Odia item descriptions must have cell-level rendered measurements");
     const clippedIndicCellMeasurements=await page.evaluate(async()=>{
       const {measureRenderedInvoiceTableCellText}=await import("/src/utils/invoiceRenderedPrintCheck.js");
       const host=document.createElement("div");

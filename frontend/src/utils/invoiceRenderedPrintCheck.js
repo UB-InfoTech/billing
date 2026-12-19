@@ -275,9 +275,9 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
 
 function inspectPdfBackgroundFrameDocument(frameDocument){
   const contentType=String(frameDocument?.contentType||"").trim().toLowerCase();
-  const title=String(frameDocument?.title||"").replace(/\\s+/gu," ").trim();
+  const title=String(frameDocument?.title||"").replace(/\s+/gu," ").trim();
   const body=frameDocument?.body;
-  const bodyText=String(body?.textContent||"").replace(/\\s+/gu," ").trim();
+  const bodyText=String(body?.textContent||"").replace(/\s+/gu," ").trim();
   const bodyMarkup=String(body?.innerHTML||"").trim();
   let pdfViewerDetected=contentType==="application/pdf";
   try{
@@ -288,12 +288,12 @@ function inspectPdfBackgroundFrameDocument(frameDocument){
     // Keep the document unverified when its viewer surface cannot be inspected.
   }
   if(!pdfViewerDetected){
-    pdfViewerDetected=/\\b(?:id|class)\\s*=\\s*["'][^"']*(?:viewerContainer|pdfViewer|pdfjs-viewer)[^"']*["']/iu.test(bodyMarkup);
+    pdfViewerDetected=/\b(?:id|class)\s*=\s*["'][^"']*(?:viewerContainer|pdfViewer|pdfjs-viewer)[^"']*["']/iu.test(bodyMarkup);
   }
   const diagnosticText=[title,bodyText].filter(Boolean).join(" ");
-  const looksLikeError=/\\b(?:404(?:\\s+not\\s+found)?|page not found|file not found|access denied|forbidden|failed to load (?:the )?(?:pdf|document)|unable to (?:load|open) (?:the )?(?:pdf|document)|could not load (?:the )?(?:pdf|document)|invalid pdf|unsupported pdf|network error|internal server error|bad gateway|service unavailable)\\b/iu.test(diagnosticText);
+  const looksLikeError=/\b(?:404(?:\s+not\s+found)?|page not found|file not found|access denied|forbidden|failed to load (?:the )?(?:pdf|document)|unable to (?:load|open) (?:the )?(?:pdf|document)|could not load (?:the )?(?:pdf|document)|invalid pdf|unsupported pdf|network error|internal server error|bad gateway|service unavailable)\b/iu.test(diagnosticText);
   const emptyDocument=!bodyText&&!bodyMarkup&&!pdfViewerDetected;
-  const htmlDocument=/^(?:text\\/html|application\\/xhtml\\+xml)(?:\\s*;|$)/iu.test(contentType);
+  const htmlDocument=/^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/iu.test(contentType);
   const rejected=htmlDocument&&(looksLikeError||emptyDocument);
   return {
     contentType:contentType||null,
@@ -346,7 +346,6 @@ function measureBackgroundFrame(frame,documentRef){
     unverified:Boolean(!sourceMissing&&(!documentAccessible||documentRejected))
   };
 }
-
 function getFontFamilyNames(value){
   const names=[];
   const matcher=/(?:^|,)\s*(?:"([^"]+)"|'([^']+)'|([^,]+))/gu;
@@ -2819,13 +2818,14 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       }
     }
     (Array.isArray(page.backgroundFrames)?page.backgroundFrames:[]).forEach((frame,frameIndex)=>{
-      if(frame.sourceMissing||frame.incomplete||frame.unverified){
+      if(frame.sourceMissing||frame.incomplete||frame.unverified||frame.documentRejected){
         addWarning(warnings,{
           id:(frame.sourceMissing?"missing":"incomplete")+
             "-invoice-background-frame-"+pageNumber+"-"+frameIndex,
           severity:frame.incomplete||frame.required&&(frame.sourceMissing||frame.unverified)?"error":"warning",
           title:frame.sourceMissing?"The PDF reference background has no source":
             frame.incomplete?"The PDF reference background is still loading":
+            frame.documentRejected?"The PDF reference background loaded an error or empty page":
             "The PDF reference background could not be verified",
           detail:frame.sourceMissing
             ?frame.required
@@ -2833,9 +2833,13 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
               :"The imported PDF background on page "+pageNumber+" has no file source. Re-import it if the background is needed for this invoice."
             :frame.incomplete
               ?"The imported PDF background on page "+pageNumber+" is still loading. Recheck the actual print preview before printing."
-              :frame.required
-                ?"This saved PDF reference has no print-ready image yet. Open Invoice Design Builder and save the design to prepare its selected page before printing."
-                :"The browser could not confirm the PDF viewer contents. Confirm that the reference background is visible in the preview and in the browser's print preview before printing.",
+              :frame.documentRejected
+                ?frame.documentLooksLikeError
+                  ?"The imported PDF reference on page "+pageNumber+" opened an error page instead of the PDF. Restore the source file or re-import the PDF before printing."
+                  :"The imported PDF reference on page "+pageNumber+" opened an empty viewer document. Re-import the PDF or save a print-ready page image before printing."
+                :frame.required
+                  ?"This saved PDF reference has no print-ready image yet. Open Invoice Design Builder and save the design to prepare its selected page before printing."
+                  :"The browser could not confirm the PDF viewer contents. Confirm that the reference background is visible in the preview and in the browser's print preview before printing.",
           pageNumber,
           blockId:"page-background"
         });

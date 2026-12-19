@@ -584,8 +584,11 @@ function collectVisibleRenderedText(documentRef,element,range){
     if(!node)return;
     if(node.nodeType===3){
       const text=String(node.textContent||"");
-      if(!text.trim())return;
       const parent=node.parentElement||node.parentNode;
+      if(!text.trim()){
+        if(parent&&isElementStyledVisible(documentRef,parent))visibleText+=text;
+        return;
+      }
       if(!parent||!isElementStyledVisible(documentRef,parent)){
         excludedText=true;
         return;

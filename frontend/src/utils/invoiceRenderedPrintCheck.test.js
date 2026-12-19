@@ -227,6 +227,75 @@ test("table-cell text audit ignores hidden alternate runs and their scroll dimen
   assert.deepEqual(hiddenOnly.overflowAxes,[]);
 });
 
+
+test("multilingual table-cell measurement preserves visible spaces between script runs",()=>{
+  const rect=(left,top,right,bottom)=>({
+    left,top,right,bottom,width:right-left,height:bottom-top
+  });
+  const textElement={
+    nodeType:1,textContent:"ગુજરાતી નમૂનો hidden fallback",
+    clientWidth:100,clientHeight:24,scrollWidth:220,scrollHeight:60,
+    getBoundingClientRect:()=>rect(0,0,100,24),
+    childNodes:[]
+  };
+  const cell={
+    clientLeft:0,clientTop:0,clientWidth:100,clientHeight:24,
+    scrollWidth:220,scrollHeight:60,
+    getBoundingClientRect:()=>rect(0,0,100,24),
+    querySelector:()=>textElement
+  };
+  textElement.parentElement=cell;
+  const makeSpan=(text,visibility,left,right)=>{
+    const textNode={nodeType:3,textContent:text};
+    const span={
+      nodeType:1,textContent:text,childNodes:[textNode],parentElement:textElement,
+      classList:{contains:()=>false}
+    };
+    textNode.parentElement=span;
+    textNode.parentNode=span;
+    return {span,textNode,rect:rect(left,8,right,18),visibility};
+  };
+  const gujarati=makeSpan("ગુજરાતી","visible",8,34);
+  const hindi=makeSpan("નમૂનો","visible",40,66);
+  const hidden=makeSpan("hidden fallback","hidden",112,220);
+  const separator={nodeType:3,textContent:" ",parentElement:textElement,parentNode:textElement};
+  textElement.childNodes=[gujarati.span,separator,hindi.span,hidden.span];
+  const styles=new Map([
+    [cell,{paddingLeft:"0px",paddingRight:"0px",paddingTop:"0px",paddingBottom:"0px"}],
+    [textElement,{display:"block",visibility:"visible",opacity:"1",fontSize:"9px",fontFamily:"Arial",lineHeight:"11px"}],
+    [gujarati.span,{display:"inline",visibility:"visible",opacity:"1"}],
+    [hindi.span,{display:"inline",visibility:"visible",opacity:"1"}],
+    [hidden.span,{display:"inline",visibility:"hidden",opacity:"1"}]
+  ]);
+  const rangeRects=new Map([
+    [gujarati.textNode,[gujarati.rect]],
+    [hindi.textNode,[hindi.rect]],
+    [hidden.textNode,[hidden.rect]]
+  ]);
+  const documentRef={
+    defaultView:{getComputedStyle:element=>styles.get(element)||{
+      display:"inline",visibility:"visible",opacity:"1",fontSize:"9px",
+      fontFamily:"Arial",lineHeight:"11px"
+    }},
+    createRange:()=>{
+      let selected=null;
+      return {
+        selectNodeContents:node=>{selected=node;},
+        getClientRects:()=>rangeRects.get(selected)||[],
+        detach:()=>{}
+      };
+    }
+  };
+
+  const measured=measureRenderedInvoiceTableCellText(documentRef,cell,11);
+  assert.equal(measured.text,"ગુજરાતી નમૂનો",
+    "visible separator text nodes must be retained when hidden alternate spans are filtered");
+  assert.equal(measured.textLength,"ગુજરાતી નમૂનો".length);
+  assert.deepEqual(measured.overflowAxes,[]);
+  assert.equal(measured.renderedTextBounds.right,66);
+  assert.equal(measured.scrollGeometryReliable,false);
+});
+
 test("blank-table audit pinpoints an overflowing heading and the exact data row and column",()=>{
  const result=audit([page(1,[],{
   blocks:[{

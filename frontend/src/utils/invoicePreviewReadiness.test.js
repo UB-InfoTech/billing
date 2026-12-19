@@ -63,6 +63,29 @@ test("hidden invoice images do not delay preview readiness or get forced eager",
   assert.deepEqual(decoded, ["visible"]);
 });
 
+test("an explicitly visible image can render inside a visibility-hidden parent", async () => {
+  const parent = {};
+  const image = {
+    loading: "lazy",
+    parentElement: parent,
+    getAttribute: () => null,
+    decode: async () => undefined
+  };
+  const styles = new Map([
+    [image, { display: "block", visibility: "visible", opacity: "1" }],
+    [parent, { display: "block", visibility: "hidden", opacity: "1" }]
+  ]);
+  const result = await waitForInvoicePreviewAssets({
+    images: [image],
+    defaultView: { getComputedStyle: element => styles.get(element) }
+  }, { timeoutMs: 50 });
+
+  assert.equal(result.timedOut, false);
+  assert.equal(result.visibleImageCount, 1);
+  assert.equal(result.skippedImageCount, 0);
+  assert.equal(image.loading, "eager");
+});
+
 test("a stalled font and image decode time out instead of freezing the print audit", async () => {
   const never = new Promise(() => {});
   const result = await waitForInvoicePreviewAssets({

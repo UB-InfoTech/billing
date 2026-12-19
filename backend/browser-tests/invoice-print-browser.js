@@ -652,12 +652,13 @@ window.__dealsMobileFixture={root};
   const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
   fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
   fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
+// Keep mocked requests on the fixture origin; this layout test does not exercise CORS.
   const vite=spawn(process.execPath,[
     viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
   ],{
     cwd:frontendDirectory,
     stdio:"ignore",
-    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+    env:{...process.env,VITE_API_URL:baseUrl}
   });
   const browser=await launchPrintBrowser();
   const installMocks=async page=>{

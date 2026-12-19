@@ -291,10 +291,10 @@ function inspectPdfBackgroundFrameDocument(frameDocument){
     pdfViewerDetected=/\b(?:id|class)\s*=\s*["'][^"']*(?:viewerContainer|pdfViewer|pdfjs-viewer)[^"']*["']/iu.test(bodyMarkup);
   }
   const diagnosticText=[title,bodyText].filter(Boolean).join(" ");
-  const looksLikeError=/\b(?:404(?:\s+not\s+found)?|page not found|file not found|access denied|forbidden|failed to load (?:the )?(?:pdf|document)|unable to (?:load|open) (?:the )?(?:pdf|document)|could not load (?:the )?(?:pdf|document)|invalid pdf|unsupported pdf|network error|internal server error|bad gateway|service unavailable)\b/iu.test(diagnosticText);
+  const looksLikeError=/\b(?:404(?:\s+not\s+found)?|not found|access denied|forbidden|cannot (?:get|post)\b|does not exist|no such file|failed to load (?:the )?(?:pdf|document)|unable to (?:load|open) (?:the )?(?:pdf|document)|could not load (?:the )?(?:pdf|document)|invalid pdf|unsupported pdf|network error|internal server error|bad gateway|service unavailable)\b/iu.test(diagnosticText);
   const emptyDocument=!bodyText&&!bodyMarkup&&!pdfViewerDetected;
   const htmlDocument=/^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/iu.test(contentType);
-  const rejected=htmlDocument&&(looksLikeError||emptyDocument);
+  const rejected=htmlDocument&&!pdfViewerDetected&&(looksLikeError||emptyDocument);
   return {
     contentType:contentType||null,
     title:title||null,

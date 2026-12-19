@@ -2238,14 +2238,14 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
 });
 
 
-function createTwoPagePdfFixture(rotation=90){
+function createTwoPagePdfFixture(rotation=90,userUnit=1){
   const streamOne="q 0.82 0.16 0.16 rg 0 0 595 842 re f Q\nBT /F1 28 Tf 1 1 1 rg 72 700 Td (PDF background page one) Tj ET\n";
   const streamTwo="q 0.10 0.32 0.68 rg 0 0 595 842 re f Q\nBT /F1 28 Tf 1 1 1 rg 72 700 Td (PDF background page two) Tj ET\n";
   const objects=[
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R >> >> /Contents 5 0 R >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate "+rotation+" /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate "+rotation+" /UserUnit "+userUnit+" /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>",
     "<< /Length "+Buffer.byteLength(streamOne,"latin1")+" >>\nstream\n"+streamOne+"endstream",
     "<< /Length "+Buffer.byteLength(streamTwo,"latin1")+" >>\nstream\n"+streamTwo+"endstream",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
@@ -2482,9 +2482,10 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     const pdfBase64=createTwoPagePdfFixture().toString("base64");
     const rotated270Base64=createTwoPagePdfFixture(270).toString("base64");
     const rotated180Base64=createTwoPagePdfFixture(180).toString("base64");
+    const scaledUserUnitBase64=createTwoPagePdfFixture(0,2).toString("base64");
     const validPngBase64=createSolidPng(1,1,28,110,180).toString("base64");
     const invalidImageBase64Bytes=Array.from([1,2,3,4,5]);
-    const rendered=await page.evaluate(async({pdfBase64,rotated270Base64,rotated180Base64,validPngBase64,invalidImageBase64Bytes})=>{
+    const rendered=await page.evaluate(async({pdfBase64,rotated270Base64,rotated180Base64,scaledUserUnitBase64,validPngBase64,invalidImageBase64Bytes})=>{
       const {prepareInvoicePdfPage,encodeInvoicePdfPrintImage}=await import("/src/utils/invoicePdfPageScanner.js");
       const {verifyInvoiceBackgroundImageFile}=await import("/src/utils/invoiceBackgroundFile.js");
       const {scanInvoicePdfPagePixels}=await import("/src/utils/invoiceLayoutScanner.js");
@@ -2534,6 +2535,7 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       };
       const rotated270=await prepareInvoicePdfPage(makeRotationSource(rotated270Base64),2);
       const rotated180=await prepareInvoicePdfPage(makeRotationSource(rotated180Base64),2);
+      const scaledUserUnit=await prepareInvoicePdfPage(makeRotationSource(scaledUserUnitBase64),2);
       const pageImage=prepared.printImage;
       const encodingAttempts={lossless:[],fallback:[]};
       const losslessBlob=await encodeInvoicePdfPrintImage({
@@ -2596,6 +2598,13 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
               effectiveDpi:rotated180.printImage.effectiveDpi,
               pageGeometry:rotated180.pageGeometry
             },
+            scaledUserUnit:{
+              rotationDegrees:scaledUserUnit.rotationDegrees,
+              width:scaledUserUnit.printImage.width,
+              height:scaledUserUnit.printImage.height,
+              effectiveDpi:scaledUserUnit.printImage.effectiveDpi,
+              pageGeometry:scaledUserUnit.pageGeometry
+            },
             portrait:{
               width:portraitPrepared.printImage.width,
               height:portraitPrepared.printImage.height,
@@ -2631,7 +2640,7 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
         printImage.remove();
         URL.revokeObjectURL(objectUrl);
       }
-    },{pdfBase64,rotated270Base64,rotated180Base64,validPngBase64,invalidImageBase64Bytes});
+    },{pdfBase64,rotated270Base64,rotated180Base64,scaledUserUnitBase64,validPngBase64,invalidImageBase64Bytes});
     assert.deepEqual(rendered.verifiedImage,{width:1,height:1},
       "valid imported images should pass the browser decode check");
     assert.match(rendered.invalidImageError,/could not be opened/i,
@@ -2668,6 +2677,15 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       "180-degree PDF pages must retain portrait page dimensions");
     assert.ok(rendered.rotated180.effectiveDpi>=299);
     assert.deepEqual(rendered.rotated180.pageGeometry,{widthMm:209.9,heightMm:297.04,orientation:"portrait",pageSize:"A4"});
+    assert.equal(rendered.scaledUserUnit.rotationDegrees,0,
+      "a non-default UserUnit must not change the source page's rotation");
+    assert.deepEqual(rendered.scaledUserUnit.pageGeometry,{
+      widthMm:419.81,heightMm:594.08,orientation:"portrait",pageSize:null
+    },"PDF.js must include the uploaded page's UserUnit when measuring physical paper dimensions");
+    assert.ok(rendered.scaledUserUnit.height>=3590&&rendered.scaledUserUnit.height<=3600,
+      "a two-times UserUnit page must use its actual larger physical extent when rendering");
+    assert.ok(rendered.scaledUserUnit.effectiveDpi>150&&rendered.scaledUserUnit.effectiveDpi<160,
+      "effective print DPI must report the real resolution after the bounded render size is applied");
     assert.equal(rendered.scanSource,"pdf");
     assert.equal(rendered.scanPageNumber,2,"the layout scan should come from the same selected PDF page");
     assert.equal(rendered.scanPageCount,2);

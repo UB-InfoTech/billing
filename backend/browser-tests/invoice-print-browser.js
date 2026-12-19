@@ -3989,7 +3989,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
         "independent PDF extraction must preserve the full long Gujarati bank value across printed pages");
       assert.ok(normalizedPoppler.includes(normalize("हिन्दी".repeat(16))),
         "independent PDF extraction must preserve the full long Devanagari branch value across printed pages");
-      assert.ok(normalizedPoppler.includes(normalize("ଓଡ଼ିଆ".repeat(8)),
+      assert.ok(normalizedPoppler.includes(normalize("ଓଡ଼ିଆ".repeat(8))),
         "independent PDF extraction must preserve the full long Odia bank value across printed pages");
       assert.ok(normalizedPoppler.includes(normalize("કુલ".repeat(16))),
         "independent PDF extraction must preserve the complete Gujarati amount-in-words value");

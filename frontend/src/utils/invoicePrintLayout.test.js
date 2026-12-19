@@ -3638,7 +3638,7 @@ test("custom-size PDF imports explain when the locked reference is scaled to sup
   assert.equal(getInvoiceImportedPaperWarning(custom,"A4","portrait"),
     "The imported PDF page is custom-sized (419.81 × 594.08 mm, portrait). The editable design remains on A4 portrait paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.");
   assert.equal(getInvoiceImportedPaperWarning(custom,"A5","landscape"),
-    "The imported PDF page is custom-sized (419.81 × 594.08 mm). The editable design remains on A5 landscape paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.",
+    "The imported PDF page is custom-sized (419.81 × 594.08 mm, portrait). The editable design remains on A5 landscape paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.",
     "the warning must distinguish the source orientation from the editable design orientation");
 
   const standardA4=getInvoicePdfPageGeometry({width:595.28,height:841.89});

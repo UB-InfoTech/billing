@@ -16,6 +16,75 @@ const audit=pages=>analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientat
 const warning=(result,id)=>result.warnings.find(item=>item.id===id);
 
 
+
+test("page numbers and continuation headings inside transparent ancestors are not considered visible",()=>{
+  const rect=(left,top,width,height)=>({
+    left,top,right:left+width,bottom:top+height,width,height
+  });
+  const styleMap=new Map();
+  const makeSheet=(pageNumber,{transparent=false,last=false}={})=>{
+    const sheet={
+      parentElement:null,
+      clientWidth:794,clientHeight:1123,
+      classList:{contains:name=>name==="design-sheet"||(name==="is-last-page"&&last)},
+      getBoundingClientRect:()=>rect(0,0,794,1123),
+      getAttribute:name=>({
+        "data-page-number":String(pageNumber),
+        "data-page-total-pages":"2",
+        "data-page-continuation":pageNumber===2?"true":"false"
+      }[name]??null),
+      querySelector:selector=>{
+        if(selector===".design-content-area")return null;
+        if(selector===".design-item-caption-meta")return label;
+        if(selector===".design-page-number")return null;
+        if(selector===".design-item-caption-title")return title;
+        return null;
+      },
+      querySelectorAll:()=>[]
+    };
+    const parent=transparent?{
+      parentElement:sheet,
+      getBoundingClientRect:()=>rect(0,0,794,1123)
+    }:sheet;
+    const label={
+      parentElement:parent,
+      textContent:"Page "+pageNumber+" of 2",
+      getBoundingClientRect:()=>rect(30,30,120,18)
+    };
+    const title={
+      parentElement:parent,
+      textContent:pageNumber===2?"ITEM DETAILS · CONTINUED":"ITEM DETAILS",
+      getBoundingClientRect:()=>rect(30,55,300,20)
+    };
+    styleMap.set(sheet,{display:"block",visibility:"visible",opacity:"1",contentVisibility:"visible"});
+    styleMap.set(label,{display:"block",visibility:"visible",opacity:"1"});
+    styleMap.set(title,{display:"block",visibility:"visible",opacity:"1"});
+    if(transparent)styleMap.set(parent,{display:"block",visibility:"visible",opacity:"0"});
+    return sheet;
+  };
+  const first=makeSheet(1);
+  const second=makeSheet(2,{transparent:true,last:true});
+  const documentRef={
+    styleSheets:[],
+    fonts:{status:"loaded",forEach:()=>{}},
+    querySelectorAll:selector=>selector===".design-sheet"?[first,second]:[],
+    defaultView:{getComputedStyle:element=>styleMap.get(element)||{
+      display:"block",visibility:"visible",opacity:"1",contentVisibility:"visible",
+      overflow:"visible",overflowX:"visible",overflowY:"visible",contain:"none"
+    }}
+  };
+
+  const measured=measureRenderedInvoiceDocument(documentRef);
+  assert.equal(measured.pages[0].pageNumberLabel.visible,true);
+  assert.equal(measured.pages[1].pageNumberLabel.visible,false,
+    "an opaque page-number child cannot override a transparent ancestor");
+  assert.equal(measured.pages[1].continuationCaption.visible,false,
+    "a continued heading inside the same transparent ancestor is not printed");
+  const result=analyzeRenderedInvoiceMetrics(measured,{pageSize:"A4",orientation:"portrait"});
+  assert.ok(warning(result,"page-number-label-mismatch-2"));
+  assert.ok(warning(result,"continuation-caption-missing-2"));
+});
+
 test("badge-numbered continuation pages still require a visible continued item heading",()=>{
   const pages=[
     page(1,[1],{

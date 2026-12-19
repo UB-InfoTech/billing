@@ -151,20 +151,16 @@ function measurePageIndicators(documentRef,sheet,sheetRect){
  const captionMeta=sheet?.querySelector?.(".design-item-caption-meta")||null;
  const pageBadge=sheet?.querySelector?.(".design-page-number")||null;
  const labelElement=captionMeta||pageBadge;
- const labelStyle=getElementStyle(documentRef,labelElement);
  const labelBounds=getRect(labelElement,sheetRect);
  const labelText=String(labelElement?.textContent||"").replace(/\s+/gu," ").trim();
  const counter=parsePageCounterLabel(labelText);
  const labelVisible=Boolean(labelElement&&labelBounds&&labelBounds.width>0&&labelBounds.height>0&&
-  String(labelStyle?.display||"").toLowerCase()!=="none"&&
-  String(labelStyle?.visibility||"").toLowerCase()!=="hidden");
+  isElementVisiblyRendered(documentRef,labelElement));
  const continuationTitle=sheet?.querySelector?.(".design-item-caption-title")||null;
- const continuationStyle=getElementStyle(documentRef,continuationTitle);
  const continuationBounds=getRect(continuationTitle,sheetRect);
  const continuationText=String(continuationTitle?.textContent||"").replace(/\s+/gu," ").trim();
  const continuationVisible=Boolean(continuationTitle&&continuationBounds&&continuationBounds.width>0&&continuationBounds.height>0&&
-  String(continuationStyle?.display||"").toLowerCase()!=="none"&&
-  String(continuationStyle?.visibility||"").toLowerCase()!=="hidden");
+  isElementVisiblyRendered(documentRef,continuationTitle));
  return {
   pageNumberLabel:{
    measured,

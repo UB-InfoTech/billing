@@ -1366,12 +1366,16 @@ test("Chromium print output matches invoice page geometry across supported paper
         displayHeaderFooter:false
       });
       assert.equal(countPdfPages(pdf),1,pageSize+" "+orientation+" PDF must contain exactly one page");
-      const mediaBox=readFirstMediaBox(pdf);
+      const mediaBoxes=readAllMediaBoxes(pdf);
+      assert.equal(mediaBoxes.length,1,pageSize+" "+orientation+" PDF must declare exactly one physical page box");
+      const mediaBox=mediaBoxes[0];
       assert.ok(mediaBox,"the generated PDF should declare a physical page size");
       assert.ok(Math.abs(mediaBox.widthPt/72*25.4-expectedWidthMm)<1.3,
         pageSize+" "+orientation+" PDF width should match its paper size");
       assert.ok(Math.abs(mediaBox.heightPt/72*25.4-expectedHeightMm)<1.3,
         pageSize+" "+orientation+" PDF height should match its paper size");
+      assertPdfCropBoxesMatchMediaBoxes(pdf,1,pageSize+" "+orientation+" invoice PDF");
+      assertPdfPageTransformsAreIdentity(pdf,1,pageSize+" "+orientation+" invoice PDF");
       await page.emulateMedia({media:"screen"});
     }
     await page.close();
@@ -1892,12 +1896,16 @@ test("Chromium renders every built-in industry template with complete fields, it
         displayHeaderFooter:false
       });
       assert.equal(countPdfPages(pdf),1,preset.name+" must produce exactly one PDF page");
-      const mediaBox=readFirstMediaBox(pdf);
+      const mediaBoxes=readAllMediaBoxes(pdf);
+      assert.equal(mediaBoxes.length,1,preset.name+" PDF must declare exactly one physical page box");
+      const mediaBox=mediaBoxes[0];
       assert.ok(mediaBox,preset.name+" PDF must declare a physical page size");
       assert.ok(Math.abs(mediaBox.widthPt/72*25.4-expectedWidthMm)<1.3,
         preset.name+" PDF width must match its paper");
       assert.ok(Math.abs(mediaBox.heightPt/72*25.4-expectedHeightMm)<1.3,
         preset.name+" PDF height must match its paper");
+      assertPdfCropBoxesMatchMediaBoxes(pdf,1,preset.name+" single-page PDF");
+      assertPdfPageTransformsAreIdentity(pdf,1,preset.name+" single-page PDF");
       await page.emulateMedia({media:"screen"});
     }
     await page.close();
@@ -2025,10 +2033,14 @@ test("Print-media audit uses only visible invoice rows and visible repeating hea
       assert.ok(extractedText.includes("Product 3"),
         "the description cell explicitly restored to visible must remain in the actual PDF");
     }
-    const mediaBox=readFirstMediaBox(pdf);
+    const mediaBoxes=readAllMediaBoxes(pdf);
+    assert.equal(mediaBoxes.length,1,"the visibility regression PDF must expose one physical page box");
+    const mediaBox=mediaBoxes[0];
     assert.ok(mediaBox,"the visibility regression PDF should declare its physical paper size");
     assert.ok(Math.abs(mediaBox.widthPt-(210/25.4*72))<2);
     assert.ok(Math.abs(mediaBox.heightPt-(297/25.4*72))<2);
+    assertPdfCropBoxesMatchMediaBoxes(pdf,1,"Visibility regression PDF");
+    assertPdfPageTransformsAreIdentity(pdf,1,"Visibility regression PDF");
     await page.close();
   }finally{
     await browser.close();
@@ -2231,6 +2243,8 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
     });
     assert.equal(countPdfPages(pdf),1,"a broken optional logo must not create a blank or extra PDF page");
     assert.ok(readFirstMediaBox(pdf),"the PDF must retain its configured paper dimensions");
+    assertPdfCropBoxesMatchMediaBoxes(pdf,1,"Optional-logo invoice PDF");
+    assertPdfPageTransformsAreIdentity(pdf,1,"Optional-logo invoice PDF");
     await page.close();
   }finally{
     await browser.close();
@@ -2450,8 +2464,12 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
     });
     assert.equal(countPdfPages(output),pages.length,
       "repeating the PDF reference must not create extra invoice pages or suppress real pages");
-    const mediaBox=readFirstMediaBox(output);
-    assert.ok(mediaBox,"the invoice with a PDF reference must retain physical page dimensions");
+    const mediaBoxes=readAllMediaBoxes(output);
+    assert.ok(mediaBoxes.length===1||mediaBoxes.length===pages.length,
+      "the invoice with a PDF reference must expose inherited or per-page physical dimensions");
+    assert.ok(mediaBoxes[0],"the invoice with a PDF reference must retain physical page dimensions");
+    assertPdfCropBoxesMatchMediaBoxes(output,pages.length,"Imported PDF background invoice");
+    assertPdfPageTransformsAreIdentity(output,pages.length,"Imported PDF background invoice");
     await page.close();
   }finally{
     await browser.close();

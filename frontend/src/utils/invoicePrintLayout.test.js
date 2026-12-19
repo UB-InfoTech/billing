@@ -3603,6 +3603,22 @@ test("custom imported paper dimensions retain the current paper size but still i
   }),{pageSize:"Letter",orientation:"landscape"});
 });
 
+test("custom-size PDF imports explain when the locked reference is scaled to supported paper",async()=>{
+  const {getInvoicePdfPageGeometry,getInvoiceImportedPaperWarning}=await import("./invoicePaperMatching.js");
+  const custom=getInvoicePdfPageGeometry({width:1190,height:1684});
+  assert.deepEqual(custom,{
+    widthMm:419.81,heightMm:594.08,orientation:"portrait",pageSize:null
+  });
+  assert.equal(getInvoiceImportedPaperWarning(custom,"A4"),
+    "The imported PDF page is custom-sized (419.81 × 594.08 mm). The editable design remains on A4 paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.");
+  assert.equal(getInvoiceImportedPaperWarning(
+    getInvoicePdfPageGeometry({width:595.28,height:841.89}),"A4"
+  ),"","supported paper sizes should not show a custom-size warning");
+  assert.equal(getInvoiceImportedPaperWarning({
+    widthMm:null,heightMm:null,orientation:null,pageSize:null
+  },"A4"),"","unmeasurable page sizes must not generate guessed dimensions");
+});
+
 test("imported PDF geometry never overwrites a user-customized paper size or orientation",async()=>{
   const {getInvoicePdfPageGeometry,getInvoiceImportedPaperSettings}=await import("./invoicePaperMatching.js");
   const imported=getInvoicePdfPageGeometry({width:841.89,height:595.28});

@@ -88,7 +88,7 @@ function makeTemplate(pageSize="A4",orientation="portrait"){
       {
         id:"multilingual-grid",type:"blank_table",x:5,y:73,w:55,h:8,fontSize:8,visible:true,
         tableColumns:[
-          {id:"gujarati-heading",label:"નોંધ",width:50},
+          {id:"gujarati-heading",label:"નોંધ",width:33.33},
           {id:"hindi-heading",label:"टिप्पणी",width:33.33},
           {id:"odia-heading",label:"ଟିପ୍ପଣୀ",width:33.34}
         ],
@@ -3301,15 +3301,19 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
           raw:{
             gujarati:normalizedPopplerRaw.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
             devanagari:normalizedPopplerRaw.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
+            odia:normalizedPopplerRaw.includes(normalizeExtractedText("ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ")),
             blankTableGujarati:normalizedPopplerRaw.includes(normalizeExtractedText("ગુજરાતી નમૂનો")),
             blankTableDevanagari:normalizedPopplerRaw.includes(normalizeExtractedText("हिन्दी नमूना")),
+            blankTableOdia:normalizedPopplerRaw.includes(normalizeExtractedText("ଓଡ଼ିଆ ନମୁନା")),
             preview:popplerRaw.slice(0,1000)
           },
           layout:{
             gujarati:normalizedPopplerLayout.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
             devanagari:normalizedPopplerLayout.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
+            odia:normalizedPopplerLayout.includes(normalizeExtractedText("ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ")),
             blankTableGujarati:normalizedPopplerLayout.includes(normalizeExtractedText("ગુજરાતી નમૂનો")),
             blankTableDevanagari:normalizedPopplerLayout.includes(normalizeExtractedText("हिन्दी नमूना")),
+            blankTableOdia:normalizedPopplerLayout.includes(normalizeExtractedText("ଓଡ଼ିଆ ନମୁନା")),
             preview:popplerLayout.slice(0,1000)
           }
         };
@@ -3326,6 +3330,10 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         "Poppler layout extraction must preserve the exact Gujarati source text in the exported PDF");
       assert.equal(popplerDiagnostics?.layout?.devanagari,true,
         "Poppler layout extraction must preserve the exact Devanagari source text in the exported PDF");
+      assert.equal(popplerDiagnostics?.raw?.odia,true,
+        "Poppler raw extraction must preserve the exact Odia source text in the exported PDF");
+      assert.equal(popplerDiagnostics?.layout?.odia,true,
+        "Poppler layout extraction must preserve the exact Odia source text in the exported PDF");
       assert.equal(popplerDiagnostics?.raw?.blankTableGujarati,true,
         "Poppler raw extraction must preserve Gujarati blank-table cell values in the exported PDF");
       assert.equal(popplerDiagnostics?.raw?.blankTableDevanagari,true,
@@ -3334,6 +3342,10 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         "Poppler layout extraction must preserve Gujarati blank-table cell values in the exported PDF");
       assert.equal(popplerDiagnostics?.layout?.blankTableDevanagari,true,
         "Poppler layout extraction must preserve Devanagari blank-table cell values in the exported PDF");
+      assert.equal(popplerDiagnostics?.raw?.blankTableOdia,true,
+        "Poppler raw extraction must preserve Odia blank-table cell values in the exported PDF");
+      assert.equal(popplerDiagnostics?.layout?.blankTableOdia,true,
+        "Poppler layout extraction must preserve Odia blank-table cell values in the exported PDF");
     }
     const scriptDiagnostics={
       extractedGujarati:[...extractedText].filter(character=>character.codePointAt(0)>=0x0A80&&character.codePointAt(0)<=0x0AFF).length,

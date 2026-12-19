@@ -941,6 +941,11 @@ export function measureRenderedInvoiceDocument(documentRef){
         }:null;
         const header=table?.querySelector?.("thead");
         const headerStyle=header?getElementStyle(documentRef,header):null;
+        const headerCellElements=header?Array.from(header.querySelectorAll?.("th,td")||[]):[];
+        const headerVisible=Boolean(header&&(
+          isElementVisiblyRendered(documentRef,header)||
+          headerCellElements.some(cell=>isElementVisiblyRendered(documentRef,cell))
+        ));
         const headerCells=header?Array.from(header.querySelectorAll?.("th")||[]).map((cell,index)=>{
           const style=getElementStyle(documentRef,cell);
           const textElement=cell.querySelector?.(".design-cell-text")||cell;
@@ -1076,7 +1081,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           contentWidth:Number(block.scrollWidth)||0,
           clientWidth:Number(block.clientWidth)||0,
           headerPresent:table?Boolean(header):undefined,
-          headerVisible:table?Boolean(header?.getBoundingClientRect?.().height>0):undefined,
+          headerVisible:table?headerVisible:undefined,
           headerHeightPx:table?Number(header?.getBoundingClientRect?.().height)||0:undefined,
           headerLabels:headerCells.map(cell=>cell.label.toLowerCase()),
           headerCells,

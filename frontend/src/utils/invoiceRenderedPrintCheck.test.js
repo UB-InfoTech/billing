@@ -1319,8 +1319,21 @@ test("invoice preview measurement marks hidden item rows as non-rendered despite
   const header={
     parentElement:null,
     getBoundingClientRect:()=>rect(20,76,400,24),
-    querySelectorAll:()=>[]
+    querySelectorAll:selector=>selector==="th"||selector==="th,td"?[headerCell]:[]
   };
+  const headerCellText={nodeType:3,textContent:"Item details",parentElement:null,parentNode:null};
+  const headerCell={
+    nodeType:1,textContent:"Item details",childNodes:[headerCellText],parentElement:header,
+    clientLeft:0,clientTop:0,clientWidth:400,clientHeight:24,scrollWidth:400,scrollHeight:24,
+    getBoundingClientRect:()=>rect(20,76,400,24),getAttribute:()=>null,
+    querySelector:()=>null,querySelectorAll:()=>[]
+  };
+  headerCellText.parentElement=headerCell;
+  headerCellText.parentNode=headerCell;
+  rangeRects.set(headerCellText,[rect(24,80,80,12)]);
+  styles.set(headerCell,{display:"table-cell",visibility:"visible",opacity:"1",fontSize:"10px",
+    fontFamily:"Arial",lineHeight:"12px",paddingLeft:"0px",paddingRight:"0px",
+    paddingTop:"0px",paddingBottom:"0px"});
   const table={
     parentElement:null,
     scrollWidth:400,clientWidth:400,scrollHeight:120,clientHeight:120,
@@ -1377,6 +1390,7 @@ test("invoice preview measurement marks hidden item rows as non-rendered despite
   const measured=measureRenderedInvoiceDocument(documentRef);
   const tableBlock=measured.pages[0].blocks[0];
   assert.deepEqual(tableBlock.rows.map(row=>row.visible),[true,false,true,true]);
+  assert.equal(tableBlock.headerVisible,true,"a visible header row is measured as printed");
   assert.equal(tableBlock.rows[1].geometryAvailable,false,
     "visibility:hidden can retain non-zero layout dimensions but is not printed");
   assert.equal(tableBlock.rows[1].renderedFragmentCount,0);
@@ -1387,6 +1401,25 @@ test("invoice preview measurement marks hidden item rows as non-rendered despite
   assert.equal(warning(result,"invoice-item-count-mismatch")?.renderedInvoiceItemCount,3);
   assert.deepEqual(warning(result,"invoice-item-sequence-mismatch")?.missingItemNumbers,[2]);
   assert.equal(warning(result,"page-item-count-mismatch-1")?.measuredItemCount,3);
+
+  styles.set(header,{display:"table-header-group",visibility:"hidden",opacity:"1"});
+  styles.set(headerCell,{display:"table-cell",visibility:"hidden",opacity:"1",fontSize:"10px",
+    fontFamily:"Arial",lineHeight:"12px",paddingLeft:"0px",paddingRight:"0px",
+    paddingTop:"0px",paddingBottom:"0px"});
+  const hiddenHeaderMeasurement=measureRenderedInvoiceDocument(documentRef);
+  assert.equal(hiddenHeaderMeasurement.pages[0].blocks[0].headerVisible,false,
+    "a visibility:hidden header with retained dimensions must not count as printed");
+  const hiddenHeaderResult=analyzeRenderedInvoiceMetrics(hiddenHeaderMeasurement,{pageSize:"A4",orientation:"portrait"});
+  assert.ok(warning(hiddenHeaderResult,"table-header-missing-1-items"));
+
+  styles.set(headerCell,{display:"table-cell",visibility:"visible",opacity:"1",fontSize:"10px",
+    fontFamily:"Arial",lineHeight:"12px",paddingLeft:"0px",paddingRight:"0px",
+    paddingTop:"0px",paddingBottom:"0px"});
+  const restoredHeaderMeasurement=measureRenderedInvoiceDocument(documentRef);
+  assert.equal(restoredHeaderMeasurement.pages[0].blocks[0].headerVisible,true,
+    "a header cell that restores visibility must remain counted as printed");
+  const restoredHeaderResult=analyzeRenderedInvoiceMetrics(restoredHeaderMeasurement,{pageSize:"A4",orientation:"portrait"});
+  assert.equal(warning(restoredHeaderResult,"table-header-missing-1-items"),undefined);
 });
 
 test("blank-page visibility ignores blocks fully clipped by invoice ancestors but keeps partially visible blocks",()=>{

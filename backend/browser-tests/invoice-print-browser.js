@@ -130,6 +130,10 @@ function readAllPdfBoxes(pdfBuffer,boxName){
     throw new Error("Unsupported PDF page box: "+boxName);
   }
   const source=pdfBuffer.toString("latin1");
+  const indirectReference=new RegExp("\\/"+boxName+"\\s+\\d+\\s+\\d+\\s+R");
+  if(indirectReference.test(source)){
+    throw new Error("Unable to verify indirect PDF "+boxName+" object references safely");
+  }
   const pattern=new RegExp("\\/"+boxName+"\\s*\\[([^\\]]+)\\]","gu");
   return Array.from(source.matchAll(pattern)).map(match=>{
     const values=match[1].trim().split(/\s+/u).map(Number);
@@ -235,6 +239,18 @@ test("PDF CropBox declarations must preserve every physical invoice page",()=>{
   assert.throws(
     ()=>assertPdfCropBoxesMatchMediaBoxes(malformedCrop,1,"Malformed crop fixture"),
     /Unable to parse declared PDF CropBox coordinates/
+  );
+
+  const indirectCrop=Buffer.from([
+    "%PDF-1.4",
+    "1 0 obj << /Type /Pages /Count 1 /MediaBox [0 0 595 842] /CropBox 9 0 R >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "9 0 obj [0 8 595 834] endobj",
+    "%%EOF"
+  ].join("\n"),"latin1");
+  assert.throws(
+    ()=>assertPdfCropBoxesMatchMediaBoxes(indirectCrop,1,"Indirect crop fixture"),
+    /Unable to verify indirect PDF CropBox object references safely/
   );
 });
 

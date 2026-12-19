@@ -1691,6 +1691,126 @@ test("Chromium renders every built-in industry template with complete fields, it
   }
 });
 
+
+test("Print-media audit uses only visible invoice rows and visible repeating headings",{
+  timeout:180000
+},async()=>{
+  const port=4180;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  const vite=spawn(process.execPath,[
+    viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  const browser=await launchPrintBrowser();
+  try{
+    await waitForHttp(baseUrl,vite);
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+    const template=makeTemplate("A4","portrait");
+    const items=makeItems(4);
+    const {html,pages}=await renderInvoice(template,items);
+    assert.equal(pages.length,1,"the visibility fixture should fit on one page");
+    await page.setContent(html,{waitUntil:"load"});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-block img"))
+      .every(image=>image.complete&&image.naturalWidth>0));
+    await page.emulateMedia({media:"print"});
+
+    const measured=await page.evaluate(async()=>{
+      const {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics}=await import(
+        "/src/utils/invoiceRenderedPrintCheck.js"
+      );
+      const printRules=document.createElement("style");
+      printRules.media="print";
+      printRules.textContent=[
+        ".design-sheet .design-items thead,",
+        ".design-sheet .design-items thead th,",
+        ".design-sheet .design-items tbody tr[data-item-number='2'],",
+        ".design-sheet .design-items tbody tr[data-item-number='2'] th,",
+        ".design-sheet .design-items tbody tr[data-item-number='2'] td,",
+        ".design-sheet .design-items tbody tr[data-item-number='3'] {",
+        "  visibility:hidden !important;",
+        "}",
+        ".design-sheet .design-items tbody tr[data-item-number='3'] td:first-child {",
+        "  visibility:visible !important;",
+        "}"
+      ].join("\n");
+      document.head.appendChild(printRules);
+      const measurements=measureRenderedInvoiceDocument(document);
+      const firstPage=measurements.pages[0];
+      const tableBlock=firstPage.blocks.find(block=>block.type==="items_table");
+      const report=analyzeRenderedInvoiceMetrics(measurements,{
+        pageSize:"A4",orientation:"portrait"
+      });
+      const first={
+        headerVisible:tableBlock?.headerVisible,
+        rows:tableBlock?.rows.map(row=>({
+          itemNumber:row.itemNumber,
+          visible:row.visible,
+          geometryAvailable:row.geometryAvailable,
+          renderedFragmentCount:row.renderedFragmentCount
+        }))||[],
+        warnings:report.warnings.map(warning=>warning.id)
+      };
+      printRules.textContent+="\n.design-sheet .design-items thead th:first-child {\n"+
+        "  visibility:visible !important;\n}";
+      const restored=measureRenderedInvoiceDocument(document);
+      const restoredBlock=restored.pages[0].blocks.find(block=>block.type==="items_table");
+      return {
+        first,
+        restoredHeaderVisible:restoredBlock?.headerVisible,
+        actualRowCount:document.querySelectorAll(".design-items tbody tr").length,
+        printMediaActive:matchMedia("print").matches
+      };
+    });
+
+    assert.equal(measured.printMediaActive,true,
+      "the visibility checks must run with the browser's actual print media active");
+    assert.equal(measured.actualRowCount,4,
+      "the hidden rows must remain in the DOM so the audit must distinguish layout from print visibility");
+    assert.equal(measured.first.headerVisible,false,
+      "a repeating header hidden by print CSS must not be reported as visible");
+    assert.deepEqual(measured.first.rows.map(row=>row.visible),[true,false,true,true],
+      "a hidden row is excluded, while a visible cell can explicitly restore its row");
+    assert.equal(measured.first.rows[1].geometryAvailable,false);
+    assert.equal(measured.first.rows[1].renderedFragmentCount,0);
+    assert.equal(measured.first.rows[2].visible,true,
+      "a table cell that restores visibility remains part of the printed invoice");
+    assert.ok(measured.first.warnings.includes("table-header-missing-1-items"),
+      "the production print audit must warn when a repeating heading is actually hidden");
+    assert.equal(measured.restoredHeaderVisible,true,
+      "a heading cell that restores visibility must be counted as printed");
+
+    const pdf=await page.pdf({
+      preferCSSPageSize:true,
+      printBackground:true,
+      displayHeaderFooter:false
+    });
+    assert.equal(countPdfPages(pdf),1,
+      "hidden-row and header visibility must not create an extra physical PDF page");
+    const mediaBox=readFirstMediaBox(pdf);
+    assert.ok(mediaBox,"the visibility regression PDF should declare its physical paper size");
+    assert.ok(Math.abs(mediaBox.widthPt-(210/25.4*72))<2);
+    assert.ok(Math.abs(mediaBox.heightPt-(297/25.4*72))<2);
+    await page.close();
+  }finally{
+    await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+  }
+});
+
+
 test("Chromium preserves long-invoice pagination in every built-in template",{
   timeout:240000
 },async()=>{

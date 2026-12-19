@@ -779,6 +779,27 @@ test("invoice row measurements use the same display quantities as the printed it
  assert.equal(getInvoiceItemCellValue(item,{key:"amount"},0,1),"40.00");
  assert.equal(getInvoiceItemCellValue(item,{key:"sr"},0,7),7);
 });
+test("Odia descriptions use full-width script estimates when planning invoice rows",()=>{
+ const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
+ const table={
+  type:"items_table",
+  fontSize:8,
+  tableCellPadding:4,
+  autoFitText:false,
+  columns:[{key:"description",label:"Description",width:100,visible:true}]
+ };
+ const metrics={tableWidthMm:30};
+ const item={
+  orderName:"ଓଡ଼ିଆ ଗ୍ରାହକଙ୍କ ପାଇଁ ନୂଆ ବସ୍ତ୍ର ବିବରଣୀ",
+  quantity:1,
+  unitPrice:100
+ };
+ const estimate=estimateInvoiceItemRow(item,table.columns,metrics,table,{},1);
+ assert.ok(estimate.columnEstimates[0].estimatedLines>1,
+  "Odia glyphs should use full-width estimates so narrow item columns reserve enough row height");
+ assert.equal(estimate.lineCount,estimate.columnEstimates[0].estimatedLines);
+});
+
 test("variable-height row measurement follows the visible table columns and font size",()=>{
  const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
  const metrics={tableWidthMm:180};

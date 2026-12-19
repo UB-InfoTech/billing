@@ -59,24 +59,31 @@ export function getInvoiceImportedPaperSettings({
 export function getInvoiceImportedPaperWarning(pageGeometry,currentPageSize="A4",currentOrientation="portrait"){
   const widthMm=Number(pageGeometry?.widthMm);
   const heightMm=Number(pageGeometry?.heightMm);
-  if(pageGeometry?.pageSize||!Number.isFinite(widthMm)||!Number.isFinite(heightMm)||
-    widthMm<=0||heightMm<=0){
+  if(!Number.isFinite(widthMm)||!Number.isFinite(heightMm)||widthMm<=0||heightMm<=0){
     return "";
   }
   const supportedPaperSizes=new Set(["A4","A5","Letter"]);
-  const paperSize=supportedPaperSizes.has(currentPageSize)?currentPageSize:"A4";
+  const importedPageSize=supportedPaperSizes.has(pageGeometry?.pageSize)
+    ?pageGeometry.pageSize
+    :null;
   const importedOrientation=["portrait","landscape"].includes(pageGeometry?.orientation)
     ?pageGeometry.orientation
-    :"";
+    :(widthMm>heightMm?"landscape":"portrait");
+  const designPageSize=supportedPaperSizes.has(currentPageSize)?currentPageSize:"A4";
   const designOrientation=["portrait","landscape"].includes(currentOrientation)
     ?currentOrientation
     :"portrait";
-  return "The imported PDF page is custom-sized ("+widthMm.toFixed(2)+" × "+
-    heightMm.toFixed(2)+" mm"+(importedOrientation?", "+importedOrientation:"")+
-    "). The editable design remains on "+paperSize+" "+designOrientation+
-    " paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.";
+  if(importedPageSize===designPageSize&&importedOrientation===designOrientation)return "";
+  const sourceDescription=importedPageSize
+    ?"The imported PDF page uses "+importedPageSize+" "+importedOrientation+" paper"
+    :"The imported PDF page is custom-sized";
+  return sourceDescription+" ("+widthMm.toFixed(2)+" × "+
+    heightMm.toFixed(2)+" mm). The editable design remains on "+designPageSize+" "+
+    designOrientation+" paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.";
 }
 
 export function isInvoiceImportedPaperWarning(message){
-  return String(message||"").includes("The imported PDF page is custom-sized");
+  const value=String(message||"");
+  return value.startsWith("The imported PDF page ")&&
+    value.includes("The editable design remains on ");
 }

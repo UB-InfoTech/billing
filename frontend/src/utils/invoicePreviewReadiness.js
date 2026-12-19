@@ -11,17 +11,16 @@ function isInvoicePreviewImageVisible(documentRef, image) {
   if (!image) return false;
   let current = image;
   const visited = new Set();
-  let visibilityApiAvailable = false;
 
   while (current && !visited.has(current)) {
     visited.add(current);
-    if (current.hidden === true || current.getAttribute?.("hidden") !== null) return false;
+    const hiddenAttribute = current.getAttribute?.("hidden");
+    if (current.hidden === true || (hiddenAttribute !== null && hiddenAttribute !== undefined)) return false;
 
     try {
       const view = documentRef?.defaultView || current.ownerDocument?.defaultView;
       const style = view?.getComputedStyle?.(current);
       if (style) {
-        visibilityApiAvailable = true;
         const display = String(style.display || "").toLowerCase();
         const visibility = String(style.visibility || "").toLowerCase();
         const contentVisibility = String(style.contentVisibility || "").toLowerCase();
@@ -43,7 +42,7 @@ function isInvoicePreviewImageVisible(documentRef, image) {
     current = current.parentElement || null;
   }
 
-  return visibilityApiAvailable ? true : true;
+  return true;
 }
 
 /**

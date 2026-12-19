@@ -1549,6 +1549,8 @@ test("invoice preview measurement marks hidden item rows as non-rendered despite
   assert.equal(tableBlock.headerVisible,true,"a visible header row is measured as printed");
   assert.equal(tableBlock.rows[1].geometryAvailable,false,
     "visibility:hidden can retain non-zero layout dimensions but is not printed");
+  assert.equal(tableBlock.rows[1].layoutGeometryAvailable,true,
+    "visibility:hidden retains physical layout space even though its contents are not printed");
   assert.equal(tableBlock.rows[1].renderedFragmentCount,0);
   assert.equal(tableBlock.rows[3].visible,true,
     "a cell that restores visibility inside a hidden row remains printed");
@@ -2583,6 +2585,55 @@ test("scroll-dimension fallback blocks printing when critical GST and totals con
 });
 
 
+
+
+test("hidden item rows reserve page capacity without counting as printed invoice items",()=>{
+  const result=analyzeRenderedInvoiceMetrics({
+    pages:[{
+      pageNumber:1,
+      width:794,height:1123,
+      expectedPageCount:1,
+      expectedInvoiceItemCount:1,
+      itemCount:1,
+      firstItemNumber:1,lastItemNumber:1,
+      itemCapacityMm:50,
+      estimatedItemRowHeightMm:null,
+      blocks:[{
+        id:"items",type:"items_table",visible:true,label:"Invoice items",
+        bounds:{left:20,top:70,right:420,bottom:400},
+        rows:[
+          {
+            itemNumber:1,label:"Printed item",visible:true,
+            geometryAvailable:true,layoutGeometryAvailable:true,
+            height:40,top:90,bottom:130,left:20,right:420,
+            renderedFragmentCount:1,cells:[]
+          },
+          {
+            itemNumber:2,label:"Invisible reserved row",visible:false,
+            geometryAvailable:false,layoutGeometryAvailable:true,
+            height:260,top:130,bottom:390,left:20,right:420,
+            renderedFragmentCount:0,cells:[]
+          }
+        ]
+      }]
+    }]
+  },{pageSize:"A4",orientation:"portrait"});
+
+  assert.equal(warning(result,"invoice-item-count-mismatch"),undefined,
+    "only the visible row counts toward the invoice's printed item total");
+  assert.equal(warning(result,"page-item-count-mismatch-1"),undefined,
+    "the page allocation also counts only printed item rows");
+  assert.equal(warning(result,"invoice-item-sequence-mismatch"),undefined,
+    "an invisible reserved row must not create a missing or duplicate printed item number");
+  const capacity=warning(result,"item-page-capacity-overflow-1-items");
+  assert.ok(capacity,
+    "the invisible row still occupies layout space and must be included in page capacity");
+  assert.equal(capacity.renderedHeightMm,79.38);
+  assert.equal(capacity.itemCapacityMm,50);
+  assert.equal(capacity.overflowMm,29.38);
+  assert.equal(result.pageLayouts[0].renderedItemHeightMm,79.38,
+    "page-layout measurements describe reserved physical space, not only visible content rows");
+});
 
 test("hidden item rows do not count toward invoice sequence, per-page allocation or printed row geometry",()=>{
   const rows=[

@@ -569,6 +569,21 @@ function isElementInRenderableLayout(documentRef,element){
   return true;
 }
 
+function isElementInLayoutFlow(documentRef,element){
+  let current=element;
+  let depth=0;
+  while(current&&depth<100){
+    const style=getElementStyle(documentRef,current);
+    const display=String(style?.display||"").toLowerCase();
+    const contentVisibility=String(style?.contentVisibility||"").toLowerCase();
+    if(display==="none"||contentVisibility==="hidden")return false;
+    if(current.classList?.contains?.("design-sheet"))break;
+    current=current.parentElement||null;
+    depth+=1;
+  }
+  return true;
+}
+
 function collectVisibleRenderedText(documentRef,element,range){
   const childNodes=element?.childNodes;
   const canTraverse=Boolean(childNodes&&typeof childNodes.length==="number");
@@ -1076,6 +1091,8 @@ export function measureRenderedInvoiceDocument(documentRef){
             estimatedExceedsTableArea:row.getAttribute("data-estimated-exceeds-area")==="true",
             estimatedLines:readOptionalNumberAttribute(row,"data-estimated-lines"),
             visible:rowVisible,
+            layoutGeometryAvailable:Boolean(rect&&rect.width>0&&rect.height>0&&
+              isElementInLayoutFlow(documentRef,row)),
             geometryAvailable:Boolean(rowVisible&&rect&&rect.width>0&&rect.height>0),
             left:rect?.left??null,
             top:rect?.top??null,
@@ -2150,6 +2167,15 @@ function getRenderedInvoiceBlocks(page){
   return (Array.isArray(page?.blocks)?page.blocks:[]).filter(block=>block&&block.visible!==false);
 }
 
+function getInvoiceTableLayoutRows(table){
+  const rows=Array.isArray(table?.rows)?table.rows:[];
+  return rows.filter(row=>{
+    if(row?.layoutGeometryAvailable===true)return true;
+    if(row?.layoutGeometryAvailable===false)return false;
+    return row?.visible!==false&&row?.geometryAvailable!==false;
+  });
+}
+
 export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const pages=Array.isArray(measurements.pages)?measurements.pages:[];
   const warnings=[];
@@ -2874,9 +2900,9 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     const itemCapacityMm=page.itemCapacityMm===null||page.itemCapacityMm===undefined?null:Number(page.itemCapacityMm);
     if(Number.isFinite(itemCapacityMm)&&itemTables.length===1){
       const table=itemTables[0];
-      const rows=(Array.isArray(table.rows)?table.rows:[]).filter(row=>row?.visible!==false);
+      const rows=getInvoiceTableLayoutRows(table);
       const allRowsMeasured=rows.length>0&&rows.every(row=>
-        row.geometryAvailable!==false&&Number.isFinite(Number(row.height))&&Number(row.height)>0
+        Number.isFinite(Number(row.height))&&Number(row.height)>0
       );
       if(allRowsMeasured){
         const renderedHeightMm=rows.reduce((sum,row)=>sum+Number(row.height)*25.4/96,0);
@@ -3502,9 +3528,9 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       (Array.isArray(block.rows)?block.rows.filter(row=>row?.visible!==false).length:0),0);
     const itemCount=page.itemCount===null||page.itemCount===undefined?measuredItemCount:Math.max(0,Number(page.itemCount)||0);
     const itemTable=itemTables[0];
-    const rows=(Array.isArray(itemTable?.rows)?itemTable.rows:[]).filter(row=>row?.visible!==false);
+    const rows=getInvoiceTableLayoutRows(itemTable);
     const rowsFullyMeasured=rows.length>0&&rows.every(row=>
-      row.geometryAvailable!==false&&Number.isFinite(Number(row.height))&&Number(row.height)>0
+      Number.isFinite(Number(row.height))&&Number(row.height)>0
     );
     const renderedItemHeightMm=rowsFullyMeasured
       ?Number((rows.reduce((sum,row)=>sum+Number(row.height),0)*25.4/96).toFixed(2))

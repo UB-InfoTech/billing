@@ -27,9 +27,8 @@ function isInvoicePreviewImageVisible(documentRef, image) {
         const opacity = Number.parseFloat(style.opacity);
         if (
           display === "none" ||
-          visibility === "hidden" ||
-          visibility === "collapse" ||
           contentVisibility === "hidden" ||
+          (current === image && (visibility === "hidden" || visibility === "collapse")) ||
           (Number.isFinite(opacity) && opacity <= 0)
         ) {
           return false;

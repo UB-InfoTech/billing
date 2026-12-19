@@ -171,12 +171,17 @@ function measurePageIndicators(documentRef,sheet,sheetRect){
  const measured=typeof sheet?.querySelector==="function";
  const captionMeta=sheet?.querySelector?.(".design-item-caption-meta")||null;
  const pageBadge=sheet?.querySelector?.(".design-page-number")||null;
- const labelElement=captionMeta||pageBadge;
- const labelBounds=getRect(labelElement,sheetRect);
+ const captionBounds=getRect(captionMeta,sheetRect);
+ const badgeBounds=getRect(pageBadge,sheetRect);
+ const captionVisible=Boolean(captionMeta&&captionBounds&&captionBounds.width>0&&captionBounds.height>0&&
+  isElementVisiblyRendered(documentRef,captionMeta));
+ const badgeVisible=Boolean(pageBadge&&badgeBounds&&badgeBounds.width>0&&badgeBounds.height>0&&
+  isElementVisiblyRendered(documentRef,pageBadge));
+ const labelElement=captionVisible?captionMeta:badgeVisible?pageBadge:captionMeta||pageBadge;
+ const labelBounds=labelElement===captionMeta?captionBounds:labelElement===pageBadge?badgeBounds:null;
  const labelText=readVisibleElementText(documentRef,labelElement).replace(/\s+/gu," ").trim();
  const counter=parsePageCounterLabel(labelText);
- const labelVisible=Boolean(labelElement&&labelBounds&&labelBounds.width>0&&labelBounds.height>0&&
-  isElementVisiblyRendered(documentRef,labelElement));
+ const labelVisible=labelElement===captionMeta?captionVisible:labelElement===pageBadge?badgeVisible:false;
  const continuationTitle=sheet?.querySelector?.(".design-item-caption-title")||null;
  const continuationBounds=getRect(continuationTitle,sheetRect);
  const continuationText=readVisibleElementText(documentRef,continuationTitle).replace(/\s+/gu," ").trim();
@@ -185,7 +190,7 @@ function measurePageIndicators(documentRef,sheet,sheetRect){
  return {
   pageNumberLabel:{
    measured,
-   source:captionMeta?"caption":pageBadge?"badge":null,
+   source:labelElement===captionMeta&&captionMeta?"caption":labelElement===pageBadge&&pageBadge?"badge":null,
    exists:Boolean(labelElement),
    visible:labelVisible,
    bounds:labelBounds,

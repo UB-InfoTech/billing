@@ -18,6 +18,73 @@ const warning=(result,id)=>result.warnings.find(item=>item.id===id);
 
 
 
+
+test("visible page-number badge is used when the caption counter is hidden",()=>{
+  const rect=(left,top,width,height)=>({
+    left,top,right:left+width,bottom:top+height,width,height
+  });
+  const styles=new Map();
+  const makeSheet=pageNumber=>{
+    const sheet={
+      parentElement:null,
+      clientWidth:794,clientHeight:1123,
+      classList:{contains:name=>name==="design-sheet"||(name==="is-last-page"&&pageNumber===2)},
+      getBoundingClientRect:()=>rect(0,0,794,1123),
+      getAttribute:name=>({
+        "data-page-number":String(pageNumber),
+        "data-page-total-pages":"2",
+        "data-page-continuation":pageNumber===2?"true":"false"
+      }[name]??null),
+      querySelector:selector=>{
+        if(selector===".design-content-area")return null;
+        if(selector===".design-item-caption-meta")return caption;
+        if(selector===".design-page-number")return badge;
+        if(selector===".design-item-caption-title")return title;
+        return null;
+      },
+      querySelectorAll:()=>[]
+    };
+    const caption={
+      parentElement:sheet,textContent:"Page 0 of 0",
+      getBoundingClientRect:()=>rect(30,30,120,18)
+    };
+    const badge={
+      parentElement:sheet,textContent:"Page "+pageNumber+" of 2",
+      getBoundingClientRect:()=>rect(700,30,70,18)
+    };
+    const title={
+      parentElement:sheet,textContent:pageNumber===2?"ITEM DETAILS · CONTINUED":"ITEM DETAILS",
+      getBoundingClientRect:()=>rect(30,55,300,20)
+    };
+    styles.set(sheet,{display:"block",visibility:"visible",opacity:"1"});
+    styles.set(caption,{display:"none",visibility:"visible",opacity:"1"});
+    styles.set(badge,{display:"block",visibility:"visible",opacity:"1"});
+    styles.set(title,{display:"block",visibility:"visible",opacity:"1"});
+    return sheet;
+  };
+  const first=makeSheet(1);
+  const second=makeSheet(2);
+  const documentRef={
+    styleSheets:[],
+    fonts:{status:"loaded"},
+    querySelectorAll:selector=>selector===".design-sheet"?[first,second]:[],
+    defaultView:{getComputedStyle:element=>styles.get(element)||{
+      display:"block",visibility:"visible",opacity:"1",contentVisibility:"visible",
+      overflow:"visible",overflowX:"visible",overflowY:"visible",contain:"none"
+    }}
+  };
+
+  const measured=measureRenderedInvoiceDocument(documentRef);
+  assert.equal(measured.pages[0].pageNumberLabel.source,"badge");
+  assert.equal(measured.pages[1].pageNumberLabel.source,"badge");
+  assert.equal(measured.pages[0].pageNumberLabel.visible,true);
+  assert.equal(measured.pages[1].pageNumberLabel.visible,true);
+  assert.equal(measured.pages[1].pageNumberLabel.text,"Page 2 of 2");
+  const result=analyzeRenderedInvoiceMetrics(measured,{pageSize:"A4",orientation:"portrait"});
+  assert.equal(warning(result,"page-number-label-mismatch-1"),undefined);
+  assert.equal(warning(result,"page-number-label-mismatch-2"),undefined);
+});
+
 test("page counters and continued headings use only visible child text runs",()=>{
   const rect=(left,top,width,height)=>({
     left,top,right:left+width,bottom:top+height,width,height

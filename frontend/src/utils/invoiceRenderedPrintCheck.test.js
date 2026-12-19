@@ -1969,6 +1969,37 @@ test("image asset measurement calculates effective print resolution at its rende
     "scale-down must not enlarge an image beyond its intrinsic size");
 });
 
+test("SVG print assets are treated as resolution-independent vector artwork",()=>{
+  const makeImage=source=>({
+    complete:true,naturalWidth:80,naturalHeight:40,loading:"eager",currentSrc:source,
+    getAttribute:name=>name==="src"?source:name==="alt"?"Vector business logo":null,
+    getBoundingClientRect:()=>({width:320,height:160})
+  });
+  const documentRef={
+    defaultView:{getComputedStyle:()=>({
+      display:"block",visibility:"visible",opacity:"1",objectFit:"contain"
+    })}
+  };
+  const svgUrl=measureRenderedInvoiceImageAsset(makeImage("/uploads/business-mark.svg?v=3"),documentRef);
+  const svgData=measureRenderedInvoiceImageAsset(makeImage("data:image/svg+xml;base64,PHN2Zy8+"),documentRef);
+
+  assert.equal(svgUrl.vectorAsset,true);
+  assert.equal(svgUrl.effectiveDpi,null,
+    "an SVG URL must not be assigned a misleading raster DPI value");
+  assert.equal(svgData.vectorAsset,true);
+  assert.equal(svgData.effectiveDpi,null,
+    "an SVG data URI must also be recognized as vector artwork");
+
+  const result=audit([page(1,[1],{
+    blocks:[{
+      id:"vector-logo",type:"logo",visible:true,rows:[],
+      images:[svgUrl,svgData]
+    }]
+  })]);
+  assert.equal(warning(result,"low-resolution-image-1-vector-logo-0"),undefined);
+  assert.equal(warning(result,"low-resolution-image-1-vector-logo-1"),undefined);
+});
+
 test("low-resolution images create review warnings without blocking printing",()=>{
   const result=audit([page(1,[1],{
     backgroundImages:[{

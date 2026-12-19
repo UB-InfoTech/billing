@@ -482,16 +482,144 @@ export function measureRenderedTextBoundsFromRects(rectangles=[],containerRect=n
 }
 
 
-function measureRenderedTextContent(documentRef,element) {
+function isElementInRenderableLayout(documentRef,element){
+  let current=element;
+  let depth=0;
+  while(current&&depth<100){
+    const style=getElementStyle(documentRef,current);
+    const display=String(style?.display||"").toLowerCase();
+    const contentVisibility=String(style?.contentVisibility||"").toLowerCase();
+    const opacity=Number.parseFloat(style?.opacity);
+    if(display==="none"||contentVisibility==="hidden"||
+      Number.isFinite(opacity)&&opacity<=0)return false;
+    if(current.classList?.contains?.("design-sheet"))break;
+    current=current.parentElement||null;
+    depth+=1;
+  }
+  return true;
+}
+
+function collectVisibleRenderedText(documentRef,element,range){
+  const childNodes=element?.childNodes;
+  const canTraverse=Boolean(childNodes&&typeof childNodes.length==="number");
+  if(!canTraverse){
+    const descendants=Array.from(element?.querySelectorAll?.("*")||[]);
+    const hasHiddenText=descendants.some(node=>
+      String(node?.textContent||"").trim()&&!isElementStyledVisible(documentRef,node)
+    );
+    if(hasHiddenText||!isElementStyledVisible(documentRef,element)){
+      return {
+        fragments:[],
+        visibleText:"",
+        excludedText:true,
+        alignmentElements:[]
+      };
+    }
+    range.selectNodeContents(element);
+    return {
+      fragments:Array.from(range.getClientRects()||[]),
+      visibleText:String(element?.textContent||""),
+      excludedText:false,
+      alignmentElements:[element,...descendants].filter(node=>
+        String(node?.textContent||"").trim()&&isElementStyledVisible(documentRef,node)
+      )
+    };
+  }
+
+  const fragments=[];
+  const alignmentElements=new Set();
+  let visibleText="";
+  let excludedText=false;
+  const addAlignmentAncestors=parent=>{
+    let current=parent;
+    let depth=0;
+    while(current&&depth<100){
+      alignmentElements.add(current);
+      if(current===element)break;
+      current=current.parentElement||null;
+      depth+=1;
+    }
+  };
+  const visit=node=>{
+    if(!node)return;
+    if(node.nodeType===3){
+      const text=String(node.textContent||"");
+      if(!text.trim())return;
+      const parent=node.parentElement||node.parentNode;
+      if(!parent||!isElementStyledVisible(documentRef,parent)){
+        excludedText=true;
+        return;
+      }
+      range.selectNodeContents(node);
+      fragments.push(...Array.from(range.getClientRects()||[]));
+      visibleText+=text;
+      addAlignmentAncestors(parent);
+      return;
+    }
+    if(node.nodeType===1&&node!==element&&!isElementInRenderableLayout(documentRef,node)){
+      if(String(node.textContent||"").trim())excludedText=true;
+      return;
+    }
+    const children=node.childNodes;
+    if(children&&typeof children.length==="number"){
+      for(let index=0;index<children.length;index+=1)visit(children[index]);
+      return;
+    }
+    if(node.nodeType===1&&node!==element){
+      const text=String(node.textContent||"");
+      if(!text.trim())return;
+      if(!isElementStyledVisible(documentRef,node)){
+        excludedText=true;
+        return;
+      }
+      range.selectNodeContents(node);
+      fragments.push(...Array.from(range.getClientRects()||[]));
+      visibleText+=text;
+      addAlignmentAncestors(node);
+    }
+  };
+  for(let index=0;index<childNodes.length;index+=1)visit(childNodes[index]);
+  return {
+    fragments,
+    visibleText,
+    excludedText,
+    alignmentElements:Array.from(alignmentElements)
+  };
+}
+
+export function measureRenderedTextContent(documentRef,element) {
   if(!String(element?.textContent||"").trim())return null;
   let range=null;
   try{
     range=documentRef?.createRange?.();
-    if(!range?.selectNodeContents||!range?.getClientRects)return null;
-    range.selectNodeContents(element);
-    const fragments=Array.from(range.getClientRects()||[]);
+    if(!range?.selectNodeContents||!range?.getClientRects){
+      const hasHiddenText=Array.from(element?.querySelectorAll?.("*")||[]).some(node=>
+        String(node?.textContent||"").trim()&&!isElementStyledVisible(documentRef,node)
+      );
+      if(!hasHiddenText)return null;
+      const rect=element.getBoundingClientRect?.();
+      if(!rect)return null;
+      const clientWidth=Number(element.clientWidth)||Math.max(0,Number(rect.width)||0);
+      const clientHeight=Number(element.clientHeight)||Math.max(0,Number(rect.height)||0);
+      return {
+        measured:true,
+        textLength:0,
+        actualLines:0,
+        containerWidthPx:clientWidth,
+        containerHeightPx:clientHeight,
+        contentWidthPx:clientWidth,
+        contentHeightPx:clientHeight,
+        bounds:null,
+        overflowAxes:[],
+        overflowEdges:[],
+        leftAligned:false,
+        scrollGeometryReliable:false
+      };
+    }
+
+    const visibleText=collectVisibleRenderedText(documentRef,element,range);
     const rect=element.getBoundingClientRect?.();
-    if(!fragments.length||!rect)return null;
+    if(!rect)return null;
     const clientLeft=Number(element.clientLeft)||0;
     const clientTop=Number(element.clientTop)||0;
     const clientWidth=Number(element.clientWidth)||Math.max(0,Number(rect.width)||0);
@@ -502,10 +630,30 @@ function measureRenderedTextContent(documentRef,element) {
       right:Number(rect.left)+clientLeft+clientWidth,
       bottom:Number(rect.top)+clientTop+clientHeight
     };
-    const geometry=measureRenderedTextBoundsFromRects(fragments,contentRect);
-    if(!geometry)return null;
-    const scrollWidth=Math.max(0,Number(element.scrollWidth)||0);
-    const scrollHeight=Math.max(0,Number(element.scrollHeight)||0);
+    const fragments=visibleText.fragments;
+    const geometry=fragments.length
+      ?measureRenderedTextBoundsFromRects(fragments,contentRect)
+      :null;
+    if(!geometry){
+      if(!visibleText.excludedText)return null;
+      return {
+        measured:true,
+        textLength:String(visibleText.visibleText||"").trim().length,
+        actualLines:0,
+        containerWidthPx:clientWidth,
+        containerHeightPx:clientHeight,
+        contentWidthPx:clientWidth,
+        contentHeightPx:clientHeight,
+        bounds:null,
+        overflowAxes:[],
+        overflowEdges:[],
+        leftAligned:false,
+        scrollGeometryReliable:false
+      };
+    }
+    const scrollGeometryReliable=!visibleText.excludedText;
+    const scrollWidth=scrollGeometryReliable?Math.max(0,Number(element.scrollWidth)||0):0;
+    const scrollHeight=scrollGeometryReliable?Math.max(0,Number(element.scrollHeight)||0):0;
     const contentWidthPx=Math.max(clientWidth,scrollWidth,geometry.bounds.width);
     const contentHeightPx=Math.max(clientHeight,scrollHeight,geometry.bounds.height);
     const overflowAxes=new Set(geometry.overflowAxes);
@@ -516,7 +664,7 @@ function measureRenderedTextContent(documentRef,element) {
     if(geometry.bounds.right>contentRect.right+RECT_TOLERANCE_PX)overflowEdges.push("right");
     if(geometry.bounds.top<contentRect.top-RECT_TOLERANCE_PX)overflowEdges.push("top");
     if(geometry.bounds.bottom>contentRect.bottom+RECT_TOLERANCE_PX)overflowEdges.push("bottom");
-    const textNodes=[element,...Array.from(element.querySelectorAll?.("*")||[])].filter(node=>String(node?.textContent||"").trim());
+    const textNodes=visibleText.alignmentElements;
     const leftAligned=textNodes.length>0&&textNodes.every(node=>{
       const style=getElementStyle(documentRef,node);
       const align=String(style?.textAlign||"").toLowerCase();
@@ -525,7 +673,7 @@ function measureRenderedTextContent(documentRef,element) {
     });
     return {
       measured:true,
-      textLength:String(element.textContent||"").trim().length,
+      textLength:String(visibleText.visibleText||"").trim().length,
       actualLines:countRenderedTextLinesFromRects(fragments),
       containerWidthPx:clientWidth,
       containerHeightPx:clientHeight,
@@ -534,7 +682,8 @@ function measureRenderedTextContent(documentRef,element) {
       bounds:geometry.bounds,
       overflowAxes:Array.from(overflowAxes),
       overflowEdges,
-      leftAligned
+      leftAligned,
+      scrollGeometryReliable
     };
   }catch{
     return null;
@@ -542,6 +691,7 @@ function measureRenderedTextContent(documentRef,element) {
     try{range?.detach?.();}catch(error){void error;}
   }
 }
+
 
 function isElementStyledVisible(documentRef,element){
   if(!element)return false;
@@ -2629,8 +2779,11 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       const textOverflowAxes=new Set(
         Array.isArray(block.textMetrics?.overflowAxes)?block.textMetrics.overflowAxes:[]
       );
-      const overflowsVertically=Number(block.contentHeight)>Number(block.clientHeight)+RECT_TOLERANCE_PX;
-      const overflowsHorizontally=Number(block.contentWidth)>Number(block.clientWidth)+RECT_TOLERANCE_PX;
+      const scrollGeometryReliable=block.textMetrics?.scrollGeometryReliable!==false;
+      const overflowsVertically=scrollGeometryReliable&&
+        Number(block.contentHeight)>Number(block.clientHeight)+RECT_TOLERANCE_PX;
+      const overflowsHorizontally=scrollGeometryReliable&&
+        Number(block.contentWidth)>Number(block.clientWidth)+RECT_TOLERANCE_PX;
       if(["field","text","totals"].includes(block.type)){
         if(overflowsVertically)textOverflowAxes.add("height");
         if(overflowsHorizontally)textOverflowAxes.add("width");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument,measureRenderedTextBoundsFromRects,measureRenderedInvoiceTableCellText,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns} from "./invoiceRenderedPrintCheck.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument,measureRenderedTextBoundsFromRects,measureRenderedInvoiceTableCellText,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns,measureRenderedTextContent} from "./invoiceRenderedPrintCheck.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
   pageNumber,
@@ -1314,6 +1314,96 @@ test("hidden alternate text is excluded from nested print truncation warnings",(
     "only the genuinely visible GST value should produce a print-blocking clipping warning");
 });
 
+
+
+test("visible text measurement ignores hidden alternate text in geometry, overflow and alignment",()=>{
+  const rect=(left,top,right,bottom)=>({
+    left,top,right,bottom,width:right-left,height:bottom-top
+  });
+  const block={
+    nodeType:1,
+    textContent:"Visible customer name"+ "Hidden long right-aligned fallback"+
+      "Transparent long fallback",
+    clientWidth:100,clientHeight:30,scrollWidth:260,scrollHeight:90,
+    clientLeft:0,clientTop:0,
+    parentElement:null,
+    classList:{contains:()=>false},
+    getBoundingClientRect:()=>rect(0,0,100,30),
+    querySelectorAll:()=>[visible,hidden,transparent]
+  };
+  const makeSpan=(className,text)=>{
+    const textNode={nodeType:3,textContent:text};
+    const span={
+      nodeType:1,tagName:"SPAN",textContent:text,className,
+      childNodes:[textNode],parentElement:block,
+      classList:{contains:()=>false},
+      getAttribute:key=>key==="class"?className:null
+    };
+    textNode.parentNode=span;
+    textNode.parentElement=span;
+    return {span,textNode};
+  };
+  const visiblePart=makeSpan("visible-name","Visible customer name");
+  const hiddenPart=makeSpan("hidden-fallback","Hidden long right-aligned fallback");
+  const transparentPart=makeSpan("transparent-fallback","Transparent long fallback");
+  const visible=visiblePart.span;
+  const hidden=hiddenPart.span;
+  const transparent=transparentPart.span;
+  block.childNodes=[visible,hidden,transparent];
+  const styles=new Map([
+    [block,{display:"block",visibility:"visible",opacity:"1",textAlign:"left",direction:"ltr"}],
+    [visible,{display:"inline",visibility:"visible",opacity:"1",textAlign:"left",direction:"ltr"}],
+    [hidden,{display:"inline",visibility:"hidden",opacity:"1",textAlign:"right",direction:"ltr"}],
+    [transparent,{display:"inline",visibility:"visible",opacity:"0",textAlign:"right",direction:"ltr"}]
+  ]);
+  const rangeRects=new Map([
+    [visiblePart.textNode,[rect(10,10,82,20)]],
+    [hiddenPart.textNode,[rect(102,10,235,20)]],
+    [transparentPart.textNode,[rect(110,10,245,20)]]
+  ]);
+  const documentRef={
+    defaultView:{getComputedStyle:element=>styles.get(element)||{
+      display:"inline",visibility:"visible",opacity:"1",textAlign:"left",direction:"ltr"
+    }},
+    createRange:()=>{
+      let selected=null;
+      return {
+        selectNodeContents:node=>{selected=node;},
+        getClientRects:()=>rangeRects.get(selected)||[],
+        detach:()=>{}
+      };
+    }
+  };
+
+  const metrics=measureRenderedTextContent(documentRef,block);
+  assert.equal(metrics.measured,true);
+  assert.equal(metrics.textLength,"Visible customer name".length,
+    "text length must describe only text that is actually printed");
+  assert.equal(metrics.bounds.left,10);
+  assert.equal(metrics.bounds.right,82,
+    "hidden and transparent fallback text must not enlarge the measured text bounds");
+  assert.deepEqual(metrics.overflowAxes,[]);
+  assert.deepEqual(metrics.overflowEdges,[]);
+  assert.equal(metrics.contentWidthPx,100);
+  assert.equal(metrics.contentHeightPx,30);
+  assert.equal(metrics.leftAligned,true,
+    "a hidden right-aligned fallback must not disable a safe left-aligned text expansion");
+  assert.equal(metrics.scrollGeometryReliable,false,
+    "parent scroll dimensions are unreliable when hidden text is present");
+
+  const result=analyzeRenderedInvoiceMetrics({
+    pages:[{
+      pageNumber:1,width:794,height:1123,
+      blocks:[{
+        id:"customer-name",type:"text",visible:true,label:"Customer name",
+        contentWidth:260,clientWidth:100,contentHeight:90,clientHeight:30,
+        textMetrics:metrics,rows:[],images:[]
+      }]
+    }]
+  },{pageSize:"A4",orientation:"portrait"});
+  assert.equal(warning(result,"rendered-text-overflow-1-customer-name"),undefined,
+    "hidden alternate text must not trigger a block-level scroll-dimension warning");
+});
 
 test("scroll-dimension fallback blocks printing when critical GST and totals content may be clipped",()=>{
   const result=audit([page(1,[1],{

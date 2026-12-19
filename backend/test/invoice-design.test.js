@@ -453,7 +453,7 @@ test("single-page and empty-item invoices retain all visible design blocks",()=>
   assert.deepEqual(empty[0].blocks.map(block=>block.id),["header","items","totals"]);
 });
 
-test("legacy invoice template renders Gujarati and Devanagari text with safe script-specific font runs",async()=>{
+test("legacy invoice template renders Gujarati, Devanagari and Odia text with safe script-specific font runs",async()=>{
  const html=await ejs.renderFile(path.join(__dirname,"../public/invoiceTable.ejs"),{
   useCustomDesign:false,
   invoiceConfig:{
@@ -495,7 +495,7 @@ test("legacy invoice template renders Gujarati and Devanagari text with safe scr
   paymentTerm:"",
   ewayBillNo:"",
   subOrders:[{
-   orderName:"કોટન કાપડ / सूती कपड़ा <script>invoice-xss-probe</script> & \"quoted\" 'single' / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
+   orderName:"કોટન કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ <script>invoice-xss-probe</script> & \"quoted\" 'single' / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
    designNumber:"डिज़ाइन-01",
    hsnCode:"5208",
    quantity:2,
@@ -517,6 +517,10 @@ test("legacy invoice template renders Gujarati and Devanagari text with safe scr
  });
  assert.match(html,/lang="gu" class="invoice-script-gu"/,
   "Gujarati legacy invoice content must use an explicit language and font run");
+ assert.match(html,/lang="or" class="invoice-script-or"/,
+  "Odia legacy invoice content must use an explicit language and font run");
+ assert.match(html,/Noto Sans Oriya/,
+  "Odia invoice text must request an Odia-specific font before generic fallback");
  assert.match(html,/lang="hi" class="invoice-script-hi"/,
   "Devanagari legacy invoice content must use an explicit language and font run");
  assert.ok(html.includes(">સુરત</span>"));
@@ -534,6 +538,9 @@ test("legacy invoice template renders Gujarati and Devanagari text with safe scr
  assert.ok(html.includes(">કોટન</span>"));
  assert.ok(html.includes(">विवरण</span>"));
  assert.ok(html.includes(">વસ્તુ</span>"));
+ assert.ok(html.includes(">ଓଡ଼ିଆ</span>"));
+ assert.ok(html.includes(">ପୋଷାକ</span>"));
+ assert.ok(html.includes(">ବିବରଣୀ</span>"));
  assert.ok(html.includes(">ગુજરાતી</span>"));
  assert.ok(html.includes(">બેંક</span>"));
  assert.ok(html.includes("&lt;script&gt;invoice-xss-probe&lt;/script&gt;"),

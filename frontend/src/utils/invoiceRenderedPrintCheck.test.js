@@ -19,6 +19,43 @@ const warning=(result,id)=>result.warnings.find(item=>item.id===id);
 
 
 
+test("paper and print dimensions use a tight physical-size tolerance",()=>{
+  const slightlyScaled=audit([page(1,[1],{
+    width:780,
+    height:1123
+  })]);
+  const paperIssue=warning(slightlyScaled,"page-size-mismatch-1");
+  assert.ok(paperIssue,
+    "a page several millimetres narrower than A4 must not pass on a loose percentage threshold");
+  assert.equal(paperIssue.severity,"error");
+
+  const printStyles={
+    available:true,
+    cssText:"@page { size: A4 portrait; margin: 0; } @media print { .design-sheet { width: 208mm; height: 297mm; margin: 0; break-after: page; } .design-sheet.is-last-page { break-after: auto; } }",
+    unreadableStyleSheetCount:0
+  };
+  const printSheetGeometry=measureInvoicePrintSheetGeometry(printStyles);
+  const printResult=analyzeRenderedInvoiceMetrics({
+    printStyles,
+    printSheetGeometry,
+    pages:[{
+      pageNumber:1,isLastPage:true,width:794,height:1123,
+      blocks:[]
+    }]
+  },{pageSize:"A4",orientation:"portrait"});
+  const printIssue=warning(printResult,"print-preview-dimension-mismatch-1");
+  assert.ok(printIssue,
+    "a print-only width drift of about two millimetres must be flagged");
+  assert.equal(printResult.pageLayouts[0].printDimensionsMatch,false);
+
+  const matching=audit([page(1,[1],{
+    width:792,
+    height:1123
+  })]);
+  assert.equal(warning(matching,"page-size-mismatch-1"),undefined,
+    "sub-millimetre browser rounding must remain within tolerance");
+});
+
 test("visible page-number badge is used when the caption counter is hidden",()=>{
   const rect=(left,top,width,height)=>({
     left,top,right:left+width,bottom:top+height,width,height
@@ -1769,6 +1806,13 @@ test("print dimensions can be safely corrected only when preview already matches
   },{pageSize:"A4",orientation:"portrait"});
   assert.equal(wrongPaper.safe,false);
   assert.equal(wrongPaper.reason,"preview-does-not-match-paper");
+
+  const slightlyWrongPaper=buildSafeInvoicePrintGeometryFixPlan({
+    ...measurements,
+    pages:measurements.pages.map(page=>({...page,width:785}))
+  },{pageSize:"A4",orientation:"portrait"});
+  assert.equal(slightlyWrongPaper.safe,false);
+  assert.equal(slightlyWrongPaper.reason,"preview-does-not-match-paper");
 
   const transformed=buildSafeInvoicePrintGeometryFixPlan({
     ...measurements,

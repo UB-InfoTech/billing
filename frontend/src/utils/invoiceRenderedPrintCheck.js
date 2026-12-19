@@ -3166,6 +3166,22 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       }
       if(block.type==="items_table"){
         (Array.isArray(block.headerCells)?block.headerCells:[]).forEach((cell,index)=>{
+          const columnNumber=(Number(cell.columnIndex)||index)+1;
+          const columnLabel=String(cell?.columnLabel||"").trim();
+          if(block.headerVisible===true&&cell?.fontUsageVisible===false&&columnLabel){
+            addWarning(warnings,{
+              id:"item-header-cell-hidden-"+pageNumber+"-"+block.id+"-column-"+columnNumber,
+              severity:"warning",
+              title:"An item-column heading is hidden",
+              detail:"The heading for "+columnLabel+" is not visible on page "+pageNumber+". Restore this column heading so customers can identify the values in that column.",
+              pageNumber,
+              blockId:block.id,
+              blockType:block.type,
+              columnIndex:columnNumber-1,
+              columnKey:String(cell?.columnKey||"")||null,
+              columnLabel
+            });
+          }
           const axes=Array.from(new Set([
             ...(Array.isArray(cell?.cellTextMetrics?.overflowAxes)?cell.cellTextMetrics.overflowAxes:[]),
             ...(Array.isArray(cell?.rangeOverflowAxes)?cell.rangeOverflowAxes:[])

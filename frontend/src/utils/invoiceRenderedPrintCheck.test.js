@@ -1020,6 +1020,32 @@ test("hidden item-table cells do not skew row formatting or continuation-page ty
     "overflow geometry from a hidden HSN cell must not create a printed-cell clipping warning");
 });
 
+
+test("an individually hidden item-column heading is warned even when other headings remain visible",()=>{
+  const result=audit([page(1,[1],{
+    width:794,height:1123,itemCount:1,firstItemNumber:1,lastItemNumber:1,
+    blocks:[{
+      id:"items",type:"items_table",label:"Items",
+      headerPresent:true,headerVisible:true,
+      headerCells:[
+        {columnIndex:0,columnKey:"description",columnLabel:"Description",label:"Description",fontUsageVisible:true},
+        {columnIndex:1,columnKey:"hsnCode",columnLabel:"HSN",label:"",fontUsageVisible:false}
+      ],
+      rows:[{
+        itemNumber:1,label:"Product 1",height:20,visible:true,geometryAvailable:true,
+        renderedFragmentCount:1,cellOverflowAxes:[],cells:[]
+      }]
+    }]
+  })]);
+  const issue=warning(result,"item-header-cell-hidden-1-items-column-2");
+  assert.ok(issue,
+    "a visible sibling heading must not hide the fact that the HSN heading itself is missing");
+  assert.equal(issue.severity,"warning");
+  assert.equal(issue.columnKey,"hsnCode");
+  assert.equal(issue.columnLabel,"HSN");
+  assert.match(issue.detail,/not visible/);
+});
+
 test("item-table headings and data cells identify their exact overflowing columns and support safe fixes",async()=>{
  const result=audit([page(1,[1],{
   blocks:[{

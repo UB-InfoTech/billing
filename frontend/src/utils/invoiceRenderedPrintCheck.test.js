@@ -56,6 +56,17 @@ test("paper and print dimensions use a tight physical-size tolerance",()=>{
     "sub-millimetre browser rounding must remain within tolerance");
 });
 
+test("multipage print validation catches small differences between physical sheet sizes",()=>{
+  const result=audit([
+    page(1,[1],{width:794,height:1123}),
+    page(2,[2],{width:788,height:1123})
+  ]);
+  const issue=warning(result,"inconsistent-page-size-2");
+  assert.ok(issue,
+    "a six-pixel width change across pages must be caught before it can shift the printed sequence");
+  assert.equal(issue.severity,"error");
+});
+
 test("visible page-number badge is used when the caption counter is hidden",()=>{
   const rect=(left,top,width,height)=>({
     left,top,right:left+width,bottom:top+height,width,height

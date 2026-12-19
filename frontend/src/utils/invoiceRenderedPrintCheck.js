@@ -2195,7 +2195,7 @@ export function buildSafeInvoicePrintGeometryFixPlan(measurements={},expectedPag
         return {safe:false,reason:"unmeasurable-print-dimensions"};
       }
       const previewValue=dimension==="width"?width:height;
-      if(Math.abs(printValue-previewValue)>Math.max(2,previewValue*0.01)){
+      if(!matchesPageDimension(printValue,previewValue)){
         hasSizeMismatch=true;
       }
     }
@@ -2818,7 +2818,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     if(pageIndex>0&&firstPage){
       const firstWidth=Math.max(0,Number(firstPage.width)||0);
       const firstHeight=Math.max(0,Number(firstPage.height)||0);
-      if(firstWidth&&firstHeight&&(Math.abs(pageWidth-firstWidth)/firstWidth>0.025||Math.abs(pageHeight-firstHeight)/firstHeight>0.025)){
+      if(firstWidth&&firstHeight&&(!matchesPageDimension(pageWidth,firstWidth)||
+        !matchesPageDimension(pageHeight,firstHeight))){
         addWarning(warnings,{
           id:"inconsistent-page-size-"+pageNumber,
           severity:"error",

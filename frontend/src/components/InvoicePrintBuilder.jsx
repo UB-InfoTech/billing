@@ -4,7 +4,7 @@ import axios from "axios";
 import "./InvoicePrintBuilder.css";
 import {buildInvoiceSmartLayout,scanImportedInvoiceLayout,scanInvoicePdfPagePixels} from "../utils/invoiceLayoutScanner.js";
 import {verifyInvoiceBackgroundImageFile} from "../utils/invoiceBackgroundFile.js";
-import {getInvoiceImportedPaperSettings} from "../utils/invoicePaperMatching.js";
+import {getInvoiceImportedPaperSettings,getInvoiceImportedPaperWarning} from "../utils/invoicePaperMatching.js";
 import {prepareInvoicePdfPage} from "../utils/invoicePdfPageScanner.js";
 import {getInvoiceBackgroundResourcesToDiscard} from "../utils/invoiceDesignDraft.js";
 import {inferOcrValueBox} from "../utils/invoiceOcrMapping.js";
@@ -2272,6 +2272,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         pageGeometry:importedPageGeometry,
         scanPage:scan?.page
       });
+      const importedPaperWarning=getInvoiceImportedPaperWarning(
+        importedPageGeometry,
+        importedPaperMatch.pageSize||activeTemplate.pageSize
+      );
       updateActive({
         templateKey:"imported",
         ...importedPaperMatch,
@@ -2301,17 +2305,19 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
             :" The starter design's orientation was matched to "+importedPaperMatch.orientation+
               " while keeping "+activeTemplate.pageSize+" paper."
           :"";
+        const completePaperMatchMessage=paperMatchMessage+importedPaperWarning;
         const pageScope=(resolvedPageCount>1
           ?" Page "+pageNumber+" of "+resolvedPageCount+" was scanned; choose another page to inspect a different part of the PDF."
-          :"")+paperMatchMessage;
+          :"")+completePaperMatchMessage;
         setMessage(scan.table
           ?"Scan complete. A likely invoice item-table area was found. Apply the suggested layout and review the editable fields."+pageScope
           :"Scan complete. No clear item-table grid was found, so the assistant will use a standard layout as a starting point."+pageScope);
       }else{
         setLayoutScanError(scanError);
-        setMessage(isUntouchedStarter
+        setMessage((isUntouchedStarter
           ?"Your design is imported safely. The page is ready for editable fields; the original stays locked."
-          :"Your new reference is imported. Existing fields were kept in place and their extra labels hidden; review their positions.");
+          :"Your new reference is imported. Existing fields were kept in place and their extra labels hidden; review their positions.")+
+          importedPaperWarning);
       }
     }catch(uploadError){
       if(uploadedPrintImageUrl){

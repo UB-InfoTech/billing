@@ -700,6 +700,135 @@ test("actual rendered text extent drives safe widening when hidden fallback text
   assert.equal(plan.nextWidth,44.1);
 });
 
+
+test("blank-table row numbers use visible rows but hidden cells still disable unreliable scroll fallbacks",()=>{
+  const rect=(left,top,width,height)=>({
+    left,top,right:left+width,bottom:top+height,width,height
+  });
+  const styles=new Map();
+  const rangeRects=new Map();
+  const sheet={
+    clientWidth:794,clientHeight:1123,parentElement:null,
+    classList:{contains:name=>name==="design-sheet"||name==="is-last-page"},
+    getBoundingClientRect:()=>rect(0,0,794,1123),
+    getAttribute:name=>({
+      "data-page-number":"1","data-page-total-pages":"1"
+    }[name]??null),
+    querySelector:()=>null,
+    querySelectorAll:selector=>selector===".design-block"?[block]:[]
+  };
+  const makeCell=(text,top,visible,scrollWidth=100)=>{
+    const cell={
+      nodeType:1,textContent:text,childNodes:[],parentElement:null,
+      clientLeft:0,clientTop:0,clientWidth:100,clientHeight:20,
+      scrollWidth,scrollHeight:20,
+      getBoundingClientRect:()=>rect(20,top,100,20),
+      getAttribute:()=>null,
+      querySelector:()=>null,
+      querySelectorAll:()=>[]
+    };
+    const textNode={nodeType:3,textContent:text,parentElement:cell,parentNode:cell};
+    cell.childNodes=[textNode];
+    styles.set(cell,{
+      display:"table-cell",visibility:visible?"visible":"hidden",opacity:"1",
+      fontSize:"10px",fontFamily:"Arial",lineHeight:"12px",
+      paddingLeft:"0px",paddingRight:"0px",paddingTop:"0px",paddingBottom:"0px"
+    });
+    rangeRects.set(textNode,visible?[rect(24,top+4,45,top+16)]:[rect(24,top+4,180,top+16)]);
+    return cell;
+  };
+  const makeRow=(top,visible,text)=>{
+    let cell;
+    const row={
+      nodeType:1,parentElement:null,
+      getBoundingClientRect:()=>rect(20,top,100,20),
+      querySelectorAll:selector=>selector==="th,td"?[cell]:[]
+    };
+    cell=makeCell(text,top,visible,visible?100:260);
+    cell.parentElement=row;
+    styles.set(row,{display:"table-row",visibility:visible?"visible":"hidden",opacity:"1"});
+    return row;
+  };
+  const hiddenRow=makeRow(80,false,"Hidden fallback row");
+  const visibleRow=makeRow(100,true,"Visible note");
+  const headerCell=makeCell("Notes",60,true);
+  const header={
+    parentElement:null,
+    getBoundingClientRect:()=>rect(20,60,100,20),
+    querySelectorAll:selector=>selector==="th"?[headerCell]:[]
+  };
+  headerCell.parentElement=header;
+  styles.set(header,{display:"table-header-group",visibility:"visible",opacity:"1"});
+  const table={
+    parentElement:null,
+    scrollWidth:260,clientWidth:100,scrollHeight:80,clientHeight:60,
+    getBoundingClientRect:()=>rect(20,60,100,60),
+    querySelectorAll:selector=>{
+      if(selector==="thead th")return [headerCell];
+      if(selector==="tbody tr")return [hiddenRow,visibleRow];
+      return [];
+    }
+  };
+  const blankTable={
+    parentElement:null,
+    scrollWidth:260,clientWidth:100,scrollHeight:80,clientHeight:60,
+    getBoundingClientRect:()=>rect(20,60,100,60),
+    querySelector:selector=>selector==="table"?table:null
+  };
+  const block={
+    parentElement:sheet,textContent:"Visible note",
+    clientWidth:100,clientHeight:60,scrollWidth:260,scrollHeight:80,
+    getBoundingClientRect:()=>rect(20,60,100,60),
+    getAttribute:name=>({
+      "data-block-id":"notes-grid","data-block-type":"blank_table",
+      "data-block-label":"Notes"
+    }[name]??null),
+    querySelector:selector=>selector===".design-blank-table"?blankTable:null,
+    querySelectorAll:()=>[]
+  };
+  hiddenRow.parentElement=table;
+  visibleRow.parentElement=table;
+  table.parentElement=blankTable;
+  blankTable.parentElement=block;
+  styles.set(sheet,{display:"block",visibility:"visible",opacity:"1"});
+  styles.set(block,{display:"block",visibility:"visible",opacity:"1"});
+  styles.set(blankTable,{display:"block",visibility:"visible",opacity:"1"});
+  styles.set(table,{display:"table",visibility:"visible",opacity:"1"});
+  const documentRef={
+    styleSheets:[],
+    fonts:{status:"loaded"},
+    querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+    defaultView:{getComputedStyle:element=>styles.get(element)||{
+      display:"inline",visibility:"visible",opacity:"1",contentVisibility:"visible",
+      overflow:"visible",overflowX:"visible",overflowY:"visible",contain:"none",
+      fontSize:"10px",fontFamily:"Arial",lineHeight:"12px",
+      paddingLeft:"0px",paddingRight:"0px",paddingTop:"0px",paddingBottom:"0px"
+    }},
+    createRange:()=>{
+      let selected=null;
+      return {
+        selectNodeContents:node=>{selected=node;},
+        getClientRects:()=>rangeRects.get(selected)||[],
+        detach:()=>{}
+      };
+    }
+  };
+
+  const measured=measureRenderedInvoiceDocument(documentRef);
+  const blank=measured.pages[0].blocks[0].blankTableMetrics;
+  assert.equal(blank.rows.length,1,
+    "hidden blank-table rows must not consume a printed row position");
+  assert.equal(blank.rows[0].rowNumber,1,
+    "the first visible row keeps row number 1 even when a hidden DOM row precedes it");
+  assert.equal(blank.rows[0].cells[0].text,"Visible note");
+  assert.equal(blank.scrollGeometryReliable,false,
+    "hidden cell measurements must still suppress unreliable wrapper/table scroll fallbacks");
+  const result=analyzeRenderedInvoiceMetrics(measured,{pageSize:"A4",orientation:"portrait"});
+  assert.equal(warning(result,"blank-table-cell-overflow-1-notes-grid-row-1-column-1"),undefined);
+  assert.equal(warning(result,"blank-table-overflow-1-notes-grid"),undefined,
+    "an oversized hidden cell must not create a generic blank-table warning");
+});
+
 test("blank-table audit pinpoints an overflowing heading and the exact data row and column",()=>{
  const result=audit([page(1,[],{
   blocks:[{

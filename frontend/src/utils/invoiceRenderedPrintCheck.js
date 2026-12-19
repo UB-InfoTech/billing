@@ -898,15 +898,27 @@ export function measureRenderedInvoiceDocument(documentRef){
         const blankTableHeaderLabels=blankTableHeaderCells.map(cell=>
           String(cell?.text||"").replace(/\s+/gu," ").trim()
         );
-        const blankTableRows=blankTableElement
-          ?Array.from(blankTableElement.querySelectorAll?.("tbody tr")||[]).map((row,rowIndex)=>({
-            rowNumber:rowIndex+1,
-            cells:Array.from(row.querySelectorAll?.("th,td")||[]).map((cell,columnIndex)=>({
+        const measuredBlankTableRows=blankTableElement
+          ?Array.from(blankTableElement.querySelectorAll?.("tbody tr")||[]).map(row=>{
+            const cells=Array.from(row.querySelectorAll?.("th,td")||[]).map((cell,columnIndex)=>({
               columnIndex,
               columnLabel:blankTableHeaderLabels[columnIndex]||"",
               ...measureRenderedInvoiceTableCellText(documentRef,cell)
-            }))
-          })):[]; 
+            }));
+            return {
+              visible:isElementVisiblyRendered(documentRef,row)||
+                Array.from(row.querySelectorAll?.("th,td")||[]).some(cell=>
+                  isElementVisiblyRendered(documentRef,cell)
+                ),
+              cells
+            };
+          }):[];
+        const blankTableRows=measuredBlankTableRows
+          .filter(row=>row.visible)
+          .map((row,rowIndex)=>({
+            rowNumber:rowIndex+1,
+            cells:row.cells
+          }));
         const blankTableMetrics=blankTable?{
           wrapper:{
             scrollWidth:Number(blankTable.scrollWidth)||0,
@@ -924,7 +936,7 @@ export function measureRenderedInvoiceDocument(documentRef){
           rows:blankTableRows,
           scrollGeometryReliable:[
             ...blankTableHeaderCells,
-            ...blankTableRows.flatMap(row=>row.cells||[])
+            ...measuredBlankTableRows.flatMap(row=>row.cells||[])
           ].every(cell=>cell?.scrollGeometryReliable!==false)
         }:null;
         const header=table?.querySelector?.("thead");

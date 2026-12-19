@@ -3,6 +3,7 @@ const STANDARD_INVOICE_PAPER_SIZES=[
   {pageSize:"A5",widthMm:148,heightMm:210},
   {pageSize:"Letter",widthMm:215.9,heightMm:279.4}
 ];
+const MAX_STANDARD_PAPER_SIZE_DEVIATION=0.02;
 
 export function getInvoicePdfPageGeometry(viewport){
   const widthMm=Number(viewport?.width)*25.4/72;
@@ -27,7 +28,7 @@ export function getInvoicePdfPageGeometry(viewport){
     widthMm:Number(widthMm.toFixed(2)),
     heightMm:Number(heightMm.toFixed(2)),
     orientation,
-    pageSize:nearest&&nearest.maximumDeviation<=0.08?nearest.pageSize:null
+    pageSize:nearest&&nearest.maximumDeviation<=MAX_STANDARD_PAPER_SIZE_DEVIATION?nearest.pageSize:null
   };
 }
 

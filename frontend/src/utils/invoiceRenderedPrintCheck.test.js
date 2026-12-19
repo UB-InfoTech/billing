@@ -1413,6 +1413,7 @@ test("completed HTML error and empty documents cannot masquerade as verified PDF
     })),
     makeFrame("/uploads/empty-reference.pdf",makeDocument()),
     makeFrame("/uploads/pdfjs-reference.pdf",makeDocument({
+      text:"Page 1 includes the phrase 404 not found as ordinary invoice content.",
       markup:"<div id='viewerContainer'><div class='pdfViewer'></div></div>",
       viewer:true
     })),

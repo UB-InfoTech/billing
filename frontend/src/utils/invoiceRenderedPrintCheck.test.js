@@ -2401,7 +2401,7 @@ test("actual text measurement captures only visible Gujarati, Devanagari and Odi
  const nodes=[
   {language:"gu",textContent:"ગુજરાતી ગ્રાહકનું નામ",family:"'Noto Sans Gujarati', 'Shruti', sans-serif",visibility:"visible",opacity:"1"},
   {language:"hi",textContent:"हिन्दी ग्राहक का नाम",family:"'Noto Sans Devanagari', 'Nirmala UI', sans-serif",visibility:"visible",opacity:"1"},
-  {language:"or",textContent:"ଓଡ଼ିଆ ଗ୍ରାହકଙ୍କ નામ",family:"'Noto Sans Oriya', 'Kalinga', sans-serif",visibility:"visible",opacity:"1"},
+  {language:"or",textContent:"ଓଡ଼ିଆ ଗ୍ରାହକଙ୍କ ନାମ",family:"'Noto Sans Oriya', 'Kalinga', sans-serif",visibility:"visible",opacity:"1"},
   {language:"gu",textContent:"છુપાયેલ વિકલ્પ",family:"'Missing Gujarati Alternate', sans-serif",visibility:"hidden",opacity:"1"},
   {language:"hi",textContent:"छिपा हुआ विकल्प",family:"'Missing Devanagari Alternate', sans-serif",visibility:"visible",opacity:"0"},
   {language:"or",textContent:"ଲୁକ୍କାୟିତ ବିକଳ୍ପ",family:"'Missing Oriya Alternate', sans-serif",visibility:"visible",opacity:"0"},

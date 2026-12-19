@@ -53,7 +53,7 @@ function makeItems(count,{longDescriptions=false,multilingual=false}={}){
     orderName:(longDescriptions
       ?"Premium embroidered cotton fabric with custom finishing and measurement notes ".repeat(2)+" #"+(index+1)
       :"Product "+(index+1))+(multilingual
-        ?" · ગુજરાતી કાપડની વિગતો અને માપણી નોંધ · हिन्दी में उत्पाद विवरण · ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ"
+        ?" · ગુજરાતી કાપડની વિગતો અને માપણી નોંધ · हिन्दी में उत्पाद विवरण"
         :""),
     designNumber:"D-"+String(index+1).padStart(3,"0"),
     hsnCode:"5208",
@@ -3044,7 +3044,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
     const template=makeTemplate("A4","portrait");
     const items=makeItems(3,{longDescriptions:true,multilingual:true});
-    items[0].orderName="क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ · "+items[0].orderName;
+    items[0].orderName="क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ · "+items[0].orderName+" · ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ";
     const {html,pages}=await renderInvoice(template,items);
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
@@ -3966,6 +3966,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
         pageNumber:index+1,
         gujarati:countScriptCharacters(pageText,0x0A80,0x0AFF),
         devanagari:countScriptCharacters(pageText,0x0900,0x097F),
+        odia:countScriptCharacters(pageText,0x0B00,0x0B7F),
         textLength:pageText.length
       }));
       assert.ok(popplerPageScriptCoverage.every(page=>page.gujarati+page.devanagari+page.odia>0),

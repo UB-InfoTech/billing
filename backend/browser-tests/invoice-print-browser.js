@@ -53,7 +53,7 @@ function makeItems(count,{longDescriptions=false,multilingual=false}={}){
     orderName:(longDescriptions
       ?"Premium embroidered cotton fabric with custom finishing and measurement notes ".repeat(2)+" #"+(index+1)
       :"Product "+(index+1))+(multilingual
-        ?" · ગુજરાતી કાપડની વિગતો અને માપણી નોંધ · हिन्दी में उत्पाद विवरण"
+        ?" · ગુજરાતી કાપડની વિગતો અને માપણી નોંધ · हिन्दी में उत्पाद विवरण · ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ"
         :""),
     designNumber:"D-"+String(index+1).padStart(3,"0"),
     hsnCode:"5208",
@@ -89,9 +89,10 @@ function makeTemplate(pageSize="A4",orientation="portrait"){
         id:"multilingual-grid",type:"blank_table",x:5,y:73,w:55,h:8,fontSize:8,visible:true,
         tableColumns:[
           {id:"gujarati-heading",label:"નોંધ",width:50},
-          {id:"hindi-heading",label:"टिप्पणी",width:50}
+          {id:"hindi-heading",label:"टिप्पणी",width:33.33},
+          {id:"odia-heading",label:"ଟିପ୍ପଣୀ",width:33.34}
         ],
-        tableRows:[["ગુજરાતી નમૂનો","हिन्दी नमूना"]]
+        tableRows:[["ગુજરાતી નમૂનો","हिन्दी नमूना","ଓଡ଼ିଆ ନମୁନା"]]
       },
       {id:"totals",type:"totals",x:65,y:78,w:30,h:12,fontSize:9,visible:true},
       {id:"amount-words",type:"field",fieldKey:"amount_words",label:"Amount in words",x:5,y:83,w:55,h:7,fontSize:8,visible:true},

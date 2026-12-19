@@ -2274,7 +2274,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       });
       const importedPaperWarning=getInvoiceImportedPaperWarning(
         importedPageGeometry,
-        importedPaperMatch.pageSize||activeTemplate.pageSize
+        importedPaperMatch.pageSize||activeTemplate.pageSize,
+        importedPaperMatch.orientation||activeTemplate.orientation
       );
       updateActive({
         templateKey:"imported",

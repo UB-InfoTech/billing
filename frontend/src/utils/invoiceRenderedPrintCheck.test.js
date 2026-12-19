@@ -1385,6 +1385,80 @@ test("browser measurements count only loaded visible background images and visib
 });
 
 
+test("completed HTML error and empty documents cannot masquerade as verified PDF reference backgrounds",()=>{
+  const rect=(left,top,width,height)=>({
+    left,top,right:left+width,bottom:top+height,width,height
+  });
+  const makeDocument=({contentType="text/html",title="",text="",markup="",viewer=false}={})=>({
+    readyState:"complete",
+    contentType,
+    title,
+    body:{textContent:text,innerHTML:markup},
+    querySelector:selector=>viewer&&selector.includes("#viewerContainer")?{}:null
+  });
+  const makeFrame=(source,documentRef)=>({
+    src:source,
+    contentDocument:documentRef,
+    getAttribute:name=>({
+      src:source,
+      "data-invoice-background-required":"true"
+    }[name]??null),
+    getBoundingClientRect:()=>rect(0,0,794,1123)
+  });
+  const frames=[
+    makeFrame("/uploads/missing-reference.pdf",makeDocument({
+      title:"404 Not Found",
+      text:"The requested PDF file was not found.",
+      markup:"<main>The requested PDF file was not found.</main>"
+    })),
+    makeFrame("/uploads/empty-reference.pdf",makeDocument()),
+    makeFrame("/uploads/pdfjs-reference.pdf",makeDocument({
+      markup:"<div id='viewerContainer'><div class='pdfViewer'></div></div>",
+      viewer:true
+    })),
+    makeFrame("/uploads/native-reference.pdf",makeDocument({contentType:"application/pdf"}))
+  ];
+  const sheet={
+    clientWidth:794,
+    clientHeight:1123,
+    classList:{contains:name=>name==="design-sheet"},
+    getBoundingClientRect:()=>rect(0,0,794,1123),
+    getAttribute:name=>name==="data-page-number"?"1":null,
+    querySelector:()=>null,
+    querySelectorAll:selector=>selector===".design-background-frame"?frames:[]
+  };
+  const documentRef={
+    querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[],
+    defaultView:{getComputedStyle:()=>({
+      display:"block",visibility:"visible",opacity:"1",contentVisibility:"visible"
+    })}
+  };
+
+  const measured=measureRenderedInvoiceDocument(documentRef);
+  const results=measured.pages[0].backgroundFrames;
+  assert.equal(results[0].documentLooksLikeError,true);
+  assert.equal(results[0].documentRejected,true);
+  assert.equal(results[0].unverified,true);
+  assert.equal(results[1].documentEmpty,true);
+  assert.equal(results[1].documentRejected,true);
+  assert.equal(results[1].unverified,true);
+  assert.equal(results[2].pdfViewerDetected,true);
+  assert.equal(results[2].documentRejected,false,
+    "an identified PDF.js viewer must remain eligible for normal readiness checks");
+  assert.equal(results[2].unverified,false);
+  assert.equal(results[3].documentContentType,"application/pdf");
+  assert.equal(results[3].documentRejected,false,
+    "a native PDF document must not be mistaken for an empty HTML page");
+
+  const result=audit([page(1,[1],{backgroundFrames:results})]);
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-0")?.severity,"error");
+  assert.match(warning(result,"incomplete-invoice-background-frame-1-0")?.detail||/./,/error page/);
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-1")?.severity,"error");
+  assert.match(warning(result,"incomplete-invoice-background-frame-1-1")?.detail||/./,/empty viewer document/);
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-2"),undefined);
+  assert.equal(warning(result,"incomplete-invoice-background-frame-1-3"),undefined);
+});
+
 test("invoice preview measurement marks hidden item rows as non-rendered despite retained layout geometry",()=>{
   const rect=(left,top,width,height)=>({
     left,top,right:left+width,bottom:top+height,width,height

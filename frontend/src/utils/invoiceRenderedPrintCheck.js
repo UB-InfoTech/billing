@@ -702,6 +702,7 @@ export function measureRenderedInvoiceDocument(documentRef){
             estimatedLines:1,
             fontSizePx,
             fontFamily:String(textStyle?.fontFamily||""),
+            fontUsageVisible:isElementVisiblyRendered(documentRef,textElement),
             fontWeight:String(textStyle?.fontWeight||""),
             textAlign:String(style?.textAlign||"").toLowerCase(),
             verticalAlign:String(style?.verticalAlign||"").toLowerCase(),
@@ -751,6 +752,7 @@ export function measureRenderedInvoiceDocument(documentRef){
               rangeOverflowAxes:cellTextMetrics?.rangeOverflowAxes||[],
               fontSizePx,
               fontFamily:String(textStyle?.fontFamily||""),
+              fontUsageVisible:isElementVisiblyRendered(documentRef,textElement),
               fontWeight:String(textStyle?.fontWeight||""),
               textAlign:String(cellStyle?.textAlign||"").toLowerCase(),
               verticalAlign:String(cellStyle?.verticalAlign||"").toLowerCase(),
@@ -2261,9 +2263,13 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     getRenderedInvoiceBlocks(page).forEach(block=>{
       const fallbackFontFamilies=[
         ...getFontFamilyNames(block?.fontFamily),
-        ...(Array.isArray(block?.headerCells)?block.headerCells.flatMap(cell=>getFontFamilyNames(cell?.fontFamily)):[]),
+        ...(Array.isArray(block?.headerCells)?block.headerCells.flatMap(cell=>
+          cell?.fontUsageVisible===false?[]:getFontFamilyNames(cell?.fontFamily)
+        ):[]),
         ...(Array.isArray(block?.rows)?block.rows.flatMap(row=>
-          Array.isArray(row?.cells)?row.cells.flatMap(cell=>getFontFamilyNames(cell?.fontFamily)):[]
+          Array.isArray(row?.cells)?row.cells.flatMap(cell=>
+            cell?.fontUsageVisible===false?[]:getFontFamilyNames(cell?.fontFamily)
+          ):[]
         ):[])
       ];
       fallbackFontFamilies.forEach(family=>recordFontUsage(family,block,page,pageIndex));

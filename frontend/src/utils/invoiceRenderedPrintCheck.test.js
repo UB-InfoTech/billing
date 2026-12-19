@@ -1441,3 +1441,41 @@ test("hidden invoice elements are excluded from visible-content print audits",()
   assert.equal(warning(result,"print-margin-overflow-1-hidden-gst"),undefined);
   assert.equal(warning(result,"missing-invoice-logo-1-hidden-logo"),undefined);
 });
+
+test("table font audit ignores fonts used only by hidden header and body cells",()=>{
+  const result=analyzeRenderedInvoiceMetrics({
+    pages:[page(1,[1],{
+      blocks:[{
+        id:"items",type:"items_table",label:"Items",
+        fontFamily:"Arial, sans-serif",
+        headerCells:[
+          {columnIndex:0,label:"Visible heading",fontFamily:"'Visible Header Font', sans-serif",fontUsageVisible:true},
+          {columnIndex:1,label:"Hidden heading",fontFamily:"'Hidden Header Font', sans-serif",fontUsageVisible:false}
+        ],
+        rows:[{
+          itemNumber:1,height:20,geometryAvailable:true,renderedFragmentCount:1,
+          cellOverflowAxes:[],breakInside:"avoid",pageBreakInside:"avoid",
+          cells:[
+            {columnIndex:0,fontFamily:"'Visible Body Font', sans-serif",fontUsageVisible:true,hasContent:true},
+            {columnIndex:1,fontFamily:"'Hidden Cell Font', sans-serif",fontUsageVisible:false,hasContent:true}
+          ]
+        }]
+      }]
+    })],
+    fontFaces:[
+      {family:"Hidden Header Font",status:"error"},
+      {family:"Hidden Cell Font",status:"error"},
+      {family:"Visible Header Font",status:"error"},
+      {family:"Visible Body Font",status:"error"}
+    ]
+  },{pageSize:"A4",orientation:"portrait"});
+
+  assert.equal(warning(result,"invoice-font-load-failed-hidden-header-font"),undefined,
+    "hidden table headings must not require a font");
+  assert.equal(warning(result,"invoice-font-load-failed-hidden-cell-font"),undefined,
+    "hidden item cells must not require a font");
+  assert.ok(warning(result,"invoice-font-load-failed-visible-header-font"),
+    "visible table headings must still be audited");
+  assert.ok(warning(result,"invoice-font-load-failed-visible-body-font"),
+    "visible item text must still be audited");
+});

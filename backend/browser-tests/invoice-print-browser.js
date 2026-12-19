@@ -3393,11 +3393,11 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         sourceContext.drawImage(sourceBitmap,0,0);
         const sourcePixels=sourceContext.getImageData(0,0,width,height).data;
         const pdfPixels=pdfContext.getImageData(0,0,width,height).data;
-        const counts={gu:{source:0,pdf:0},hi:{source:0,pdf:0}};
+        const counts={gu:{source:0,pdf:0},hi:{source:0,pdf:0},or:{source:0,pdf:0}};
         const conjunctTexts=new Set(["ક્‍ષ","ક્‌ષ","क्‍ष","क्‌ष"]);
         const conjuncts=[];
         for(const span of sourceLayout.spans){
-          const key=span.language==="gu"?"gu":span.language==="hi"?"hi":null;
+          const key=span.language==="gu"?"gu":span.language==="hi"?"hi":span.language==="or"?"or":null;
           if(!key)continue;
           const conjunctPadding=conjunctTexts.has(span.text)?6:2;
           const x0=Math.max(0,Math.floor(span.x)-conjunctPadding);
@@ -3426,7 +3426,8 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
           conjuncts,
           ratios:{
             gu:counts.gu.source?Number((counts.gu.pdf/counts.gu.source).toFixed(3)):0,
-            hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0
+            hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0,
+            or:counts.or.source?Number((counts.or.pdf/counts.or.source).toFixed(3)):0
           }
         };
       }finally{
@@ -3484,14 +3485,14 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
 },async()=>{
   const invoiceConfig={
     ...baseConfig,
-    invoiceTitle:"ગુજરાતી TAX INVOICE / हिन्दी TAX INVOICE",
+    invoiceTitle:"ગુજરાતી TAX INVOICE / हिन्दी TAX INVOICE / ଓଡ଼ିଆ TAX INVOICE",
     header:{...baseConfig.header},
     receiver:{...baseConfig.receiver},
     invoiceDetails:{...baseConfig.invoiceDetails},
     summary:{...baseConfig.summary},
     itemColumns:[
       {key:"sr",label:"#",visible:true,order:0,width:8},
-      {key:"description",label:"વસ્તુ / विवरण",visible:true,order:1,width:70},
+      {key:"description",label:"વસ્તુ / विवरण / ଓଡ଼ିଆ",visible:true,order:1,width:70},
       {key:"amount",label:"Amount",visible:true,order:2,width:22}
     ]
   };
@@ -3499,17 +3500,17 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     ...locals,
     invoiceConfig,
     profileHeaderTitle:"GST બિલ / TAX INVOICE",
-    profileCompanyName:"સુરત કપડાં ઘર / श्री गणेश ट्रेडर्स",
-    profileCompanyAddress:"રિંગ રોડ, સુરત / नई सड़क",
-    profileBankName:"ગુજરાતી".repeat(16),
+    profileCompanyName:"સુરત કપડાં ઘર / श्री गणेश ट्रेडर्स / ଓଡ଼ିଆ ବସ୍ତ୍ର ଘର",
+    profileCompanyAddress:"રિંગ રોડ, સુરત / नई सड़क / ରିଂ ରୋଡ, କଟକ",
+    profileBankName:"ગુજરાતી".repeat(16)+" / "+"ଓଡ଼ିଆ".repeat(8),
     profileBranchName:"हिन्दी".repeat(16),
-    clientCompanyName:"श्री गणेश ट्रेडर्स",
+    clientCompanyName:"श्री गणेश ट्रेडर्स / ଓଡ଼ିଆ ବ୍ୟବସାୟ",
     clientAddress:"મહિધરપુરા, સુરત / महिधरपुरा, सूरत",
     clientState:"ગુજરાત / गुजरात",
     orderNumber:"INV-LEGACY-PDF-001",
-    orderFinalRevenueInWords:"કુલ".repeat(16)+" / "+"राशि".repeat(16),
+    orderFinalRevenueInWords:"કુલ".repeat(16)+" / "+"राशि".repeat(16)+" / "+"ମୋଟ".repeat(8),
     subOrders:[{
-      orderName:"સૂતી કાપડ / सूती कपड़ा <script>invoice-xss-probe</script> / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ / "+"ગુજરાતી".repeat(16)+" / "+"हिन्दी".repeat(16),
+      orderName:"સૂતી કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ <script>invoice-xss-probe</script> / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ / "+"ગુજરાતી".repeat(16)+" / "+"हिन्दी".repeat(16)+" / "+"ଓଡ଼ିଆ".repeat(8),
       designNumber:"डिज़ाइन-01",
       hsnCode:"5208",
       quantity:2,
@@ -3539,7 +3540,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     await page.emulateMedia({media:"print"});
     const measureSourceLayout=()=>page.locator(".invoice").evaluate(invoice=>{
       const invoiceRect=invoice.getBoundingClientRect();
-      return Array.from(invoice.querySelectorAll(".invoice-script-gu, .invoice-script-hi")).map(element=>{
+      return Array.from(invoice.querySelectorAll(".invoice-script-gu, .invoice-script-hi, .invoice-script-or")).map(element=>{
         const rect=element.getBoundingClientRect();
         const cell=element.closest("td,th");
         const cellRect=cell?.getBoundingClientRect?.();
@@ -3597,6 +3598,8 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       "legacy invoice text must contain a Gujarati script run");
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text==="सूती"),
       "legacy invoice text must contain a Devanagari script run");
+    assert.ok(scriptRuns.some(run=>run.language==="or"&&run.text.includes("ଓଡ଼ିଆ")),
+      "legacy invoice text must contain a dedicated Odia script run");
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text==="क्‍ष"),
       "the browser must keep Devanagari ZWJ conjuncts in one measurable font run");
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text==="क्‌ष"),
@@ -3611,13 +3614,15 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     assert.ok(legacyCellRuns.length>0,
       "the legacy test must measure script text inside its actual table cells");
     assert.ok(legacyCellRuns.every(run=>run.fragmentCount>0&&run.cellOverflowAxes.length===0),
-      "Gujarati and Devanagari text fragments must remain inside their physical cell content boxes: "+JSON.stringify(
+      "Gujarati, Devanagari and Odia text fragments must remain inside their physical cell content boxes: "+JSON.stringify(
         legacyCellRuns.filter(run=>run.cellOverflowAxes.length)
       ));
     assert.ok(scriptRuns.filter(run=>run.language==="gu").every(run=>run.fontFamily.includes("Noto Sans Gujarati")),
       "legacy Gujarati text must select the Gujarati-specific font stack");
     assert.ok(scriptRuns.filter(run=>run.language==="hi").every(run=>run.fontFamily.includes("Noto Sans Devanagari")),
       "legacy Devanagari text must select the Devanagari-specific font stack");
+    assert.ok(scriptRuns.filter(run=>run.language==="or").every(run=>run.fontFamily.includes("Noto Sans Oriya")),
+      "legacy Odia text must select the Odia-specific font stack");
     const renderedText=await page.locator(".invoice").innerText();
     assert.ok(renderedText.includes("invoice-xss-probe"),
       "escaped customer text must remain visible on the legacy invoice");
@@ -3656,7 +3661,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     const expandedViewportSourceLayout=await measureSourceLayout();
     assert.equal(expandedViewportSourceLayout.length,sourceLayout.length,
       "expanding the audit viewport must not add or remove multilingual text runs");
-    const scriptSpanLocator=page.locator(".invoice .invoice-script-gu, .invoice .invoice-script-hi");
+    const scriptSpanLocator=page.locator(".invoice .invoice-script-gu, .invoice .invoice-script-hi, .invoice .invoice-script-or");
     assert.equal(await scriptSpanLocator.count(),expandedViewportSourceLayout.length,
       "every measured Indic text run must have a matching browser screenshot target");
     const sourceSpanScreenshots=[];
@@ -3687,11 +3692,11 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
           pdfContext.imageSmoothingQuality="high";
           pdfContext.drawImage(pdfBitmap,0,0,width,height);
           const pdfPixels=pdfContext.getImageData(0,0,width,height).data;
-          const counts={gu:{source:0,pdf:0},hi:{source:0,pdf:0}};
+          const counts={gu:{source:0,pdf:0},hi:{source:0,pdf:0},or:{source:0,pdf:0}};
           let inspectedFragments=0;
           for(let spanIndex=0;spanIndex<sourceLayout.length;spanIndex+=1){
             const span=sourceLayout[spanIndex];
-            const key=span.language==="gu"?"gu":span.language==="hi"?"hi":null;
+            const key=span.language==="gu"?"gu":span.language==="hi"?"hi":span.language==="or"?"or":null;
             if(!key)continue;
             const fragments=(Array.isArray(span.fragments)?span.fragments:[]).filter(fragment=>
               Math.floor((fragment.y+0.5)/sourcePageHeightCss)===pageNumber-1
@@ -3754,7 +3759,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
               sourceBitmap.close();
             }
           }
-          const activeScripts=["gu","hi"].filter(key=>counts[key].source>0);
+          const activeScripts=["gu","hi","or"].filter(key=>counts[key].source>0);
           pageResults.push({
             pageNumber,
             pageWidth:width,
@@ -3765,7 +3770,8 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
             activeScripts,
             ratios:{
               gu:counts.gu.source?Number((counts.gu.pdf/counts.gu.source).toFixed(3)):0,
-              hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0
+              hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0,
+            or:counts.or.source?Number((counts.or.pdf/counts.or.source).toFixed(3)):0
             }
           });
         }finally{
@@ -3820,10 +3826,11 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       pageNumber:index+1,
       gujarati:countScriptCharacters(pageText,0x0A80,0x0AFF),
       devanagari:countScriptCharacters(pageText,0x0900,0x097F),
+      odia:countScriptCharacters(pageText,0x0B00,0x0B7F),
       textLength:pageText.length
     }));
     assert.ok(pdfJsPageScriptCoverage.every(page=>
-      page.gujarati+page.devanagari>0
+      page.gujarati+page.devanagari+page.odia>0
     ),"PDF.js must expose Indic invoice text on every physical page in both Chromium and Edge: "+JSON.stringify(pdfJsPageScriptCoverage));
     const scriptRasterPages=[];
     const containsScriptRange=(value,minimum,maximum)=>Array.from(String(value||"")).some(character=>{
@@ -3832,6 +3839,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     });
     const isGujaratiText=value=>containsScriptRange(value,0x0A80,0x0AFF);
     const isDevanagariText=value=>containsScriptRange(value,0x0900,0x097F);
+    const isOdiaText=value=>containsScriptRange(value,0x0B00,0x0B7F);
     const multiplyPdfMatrices=(left,right)=>[
       left[0]*right[0]+left[2]*right[1],
       left[1]*right[0]+left[3]*right[1],
@@ -3847,13 +3855,13 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       const pageHeight=Number(pdfPage.view[3])-Number(pdfPage.view[1]);
       const printScale=Math.min(300/72,3600/Math.max(pageWidth,pageHeight),2600/Math.min(pageWidth,pageHeight));
       const viewport=pdfPage.getViewport({scale:printScale});
-      const regions={gu:[],hi:[]};
+      const regions={gu:[],hi:[],or:[]};
       textContent.items.forEach(item=>{
         const value=String(item?.str||"");
         const languageKeys=[
           ...(isGujaratiText(value)?["gu"]:[]),
-          ...(isDevanagariText(value)?["hi"]:[]
-          )
+          ...(isDevanagariText(value)?["hi"]:[]),
+          ...(isOdiaText(value)?["or"]:[])
         ];
         const itemTransform=Array.from(item?.transform||[]);
         if(!languageKeys.length||itemTransform.length!==6)return;
@@ -3893,9 +3901,9 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
           context.fillRect(0,0,canvas.width,canvas.height);
           context.drawImage(bitmap,0,0);
           const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
-          const ink={gu:0,hi:0};
-          const regionCounts={gu:0,hi:0};
-          for(const key of ["gu","hi"]){
+          const ink={gu:0,hi:0,or:0};
+          const regionCounts={gu:0,hi:0,or:0};
+          for(const key of ["gu","hi","or"]){
             for(const region of pageInfo.regions[key]){
               const x0=Math.max(0,region.left);
               const y0=Math.max(0,region.top);
@@ -3929,7 +3937,8 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     assert.equal(pdfScriptRasterAudit.length,exportedPageCount,
       "every physical PDF page must have an independent script-aware raster result");
     assert.ok(pdfScriptRasterAudit.every(page=>
-      page.regionCounts.gu>0&&page.regionCounts.hi>0&&page.ink.gu>20&&page.ink.hi>20
+      page.regionCounts.gu>0&&page.regionCounts.hi>0&&page.regionCounts.or>0&&
+      page.ink.gu>20&&page.ink.hi>20&&page.ink.or>20
     ),"every physical PDF page must visibly paint Gujarati and Devanagari glyphs in the PDF.js text regions: "+
       JSON.stringify(pdfScriptRasterAudit));
     const extractedText=extractedPages.join("\n").replace(/\s+/gu," ").trim();
@@ -3959,7 +3968,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
         devanagari:countScriptCharacters(pageText,0x0900,0x097F),
         textLength:pageText.length
       }));
-      assert.ok(popplerPageScriptCoverage.every(page=>page.gujarati+page.devanagari>0),
+      assert.ok(popplerPageScriptCoverage.every(page=>page.gujarati+page.devanagari+page.odia>0),
         "each physical page must retain Gujarati or Devanagari invoice content in independent PDF extraction: "+JSON.stringify(popplerPageScriptCoverage));
       const popplerText=popplerPages.join("\n");
       const normalize=value=>String(value||"").normalize("NFC")
@@ -3970,6 +3979,8 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
         "independent PDF text extraction must retain Gujarati legacy item text");
       assert.ok(normalizedPoppler.includes(normalize("सूती कपड़ा")),
         "independent PDF text extraction must retain Devanagari legacy item text");
+      assert.ok(normalizedPoppler.includes(normalize("ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ")),
+        "independent PDF text extraction must retain Odia legacy item text");
       assert.ok(normalizedPoppler.includes(normalize("क्‍ष"))&&normalizedPoppler.includes(normalize("क्‌ष")),
         "independent PDF extraction must preserve Devanagari join-control conjuncts");
       assert.ok(normalizedPoppler.includes(normalize("ક્‍ષ"))&&normalizedPoppler.includes(normalize("ક્‌ષ")),
@@ -3978,6 +3989,8 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
         "independent PDF extraction must preserve the full long Gujarati bank value across printed pages");
       assert.ok(normalizedPoppler.includes(normalize("हिन्दी".repeat(16))),
         "independent PDF extraction must preserve the full long Devanagari branch value across printed pages");
+      assert.ok(normalizedPoppler.includes(normalize("ଓଡ଼ିଆ".repeat(8)),
+        "independent PDF extraction must preserve the full long Odia bank value across printed pages");
       assert.ok(normalizedPoppler.includes(normalize("કુલ".repeat(16))),
         "independent PDF extraction must preserve the complete Gujarati amount-in-words value");
       assert.ok(normalizedPoppler.includes(normalize("राशि".repeat(16))),

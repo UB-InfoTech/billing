@@ -1199,7 +1199,13 @@ test("invoice preview measurement marks hidden item rows as non-rendered despite
     querySelector:selector=>selector==="thead"?header:null,
     querySelectorAll:selector=>selector==="tbody tr"?rows:[]
   };
-  const wrapper={parentElement:null,querySelector:selector=>selector==="table"?table:null};
+  const wrapper={
+    parentElement:null,
+    scrollWidth:400,clientWidth:400,scrollHeight:96,clientHeight:96,
+    getBoundingClientRect:()=>rect(20,76,400,96),
+    querySelector:selector=>selector==="table"?table:selector==="thead"?header:null,
+    querySelectorAll:selector=>selector==="tbody tr"?rows:[]
+  };
   const block={
     parentElement:sheet,textContent:"Items",
     getBoundingClientRect:()=>rect(20,76,400,96),

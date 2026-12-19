@@ -734,7 +734,7 @@ test("blank-table row numbers use visible rows but hidden cells still disable un
       fontSize:"10px",fontFamily:"Arial",lineHeight:"12px",
       paddingLeft:"0px",paddingRight:"0px",paddingTop:"0px",paddingBottom:"0px"
     });
-    rangeRects.set(textNode,visible?[rect(24,top+4,45,top+16)]:[rect(24,top+4,180,top+16)]);
+    rangeRects.set(textNode,visible?[rect(24,top+4,45,12)]:[rect(24,top+4,180,top+16)]);
     return cell;
   };
   const makeRow=(top,visible,text)=>{

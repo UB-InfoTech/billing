@@ -3604,13 +3604,17 @@ test("custom imported paper dimensions retain the current paper size but still i
 });
 
 test("custom-size PDF imports explain when the locked reference is scaled to supported paper",async()=>{
-  const {getInvoicePdfPageGeometry,getInvoiceImportedPaperWarning}=await import("./invoicePaperMatching.js");
+  const {getInvoicePdfPageGeometry,getInvoiceImportedPaperWarning,isInvoiceImportedPaperWarning}=await import("./invoicePaperMatching.js");
   const custom=getInvoicePdfPageGeometry({width:1190,height:1684});
   assert.deepEqual(custom,{
     widthMm:419.81,heightMm:594.08,orientation:"portrait",pageSize:null
   });
   assert.equal(getInvoiceImportedPaperWarning(custom,"A4"),
     "The imported PDF page is custom-sized (419.81 × 594.08 mm). The editable design remains on A4 paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.");
+  assert.equal(isInvoiceImportedPaperWarning(getInvoiceImportedPaperWarning(custom,"A4")),true,
+    "a custom-size import warning must use the warning presentation instead of the normal success style");
+  assert.equal(isInvoiceImportedPaperWarning("Scan complete. Editable fields were placed."),false,
+    "ordinary import success messages must remain informational");
   assert.equal(getInvoiceImportedPaperWarning(
     getInvoicePdfPageGeometry({width:595.28,height:841.89}),"A4"
   ),"","supported paper sizes should not show a custom-size warning");

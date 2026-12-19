@@ -2284,6 +2284,33 @@ function createTwoPagePdfFixture(rotation=90,userUnit=1){
 
 
 
+function createTwoPageMixedPaperPdfFixture(){
+  const streamOne="BT /F1 24 Tf 72 700 Td (A4 portrait page) Tj ET\n";
+  const streamTwo="BT /F1 24 Tf 72 330 Td (A5 landscape page) Tj ET\n";
+  const objects=[
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 7 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 419.53] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>",
+    "<< /Length "+Buffer.byteLength(streamOne,"latin1")+" >>\nstream\n"+streamOne+"endstream",
+    "<< /Length "+Buffer.byteLength(streamTwo,"latin1")+" >>\nstream\n"+streamTwo+"endstream",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+  ];
+  let source="%PDF-1.4\n";
+  const offsets=[0];
+  objects.forEach((object,index)=>{
+    offsets.push(Buffer.byteLength(source,"latin1"));
+    source+=(index+1)+" 0 obj\n"+object+"\nendobj\n";
+  });
+  const xrefOffset=Buffer.byteLength(source,"latin1");
+  source+="xref\n0 "+(objects.length+1)+"\n0000000000 65535 f \n";
+  offsets.slice(1).forEach(offset=>{
+    source+=String(offset).padStart(10,"0")+" 00000 n \n";
+  });
+  source+="trailer\n<< /Size "+(objects.length+1)+" /Root 1 0 R >>\nstartxref\n"+xrefOffset+"\n%%EOF\n";
+  return Buffer.from(source,"latin1");
+}
+
 function createSolidPng(width,height,red,green,blue){
   const crc32=buffer=>{
     let crc=0xffffffff;
@@ -2503,14 +2530,29 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
     const scaledUserUnitBase64=createTwoPagePdfFixture(0,2).toString("base64");
     const validPngBase64=createSolidPng(1,1,28,110,180).toString("base64");
     const invalidImageBase64Bytes=Array.from([1,2,3,4,5]);
-    const rendered=await page.evaluate(async({pdfBase64,rotated270Base64,rotated180Base64,scaledUserUnitBase64,validPngBase64,invalidImageBase64Bytes})=>{
+    const rendered=await page.evaluate(async({pdfBase64,rotated270Base64,rotated180Base64,scaledUserUnitBase64,mixedPaperPdfBase64,validPngBase64,invalidImageBase64Bytes})=>{
       const {prepareInvoicePdfPage,encodeInvoicePdfPrintImage}=await import("/src/utils/invoicePdfPageScanner.js");
       const {verifyInvoiceBackgroundImageFile}=await import("/src/utils/invoiceBackgroundFile.js");
+      const {getInvoiceImportedPaperWarning}=await import("/src/utils/invoicePaperMatching.js");
       const {scanInvoicePdfPagePixels}=await import("/src/utils/invoiceLayoutScanner.js");
       const {measureRenderedInvoiceImageAsset}=await import("/src/utils/invoiceRenderedPrintCheck.js");
       const binary=atob(pdfBase64);
       const bytes=Uint8Array.from(binary,character=>character.charCodeAt(0));
       const source=new File([bytes],"two-page-invoice.pdf",{type:"application/pdf"});
+      const mixedPaperBytes=Uint8Array.from(
+        atob(mixedPaperPdfBase64),character=>character.charCodeAt(0)
+      );
+      const mixedPaperSource=new File([mixedPaperBytes],"mixed-paper-invoice.pdf",{type:"application/pdf"});
+      const mixedPaperPortrait=await prepareInvoicePdfPage(mixedPaperSource,1);
+      const mixedPaperLandscape=await prepareInvoicePdfPage(mixedPaperSource,2);
+      const mixedPaperWarning={
+        portraitOnA5Landscape:getInvoiceImportedPaperWarning(
+          mixedPaperPortrait.pageGeometry,"A5","landscape"
+        ),
+        landscapeOnA5Landscape:getInvoiceImportedPaperWarning(
+          mixedPaperLandscape.pageGeometry,"A5","landscape"
+        )
+      };
       const validImageBytes=Uint8Array.from(atob(validPngBase64),character=>character.charCodeAt(0));
       const validImage=new File([validImageBytes],"reference.png",{type:"image/png"});
       const invalidImage=new File([new Uint8Array(invalidImageBase64Bytes)],"broken-reference.jpg",{type:"image/jpeg"});
@@ -2602,6 +2644,11 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
             invalidImageError,
             imageVerifierObjectUrls,
             invalidPdfError,
+            mixedPaper:{
+              portrait:mixedPaperPortrait.pageGeometry,
+              landscape:mixedPaperLandscape.pageGeometry,
+              warning:mixedPaperWarning
+            },
             rotated270:{
               rotationDegrees:rotated270.rotationDegrees,
               width:rotated270.printImage.width,
@@ -2658,7 +2705,11 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
         printImage.remove();
         URL.revokeObjectURL(objectUrl);
       }
-    },{pdfBase64,rotated270Base64,rotated180Base64,scaledUserUnitBase64,validPngBase64,invalidImageBase64Bytes});
+    },{
+      pdfBase64,rotated270Base64,rotated180Base64,scaledUserUnitBase64,
+      mixedPaperPdfBase64:createTwoPageMixedPaperPdfFixture().toString("base64"),
+      validPngBase64,invalidImageBase64Bytes
+    });
     assert.deepEqual(rendered.verifiedImage,{width:1,height:1},
       "valid imported images should pass the browser decode check");
     assert.match(rendered.invalidImageError,/could not be opened/i,
@@ -2681,6 +2732,16 @@ test("PDF.js converts the selected imported PDF page into a 300-DPI print image"
       "pages that exceed the upload limit in both formats must fail with a clear message");
     assert.equal(rendered.pageNumber,2,"the selected page number must be preserved");
     assert.equal(rendered.pageCount,2,"the PDF page count must be preserved");
+    assert.deepEqual(rendered.mixedPaper.portrait,{
+      widthMm:210,heightMm:297,orientation:"portrait",pageSize:"A4"
+    },"the first selected page must retain its own A4 portrait geometry");
+    assert.deepEqual(rendered.mixedPaper.landscape,{
+      widthMm:210,heightMm:148,orientation:"landscape",pageSize:"A5"
+    },"the second selected page must report its own A5 landscape geometry");
+    assert.match(rendered.mixedPaper.warning.portraitOnA5Landscape,/uses A4 portrait paper/,
+      "selecting the A4 page must warn when the existing design is A5 landscape");
+    assert.equal(rendered.mixedPaper.warning.landscapeOnA5Landscape,"",
+      "selecting the A5 landscape page must clear the mismatch warning without reusing page one geometry");
     assert.equal(rendered.rotationDegrees,90,
       "PDF.js must honor the selected PDF page's embedded 90-degree rotation");
     assert.deepEqual(rendered.portrait.pageGeometry,{widthMm:209.9,heightMm:297.04,orientation:"portrait",pageSize:"A4"});

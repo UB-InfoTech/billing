@@ -3283,7 +3283,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     }
     const extractedText=extractedPages.join("\n").replace(/\s+/gu," ").trim();
     const normalizedPdfText=normalizeExtractedText(extractedText);
-    const pdfTextPreservingJoinControls=extractedText.normalize("NFC").replace(/\\s+/gu,"");
+    const pdfTextPreservingJoinControls=extractedText.normalize("NFC").replace(/\s+/gu,"");
     const expectedJoinedIndicConjuncts=["ક્‍ષ","ક્‌ષ","क्‍ष","क्‌ष"];
     assert.ok(expectedJoinedIndicConjuncts.every(value=>pdfTextPreservingJoinControls.includes(value)),
       "the exported PDF text layer must preserve all Gujarati and Devanagari ZWJ/ZWNJ conjunct sequences: "+

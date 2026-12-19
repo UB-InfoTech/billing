@@ -1,11 +1,25 @@
 import {collectInvoicePrintStyles,analyzeInvoicePrintStyles,measureInvoicePrintSheetGeometry} from "./invoicePrintStyles.js";
 
 const RECT_TOLERANCE_PX=2;
+const PAGE_DIMENSION_TOLERANCE_RATIO=0.005;
+const PAGE_DIMENSION_TOLERANCE_MIN_PX=2;
 const PAGE_DIMENSIONS_MM={
   A4:{width:210,height:297},
   A5:{width:148,height:210},
   Letter:{width:215.9,height:279.4}
 };
+
+function getPageDimensionTolerancePx(dimensionPx){
+  const dimension=Math.max(0,Number(dimensionPx)||0);
+  return Math.max(PAGE_DIMENSION_TOLERANCE_MIN_PX,dimension*PAGE_DIMENSION_TOLERANCE_RATIO);
+}
+
+function matchesPageDimension(actualPx,expectedPx){
+  const actual=Number(actualPx);
+  const expected=Number(expectedPx);
+  return Number.isFinite(actual)&&Number.isFinite(expected)&&expected>0&&
+    Math.abs(actual-expected)<=getPageDimensionTolerancePx(expected);
+}
 
 function getRect(element,pageRect){
   const rect=element?.getBoundingClientRect?.();
@@ -2144,18 +2158,16 @@ export function buildSafeInvoicePrintGeometryFixPlan(measurements={},expectedPag
   const firstWidth=Number(pages[0]?.width);
   const firstHeight=Number(pages[0]?.height);
   if(!(firstWidth>0&&firstHeight>0))return {safe:false,reason:"unmeasured-preview"};
-  const expectedToleranceWidth=Math.max(2,expected.widthPx*0.015);
-  const expectedToleranceHeight=Math.max(2,expected.heightPx*0.015);
-  if(Math.abs(firstWidth-expected.widthPx)>expectedToleranceWidth||
-    Math.abs(firstHeight-expected.heightPx)>expectedToleranceHeight){
+  if(!matchesPageDimension(firstWidth,expected.widthPx)||
+    !matchesPageDimension(firstHeight,expected.heightPx)){
     return {safe:false,reason:"preview-does-not-match-paper"};
   }
   let hasSizeMismatch=false;
   for(const page of pages){
     const width=Number(page?.width),height=Number(page?.height);
     if(!(width>0&&height>0)||
-      Math.abs(width-firstWidth)>Math.max(2,firstWidth*0.01)||
-      Math.abs(height-firstHeight)>Math.max(2,firstHeight*0.01)){
+      !matchesPageDimension(width,firstWidth)||
+      !matchesPageDimension(height,firstHeight)){
       return {safe:false,reason:"inconsistent-preview-pages"};
     }
     const pageGeometry={...(geometry.base||{})};
@@ -2743,9 +2755,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       });
     }
     if(expected&&pageWidth&&pageHeight){
-      const widthDeviation=Math.abs(pageWidth-expected.widthPx)/expected.widthPx;
-      const heightDeviation=Math.abs(pageHeight-expected.heightPx)/expected.heightPx;
-      if(widthDeviation>0.025||heightDeviation>0.025){
+      if(!matchesPageDimension(pageWidth,expected.widthPx)||
+        !matchesPageDimension(pageHeight,expected.heightPx)){
         addWarning(warnings,{
           id:"page-size-mismatch-"+pageNumber,
           severity:"error",
@@ -2771,8 +2782,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         printHeight:printGeometry.heightRaw||null
       });
     }else if((printGeometry.widthDeclared||printGeometry.heightDeclared)&&pageWidth&&pageHeight&&
-      (Math.abs(printWidth-pageWidth)>Math.max(2,pageWidth*0.01)||
-       Math.abs(printHeight-pageHeight)>Math.max(2,pageHeight*0.01))){
+      (!matchesPageDimension(printWidth,pageWidth)||
+       !matchesPageDimension(printHeight,pageHeight))){
       addWarning(warnings,{
         id:"print-preview-dimension-mismatch-"+pageNumber,
         severity:"error",
@@ -3610,8 +3621,8 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     const printDimensionsMeasurable=Number.isFinite(printWidthPx)&&Number.isFinite(printHeightPx)&&
       printWidthPx>0&&printHeightPx>0;
     const printDimensionsMatch=printDimensionsMeasurable&&previewWidthPx!==null&&previewHeightPx!==null
-      ?Math.abs(printWidthPx-previewWidthPx)<=Math.max(2,previewWidthPx*0.01)&&
-        Math.abs(printHeightPx-previewHeightPx)<=Math.max(2,previewHeightPx*0.01)
+      ?matchesPageDimension(printWidthPx,previewWidthPx)&&
+        matchesPageDimension(printHeightPx,previewHeightPx)
       :null;
     const pageNumberLabel=page.pageNumberLabel||{};
     const pageNumberLabelChecked=pageNumberLabel.measured===true;

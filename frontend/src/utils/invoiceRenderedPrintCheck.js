@@ -120,6 +120,9 @@ function isElementVisiblyRendered(documentRef,element,measuredRect=null){
 export function measureRenderedInvoiceScriptFontRuns(documentRef,block){
   return Array.from(block?.querySelectorAll?.(".invoice-script-gu, .invoice-script-hi")||[])
     .map(element=>{
+      // Hidden fallback/alternate language spans are not printed and must not
+      // make an unavailable Indic font look like a dependency of the invoice.
+      if(!isElementVisiblyRendered(documentRef,element))return null;
       const style=getElementStyle(documentRef,element);
       const language=String(element?.getAttribute?.("lang")||"").toLowerCase();
       const fontFamily=String(style?.fontFamily||"").trim();

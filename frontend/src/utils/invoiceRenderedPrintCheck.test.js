@@ -1178,11 +1178,13 @@ test("horizontal expansion is not offered for centered, right-aligned or right-t
 });
 
 
-test("actual text measurement captures Gujarati and Devanagari child font stacks that override the parent",()=>{
+test("actual text measurement captures only visible Gujarati and Devanagari child font stacks",()=>{
  const nodes=[
-  {language:"gu",textContent:"ગુજરાતી ગ્રાહકનું નામ",family:"'Noto Sans Gujarati', 'Shruti', sans-serif"},
-  {language:"hi",textContent:"हिन्दी ग्राहक का नाम",family:"'Noto Sans Devanagari', 'Nirmala UI', sans-serif"},
-  {language:"en",textContent:"English",family:"Arial, sans-serif"}
+  {language:"gu",textContent:"ગુજરાતી ગ્રાહકનું નામ",family:"'Noto Sans Gujarati', 'Shruti', sans-serif",visibility:"visible",opacity:"1"},
+  {language:"hi",textContent:"हिन्दी ग्राहक का नाम",family:"'Noto Sans Devanagari', 'Nirmala UI', sans-serif",visibility:"visible",opacity:"1"},
+  {language:"gu",textContent:"છુપાયેલ વિકલ્પ",family:"'Missing Gujarati Alternate', sans-serif",visibility:"hidden",opacity:"1"},
+  {language:"hi",textContent:"छिपा हुआ विकल्प",family:"'Missing Devanagari Alternate', sans-serif",visibility:"visible",opacity:"0"},
+  {language:"en",textContent:"English",family:"Arial, sans-serif",visibility:"visible",opacity:"1"}
  ];
  const block={
   querySelectorAll:selector=>{
@@ -1193,7 +1195,10 @@ test("actual text measurement captures Gujarati and Devanagari child font stacks
    }));
   }
  };
- const styles=new Map(nodes.map(node=>[node.textContent,{fontFamily:node.family,fontSize:"9px"}]));
+ const styles=new Map(nodes.map(node=>[node.textContent,{
+  fontFamily:node.family,fontSize:"9px",display:"block",
+  visibility:node.visibility,opacity:node.opacity
+ }]));
  const documentRef={defaultView:{getComputedStyle:element=>styles.get(element.textContent)}};
  const runs=measureRenderedInvoiceScriptFontRuns(documentRef,block);
  assert.equal(runs.length,2);
@@ -1202,6 +1207,10 @@ test("actual text measurement captures Gujarati and Devanagari child font stacks
  assert.match(runs[1].fontFamily,/Noto Sans Devanagari/);
  assert.equal(runs[0].fontSizePx,9);
  assert.ok(runs.every(run=>run.textLength>0));
+ assert.equal(runs.some(run=>run.fontFamily.includes("Missing Gujarati Alternate")),false,
+  "visibility:hidden Gujarati alternatives must not become font dependencies");
+ assert.equal(runs.some(run=>run.fontFamily.includes("Missing Devanagari Alternate")),false,
+  "zero-opacity Devanagari alternatives must not become font dependencies");
 });
 
 test("font-load audit prefers the block that actually uses a failed Indic font over an earlier fallback stack",()=>{

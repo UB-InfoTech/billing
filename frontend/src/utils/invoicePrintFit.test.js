@@ -13,6 +13,21 @@ test("text-fit warnings expose an actionable fix only when a safe font size is e
   assert.ok(warning.suggestedFontSize < 14);
 });
 
+test("Odia text uses full-width grapheme estimates in pre-print overflow warnings",()=>{
+  const [warning]=estimateInvoiceTextOverflow([
+    {id:"odia-description",type:"text",text:"ଓଡ଼ିଆ".repeat(8),x:0,y:0,w:27,h:1.5,fontSize:10}
+  ]);
+  assert.ok(warning,"a narrow Odia text box should be flagged before printing");
+  assert.equal(warning.blockId,"odia-description");
+  assert.match(warning.detail,/estimated to need 2 lines/);
+  assert.equal(warning.fixable,true,
+    "a smaller estimated font size may fit, but the actual preview must still be rechecked");
+
+  assert.deepEqual(estimateInvoiceTextOverflow([
+    {id:"latin-control",type:"text",text:"ODIA".repeat(8),x:0,y:0,w:27,h:1.5,fontSize:10}
+  ]),[],"the same box should fit the narrower Latin control text");
+});
+
 test("margin warnings distinguish safe one-click corrections from unsupported settings", () => {
   const invalid = getInvoiceMarginWarnings("A4", "portrait", { top: -2, right: 30, bottom: 2, left: 0 });
   const normalized = invalid.find(warning => warning.id === "invalid-print-margin");

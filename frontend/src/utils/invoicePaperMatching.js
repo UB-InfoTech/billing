@@ -54,3 +54,17 @@ export function getInvoiceImportedPaperSettings({
     ?measuredOrientation:currentOrientation;
   return {pageSize,orientation};
 }
+
+export function getInvoiceImportedPaperWarning(pageGeometry,currentPageSize="A4"){
+  const widthMm=Number(pageGeometry?.widthMm);
+  const heightMm=Number(pageGeometry?.heightMm);
+  if(pageGeometry?.pageSize||!Number.isFinite(widthMm)||!Number.isFinite(heightMm)||
+    widthMm<=0||heightMm<=0){
+    return "";
+  }
+  const supportedPaperSizes=new Set(["A4","A5","Letter"]);
+  const paperSize=supportedPaperSizes.has(currentPageSize)?currentPageSize:"A4";
+  return "The imported PDF page is custom-sized ("+widthMm.toFixed(2)+" × "+
+    heightMm.toFixed(2)+" mm). The editable design remains on "+paperSize+
+    " paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.";
+}

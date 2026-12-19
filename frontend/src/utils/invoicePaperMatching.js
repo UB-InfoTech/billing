@@ -78,7 +78,8 @@ export function getInvoiceImportedPaperWarning(pageGeometry,currentPageSize="A4"
     ?"The imported PDF page uses "+importedPageSize+" "+importedOrientation+" paper"
     :"The imported PDF page is custom-sized";
   return sourceDescription+" ("+widthMm.toFixed(2)+" × "+
-    heightMm.toFixed(2)+" mm). The editable design remains on "+designPageSize+" "+
+    heightMm.toFixed(2)+" mm"+(importedPageSize?"":", "+importedOrientation)+
+    "). The editable design remains on "+designPageSize+" "+
     designOrientation+" paper and the locked reference is scaled proportionally to fit. Check the physical print dimensions before printing.";
 }
 

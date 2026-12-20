@@ -1,5 +1,5 @@
 const PAGE_DIMENSIONS_MM={A4:{width:210,height:297},A5:{width:148,height:210},Letter:{width:215.9,height:279.4}};
-const safeMm=value=>Math.max(0,Math.min(25,Number.isFinite(Number(value))?Number(value):0));
+const safeMm=value=>{\n if(value===null||value===undefined||(typeof value==="string"&&!value.trim()))return 0;\n const numeric=Number(value);\n return Math.max(0,Math.min(25,Number.isFinite(numeric)?numeric:0));\n};
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 export function getInvoicePrintGeometry(pageSize="A4",orientation="portrait",printMargins={}){
  const base=PAGE_DIMENSIONS_MM[pageSize]||PAGE_DIMENSIONS_MM.A4,landscape=orientation==="landscape";
@@ -157,7 +157,7 @@ export function getInvoiceMarginWarnings(pageSize,orientation,printMargins={}){
   warnings.push({severity:"warning",id:"unsupported-page-orientation",title:"Page orientation is not supported",detail:"Choose Portrait or Landscape so the preview and printed page use the same orientation.",fixable:false});
  }
  if(invalid.length){
-  const normalizedMargins=Object.fromEntries(keys.map(key=>[key,safeMm(printMargins[key])]));
+  const normalizedMargins=Object.fromEntries(keys.map(key=>[key,safeMm(sourceMargins[key])]));
   warnings.push({severity:"warning",id:"invalid-print-margin",title:"One or more margin values are outside the allowed range",detail:"The "+invalid.join(", ")+" margin values must be between 0 and 25 mm. Apply the normalized values to make the saved settings and measured preview agree.",fixable:true,fixAction:"normalize-print-margins",normalizedMargins});
  }
  const belowSafe=keys.filter(key=>geometry.margins[key]<PRINT_SAFE_MARGIN_MM);

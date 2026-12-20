@@ -54,3 +54,26 @@ test("text boxes too small to fit at the minimum font size do not offer an unsaf
   assert.equal(warning.fixAction,undefined);
   assert.equal(warning.suggestedFontSize,null);
 });
+
+test("margin validation safely handles null, arrays and blank or non-numeric persisted values", () => {
+  assert.doesNotThrow(() => getInvoiceMarginWarnings("A4", "portrait", null));
+  assert.doesNotThrow(() => getInvoiceMarginWarnings("A4", "portrait", ["bad"]));
+  const warnings = getInvoiceMarginWarnings("A5", "landscape", {
+    top: "", right: "not-a-number", bottom: null, left: 3
+  });
+  const invalid = warnings.find(warning => warning.id === "invalid-print-margin");
+  assert.ok(invalid, "malformed persisted margins should be visible as a settings warning");
+  assert.equal(invalid.fixable, true);
+  assert.deepEqual(invalid.normalizedMargins, { top: 0, right: 0, bottom: 0, left: 3 });
+  assert.ok(warnings.some(warning => warning.id === "printer-safe-margin"));
+});
+
+test("numeric zero margins remain valid and are only offered the printer-safe suggestion", () => {
+  const warnings = getInvoiceMarginWarnings("A4", "portrait", {
+    top: 0, right: 0, bottom: 0, left: 0
+  });
+  assert.equal(warnings.some(warning => warning.id === "invalid-print-margin"), false);
+  const safe = warnings.find(warning => warning.id === "printer-safe-margin");
+  assert.ok(safe);
+  assert.deepEqual(safe.recommendedMargins, { top: 4, right: 4, bottom: 4, left: 4 });
+});

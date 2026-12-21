@@ -121,7 +121,14 @@ test("preview readiness accepts documents without image or font APIs", async () 
       visibleImageCount: 0,
       skippedImageCount: 0,
       pendingImageCount: 0,
-      fontsPending: false
+      fontsPending: false,
+      backgroundImageCount: 0,
+      pendingBackgroundImageCount: 0,
+      pendingRequiredBackgroundImageCount: 0,
+      failedBackgroundImageCount: 0,
+      failedRequiredBackgroundImageCount: 0,
+      unverifiedBackgroundImageCount: 0,
+      unverifiedRequiredBackgroundImageCount: 0
     }
   );
 });

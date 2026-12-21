@@ -204,7 +204,7 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
       severity: "warning",
       title: "A decorative invoice image asset could not be loaded",
       detail: failedOptional + " CSS image asset" + (failedOptional === 1 ? " could not" : "s could not") +
-        " be loaded. Check the asset source if the background is part of the intended design."
+        " be loaded. Check the asset source if this image is part of the intended design."
     });
   }
   if (unverifiedRequired || unverifiedOptional) {
@@ -214,16 +214,16 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
       severity: "warning",
       title: "Some CSS image assets could not be verified",
       detail: count + " CSS image asset" + (count === 1 ? " could not" : "s could not") +
-        " be checked by this browser. Confirm the backgrounds in the actual print preview."
+        " be checked by this browser. Confirm these assets in the actual print preview."
     });
   }
   if (pendingOptional) {
     warnings.push({
       id: "css-background-assets-still-loading",
       severity: "warning",
-      title: "A decorative invoice background is still loading",
+      title: "A decorative invoice image asset is still loading",
       detail: pendingOptional + " CSS image asset" + (pendingOptional === 1 ? " is" : "s are") +
-        " still loading. Recheck the preview if the background is important to the design."
+        " still loading. Recheck the preview if this image is important to the design."
     });
   }
   return warnings;

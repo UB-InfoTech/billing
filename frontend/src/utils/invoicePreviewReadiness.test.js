@@ -217,8 +217,14 @@ test("failed required CSS image assets block printing while optional decorative 
   const warnings = buildInvoicePreviewAssetWarnings(result);
   assert.equal(result.failedBackgroundImageCount, 2);
   assert.equal(result.failedRequiredBackgroundImageCount, 1);
-  assert.equal(warnings.find(issue => issue.id === "required-css-background-assets-failed")?.severity, "error");
-  assert.equal(warnings.find(issue => issue.id === "css-background-assets-failed")?.severity, "warning");
+  const requiredIssue = warnings.find(issue => issue.id === "required-css-background-assets-failed");
+  const decorativeIssue = warnings.find(issue => issue.id === "css-background-assets-failed");
+  assert.equal(requiredIssue?.severity, "error");
+  assert.equal(decorativeIssue?.severity, "warning");
+  assert.match(requiredIssue?.title || "", /design image/i);
+  assert.match(requiredIssue?.detail || "", /required CSS image asset/i);
+  assert.match(decorativeIssue?.detail || "", /CSS image asset/i);
+  assert.doesNotMatch(decorativeIssue?.detail || "", /background/i);
 });
 
 test("pending required CSS backgrounds are reported after a bounded readiness timeout", async () => {

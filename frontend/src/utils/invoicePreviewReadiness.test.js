@@ -208,7 +208,7 @@ test("failed required CSS image assets block printing while optional decorative 
       Image: MockImage,
       getComputedStyle: element => ({
         display: "block", visibility: "visible", contentVisibility: "visible",
-        opacity: "1", backgroundImage: element.backgroundImage
+        opacity: "1", backgroundImage: element.backgroundImage, maskImage: element.maskImage || "none"
       })
     }
   };

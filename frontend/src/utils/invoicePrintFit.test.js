@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { estimateInvoiceTextOverflow, getInvoiceMarginWarnings } from "./invoicePrintFit.js";
+import { estimateInvoiceTextOverflow, getInvoiceMarginWarnings, getInvoicePrintGeometry } from "./invoicePrintFit.js";
 
 test("text-fit warnings expose an actionable fix only when a safe font size is estimated", () => {
   const [warning] = estimateInvoiceTextOverflow([
@@ -76,4 +76,21 @@ test("numeric zero margins remain valid and are only offered the printer-safe su
   const safe = warnings.find(warning => warning.id === "printer-safe-margin");
   assert.ok(safe);
   assert.deepEqual(safe.recommendedMargins, { top: 4, right: 4, bottom: 4, left: 4 });
+});
+
+
+test("print geometry safely normalizes malformed persisted margin containers", () => {
+  const fromNull = getInvoicePrintGeometry("A4", "portrait", null);
+  const fromArray = getInvoicePrintGeometry("A5", "landscape", ["invalid"]);
+  const fromMalformedValues = getInvoicePrintGeometry("A4", "portrait", {
+    top: "", right: "not-a-number", bottom: -3, left: 30
+  });
+
+  assert.deepEqual(fromNull.margins, { top: 0, right: 0, bottom: 0, left: 0 });
+  assert.deepEqual(fromArray.margins, { top: 0, right: 0, bottom: 0, left: 0 });
+  assert.deepEqual(fromMalformedValues.margins, { top: 0, right: 0, bottom: 0, left: 25 });
+  assert.equal(fromNull.widthMm, 210);
+  assert.equal(fromNull.heightMm, 297);
+  assert.equal(fromArray.widthMm, 210);
+  assert.equal(fromArray.heightMm, 148);
 });

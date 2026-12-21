@@ -1,10 +1,15 @@
 const PAGE_DIMENSIONS_MM={A4:{width:210,height:297},A5:{width:148,height:210},Letter:{width:215.9,height:279.4}};
-const safeMm=value=>{\n if(value===null||value===undefined||(typeof value==="string"&&!value.trim()))return 0;\n const numeric=Number(value);\n return Math.max(0,Math.min(25,Number.isFinite(numeric)?numeric:0));\n};
+const safeMm=value=>{
+ if(value===null||value===undefined||(typeof value==="string"&&!value.trim()))return 0;
+ const numeric=Number(value);
+ return Math.max(0,Math.min(25,Number.isFinite(numeric)?numeric:0));
+};
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 export function getInvoicePrintGeometry(pageSize="A4",orientation="portrait",printMargins={}){
+ const sourceMargins=printMargins&&typeof printMargins==="object"&&!Array.isArray(printMargins)?printMargins:{};
  const base=PAGE_DIMENSIONS_MM[pageSize]||PAGE_DIMENSIONS_MM.A4,landscape=orientation==="landscape";
  const widthMm=landscape?base.height:base.width,heightMm=landscape?base.width:base.height;
- const margins={top:safeMm(printMargins.top),right:safeMm(printMargins.right),bottom:safeMm(printMargins.bottom),left:safeMm(printMargins.left)};
+ const margins={top:safeMm(sourceMargins.top),right:safeMm(sourceMargins.right),bottom:safeMm(sourceMargins.bottom),left:safeMm(sourceMargins.left)};
  return {widthMm,heightMm,margins,contentWidthMm:Math.max(1,widthMm-margins.left-margins.right),contentHeightMm:Math.max(1,heightMm-margins.top-margins.bottom)};
 }
 export function getInvoicePrintableAreaInset(pageSize="A4",orientation="portrait",printMargins={}){

@@ -146,9 +146,13 @@ export function estimateInvoiceTextOverflow(blocks=[],values={},options={}){
 }
 const PRINT_SAFE_MARGIN_MM=4;
 export function getInvoiceMarginWarnings(pageSize,orientation,printMargins={}){
- const geometry=getInvoicePrintGeometry(pageSize,orientation,printMargins);
+ const sourceMargins=printMargins&&typeof printMargins==="object"&&!Array.isArray(printMargins)?printMargins:{};
+ const geometry=getInvoicePrintGeometry(pageSize,orientation,sourceMargins);
  const keys=["top","right","bottom","left"];
- const invalid=keys.filter(key=>printMargins[key]!==undefined&&(!Number.isFinite(Number(printMargins[key]))||Number(printMargins[key])<0||Number(printMargins[key])>25));
+ const invalid=keys.filter(key=>sourceMargins[key]!==undefined&&(
+  (typeof sourceMargins[key]==="string"&&!sourceMargins[key].trim())||
+  !Number.isFinite(Number(sourceMargins[key]))||Number(sourceMargins[key])<0||Number(sourceMargins[key])>25
+ ));
  const warnings=[];
  if(!Object.prototype.hasOwnProperty.call(PAGE_DIMENSIONS_MM,pageSize)){
   warnings.push({severity:"warning",id:"unsupported-paper-size",title:"Paper size is not supported",detail:"The selected paper size is not A4, A5 or Letter. The preview uses A4 dimensions until a supported size is selected.",fixable:false});

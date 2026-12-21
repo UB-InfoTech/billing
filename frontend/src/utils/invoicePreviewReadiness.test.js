@@ -184,10 +184,10 @@ test("visible CSS background images are decoded before the print audit and dupli
   ]);
 });
 
-test("failed required CSS backgrounds block printing while optional decorative failures remain warnings", async () => {
+test("failed required CSS image assets block printing while optional decorative failures remain warnings", async () => {
   const elements = [
     {
-      backgroundImage: 'url("/assets/required-paper.png")',
+      maskImage: 'url("/assets/required-paper.png")',
       getAttribute: name => name === "data-invoice-background-required" ? "true" : null
     },
     { backgroundImage: 'url("/assets/decoration.png")', getAttribute: () => null }
@@ -349,4 +349,54 @@ test("hidden CSS pseudo-element backgrounds are excluded from print asset loadin
 
   assert.equal(imageCount,0);
   assert.equal(result.backgroundImageCount,0);
+});
+
+
+test("visible CSS mask, border, list-marker and shape images are checked once before printing", async () => {
+  const requiredMask = {
+    maskImage: 'url("/assets/company-mask.svg")',
+    backgroundImage: 'url("/assets/company-mask.svg")',
+    getAttribute: name => name === "data-invoice-background-required" ? "true" : null
+  };
+  const borderImage = {};
+  const listImage = {};
+  const shapeImage = {};
+  const elements = [requiredMask, borderImage, listImage, shapeImage];
+  const created = [];
+  class MockImage {
+    set src(value) { this.source = value; created.push(value); }
+    decode() { return Promise.resolve(); }
+  }
+  const documentRef = {
+    baseURI: "https://billing.example/preview.html",
+    images: [],
+    querySelectorAll: selector => selector === ".design-sheet, .design-sheet *" ? elements : [],
+    defaultView: {
+      Image: MockImage,
+      getComputedStyle: element => ({
+        display: "block", visibility: "visible", contentVisibility: "visible",
+        opacity: "1", backgroundImage: element.backgroundImage || "none",
+        content: "none",
+        getPropertyValue: property => {
+          if (element === borderImage && property === "border-image-source") return 'url("/assets/border-frame.png")';
+          if (element === listImage && property === "list-style-image") return 'url("/assets/item-marker.png")';
+          if (element === shapeImage && property === "shape-outside") return 'url("/assets/text-wrap.png")';
+          return "";
+        },
+        maskImage: element.maskImage || "none"
+      })
+    }
+  };
+
+  const result = await waitForInvoicePreviewAssets(documentRef, { timeoutMs: 50 });
+  assert.equal(result.backgroundImageCount, 4);
+  assert.equal(result.failedBackgroundImageCount, 0);
+  assert.equal(result.unverifiedBackgroundImageCount, 0);
+  assert.equal(result.failedRequiredBackgroundImageCount, 0);
+  assert.deepEqual(created.sort(), [
+    "https://billing.example/assets/border-frame.png",
+    "https://billing.example/assets/company-mask.svg",
+    "https://billing.example/assets/item-marker.png",
+    "https://billing.example/assets/text-wrap.png"
+  ]);
 });

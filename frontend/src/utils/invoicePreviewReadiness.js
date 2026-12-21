@@ -1,6 +1,18 @@
 const DEFAULT_ASSET_WAIT_TIMEOUT_MS = 4000;
 const MAX_ASSET_WAIT_TIMEOUT_MS = 10000;
 
+const CSS_IMAGE_VALUE_PROPERTIES = [
+  ["backgroundImage", "background-image"],
+  ["content", "content"],
+  ["maskImage", "mask-image"],
+  ["webkitMaskImage", "-webkit-mask-image"],
+  ["borderImageSource", "border-image-source"],
+  ["listStyleImage", "list-style-image"],
+  ["shapeOutside", "shape-outside"],
+  ["maskBorderSource", "mask-border-source"],
+  ["webkitMaskBoxImageSource", "-webkit-mask-box-image-source"]
+];
+
 function normalizeTimeout(value) {
   const requested = Number(value);
   if (!Number.isFinite(requested)) return DEFAULT_ASSET_WAIT_TIMEOUT_MS;
@@ -84,10 +96,19 @@ function collectVisibleInvoiceCssBackgroundImages(documentRef) {
         ) return;
       }
 
-      const imageSources = [
-        String(style.backgroundImage || ""),
-        String(style.content || "")
-      ];
+      const imageSources = CSS_IMAGE_VALUE_PROPERTIES.map(([property, cssProperty]) => {
+        let value;
+        try {
+          value = style[property];
+          if ((value === undefined || value === null || value === "") &&
+            typeof style.getPropertyValue === "function") {
+            value = style.getPropertyValue(cssProperty);
+          }
+        } catch {
+          value = "";
+        }
+        return String(value || "");
+      });
       imageSources.forEach(imageValue => {
         if (!imageValue || imageValue.toLowerCase() === "none" || imageValue.toLowerCase() === "normal") return;
         urlPattern.lastIndex = 0;
@@ -163,8 +184,8 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
     warnings.push({
       id: "required-css-background-assets-still-loading",
       severity: "error",
-      title: "A required invoice background is still loading",
-      detail: pendingRequired + " required background image" + (pendingRequired === 1 ? " has" : "s have") +
+      title: "A required invoice design image is still loading",
+      detail: pendingRequired + " required CSS image asset" + (pendingRequired === 1 ? " has" : "s have") +
         " not finished loading. Wait and recheck the actual print preview before printing."
     });
   }
@@ -172,8 +193,8 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
     warnings.push({
       id: "required-css-background-assets-failed",
       severity: "error",
-      title: "A required invoice background could not be loaded",
-      detail: failedRequired + " required background image" + (failedRequired === 1 ? " failed" : "s failed") +
+      title: "A required invoice design image could not be loaded",
+      detail: failedRequired + " required CSS image asset" + (failedRequired === 1 ? " failed" : "s failed") +
         " to load. Restore the missing file or correct its source before printing."
     });
   }
@@ -181,8 +202,8 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
     warnings.push({
       id: "css-background-assets-failed",
       severity: "warning",
-      title: "A decorative invoice background could not be loaded",
-      detail: failedOptional + " CSS background image" + (failedOptional === 1 ? " could not" : "s could not") +
+      title: "A decorative invoice image asset could not be loaded",
+      detail: failedOptional + " CSS image asset" + (failedOptional === 1 ? " could not" : "s could not") +
         " be loaded. Check the asset source if the background is part of the intended design."
     });
   }
@@ -191,8 +212,8 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
     warnings.push({
       id: "css-background-assets-unverified",
       severity: "warning",
-      title: "Some CSS background images could not be verified",
-      detail: count + " CSS background image" + (count === 1 ? " could not" : "s could not") +
+      title: "Some CSS image assets could not be verified",
+      detail: count + " CSS image asset" + (count === 1 ? " could not" : "s could not") +
         " be checked by this browser. Confirm the backgrounds in the actual print preview."
     });
   }
@@ -201,7 +222,7 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
       id: "css-background-assets-still-loading",
       severity: "warning",
       title: "A decorative invoice background is still loading",
-      detail: pendingOptional + " CSS background image" + (pendingOptional === 1 ? " is" : "s are") +
+      detail: pendingOptional + " CSS image asset" + (pendingOptional === 1 ? " is" : "s are") +
         " still loading. Recheck the preview if the background is important to the design."
     });
   }

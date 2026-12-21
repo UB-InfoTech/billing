@@ -691,7 +691,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         const pendingAssets=[];
         if(assetReadiness.fontsPending)pendingAssets.push("invoice fonts");
         if(assetReadiness.pendingImageCount)pendingAssets.push(assetReadiness.pendingImageCount+" image"+(assetReadiness.pendingImageCount===1?"":"s"));
-        if(assetReadiness.pendingBackgroundImageCount)pendingAssets.push(assetReadiness.pendingBackgroundImageCount+" CSS background image"+(assetReadiness.pendingBackgroundImageCount===1?"":"s"));
+        if(assetReadiness.pendingBackgroundImageCount)pendingAssets.push(assetReadiness.pendingBackgroundImageCount+" CSS image asset"+(assetReadiness.pendingBackgroundImageCount===1?"":"s"));
         warnings.unshift({
           id:"proposed-invoice-preview-assets-still-loading",
           severity:"warning",

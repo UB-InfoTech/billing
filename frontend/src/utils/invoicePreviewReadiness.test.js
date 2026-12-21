@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { waitForInvoicePreviewAssets, isCurrentInvoicePreviewCheck } from "./invoicePreviewReadiness.js";
+import { waitForInvoicePreviewAssets, isCurrentInvoicePreviewCheck, buildInvoicePreviewAssetWarnings } from "./invoicePreviewReadiness.js";
 
 test("preview readiness waits for fonts and decoded images and eagerly loads lazy images", async () => {
   const image = {
@@ -139,4 +139,150 @@ test("stale actual-print checks cannot publish results into a newer preview", ()
   assert.equal(isCurrentInvoicePreviewCheck(3, 3, frame, {}), false);
   assert.equal(isCurrentInvoicePreviewCheck(3, 3, null, documentRef), false);
   assert.equal(isCurrentInvoicePreviewCheck(3, 3, frame, null), false);
+});
+
+
+test("visible CSS background images are decoded before the print audit and duplicate URLs are checked once", async () => {
+  const elements = [
+    { backgroundImage: 'url("/assets/letterhead.png")' },
+    { backgroundImage: "linear-gradient(#fff, #fff), url('/assets/letterhead.png'), url(../assets/watermark.png)" },
+    { backgroundImage: "none" }
+  ];
+  const created = [];
+  class MockImage {
+    constructor() { this.complete = false; this.naturalWidth = 100; }
+    set src(value) { this.source = value; created.push(value); }
+    decode() { return Promise.resolve(); }
+  }
+  const documentRef = {
+    baseURI: "https://billing.example/invoice/preview.html",
+    images: [],
+    querySelectorAll: selector => selector === ".design-sheet, .design-sheet *" ? elements : [],
+    defaultView: {
+      Image: MockImage,
+      getComputedStyle: element => ({
+        display: "block", visibility: "visible", contentVisibility: "visible",
+        opacity: "1", backgroundImage: element.backgroundImage
+      })
+    }
+  };
+
+  const result = await waitForInvoicePreviewAssets(documentRef, { timeoutMs: 50 });
+  assert.equal(result.backgroundImageCount, 2);
+  assert.equal(result.pendingBackgroundImageCount, 0);
+  assert.equal(result.failedBackgroundImageCount, 0);
+  assert.deepEqual(created.sort(), [
+    "https://billing.example/assets/letterhead.png",
+    "https://billing.example/assets/watermark.png"
+  ]);
+});
+
+test("failed required CSS backgrounds block printing while optional decorative failures remain warnings", async () => {
+  const elements = [
+    {
+      backgroundImage: 'url("/assets/required-paper.png")',
+      getAttribute: name => name === "data-invoice-background-required" ? "true" : null
+    },
+    { backgroundImage: 'url("/assets/decoration.png")', getAttribute: () => null }
+  ];
+  class MockImage {
+    set src(value) { this.source = value; }
+    decode() {
+      return this.source.includes("required-paper")
+        ? Promise.reject(new Error("missing required background"))
+        : Promise.reject(new Error("missing decoration"));
+    }
+  }
+  const documentRef = {
+    baseURI: "https://billing.example/preview.html",
+    images: [],
+    querySelectorAll: selector => selector === ".design-sheet, .design-sheet *" ? elements : [],
+    defaultView: {
+      Image: MockImage,
+      getComputedStyle: element => ({
+        display: "block", visibility: "visible", contentVisibility: "visible",
+        opacity: "1", backgroundImage: element.backgroundImage
+      })
+    }
+  };
+
+  const result = await waitForInvoicePreviewAssets(documentRef, { timeoutMs: 50 });
+  const warnings = buildInvoicePreviewAssetWarnings(result);
+  assert.equal(result.failedBackgroundImageCount, 2);
+  assert.equal(result.failedRequiredBackgroundImageCount, 1);
+  assert.equal(warnings.find(issue => issue.id === "required-css-background-assets-failed")?.severity, "error");
+  assert.equal(warnings.find(issue => issue.id === "css-background-assets-failed")?.severity, "warning");
+});
+
+test("pending required CSS backgrounds are reported after a bounded readiness timeout", async () => {
+  const element = {
+    backgroundImage: 'url("/assets/stalled-paper.png")',
+    getAttribute: name => name === "data-invoice-background-required" ? "true" : null
+  };
+  class MockImage {
+    set src(value) { this.source = value; }
+    decode() { return new Promise(() => {}); }
+  }
+  const result = await waitForInvoicePreviewAssets({
+    baseURI: "https://billing.example/preview.html",
+    images: [],
+    querySelectorAll: selector => selector === ".design-sheet, .design-sheet *" ? [element] : [],
+    defaultView: {
+      Image: MockImage,
+      getComputedStyle: item => ({
+        display: "block", visibility: "visible", contentVisibility: "visible",
+        opacity: "1", backgroundImage: item.backgroundImage
+      })
+    }
+  }, { timeoutMs: 5 });
+
+  assert.equal(result.timedOut, true);
+  assert.equal(result.pendingBackgroundImageCount, 1);
+  assert.equal(result.pendingRequiredBackgroundImageCount, 1);
+  assert.equal(buildInvoicePreviewAssetWarnings(result)[0].severity, "error");
+});
+
+test("hidden CSS background images are skipped and are not fetched for print readiness", async () => {
+  let imageCreated = 0;
+  const parent = {};
+  const hiddenElement = { parentElement: parent, backgroundImage: 'url("/hidden.png")' };
+  class MockImage { constructor() { imageCreated += 1; } }
+  const documentRef = {
+    baseURI: "https://billing.example/preview.html",
+    images: [],
+    querySelectorAll: selector => selector === ".design-sheet, .design-sheet *" ? [hiddenElement] : [],
+    defaultView: {
+      Image: MockImage,
+      getComputedStyle: element => ({
+        display: element === parent ? "none" : "block",
+        visibility: "visible", contentVisibility: "visible", opacity: "1",
+        backgroundImage: element.backgroundImage || "none"
+      })
+    }
+  };
+
+  const result = await waitForInvoicePreviewAssets(documentRef, { timeoutMs: 50 });
+  assert.equal(imageCreated, 0);
+  assert.equal(result.backgroundImageCount, 0);
+});
+
+test("required CSS background images are flagged as unverified when the browser has no image loader API", async () => {
+  const element = {
+    backgroundImage: 'url("/assets/paper.png")',
+    getAttribute: name => name === "data-invoice-background-required" ? "true" : null
+  };
+  const result = await waitForInvoicePreviewAssets({
+    baseURI: "https://billing.example/preview.html",
+    images: [],
+    querySelectorAll: selector => selector === ".design-sheet, .design-sheet *" ? [element] : [],
+    defaultView: {
+      getComputedStyle: item => ({
+        display: "block", visibility: "visible", contentVisibility: "visible",
+        opacity: "1", backgroundImage: item.backgroundImage
+      })
+    }
+  }, { timeoutMs: 50 });
+
+  assert.equal(result.unverifiedRequiredBackgroundImageCount, 1);
+  assert.equal(buildInvoicePreviewAssetWarnings(result)[0].id, "css-background-assets-unverified");
 });

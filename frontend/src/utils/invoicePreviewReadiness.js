@@ -49,11 +49,153 @@ function isInvoicePreviewImageVisible(documentRef, image) {
  * to block the actual-print audit forever. Incomplete images without decode()
  * support are left for the normal measurement audit to report.
  */
+
+function collectVisibleInvoiceCssBackgroundImages(documentRef) {
+  let elements = [];
+  try {
+    elements = Array.from(documentRef?.querySelectorAll?.(".design-sheet, .design-sheet *") || []);
+  } catch {
+    return [];
+  }
+  const assets = new Map();
+  const urlPattern = /url\(\s*(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|([^)]*?))\s*\)/giu;
+  elements.forEach(element => {
+    if (!isInvoicePreviewImageVisible(documentRef, element)) return;
+    let backgroundImage = "";
+    try {
+      const view = documentRef?.defaultView || element?.ownerDocument?.defaultView;
+      backgroundImage = String(view?.getComputedStyle?.(element)?.backgroundImage || "");
+    } catch {
+      return;
+    }
+    if (!backgroundImage || backgroundImage.toLowerCase() === "none") return;
+    urlPattern.lastIndex = 0;
+    let match;
+    while ((match = urlPattern.exec(backgroundImage))) {
+      const rawSource = String(match[1] ?? match[2] ?? match[3] ?? "").trim();
+      if (!rawSource) continue;
+      let source = rawSource.replace(/\\([0-9a-f]{1,6})\s?|\\([^\r\n])/giu, (whole, hex, escaped) => {
+        if (hex) {
+          const codePoint = Number.parseInt(hex, 16);
+          return Number.isFinite(codePoint) && codePoint > 0 && codePoint <= 0x10ffff
+            ? String.fromCodePoint(codePoint)
+            : "";
+        }
+        return escaped || whole;
+      });
+      if (!source || /^about:blank$/iu.test(source)) continue;
+      try {
+        source = new URL(source, documentRef?.baseURI || documentRef?.location?.href).href;
+      } catch {
+        // Keep the source unchanged; the document-scoped Image constructor can resolve it.
+      }
+      const required = element?.getAttribute?.("data-invoice-background-required") === "true";
+      const existing = assets.get(source);
+      if (existing) existing.required = existing.required || required;
+      else assets.set(source, { source, required });
+    }
+  });
+  return Array.from(assets.values());
+}
+
+function loadInvoiceCssBackgroundImage(source, ImageConstructor) {
+  return new Promise(resolve => {
+    let image;
+    let settled = false;
+    const finish = status => {
+      if (settled) return;
+      settled = true;
+      resolve(status);
+    };
+    try {
+      image = new ImageConstructor();
+      image.onload = () => finish(Number(image.naturalWidth) > 0 ? "loaded" : "failed");
+      image.onerror = () => finish("failed");
+      image.src = source;
+      if (typeof image.decode === "function") {
+        Promise.resolve().then(() => image.decode())
+          .then(() => finish("loaded"), () => finish("failed"));
+      } else if (image.complete) {
+        finish(Number(image.naturalWidth) > 0 ? "loaded" : "failed");
+      }
+    } catch {
+      finish("failed");
+    }
+  });
+}
+
+export function buildInvoicePreviewAssetWarnings(readiness = {}) {
+  const warnings = [];
+  const pendingRequired = Math.max(0, Number(readiness.pendingRequiredBackgroundImageCount) || 0);
+  const pendingOptional = Math.max(0,
+    (Number(readiness.pendingBackgroundImageCount) || 0) - pendingRequired);
+  const failedRequired = Math.max(0, Number(readiness.failedRequiredBackgroundImageCount) || 0);
+  const failedOptional = Math.max(0,
+    (Number(readiness.failedBackgroundImageCount) || 0) - failedRequired);
+  const unverifiedRequired = Math.max(0, Number(readiness.unverifiedRequiredBackgroundImageCount) || 0);
+  const unverifiedOptional = Math.max(0,
+    (Number(readiness.unverifiedBackgroundImageCount) || 0) - unverifiedRequired);
+
+  if (pendingRequired) {
+    warnings.push({
+      id: "required-css-background-assets-still-loading",
+      severity: "error",
+      title: "A required invoice background is still loading",
+      detail: pendingRequired + " required background image" + (pendingRequired === 1 ? " has" : "s have") +
+        " not finished loading. Wait and recheck the actual print preview before printing."
+    });
+  }
+  if (failedRequired) {
+    warnings.push({
+      id: "required-css-background-assets-failed",
+      severity: "error",
+      title: "A required invoice background could not be loaded",
+      detail: failedRequired + " required background image" + (failedRequired === 1 ? " failed" : "s failed") +
+        " to load. Restore the missing file or correct its source before printing."
+    });
+  }
+  if (failedOptional) {
+    warnings.push({
+      id: "css-background-assets-failed",
+      severity: "warning",
+      title: "A decorative invoice background could not be loaded",
+      detail: failedOptional + " CSS background image" + (failedOptional === 1 ? " could not" : "s could not") +
+        " be loaded. Check the asset source if the background is part of the intended design."
+    });
+  }
+  if (unverifiedRequired || unverifiedOptional) {
+    const count = unverifiedRequired + unverifiedOptional;
+    warnings.push({
+      id: "css-background-assets-unverified",
+      severity: "warning",
+      title: "Some CSS background images could not be verified",
+      detail: count + " CSS background image" + (count === 1 ? " could not" : "s could not") +
+        " be checked by this browser. Confirm the backgrounds in the actual print preview."
+    });
+  }
+  if (pendingOptional) {
+    warnings.push({
+      id: "css-background-assets-still-loading",
+      severity: "warning",
+      title: "A decorative invoice background is still loading",
+      detail: pendingOptional + " CSS background image" + (pendingOptional === 1 ? " is" : "s are") +
+        " still loading. Recheck the preview if the background is important to the design."
+    });
+  }
+  return warnings;
+}
+
 export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
   const timeoutMs = normalizeTimeout(options?.timeoutMs);
   const images = Array.from(documentRef?.images || []);
   const visibleImages = images.filter((image) => isInvoicePreviewImageVisible(documentRef, image));
   const skippedImageCount = images.length - visibleImages.length;
+  const cssBackgroundImages = collectVisibleInvoiceCssBackgroundImages(documentRef);
+  const ImageConstructor = documentRef?.defaultView?.Image;
+  const backgroundStates = cssBackgroundImages.map(asset => ({
+    required: asset.required,
+    status: typeof ImageConstructor === "function" ? "pending" : "unverified"
+  }));
   let pendingImageCount = 0;
   let fontsPending = false;
 
@@ -89,8 +231,23 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
         })
     : Promise.resolve();
 
-  const tasks = [...imageTasks, fontTask];
-  if (!pendingImageCount && !fontsPending) {
+  const backgroundTasks = cssBackgroundImages.map((asset, index) => {
+    if (typeof ImageConstructor !== "function") return Promise.resolve();
+    return loadInvoiceCssBackgroundImage(asset.source, ImageConstructor).then(status => {
+      backgroundStates[index].status = status;
+    });
+  });
+  const tasks = [...imageTasks, fontTask, ...backgroundTasks];
+  const getBackgroundCounts = () => ({
+    backgroundImageCount: cssBackgroundImages.length,
+    pendingBackgroundImageCount: backgroundStates.filter(asset => asset.status === "pending").length,
+    pendingRequiredBackgroundImageCount: backgroundStates.filter(asset => asset.required && asset.status === "pending").length,
+    failedBackgroundImageCount: backgroundStates.filter(asset => asset.status === "failed").length,
+    failedRequiredBackgroundImageCount: backgroundStates.filter(asset => asset.required && asset.status === "failed").length,
+    unverifiedBackgroundImageCount: backgroundStates.filter(asset => asset.status === "unverified").length,
+    unverifiedRequiredBackgroundImageCount: backgroundStates.filter(asset => asset.required && asset.status === "unverified").length
+  });
+  if (!pendingImageCount && !fontsPending && !backgroundStates.some(asset => asset.status === "pending")) {
     return {
       timedOut: false,
       timeoutMs,
@@ -98,7 +255,8 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
       visibleImageCount: visibleImages.length,
       skippedImageCount,
       pendingImageCount: 0,
-      fontsPending: false
+      fontsPending: false,
+      ...getBackgroundCounts()
     };
   }
 
@@ -118,7 +276,8 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
     visibleImageCount: visibleImages.length,
     skippedImageCount,
     pendingImageCount,
-    fontsPending
+    fontsPending,
+    ...getBackgroundCounts()
   };
 }
 

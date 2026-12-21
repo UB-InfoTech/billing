@@ -12,7 +12,7 @@ import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,buildInvoiceBlankTableColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry,getInvoicePrintableAreaInset,isInvoiceBlockWithinPrintableArea} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
-import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck} from "../utils/invoicePreviewReadiness.js";
+import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck,buildInvoicePreviewAssetWarnings} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate,shouldOpenInvoiceTemplateLibrary,getInvoiceTemplatePrimaryEditableBlockId,getInvoiceTemplatePaletteChoices,getInvoiceTemplateActivePaletteKey,applyInvoiceTemplateColorPalette} from "../utils/invoiceTemplateLibrary.js";
@@ -686,11 +686,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         orientation:activeTemplate.orientation,
         printMargins:activeTemplate.printMargins||{}
       });
-      const warnings=[...audit.warnings,...analyzeInvoicePagination(measurements.pages)];
+      const warnings=[...audit.warnings,...analyzeInvoicePagination(measurements.pages),...buildInvoicePreviewAssetWarnings(assetReadiness)];
       if(assetReadiness.timedOut){
         const pendingAssets=[];
         if(assetReadiness.fontsPending)pendingAssets.push("invoice fonts");
         if(assetReadiness.pendingImageCount)pendingAssets.push(assetReadiness.pendingImageCount+" image"+(assetReadiness.pendingImageCount===1?"":"s"));
+        if(assetReadiness.pendingBackgroundImageCount)pendingAssets.push(assetReadiness.pendingBackgroundImageCount+" CSS background image"+(assetReadiness.pendingBackgroundImageCount===1?"":"s"));
         warnings.unshift({
           id:"proposed-invoice-preview-assets-still-loading",
           severity:"warning",
@@ -761,7 +762,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       if(!isCurrentCheck())return;
       const measurements=measureRenderedInvoiceDocument(previewDocument);
       const audit=analyzeRenderedInvoiceMetrics(measurements,{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation,printMargins:activeTemplate.printMargins||{}});
-      const warnings=[...audit.warnings,...analyzeInvoicePagination(measurements.pages)];
+      const warnings=[...audit.warnings,...analyzeInvoicePagination(measurements.pages),...buildInvoicePreviewAssetWarnings(assetReadiness)];
       if(assetReadiness.fontsPending){
         const fontIssue=warnings.find(issue=>issue.id==="invoice-fonts-still-loading");
         if(fontIssue)fontIssue.severity="error";

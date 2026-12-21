@@ -61,39 +61,62 @@ function collectVisibleInvoiceCssBackgroundImages(documentRef) {
   const urlPattern = /url\(\s*(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|([^)]*?))\s*\)/giu;
   elements.forEach(element => {
     if (!isInvoicePreviewImageVisible(documentRef, element)) return;
-    let backgroundImage = "";
-    try {
-      const view = documentRef?.defaultView || element?.ownerDocument?.defaultView;
-      backgroundImage = String(view?.getComputedStyle?.(element)?.backgroundImage || "");
-    } catch {
-      return;
-    }
-    if (!backgroundImage || backgroundImage.toLowerCase() === "none") return;
-    urlPattern.lastIndex = 0;
-    let match;
-    while ((match = urlPattern.exec(backgroundImage))) {
-      const rawSource = String(match[1] ?? match[2] ?? match[3] ?? "").trim();
-      if (!rawSource) continue;
-      let source = rawSource.replace(/\\([0-9a-f]{1,6})\s?|\\([^\r\n])/giu, (whole, hex, escaped) => {
-        if (hex) {
-          const codePoint = Number.parseInt(hex, 16);
-          return Number.isFinite(codePoint) && codePoint > 0 && codePoint <= 0x10ffff
-            ? String.fromCodePoint(codePoint)
-            : "";
-        }
-        return escaped || whole;
-      });
-      if (!source || /^about:blank$/iu.test(source)) continue;
+    const view = documentRef?.defaultView || element?.ownerDocument?.defaultView;
+    [null, "::before", "::after"].forEach(pseudoElement => {
+      let style;
       try {
-        source = new URL(source, documentRef?.baseURI || documentRef?.location?.href).href;
+        style = view?.getComputedStyle?.(element, pseudoElement || undefined);
       } catch {
-        // Keep the source unchanged; the document-scoped Image constructor can resolve it.
+        return;
       }
-      const required = element?.getAttribute?.("data-invoice-background-required") === "true";
-      const existing = assets.get(source);
-      if (existing) existing.required = existing.required || required;
-      else assets.set(source, { source, required });
-    }
+      if (!style) return;
+      if (pseudoElement) {
+        const display = String(style.display || "").toLowerCase();
+        const visibility = String(style.visibility || "").toLowerCase();
+        const contentVisibility = String(style.contentVisibility || "").toLowerCase();
+        const opacity = Number.parseFloat(style.opacity);
+        if (
+          display === "none" ||
+          visibility === "hidden" ||
+          visibility === "collapse" ||
+          contentVisibility === "hidden" ||
+          (Number.isFinite(opacity) && opacity <= 0)
+        ) return;
+      }
+
+      const imageSources = [
+        String(style.backgroundImage || ""),
+        String(style.content || "")
+      ];
+      imageSources.forEach(imageValue => {
+        if (!imageValue || imageValue.toLowerCase() === "none" || imageValue.toLowerCase() === "normal") return;
+        urlPattern.lastIndex = 0;
+        let match;
+        while ((match = urlPattern.exec(imageValue))) {
+          const rawSource = String(match[1] ?? match[2] ?? match[3] ?? "").trim();
+          if (!rawSource) continue;
+          let source = rawSource.replace(/\\([0-9a-f]{1,6})\s?|\\([^\r\n])/giu, (whole, hex, escaped) => {
+            if (hex) {
+              const codePoint = Number.parseInt(hex, 16);
+              return Number.isFinite(codePoint) && codePoint > 0 && codePoint <= 0x10ffff
+                ? String.fromCodePoint(codePoint)
+                : "";
+            }
+            return escaped || whole;
+          });
+          if (!source || /^about:blank$/iu.test(source)) continue;
+          try {
+            source = new URL(source, documentRef?.baseURI || documentRef?.location?.href).href;
+          } catch {
+            // Keep the source unchanged; the document-scoped Image constructor can resolve it.
+          }
+          const required = element?.getAttribute?.("data-invoice-background-required") === "true";
+          const existing = assets.get(source);
+          if (existing) existing.required = existing.required || required;
+          else assets.set(source, { source, required });
+        }
+      });
+    });
   });
   return Array.from(assets.values());
 }

@@ -293,3 +293,60 @@ test("required CSS background images are flagged as unverified when the browser 
   assert.equal(result.unverifiedRequiredBackgroundImageCount, 1);
   assert.equal(buildInvoicePreviewAssetWarnings(result)[0].id, "css-background-assets-unverified");
 });
+
+
+test("visible before and after pseudo-element image assets are included in print readiness", async () => {
+  const sheet = {};
+  const pseudoStyles = new Map([
+    ["::before", { display:"block", visibility:"visible", contentVisibility:"visible", opacity:"1", backgroundImage:'url("/assets/before.png")', content:"none" }],
+    ["::after", { display:"inline", visibility:"visible", contentVisibility:"visible", opacity:"1", backgroundImage:"none", content:'url("/assets/after-logo.svg")' }]
+  ]);
+  const created = [];
+  class MockImage {
+    set src(value) { created.push(value); this.source = value; }
+    decode() { return Promise.resolve(); }
+  }
+  const documentRef = {
+    baseURI:"https://billing.example/preview.html",
+    images:[],
+    querySelectorAll:selector=>selector===".design-sheet, .design-sheet *"?[sheet]:[],
+    defaultView:{
+      Image:MockImage,
+      getComputedStyle:(element,pseudo)=>pseudo
+        ?pseudoStyles.get(pseudo)||{display:"none",visibility:"hidden",contentVisibility:"visible",opacity:"1",backgroundImage:"none",content:"none"}
+        :{display:"block",visibility:"visible",contentVisibility:"visible",opacity:"1",backgroundImage:"none",content:"none"}
+    }
+  };
+
+  const result=await waitForInvoicePreviewAssets(documentRef,{timeoutMs:50});
+  assert.equal(result.backgroundImageCount,2);
+  assert.equal(result.failedBackgroundImageCount,0);
+  assert.deepEqual(created.sort(),[
+    "https://billing.example/assets/after-logo.svg",
+    "https://billing.example/assets/before.png"
+  ]);
+});
+
+test("hidden CSS pseudo-element backgrounds are excluded from print asset loading", async () => {
+  const sheet = {};
+  const pseudoStyles = new Map([
+    ["::before", {display:"none",visibility:"visible",contentVisibility:"visible",opacity:"1",backgroundImage:'url("/assets/hidden.png")',content:"none"}],
+    ["::after", {display:"block",visibility:"hidden",contentVisibility:"visible",opacity:"1",backgroundImage:'url("/assets/hidden-after.png")',content:"none"}]
+  ]);
+  let imageCount=0;
+  class MockImage { constructor(){imageCount+=1;} }
+  const result=await waitForInvoicePreviewAssets({
+    baseURI:"https://billing.example/preview.html",
+    images:[],
+    querySelectorAll:selector=>selector===".design-sheet, .design-sheet *"?[sheet]:[],
+    defaultView:{
+      Image:MockImage,
+      getComputedStyle:(element,pseudo)=>pseudo
+        ?pseudoStyles.get(pseudo)||{display:"none",visibility:"hidden",contentVisibility:"visible",opacity:"1",backgroundImage:"none",content:"none"}
+        :{display:"block",visibility:"visible",contentVisibility:"visible",opacity:"1",backgroundImage:"none",content:"none"}
+    }
+  },{timeoutMs:50});
+
+  assert.equal(imageCount,0);
+  assert.equal(result.backgroundImageCount,0);
+});

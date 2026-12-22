@@ -1384,6 +1384,58 @@ test("Chromium print output matches invoice page geometry across supported paper
   }
 });
 
+test("Browser-measured item-table header height matches pagination at larger selected fonts",{
+  timeout:90000
+},async()=>{
+  const browser=await launchPrintBrowser();
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    const itemTable=template.blocks.find(block=>block.type==="items_table");
+    itemTable.fontSize=24;
+    itemTable.columns=[
+      {key:"description",label:"Product description",width:20,visible:true,order:0},
+      {key:"quantity",label:"Quantity",width:40,visible:true,order:1},
+      {key:"amount",label:"Amount",width:40,visible:true,order:2}
+    ];
+    const {html,pages}=await renderInvoice(template,makeItems(1));
+    assert.equal(pages.length,1,"the large-heading fixture should remain a single invoice page");
+    const estimatedHeaderHeightMm=pages[0].estimatedHeaderHeightMm;
+    assert.ok(estimatedHeaderHeightMm>=9,
+      "pagination must reserve the 9 mm minimum row height for the table heading");
+
+    await page.setContent(html,{waitUntil:"load"});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.emulateMedia({media:"print"});
+    const rendered=await page.evaluate(()=>{
+      const table=document.querySelector(".design-items table");
+      const header=document.querySelector(".design-items thead tr");
+      const firstCell=header?.querySelector("th");
+      return {
+        tableFontSize:table?getComputedStyle(table).fontSize:"",
+        cellFontSize:firstCell?getComputedStyle(firstCell).fontSize:"",
+        headerHeightPx:header?.getBoundingClientRect().height||0
+      };
+    });
+    assert.equal(rendered.tableFontSize,"24px",
+      "the printed item heading must inherit the selected table font size");
+    assert.equal(rendered.cellFontSize,"24px");
+    const renderedHeaderHeightMm=rendered.headerHeightPx*25.4/96;
+    assert.ok(renderedHeaderHeightMm>=9,
+      "the browser-rendered heading must respect the minimum physical row height");
+    const allowedUnderestimateMm=Math.max(1.5,estimatedHeaderHeightMm*0.2);
+    assert.ok(renderedHeaderHeightMm-estimatedHeaderHeightMm<=allowedUnderestimateMm,
+      "pagination estimate must not materially underestimate the real browser heading height; "+JSON.stringify({
+        estimatedHeaderHeightMm,
+        renderedHeaderHeightMm,
+        allowedUnderestimateMm
+      }));
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});
+
 test("Chromium PDF pagination preserves item sequence, continuation headings and invoice totals",{
   timeout:180000
 },async()=>{

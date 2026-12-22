@@ -2050,23 +2050,76 @@ export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurem
     x+width>100||y+height>100){
     return {safe:false,reason:"invalid-element-bounds"};
   }
-  const measuredBlock=measurementPages
-    .flatMap(page=>Array.isArray(page?.blocks)?page.blocks:[])
-    .find(block=>block?.id===target.id);
-  const metrics=measuredBlock?.textMetrics;
-  if(metrics?.measured!==true)return {safe:false,reason:"insufficient-rendered-measurements"};
+
+  // A block can repeat on every invoice sheet. A safe correction must fit the
+  // worst visible instance, not whichever page happens to appear first.
+  const measuredOccurrences=measurementPages.flatMap((page,pageIndex)=>
+    (Array.isArray(page?.blocks)?page.blocks:[])
+      .filter(block=>block?.id===target.id&&block.visible!==false&&block.hasContent!==false)
+      .map(block=>({block,pageNumber:Number(page?.pageNumber)||pageIndex+1}))
+  );
+  if(!measuredOccurrences.length){
+    return {safe:false,reason:"insufficient-rendered-measurements"};
+  }
+  if(measuredOccurrences.some(({block})=>block?.textMetrics?.measured!==true)){
+    return {safe:false,reason:"insufficient-rendered-measurements"};
+  }
+
+  let maximumContentRatio=1;
+  let worstPageNumber=null;
+  let overflowOccurrenceCount=0;
+  for(const occurrence of measuredOccurrences){
+    const metrics=occurrence.block.textMetrics;
+    const measuredAxes=Array.isArray(metrics.overflowAxes)?metrics.overflowAxes:[];
+    if(measuredAxes.some(measuredAxis=>measuredAxis!==axis)){
+      return {safe:false,reason:"multi-axis-overflow-not-safe"};
+    }
+    if(!measuredAxes.includes(axis))continue;
+
+    const overflowEdges=Array.isArray(metrics.overflowEdges)?metrics.overflowEdges:[];
+    let containerSize=0;
+    let contentSize=0;
+    let directionVerified=false;
+    if(axis==="width"){
+      containerSize=Number(metrics.containerWidthPx);
+      contentSize=Number(metrics.contentWidthPx);
+      directionVerified=overflowEdges.length===1&&overflowEdges[0]==="right"&&
+        metrics.leftAligned===true;
+    }else{
+      containerSize=Number(metrics.containerHeightPx);
+      contentSize=Number(metrics.contentHeightPx);
+      directionVerified=overflowEdges.length===1&&overflowEdges[0]==="bottom";
+    }
+    if(!directionVerified){
+      return {
+        safe:false,
+        reason:axis==="width"
+          ?"horizontal-overflow-direction-unverified"
+          :"vertical-overflow-direction-unverified"
+      };
+    }
+    if(!Number.isFinite(containerSize)||containerSize<=0||
+      !Number.isFinite(contentSize)||contentSize<=containerSize+2){
+      return {safe:false,reason:"insufficient-rendered-measurements"};
+    }
+    const contentRatio=contentSize/containerSize;
+    if(contentRatio>maximumContentRatio){
+      maximumContentRatio=contentRatio;
+      worstPageNumber=occurrence.pageNumber;
+    }
+    overflowOccurrenceCount+=1;
+  }
+  if(!overflowOccurrenceCount){
+    return {
+      safe:false,
+      reason:axis==="width"
+        ?"horizontal-overflow-direction-unverified"
+        :"vertical-overflow-direction-unverified"
+    };
+  }
 
   if(axis==="width"){
-    const overflowEdges=Array.isArray(metrics.overflowEdges)?metrics.overflowEdges:[];
-    const containerWidth=Number(metrics.containerWidthPx);
-    const contentWidth=Number(metrics.contentWidthPx);
-    if(!metrics.overflowAxes?.includes("width")||overflowEdges.length!==1||
-      overflowEdges[0]!=="right"||metrics.leftAligned!==true||
-      !Number.isFinite(containerWidth)||containerWidth<=0||
-      !Number.isFinite(contentWidth)||contentWidth<=containerWidth+2){
-      return {safe:false,reason:"horizontal-overflow-direction-unverified"};
-    }
-    const requiredWidth=width*(contentWidth/containerWidth)*1.05;
+    const requiredWidth=width*maximumContentRatio*1.05;
     const minimumIncrease=Math.max(0.5,width*0.05);
     const nextWidth=Math.max(width+minimumIncrease,requiredWidth);
     let availableWidth=100-x;
@@ -2087,7 +2140,8 @@ export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurem
         safe:false,
         reason:"not-enough-empty-space",
         requiredWidth:Number(nextWidth.toFixed(2)),
-        availableWidth:Number(availableWidth.toFixed(2))
+        availableWidth:Number(availableWidth.toFixed(2)),
+        worstPageNumber
       };
     }
     return {
@@ -2097,23 +2151,14 @@ export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurem
       currentWidth:width,
       nextWidth:Number(nextWidth.toFixed(2)),
       addedWidth:Number((nextWidth-width).toFixed(2)),
-      availableWidth:Number(availableWidth.toFixed(2))
+      availableWidth:Number(availableWidth.toFixed(2)),
+      measuredOccurrenceCount:measuredOccurrences.length,
+      overflowOccurrenceCount,
+      worstPageNumber
     };
   }
 
-  const overflowEdges=Array.isArray(metrics.overflowEdges)?metrics.overflowEdges:[];
-  const measuredOverflowAxes=Array.isArray(metrics.overflowAxes)?metrics.overflowAxes:[];
-  if(!measuredOverflowAxes.includes("height")||
-    overflowEdges.length!==1||overflowEdges[0]!=="bottom"){
-    return {safe:false,reason:"vertical-overflow-direction-unverified"};
-  }
-  const containerHeight=Number(metrics.containerHeightPx);
-  const contentHeight=Number(metrics.contentHeightPx);
-  if(!Number.isFinite(containerHeight)||containerHeight<=0||
-    !Number.isFinite(contentHeight)||contentHeight<=containerHeight+2){
-    return {safe:false,reason:"insufficient-rendered-measurements"};
-  }
-  const requiredHeight=height*(contentHeight/containerHeight)*1.05;
+  const requiredHeight=height*maximumContentRatio*1.05;
   const minimumIncrease=Math.max(0.5,height*0.05);
   const nextHeight=Math.max(height+minimumIncrease,requiredHeight);
   let availableHeight=100-y;
@@ -2134,7 +2179,8 @@ export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurem
       safe:false,
       reason:"not-enough-empty-space",
       requiredHeight:Number(nextHeight.toFixed(2)),
-      availableHeight:Number(availableHeight.toFixed(2))
+      availableHeight:Number(availableHeight.toFixed(2)),
+      worstPageNumber
     };
   }
   return {
@@ -2144,10 +2190,12 @@ export function buildSafeInvoiceTextBoxExpansionPlan(blocks=[],issue={},measurem
     currentHeight:height,
     nextHeight:Number(nextHeight.toFixed(2)),
     addedHeight:Number((nextHeight-height).toFixed(2)),
-    availableHeight:Number(availableHeight.toFixed(2))
+    availableHeight:Number(availableHeight.toFixed(2)),
+    measuredOccurrenceCount:measuredOccurrences.length,
+    overflowOccurrenceCount,
+    worstPageNumber
   };
 }
-
 export function buildSafeInvoicePrintGeometryFixPlan(measurements={},expectedPage={}) {
   const pages=Array.isArray(measurements.pages)?measurements.pages:[];
   const expected=expectedPageDimensions(expectedPage.pageSize,expectedPage.orientation||"portrait");

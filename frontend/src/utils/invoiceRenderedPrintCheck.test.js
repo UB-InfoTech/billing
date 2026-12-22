@@ -2348,6 +2348,71 @@ test("safe text-box expansion uses actual right-edge measurements to widen multi
  assert.equal(plan.availableWidth,50);
 });
 
+test("safe text-box expansion uses the worst visible measurement across repeated invoice pages",()=>{
+ const target={id:"address",type:"field",x:10,y:10,w:35,h:8,visible:true};
+ const pages=[
+  {pageNumber:1,blocks:[{id:"address",visible:true,hasContent:true,textMetrics:{
+   measured:true,containerWidthPx:200,contentWidthPx:200,
+   overflowAxes:[],overflowEdges:[],leftAligned:true
+  }}]},
+  {pageNumber:2,blocks:[{id:"address",visible:true,hasContent:true,textMetrics:{
+   measured:true,containerWidthPx:200,contentWidthPx:300,
+   overflowAxes:["width"],overflowEdges:["right"],leftAligned:true
+  }}]},
+  {pageNumber:3,blocks:[{id:"address",visible:true,hasContent:true,textMetrics:{
+   measured:true,containerWidthPx:200,contentWidthPx:240,
+   overflowAxes:["width"],overflowEdges:["right"],leftAligned:true
+  }}]}
+ ];
+ const plan=buildSafeInvoiceTextBoxExpansionPlan([target],{
+  blockId:"address",blockType:"field",axes:["width"]
+ },pages);
+ assert.equal(plan.safe,true);
+ assert.equal(plan.measuredOccurrenceCount,3);
+ assert.equal(plan.overflowOccurrenceCount,2);
+ assert.equal(plan.worstPageNumber,2);
+ assert.ok(plan.nextWidth>=35*1.5*1.05-0.01,
+  "the proposal must cover the 1.5x overflow on the later page, not only the smaller first overflow");
+});
+
+test("safe text-box expansion refuses inconsistent or incomplete measurements across repeated pages",()=>{
+ const target={id:"note",type:"text",x:10,y:10,w:35,h:8,visible:true};
+ const issue={blockId:"note",blockType:"text",axes:["width"]};
+ const baseMetrics={
+  measured:true,containerWidthPx:200,contentWidthPx:260,
+  overflowAxes:["width"],overflowEdges:["right"],leftAligned:true
+ };
+ const inconsistent=buildSafeInvoiceTextBoxExpansionPlan([target],issue,[
+  {pageNumber:1,blocks:[{id:"note",textMetrics:baseMetrics}]},
+  {pageNumber:2,blocks:[{id:"note",textMetrics:{...baseMetrics,overflowEdges:["left"]}}]}
+ ]);
+ assert.equal(inconsistent.safe,false);
+ assert.equal(inconsistent.reason,"horizontal-overflow-direction-unverified");
+
+ const incomplete=buildSafeInvoiceTextBoxExpansionPlan([target],issue,[
+  {pageNumber:1,blocks:[{id:"note",textMetrics:baseMetrics}]},
+  {pageNumber:2,blocks:[{id:"note",visible:true,hasContent:true}]}
+ ]);
+ assert.equal(incomplete.safe,false);
+ assert.equal(incomplete.reason,"insufficient-rendered-measurements");
+
+ const vertical=buildSafeInvoiceTextBoxExpansionPlan([target],{
+  ...issue,axes:["height"]
+ },[
+  {pageNumber:1,blocks:[{id:"note",textMetrics:{
+   measured:true,containerHeightPx:20,contentHeightPx:22,
+   overflowAxes:["height"],overflowEdges:["bottom"]
+  }}]},
+  {pageNumber:2,blocks:[{id:"note",textMetrics:{
+   measured:true,containerHeightPx:20,contentHeightPx:30,
+   overflowAxes:["height"],overflowEdges:["bottom"]
+  }}]}
+ ]);
+ assert.equal(vertical.safe,true);
+ assert.equal(vertical.worstPageNumber,2);
+ assert.ok(vertical.nextHeight>=8*1.5*1.05-0.01);
+});
+
 test("horizontal text expansion refuses occupied space, unverified edge direction and protected elements",()=>{
  const target={id:"note",type:"text",x:10,y:10,w:35,h:8,visible:true};
  const metrics={

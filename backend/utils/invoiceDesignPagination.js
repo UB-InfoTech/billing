@@ -3,7 +3,7 @@ const PAGE_DIMENSIONS_MM={
   A5:{width:148,height:210},
   Letter:{width:215.9,height:279.4}
 };
-const HEADER_HEIGHT_MM=8;
+const HEADER_HEIGHT_MM=9;
 const MIN_ROW_HEIGHT_MM=9;
 const SAFETY_GAP_MM=3;
 const CLOSING_FIELD_KEYS=new Set(["amount_words","amount_paid","balance_due","bank_details","terms","signature"]);
@@ -228,8 +228,9 @@ function estimateWrappedLineCount(value,availableUnits,typography={}){
 
 function estimateInvoiceTableHeaderHeightMm(columns,metrics,table){
   if(!Array.isArray(columns)||!columns.length||!metrics)return HEADER_HEIGHT_MM;
-  // invoiceTable.ejs fixes .design-items th at 9 px independently of body text size.
-  const fontSize=9;
+  // invoiceTable.ejs inherits the selected item-table font size and keeps each
+  // table row at a minimum height of 9 mm, including the header row.
+  const fontSize=clamp(table.fontSize,6,48,8);
   const paddingPx=clamp(table.tableCellPadding,1,10,4);
   const paddingMm=paddingPx*25.4/96;
   const borderMm=Math.max(0.5,clamp(table.tableBorderWidth,0,3,1)*25.4/96);

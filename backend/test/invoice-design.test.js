@@ -1453,3 +1453,26 @@ test("custom invoice designs accept the saved LR number as a safe printable fiel
  assert.equal(saved.templates[0].blocks[0].fieldKey,"lr_no");
  assert.equal(saved.templates[0].blocks[0].label,"LR / consignment no.");
 });
+
+test("invoice pagination measures item-table headers using their rendered font size and minimum row height",()=>{
+ const makeTemplate=fontSize=>({
+  pageSize:"A4",
+  orientation:"portrait",
+  printMargins:{top:0,right:0,bottom:0,left:0},
+  blocks:[{
+   id:"items",type:"items_table",x:5,y:20,w:90,h:30,fontSize,
+   tableCellPadding:4,tableBorderWidth:1,visible:true,
+   columns:[{key:"description",label:"Invoice item description",width:100,visible:true,order:0}]
+  }]
+ });
+ const item={orderName:"A short item",quantity:1,unitPrice:10};
+ const smallFontPage=buildInvoiceDesignPages(makeTemplate(8),[item])[0];
+ const largeFontPage=buildInvoiceDesignPages(makeTemplate(24),[item])[0];
+
+ assert.ok(smallFontPage.estimatedHeaderHeightMm>=9,
+  "the printed header row must reserve at least the 9 mm table-row minimum");
+ assert.ok(largeFontPage.estimatedHeaderHeightMm>smallFontPage.estimatedHeaderHeightMm,
+  "larger table typography must reserve more physical header height");
+ assert.ok(largeFontPage.itemCapacityMm<smallFontPage.itemCapacityMm,
+  "the available item-row area must shrink when the rendered header grows");
+});

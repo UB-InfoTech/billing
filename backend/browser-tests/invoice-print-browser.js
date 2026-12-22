@@ -3385,6 +3385,58 @@ test("Chromium keeps long business and customer identities inside every built-in
 });
 
 
+
+test("Browser-measured multilingual item rows reserve space for preserved repeated whitespace",{
+  timeout:90000
+},async()=>{
+  const browser=await launchPrintBrowser();
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    const itemTable=template.blocks.find(block=>block.type==="items_table");
+    itemTable.fontSize=10;
+    itemTable.tableCellPadding=1;
+    itemTable.lineHeight=1.25;
+    itemTable.autoFitText=false;
+    itemTable.columns=[
+      {key:"description",label:"વસ્તુ / Description",width:20,visible:true,order:0},
+      {key:"quantity",label:"Qty",width:40,visible:true,order:1},
+      {key:"amount",label:"Amount",width:40,visible:true,order:2}
+    ];
+    const item=makeItems(1)[0];
+    item.orderName="ગુજરાતી"+" ".repeat(60)+"fabric description";
+    const {html,pages}=await renderInvoice(template,[item]);
+    assert.equal(pages.length,1);
+    await page.setContent(html,{waitUntil:"load"});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.emulateMedia({media:"print"});
+    const rendered=await page.evaluate(()=>{
+      const row=document.querySelector(".design-items tbody tr");
+      const cell=row?.querySelector('td[data-column-key="description"]');
+      const text=cell?.querySelector(".design-cell-text");
+      const range=document.createRange();
+      if(text)range.selectNodeContents(text);
+      const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
+      const lineTops=[...new Set(fragments.map(rect=>Math.round(rect.top*2)/2))];
+      return {
+        estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
+        estimatedRowHeightMm:Number(row?.getAttribute("data-estimated-height-mm"))||0,
+        renderedLines:lineTops.length,
+        renderedRowHeightMm:(row?.getBoundingClientRect().height||0)*25.4/96
+      };
+    });
+    assert.ok(rendered.renderedLines>1,
+      "the real print cell must preserve and wrap the repeated spaces");
+    assert.ok(rendered.estimatedLines>=rendered.renderedLines,
+      "the item-row estimator must reserve at least the browser-measured line count: "+JSON.stringify(rendered));
+    assert.ok(rendered.estimatedRowHeightMm+0.75>=rendered.renderedRowHeightMm,
+      "the estimated row height must not be materially shorter than the rendered row: "+JSON.stringify(rendered));
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});
+
 test("Chromium PDF export preserves multilingual glyph rendering, invoice text and totals",{
   timeout:180000
 },async()=>{

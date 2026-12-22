@@ -1476,3 +1476,29 @@ test("invoice pagination measures item-table headers using their rendered font s
  assert.ok(largeFontPage.itemCapacityMm<smallFontPage.itemCapacityMm,
   "the available item-row area must shrink when the rendered header grows");
 });
+
+test("invoice row measurements preserve repeated spaces and tabs in pre-wrapped multilingual descriptions",()=>{
+ const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
+ const columns=[{key:"description",label:"Description",width:100,visible:true,order:0}];
+ const table={
+  type:"items_table",fontSize:8,tableCellPadding:1,tableBorderWidth:1,
+  lineHeight:1.25,autoFitText:false,columns
+ };
+ const metrics={tableWidthMm:25,tableHeightMm:50};
+ const compact=estimateInvoiceItemRow(
+  {orderName:"ગુજરાતી fabric description"},columns,metrics,table,{},1
+ );
+ const spaced=estimateInvoiceItemRow(
+  {orderName:"ગુજરાતી"+" ".repeat(60)+"fabric description"},columns,metrics,table,{},1
+ );
+ const tabbed=estimateInvoiceItemRow(
+  {orderName:"ગુજરાતી"+"\\t".repeat(4)+"fabric description"},columns,metrics,table,{},1
+ );
+
+ assert.ok(spaced.lineCount>compact.lineCount,
+  "repeated spaces rendered by white-space: pre-wrap must reserve extra visual lines");
+ assert.ok(tabbed.lineCount>compact.lineCount,
+  "tabs must reserve their rendered tab-stop width instead of one ordinary word gap");
+ assert.ok(spaced.rowHeightMm>compact.rowHeightMm,
+  "the row height estimate must grow when preserved spacing creates more lines");
+});

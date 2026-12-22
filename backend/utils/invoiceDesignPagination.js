@@ -200,26 +200,72 @@ function estimateWordWidthUnits(word,typography={}){
   return Math.max(0.05,baseWidth*getTypographyWidthScale(typography)+trackingWidth);
 }
 
+function estimateWhitespaceRunWidthUnits(value,typography={}){
+  const segments=getGraphemeSegments(value);
+  const fontScale=getTypographyWidthScale(typography);
+  const trackingUnits=getLetterSpacingUnits(typography);
+  const spaceWidth=characterWidthUnits(" ")*fontScale;
+  return segments.reduce((sum,segment,index)=>{
+    // The print cell uses white-space: pre-wrap. Preserve repeated spaces and
+    // model a tab conservatively as a full eight-space tab stop.
+    const width=segment==="\\t"?spaceWidth*8:graphemeWidthUnits(segment)*fontScale;
+    return sum+width+trackingUnits;
+  },0);
+}
+
 function estimateWrappedLineCount(value,availableUnits,typography={}){
   const maxUnits=Math.max(1,Number(availableUnits)||1);
   const renderedText=transformInvoiceText(value,typography.textTransform);
+  const fontScale=getTypographyWidthScale(typography);
   const trackingUnits=getLetterSpacingUnits(typography);
-  const wordGapUnits=Math.max(0.05,0.3+trackingUnits);
+  const breakSpaceUnits=Math.max(0.05,0.3*fontScale+trackingUnits);
   let lineCount=0;
-  renderedText.split(/\r?\n/u).forEach(paragraph=>{
-    const words=paragraph.trim().split(/\s+/u).filter(Boolean);
-    if(!words.length){lineCount+=1;return;}
+  renderedText.split(/\\r\\n?|\\n/u).forEach(paragraph=>{
+    const tokens=paragraph.match(/\\s+|\\S+/gu)||[];
+    if(!tokens.length){lineCount+=1;return;}
     let used=0;
-    words.forEach(word=>{
-      const wordUnits=estimateWordWidthUnits(word,typography);
-      if(used>0&&used+wordGapUnits+wordUnits>maxUnits){lineCount+=1;used=0;}
+    let pendingWhitespace=0;
+    tokens.forEach(token=>{
+      if(/^\\s+$/u.test(token)){
+        pendingWhitespace+=estimateWhitespaceRunWidthUnits(token,typography);
+        return;
+      }
+
+      const wordUnits=estimateWordWidthUnits(token,typography);
+      if(pendingWhitespace>0){
+        // A single breakable space may hang at the end of a wrapped line.
+        // Any additional preserved spaces still consume real row width.
+        const preservedWidth=Math.max(0,pendingWhitespace-breakSpaceUnits);
+        if(preservedWidth>0){
+          const combined=used+preservedWidth;
+          if(combined>=maxUnits){
+            const fullLines=Math.floor(combined/maxUnits);
+            lineCount+=fullLines;
+            used=combined-fullLines*maxUnits;
+          }else{
+            used=combined;
+          }
+        }
+        if(used>0&&used+breakSpaceUnits+wordUnits>maxUnits){
+          lineCount+=1;
+          used=0;
+        }else{
+          used+=breakSpaceUnits;
+        }
+      }
+
+      if(used>0&&used+wordUnits>maxUnits){
+        lineCount+=1;
+        used=0;
+      }
       if(wordUnits>maxUnits){
         const wrappedLines=Math.ceil(wordUnits/maxUnits);
         lineCount+=Math.max(0,wrappedLines-1);
         used=wordUnits-(wrappedLines-1)*maxUnits;
       }else{
-        used+=(used>0?wordGapUnits:0)+wordUnits;
+        used+=wordUnits;
       }
+      pendingWhitespace=0;
     });
     lineCount+=1;
   });

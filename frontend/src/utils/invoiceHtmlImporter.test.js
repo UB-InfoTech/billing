@@ -14,6 +14,50 @@ test("HTML print declarations preserve A4 and A5 orientation",()=>{
  });
 });
 
+test("conditional @page rules do not override the imported global paper size",()=>{
+ assert.deepEqual(detectInvoiceHtmlPageGeometry(
+  "@page { size: A4 portrait; margin: 0; }"+
+  "@page :first { margin-top: 0; }"+
+  "@page :left { bleed: 0; }"
+ ),{
+  pageSize:"A4",orientation:"portrait",width:794,height:1123,warning:""
+ });
+ assert.equal(detectInvoiceHtmlPageGeometry(
+  "@page :first { margin-top: 0; }"+
+  "@page { size: A5 landscape; margin: 0; }"
+ ).pageSize,"A5");
+});
+
+test("conditional paper-size overrides are reported while the global paper size is retained",()=>{
+ const result=detectInvoiceHtmlPageGeometry(
+  "@page { size: A4 portrait; margin: 0; }"+
+  "@page :first { size: A5 landscape; }"
+ );
+ assert.equal(result.pageSize,"A4");
+ assert.equal(result.orientation,"portrait");
+ assert.match(result.warning,/specific page types/i);
+});
+
+test("conditional-only paper size cannot silently determine every imported page",()=>{
+ const result=detectInvoiceHtmlPageGeometry("@page :first { size: A5 landscape; }");
+ assert.equal(result.pageSize,"A4");
+ assert.equal(result.orientation,"portrait");
+ assert.match(result.warning,/only for a specific page type/i);
+});
+
+test("page rules inside print media are parsed while quoted and commented @page text is ignored",()=>{
+ const result=detectInvoiceHtmlPageGeometry(
+  '/* @page { size: A5; } */'+
+  '.note::after { content: "@page { size: A5; }"; }'+
+  '@media print { @page { size: Letter landscape; margin: 0; } }'
+ );
+ assert.equal(result.pageSize,"Letter");
+ assert.equal(result.orientation,"landscape");
+ assert.equal(result.width,1056);
+ assert.equal(result.height,816);
+ assert.equal(result.warning,"");
+});
+
 test("HTML print declarations recognise Letter paper",()=>{
  assert.deepEqual(detectInvoiceHtmlPageGeometry("@page { size: letter; }"),{
   pageSize:"Letter",orientation:"portrait",width:816,height:1056,warning:""

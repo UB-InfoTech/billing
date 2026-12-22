@@ -3447,6 +3447,63 @@ test("Browser-measured multilingual item rows reserve space for preserved repeat
 });
 
 
+test("Browser-measured tabs wrap at successive eight-space stops in a narrow invoice column",{
+  timeout:90000
+},async()=>{
+  const browser=await launchPrintBrowser();
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    const itemTable=template.blocks.find(block=>block.type==="items_table");
+    itemTable.x=5;
+    itemTable.y=8;
+    itemTable.w=90;
+    itemTable.h=85;
+    itemTable.fontSize=12;
+    itemTable.tableCellPadding=1;
+    itemTable.lineHeight=1.25;
+    itemTable.autoFitText=false;
+    itemTable.columns=[
+      {key:"description",label:"Description",width:8,visible:true,order:0},
+      {key:"quantity",label:"Qty",width:92,visible:true,order:1}
+    ];
+    const items=makeItems(1);
+    items[0].orderName="A"+"\t".repeat(20)+"X";
+    const {html,pages}=await renderInvoice(template,items);
+    assert.equal(pages.length,1);
+    await page.setContent(html,{waitUntil:"load"});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.emulateMedia({media:"print"});
+    const rendered=await page.evaluate(()=>{
+      const row=document.querySelector(".design-items tbody tr");
+      const cell=row?.querySelector('td[data-column-key="description"]');
+      const text=cell?.querySelector(".design-cell-text");
+      const range=document.createRange();
+      if(text)range.selectNodeContents(text);
+      const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
+      const lineTops=[...new Set(fragments.map(rect=>Math.round(rect.top*2)/2))];
+      return {
+        estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
+        estimatedRowHeightMm:Number(row?.getAttribute("data-estimated-height-mm"))||0,
+        renderedLines:lineTops.length,
+        renderedRowHeightMm:(row?.getBoundingClientRect().height||0)*25.4/96,
+        cellWidthPx:cell?.getBoundingClientRect().width||0,
+        tabSize:text?getComputedStyle(text).tabSize:""
+      };
+    });
+    assert.equal(rendered.tabSize,"8");
+    assert.ok(rendered.renderedLines>=15,
+      "successive tab stops must occupy separate wrapped lines in this narrow cell: "+JSON.stringify(rendered));
+    assert.ok(rendered.estimatedLines>=rendered.renderedLines,
+      "pagination must reserve every browser-measured tab line: "+JSON.stringify(rendered));
+    assert.ok(rendered.estimatedRowHeightMm+0.75>=rendered.renderedRowHeightMm,
+      "the row-height estimate must not be shorter than the browser-measured row: "+JSON.stringify(rendered));
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});
+
 test("Browser-measured unbroken multilingual words reserve every grapheme-wrapped line",{
   timeout:90000
 },async()=>{

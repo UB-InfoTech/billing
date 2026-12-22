@@ -1454,6 +1454,27 @@ test("custom invoice designs accept the saved LR number as a safe printable fiel
  assert.equal(saved.templates[0].blocks[0].label,"LR / consignment no.");
 });
 
+test("invoice row estimator advances repeated tabs to each wrapped eight-space stop",()=>{
+ const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
+ const columns=[
+  {key:"description",label:"Description",width:8,visible:true,order:0},
+  {key:"quantity",label:"Qty",width:92,visible:true,order:1}
+ ];
+ const table={
+  type:"items_table",fontSize:12,tableCellPadding:1,tableBorderWidth:1,
+  lineHeight:1.25,autoFitText:false,columns
+ };
+ const metrics={tableWidthMm:170,tableHeightMm:120};
+ const row=estimateInvoiceItemRow(
+  {orderName:"A"+"\t".repeat(20)+"X",quantity:1},columns,metrics,table,{},1
+ );
+ const description=row.columnEstimates.find(column=>column.key==="description");
+ assert.equal(description.estimatedLines,20,
+  "each tab must advance to the next eight-space stop after the narrow cell wraps: "+JSON.stringify(row));
+ assert.ok(row.rowHeightMm>70,
+  "the physical row must reserve every browser-wrapped tab line");
+});
+
 test("invoice pagination measures item-table headers using their rendered font size and minimum row height",()=>{
  const makeTemplate=fontSize=>({
   pageSize:"A4",

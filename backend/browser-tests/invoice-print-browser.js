@@ -3446,6 +3446,59 @@ test("Browser-measured multilingual item rows reserve space for preserved repeat
   }
 });
 
+
+test("Browser-measured unbroken multilingual words reserve every grapheme-wrapped line",{
+  timeout:90000
+},async()=>{
+  const browser=await launchPrintBrowser();
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    const itemTable=template.blocks.find(block=>block.type==="items_table");
+    itemTable.fontSize=12;
+    itemTable.tableCellPadding=1;
+    itemTable.lineHeight=1.25;
+    itemTable.autoFitText=false;
+    itemTable.columns=[
+      {key:"description",label:"विवरण / Description",width:3,visible:true,order:0},
+      {key:"quantity",label:"Qty",width:97,visible:true,order:1}
+    ];
+    const items=makeItems(1);
+    items[0].orderName="ЖЖЖ";
+    const {html,pages}=await renderInvoice(template,items);
+    assert.equal(pages.length,1);
+    await page.setContent(html,{waitUntil:"load"});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.emulateMedia({media:"print"});
+    const rendered=await page.evaluate(()=>{
+      const row=document.querySelector(".design-items tbody tr");
+      const cell=row?.querySelector('td[data-column-key="description"]');
+      const text=cell?.querySelector(".design-cell-text");
+      const range=document.createRange();
+      if(text)range.selectNodeContents(text);
+      const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
+      const lineTops=[...new Set(fragments.map(rect=>Math.round(rect.top*2)/2))];
+      return {
+        estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
+        estimatedRowHeightMm:Number(row?.getAttribute("data-estimated-height-mm"))||0,
+        renderedLines:lineTops.length,
+        renderedRowHeightMm:(row?.getBoundingClientRect().height||0)*25.4/96,
+        cellWidthPx:cell?.getBoundingClientRect().width||0,
+        textFontSize:getComputedStyle(text||cell).fontSize
+      };
+    });
+    assert.equal(rendered.renderedLines,3,
+      "the actual narrow browser cell must wrap each wide Cyrillic glyph onto its own line: "+JSON.stringify(rendered));
+    assert.ok(rendered.estimatedLines>=rendered.renderedLines,
+      "pagination must reserve the browser-measured grapheme line count: "+JSON.stringify(rendered));
+    assert.ok(rendered.estimatedRowHeightMm+0.75>=rendered.renderedRowHeightMm,
+      "the row-height estimate must not be materially shorter than the browser-measured row: "+JSON.stringify(rendered));
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});
+
 test("Chromium PDF export preserves multilingual glyph rendering, invoice text and totals",{
   timeout:180000
 },async()=>{

@@ -193,11 +193,34 @@ function getGraphemeSegments(word){
     :Array.from(word);
 }
 
-function estimateWordWidthUnits(word,typography={}){
+function estimateWrappedWordLayout(word,availableUnits,typography={}){
   const segments=getGraphemeSegments(word);
-  const baseWidth=segments.reduce((sum,segment)=>sum+graphemeWidthUnits(segment),0);
-  const trackingWidth=Math.max(0,segments.length-1)*getLetterSpacingUnits(typography);
-  return Math.max(0.05,baseWidth*getTypographyWidthScale(typography)+trackingWidth);
+  const maxUnits=Math.max(1,Number(availableUnits)||1);
+  const fontScale=getTypographyWidthScale(typography);
+  const trackingUnits=getLetterSpacingUnits(typography);
+  let lineCount=1;
+  let usedOnLine=0;
+  let totalWidth=0;
+
+  // overflow-wrap:anywhere breaks long words at grapheme boundaries. Packing
+  // each glyph greedily matches browser line breaking more closely than
+  // dividing the aggregate word width, which can underestimate wasted space.
+  segments.forEach((segment,index)=>{
+    const glyphWidth=graphemeWidthUnits(segment)*fontScale+
+      (index>0?trackingUnits:0);
+    totalWidth+=glyphWidth;
+    if(usedOnLine>0&&usedOnLine+glyphWidth>maxUnits){
+      lineCount+=1;
+      usedOnLine=0;
+    }
+    usedOnLine+=glyphWidth;
+  });
+
+  return {
+    lineCount,
+    finalLineUnits:usedOnLine,
+    totalWidth:Math.max(0.05,totalWidth)
+  };
 }
 
 function estimateWhitespaceRunWidthUnits(value,typography={}){
@@ -231,7 +254,8 @@ function estimateWrappedLineCount(value,availableUnits,typography={}){
         return;
       }
 
-      const wordUnits=estimateWordWidthUnits(token,typography);
+      const wordLayout=estimateWrappedWordLayout(token,maxUnits,typography);
+      const wordUnits=wordLayout.totalWidth;
       if(pendingWhitespace>0){
         // A single breakable space may hang at the end of a wrapped line.
         // Any additional preserved spaces still consume real row width.
@@ -259,9 +283,8 @@ function estimateWrappedLineCount(value,availableUnits,typography={}){
         used=0;
       }
       if(wordUnits>maxUnits){
-        const wrappedLines=Math.ceil(wordUnits/maxUnits);
-        lineCount+=Math.max(0,wrappedLines-1);
-        used=wordUnits-(wrappedLines-1)*maxUnits;
+        lineCount+=Math.max(0,wordLayout.lineCount-1);
+        used=wordLayout.finalLineUnits;
       }else{
         used+=wordUnits;
       }

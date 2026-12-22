@@ -1477,6 +1477,26 @@ test("invoice pagination measures item-table headers using their rendered font s
   "the available item-row area must shrink when the rendered header grows");
 });
 
+
+test("invoice row estimator greedily wraps long unbroken words at grapheme boundaries",()=>{
+ const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
+ const columns=[
+  {key:"description",label:"Description",width:3,visible:true,order:0},
+  {key:"quantity",label:"Qty",width:97,visible:true,order:1}
+ ];
+ const table={
+  type:"items_table",fontSize:12,tableCellPadding:1,tableBorderWidth:1,
+  lineHeight:1.25,autoFitText:false,columns
+ };
+ const metrics={tableWidthMm:170,tableHeightMm:50};
+ const row=estimateInvoiceItemRow({orderName:"ЖЖЖ",quantity:1},columns,metrics,table,{},1);
+ const description=row.columnEstimates.find(column=>column.key==="description");
+ assert.equal(description.estimatedLines,3,
+  "three Cyrillic graphemes that cannot pair in the narrow column must reserve three visual lines");
+ assert.ok(row.rowHeightMm>9,
+  "the measured three-line description must increase the physical row height beyond its minimum");
+});
+
 test("invoice row measurements preserve repeated spaces and tabs in pre-wrapped multilingual descriptions",()=>{
  const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
  const columns=[{key:"description",label:"Description",width:100,visible:true,order:0}];

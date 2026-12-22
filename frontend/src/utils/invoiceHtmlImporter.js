@@ -45,14 +45,122 @@ function cssLengthToPixels(value){
   return amount*factors[unit];
 }
 
-function detectInvoiceHtmlPageGeometry(styles=""){
-  const pageRules=[...String(styles||"").matchAll(/@page(?:\s+[^{]+)?\s*\{([^}]*)\}/gi)];
-  const sizeValue=pageRules
-    .map(match=>match[1].match(/(?:^|;)\s*size\s*:\s*([^;]+)/i)?.[1])
-    .find(Boolean);
-  if(!sizeValue||/^auto$/i.test(String(sizeValue).trim()))return {pageSize:"A4",orientation:"portrait",...PAGE_PRESETS.A4,warning:""};
+function collectInvoiceHtmlPageRules(styles="") {
+  const source=String(styles||"").replace(/\/\*[\s\S]*?\*\//gu," ");
+  const rules=[];
+  let index=0;
+  while(index<source.length){
+    const character=source[index];
+    if(character==="\""||character==="'"){
+      const quote=character;
+      index+=1;
+      while(index<source.length){
+        if(source[index]==="\\"){index+=2;continue;}
+        if(source[index]===quote){index+=1;break;}
+        index+=1;
+      }
+      continue;
+    }
+    if(source.slice(index,index+5).toLowerCase()==="@page"&&
+      !/[\w-]/u.test(source[index+5]||"")){
+      const start=index;
+      let cursor=index+5;
+      let headerQuote="";
+      let escaped=false;
+      while(cursor<source.length){
+        const current=source[cursor];
+        if(headerQuote){
+          if(escaped)escaped=false;
+          else if(current==="\\")escaped=true;
+          else if(current===headerQuote)headerQuote="";
+        }else if(current==="\""||current==="'"){
+          headerQuote=current;
+        }else if(current==="{"){
+          break;
+        }else if(current===";"||current==="}"){
+          break;
+        }
+        cursor+=1;
+      }
+      if(source[cursor]!=="{"){index=Math.max(cursor+1,start+5);continue;}
+      const openingBrace=cursor;
+      let depth=1;
+      let bodyQuote="";
+      escaped=false;
+      cursor+=1;
+      while(cursor<source.length&&depth>0){
+        const current=source[cursor];
+        if(bodyQuote){
+          if(escaped)escaped=false;
+          else if(current==="\\")escaped=true;
+          else if(current===bodyQuote)bodyQuote="";
+        }else if(current==="\""||current==="'"){
+          bodyQuote=current;
+        }else if(current==="{"){
+          depth+=1;
+        }else if(current==="}"){
+          depth-=1;
+        }
+        cursor+=1;
+      }
+      if(depth===0){
+        rules.push({
+          prelude:source.slice(start,openingBrace).trim(),
+          body:source.slice(openingBrace+1,cursor-1)
+        });
+        index=cursor;
+      }else{
+        break;
+      }
+      continue;
+    }
+    index+=1;
+  }
+  return rules;
+}
 
-  const named=String(sizeValue).trim().match(/^(a4|a5|letter)(?:\s+(portrait|landscape))?$/i);
+function parseInvoiceHtmlPageDeclarations(body="") {
+  const source=String(body||"");
+  const declarations={};
+  let start=0;
+  let depth=0;
+  let quote="";
+  let escaped=false;
+  let parentheses=0;
+  const readDeclaration=entry=>{
+    const separator=entry.indexOf(":");
+    if(separator<1)return;
+    const property=entry.slice(0,separator).trim().toLowerCase();
+    const value=entry.slice(separator+1).replace(/\s*!important\s*$/iu,"").trim();
+    if(property&&value)declarations[property]=value;
+  };
+  for(let index=0;index<=source.length;index+=1){
+    const character=source[index]||";";
+    if(quote){
+      if(escaped)escaped=false;
+      else if(character==="\\")escaped=true;
+      else if(character===quote)quote="";
+      continue;
+    }
+    if(character==="\""||character==="'"){quote=character;continue;}
+    if(character==="("){parentheses+=1;continue;}
+    if(character===")"){parentheses=Math.max(0,parentheses-1);continue;}
+    if(character==="{"){depth+=1;continue;}
+    if(character==="}"){depth=Math.max(0,depth-1);continue;}
+    if(character===";"&&depth===0&&parentheses===0){
+      readDeclaration(source.slice(start,index));
+      start=index+1;
+    }
+  }
+  return declarations;
+}
+
+function resolveInvoiceHtmlPageSize(sizeValue="") {
+  const normalized=String(sizeValue||"").trim();
+  if(!normalized||/^auto$/iu.test(normalized)){
+    return {pageSize:"A4",orientation:"portrait",...PAGE_PRESETS.A4,warning:""};
+  }
+  const named=normalized.match(/^(a4|a5|letter)(?:\s+(portrait|landscape))?$/iu);
   if(named){
     const pageSize=named[1].toLowerCase()==="letter"?"Letter":named[1].toUpperCase();
     const orientation=(named[2]||"portrait").toLowerCase();
@@ -64,19 +172,16 @@ function detectInvoiceHtmlPageGeometry(styles=""){
       warning:""
     };
   }
-
-  const dimensions=String(sizeValue).trim().match(/^([\d.]+\s*(?:mm|cm|in|pt|px))\s+([\d.]+\s*(?:mm|cm|in|pt|px))(?:\s+(portrait|landscape))?$/i);
+  const dimensions=normalized.match(/^([\d.]+\s*(?:mm|cm|in|pt|px))\s+([\d.]+\s*(?:mm|cm|in|pt|px))(?:\s+(portrait|landscape))?$/iu);
   if(dimensions){
     const sourceWidth=cssLengthToPixels(dimensions[1]);
     const sourceHeight=cssLengthToPixels(dimensions[2]);
     if(sourceWidth&&sourceHeight){
-      const orientation=(dimensions[3]|| (sourceWidth>sourceHeight?"landscape":"portrait")).toLowerCase();
+      const orientation=(dimensions[3]||(sourceWidth>sourceHeight?"landscape":"portrait")).toLowerCase();
       const width=orientation==="landscape"?Math.max(sourceWidth,sourceHeight):Math.min(sourceWidth,sourceHeight);
       const height=orientation==="landscape"?Math.min(sourceWidth,sourceHeight):Math.max(sourceWidth,sourceHeight);
       const matches=Object.entries(PAGE_PRESETS).map(([pageSize,base])=>({
-        pageSize,
-        error:Math.abs(width-base.width)+Math.abs(height-base.height),
-        base
+        pageSize,error:Math.abs(width-base.width)+Math.abs(height-base.height),base
       })).sort((a,b)=>a.error-b.error);
       if(matches[0]?.error<=24){
         const match=matches[0];
@@ -89,8 +194,7 @@ function detectInvoiceHtmlPageGeometry(styles=""){
       }
     }
   }
-
-  const orientation=/\blandscape\b/i.test(sizeValue)?"landscape":"portrait";
+  const orientation=/\blandscape\b/iu.test(normalized)?"landscape":"portrait";
   const base=PAGE_PRESETS.A4;
   return {
     pageSize:"A4",orientation,
@@ -98,6 +202,42 @@ function detectInvoiceHtmlPageGeometry(styles=""){
     height:orientation==="landscape"?base.width:base.height,
     warning:"This HTML design specifies a custom paper size. It was measured using A4 "+orientation+"; check the Paper setting after import."
   };
+}
+
+function detectInvoiceHtmlPageGeometry(styles=""){
+  const pageRules=collectInvoiceHtmlPageRules(styles).map(rule=>({
+    prelude:String(rule.prelude||"").replace(/^@page\b/iu,"").trim(),
+    declarations:parseInvoiceHtmlPageDeclarations(rule.body)
+  }));
+  const globalRules=pageRules.filter(rule=>!rule.prelude);
+  const conditionalRules=pageRules.filter(rule=>Boolean(rule.prelude));
+  const globalSizeValues=globalRules
+    .map(rule=>rule.declarations.size)
+    .filter(value=>Boolean(String(value||"").trim()));
+  const conditionalSizeValues=conditionalRules
+    .map(rule=>rule.declarations.size)
+    .filter(value=>Boolean(String(value||"").trim()));
+  const hasGlobalSize=globalSizeValues.length>0;
+
+  if(!hasGlobalSize&&conditionalSizeValues.length){
+    const fallback=resolveInvoiceHtmlPageSize("A4 portrait");
+    fallback.warning="This HTML design sets paper size only for a specific page type. The editor uses A4 portrait as a starting point; check the Paper setting after import.";
+    return fallback;
+  }
+
+  const sizeValue=globalSizeValues.at(-1);
+  const resolved=resolveInvoiceHtmlPageSize(sizeValue);
+  const hasConflictingConditionalSize=conditionalSizeValues.some(value=>{
+    const conditional=resolveInvoiceHtmlPageSize(value);
+    return conditional.warning||
+      conditional.pageSize!==resolved.pageSize||
+      conditional.orientation!==resolved.orientation;
+  });
+  if(hasConflictingConditionalSize){
+    const note="This HTML design changes paper size for specific page types. The editor supports one paper size; check the Paper setting and page breaks after import.";
+    resolved.warning=[resolved.warning,note].filter(Boolean).join(" ");
+  }
+  return resolved;
 }
 
 const HTML_ITEM_COLUMN_HINTS=[

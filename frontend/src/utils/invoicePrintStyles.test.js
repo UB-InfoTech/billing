@@ -26,6 +26,59 @@ test("valid A4 portrait print rules pass the stylesheet audit", () => {
   );
 });
 
+test("conditional @page rules inherit global paper size and margins when they omit those descriptors", () => {
+  const css = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A4 portrait; margin: 0; }\n" +
+      "@page :first { margin-top: 0; }\n" +
+      "@page :left { bleed: 0; }"
+  );
+  assert.deepEqual(
+    analyzeInvoicePrintStyles({ available: true, cssText: css }, {
+      pageSize: "A4",
+      orientation: "portrait"
+    }),
+    []
+  );
+});
+
+test("conditional @page rules cannot change paper size or introduce non-zero margins", () => {
+  const sizeOverride = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A4 portrait; margin: 0; }\n" +
+      "@page :left { size: A5 landscape; }"
+  );
+  const sizeWarnings = analyzeInvoicePrintStyles({ available: true, cssText: sizeOverride }, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.ok(sizeWarnings.some(issue => issue.id === "invoice-print-paper-size-mismatch"));
+
+  const marginOverride = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A4 portrait; margin: 0; }\n" +
+      "@page :first { margin-top: 2mm; }"
+  );
+  const marginWarnings = analyzeInvoicePrintStyles({ available: true, cssText: marginOverride }, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.ok(marginWarnings.some(issue => issue.id === "invoice-print-page-margin-mismatch"));
+});
+
+test("a stylesheet without a global @page size remains blocked", () => {
+  const css = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { margin: 0; }\n" +
+      "@page :first { margin-top: 0; }"
+  );
+  const warnings = analyzeInvoicePrintStyles({ available: true, cssText: css }, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.ok(warnings.some(issue => issue.id === "invoice-print-paper-size-mismatch"));
+});
+
 test("A5 landscape and physical page dimensions are validated", () => {
   const named = validPrintCss.replace("A4 portrait", "A5 landscape");
   assert.deepEqual(

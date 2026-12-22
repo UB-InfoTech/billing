@@ -1,6 +1,10 @@
 const PAGE_DIMENSIONS_MM={A4:{width:210,height:297},A5:{width:148,height:210},Letter:{width:215.9,height:279.4}};
+const isValidMarginValue=value=>value===null||
+ (typeof value==="number"&&Number.isFinite(value))||
+ (typeof value==="string"&&Boolean(value.trim())&&Number.isFinite(Number(value)));
 const safeMm=value=>{
  if(value===null||value===undefined||(typeof value==="string"&&!value.trim()))return 0;
+ if(typeof value!=="number"&&typeof value!=="string")return 0;
  const numeric=Number(value);
  return Math.max(0,Math.min(25,Number.isFinite(numeric)?numeric:0));
 };
@@ -155,8 +159,8 @@ export function getInvoiceMarginWarnings(pageSize,orientation,printMargins={}){
  const geometry=getInvoicePrintGeometry(pageSize,orientation,sourceMargins);
  const keys=["top","right","bottom","left"];
  const invalid=keys.filter(key=>sourceMargins[key]!==undefined&&(
-  (typeof sourceMargins[key]==="string"&&!sourceMargins[key].trim())||
-  !Number.isFinite(Number(sourceMargins[key]))||Number(sourceMargins[key])<0||Number(sourceMargins[key])>25
+  !isValidMarginValue(sourceMargins[key])||
+  (sourceMargins[key]!==null&&(Number(sourceMargins[key])<0||Number(sourceMargins[key])>25))
  ));
  const warnings=[];
  if(!Object.prototype.hasOwnProperty.call(PAGE_DIMENSIONS_MM,pageSize)){

@@ -208,7 +208,7 @@ function estimateWhitespaceRunWidthUnits(value,typography={}){
   return segments.reduce((sum,segment,index)=>{
     // The print cell uses white-space: pre-wrap. Preserve repeated spaces and
     // model a tab conservatively as a full eight-space tab stop.
-    const width=segment==="\\t"?spaceWidth*8:graphemeWidthUnits(segment)*fontScale;
+    const width=segment==="\t"?spaceWidth*8:graphemeWidthUnits(segment)*fontScale;
     return sum+width+trackingUnits;
   },0);
 }
@@ -220,13 +220,13 @@ function estimateWrappedLineCount(value,availableUnits,typography={}){
   const trackingUnits=getLetterSpacingUnits(typography);
   const breakSpaceUnits=Math.max(0.05,0.3*fontScale+trackingUnits);
   let lineCount=0;
-  renderedText.split(/\\r\\n?|\\n/u).forEach(paragraph=>{
-    const tokens=paragraph.match(/\\s+|\\S+/gu)||[];
+  renderedText.split(/\r\n?|\n/u).forEach(paragraph=>{
+    const tokens=paragraph.match(/\s+|\S+/gu)||[];
     if(!tokens.length){lineCount+=1;return;}
     let used=0;
     let pendingWhitespace=0;
     tokens.forEach(token=>{
-      if(/^\\s+$/u.test(token)){
+      if(/^\s+$/u.test(token)){
         pendingWhitespace+=estimateWhitespaceRunWidthUnits(token,typography);
         return;
       }

@@ -251,7 +251,7 @@ function estimateWhitespaceRunLayout(value,availableUnits,typography={},starting
   // A consecutive tab run hangs as one preserved whitespace sequence in the
   // browser. Measure every tab stop from the current text position, but do not
   // invent a line break inside that run.
-  if(characters.every(character=>character==="\\t")){
+  if(characters.every(character=>character==="\t")){
     let position=used;
     characters.forEach(character=>{
       position+=getWhitespaceCharacterWidthUnits(character,position,typography);

@@ -3386,7 +3386,7 @@ test("Chromium keeps long business and customer identities inside every built-in
 
 
 
-test("Browser-measured multilingual item rows reserve space for preserved repeated whitespace",{
+test("Browser-measured multilingual item rows reserve space for preserved repeated whitespace and tabs",{
   timeout:90000
 },async()=>{
   const browser=await launchPrintBrowser();
@@ -3403,34 +3403,43 @@ test("Browser-measured multilingual item rows reserve space for preserved repeat
       {key:"quantity",label:"Qty",width:40,visible:true,order:1},
       {key:"amount",label:"Amount",width:40,visible:true,order:2}
     ];
-    const item=makeItems(1)[0];
-    item.orderName="ગુજરાતી"+" ".repeat(60)+"fabric description";
-    const {html,pages}=await renderInvoice(template,[item]);
+    const items=makeItems(2);
+    items[0].orderName="ગુજરાતી"+" ".repeat(60)+"fabric description";
+    items[1].orderName="ગુજરાતી"+"\\t".repeat(8)+"fabric description";
+    const {html,pages}=await renderInvoice(template,items);
     assert.equal(pages.length,1);
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
     await page.emulateMedia({media:"print"});
     const rendered=await page.evaluate(()=>{
-      const row=document.querySelector(".design-items tbody tr");
-      const cell=row?.querySelector('td[data-column-key="description"]');
-      const text=cell?.querySelector(".design-cell-text");
-      const range=document.createRange();
-      if(text)range.selectNodeContents(text);
-      const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
-      const lineTops=[...new Set(fragments.map(rect=>Math.round(rect.top*2)/2))];
-      return {
-        estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
-        estimatedRowHeightMm:Number(row?.getAttribute("data-estimated-height-mm"))||0,
-        renderedLines:lineTops.length,
-        renderedRowHeightMm:(row?.getBoundingClientRect().height||0)*25.4/96
-      };
+      return Array.from(document.querySelectorAll(".design-items tbody tr")).map(row=>{
+        const cell=row.querySelector('td[data-column-key="description"]');
+        const text=cell?.querySelector(".design-cell-text");
+        const range=document.createRange();
+        if(text)range.selectNodeContents(text);
+        const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
+        const lineTops=[...new Set(fragments.map(rect=>Math.round(rect.top*2)/2))];
+        return {
+          itemNumber:Number(row.getAttribute("data-item-number"))||0,
+          estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
+          estimatedRowHeightMm:Number(row.getAttribute("data-estimated-height-mm"))||0,
+          renderedLines:lineTops.length,
+          renderedRowHeightMm:(row.getBoundingClientRect().height||0)*25.4/96,
+          tabSize:text?getComputedStyle(text).tabSize:""
+        };
+      });
     });
-    assert.ok(rendered.renderedLines>1,
-      "the real print cell must preserve and wrap the repeated spaces");
-    assert.ok(rendered.estimatedLines>=rendered.renderedLines,
-      "the item-row estimator must reserve at least the browser-measured line count: "+JSON.stringify(rendered));
-    assert.ok(rendered.estimatedRowHeightMm+0.75>=rendered.renderedRowHeightMm,
-      "the estimated row height must not be materially shorter than the rendered row: "+JSON.stringify(rendered));
+    assert.equal(rendered.length,2);
+    assert.deepEqual(rendered.map(row=>row.tabSize),["8","8"],
+      "tab-based descriptions must use the same explicit eight-space tab stops as the estimator");
+    rendered.forEach(row=>{
+      assert.ok(row.renderedLines>1,
+        "the real print cell must preserve and wrap whitespace for item "+row.itemNumber+": "+JSON.stringify(row));
+      assert.ok(row.estimatedLines>=row.renderedLines,
+        "the item-row estimator must reserve at least the browser-measured line count: "+JSON.stringify(row));
+      assert.ok(row.estimatedRowHeightMm+0.75>=row.renderedRowHeightMm,
+        "the estimated row height must not be materially shorter than the rendered row: "+JSON.stringify(row));
+    });
     await page.close();
   }finally{
     await browser.close();

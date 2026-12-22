@@ -1492,7 +1492,7 @@ test("invoice row measurements preserve repeated spaces and tabs in pre-wrapped 
   {orderName:"ગુજરાતી"+" ".repeat(60)+"fabric description"},columns,metrics,table,{},1
  );
  const tabbed=estimateInvoiceItemRow(
-  {orderName:"ગુજરાતી"+"\t".repeat(4)+"fabric description"},columns,metrics,table,{},1
+  {orderName:"ગુજરાતી"+"\t".repeat(8)+"fabric description"},columns,metrics,table,{},1
  );
 
  assert.ok(spaced.lineCount>compact.lineCount,

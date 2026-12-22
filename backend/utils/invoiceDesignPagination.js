@@ -201,14 +201,14 @@ function estimateWordWidthUnits(word,typography={}){
 }
 
 function estimateWhitespaceRunWidthUnits(value,typography={}){
-  const segments=getGraphemeSegments(value);
+  const characters=Array.from(String(value??""));
   const fontScale=getTypographyWidthScale(typography);
   const trackingUnits=getLetterSpacingUnits(typography);
   const spaceWidth=characterWidthUnits(" ")*fontScale;
-  return segments.reduce((sum,segment,index)=>{
+  return characters.reduce((sum,character)=>{
     // The print cell uses white-space: pre-wrap. Preserve repeated spaces and
-    // model a tab conservatively as a full eight-space tab stop.
-    const width=segment==="\t"?spaceWidth*8:graphemeWidthUnits(segment)*fontScale;
+    // model each tab conservatively as a full eight-space tab stop.
+    const width=character==="\t"?spaceWidth*8:characterWidthUnits(character)*fontScale;
     return sum+width+trackingUnits;
   },0);
 }

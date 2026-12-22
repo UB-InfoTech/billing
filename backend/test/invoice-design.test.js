@@ -1498,7 +1498,7 @@ test("invoice row measurements preserve repeated spaces and tabs in pre-wrapped 
  assert.ok(spaced.lineCount>compact.lineCount,
   "repeated spaces rendered by white-space: pre-wrap must reserve extra visual lines");
  assert.ok(tabbed.lineCount>compact.lineCount,
-  "tabs must reserve their rendered tab-stop width instead of one ordinary word gap");
+  "tabs must reserve their rendered tab-stop width instead of one ordinary word gap: "+JSON.stringify({compact,tabbed}));
  assert.ok(spaced.rowHeightMm>compact.rowHeightMm,
   "the row height estimate must grow when preserved spacing creates more lines");
 });

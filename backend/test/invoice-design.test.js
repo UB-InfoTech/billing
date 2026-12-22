@@ -1481,7 +1481,7 @@ test("invoice row measurements preserve repeated spaces and tabs in pre-wrapped 
  const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
  const columns=[{key:"description",label:"Description",width:100,visible:true,order:0}];
  const table={
-  type:"items_table",fontSize:8,tableCellPadding:1,tableBorderWidth:1,
+  type:"items_table",fontSize:12,tableCellPadding:1,tableBorderWidth:1,
   lineHeight:1.25,autoFitText:false,columns
  };
  const metrics={tableWidthMm:25,tableHeightMm:50};
@@ -1500,5 +1500,5 @@ test("invoice row measurements preserve repeated spaces and tabs in pre-wrapped 
  assert.ok(tabbed.lineCount>compact.lineCount,
   "tabs must reserve their rendered tab-stop width instead of one ordinary word gap: "+JSON.stringify({compact,tabbed}));
  assert.ok(spaced.rowHeightMm>compact.rowHeightMm,
-  "the row height estimate must grow when preserved spacing creates more lines");
+  "the row height estimate must grow when preserved spacing creates more lines: "+JSON.stringify({compact,spaced}));
 });

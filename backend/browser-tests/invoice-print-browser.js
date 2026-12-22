@@ -3447,7 +3447,7 @@ test("Browser-measured multilingual item rows reserve space for preserved repeat
 });
 
 
-test("Browser-measured tabs wrap at successive eight-space stops in a narrow invoice column",{
+test("Browser-measured consecutive and word-separated tabs follow eight-space stops",{
   timeout:90000
 },async()=>{
   const browser=await launchPrintBrowser();
@@ -3467,42 +3467,49 @@ test("Browser-measured tabs wrap at successive eight-space stops in a narrow inv
       {key:"description",label:"Description",width:8,visible:true,order:0},
       {key:"quantity",label:"Qty",width:92,visible:true,order:1}
     ];
-    const items=makeItems(1);
+    const items=makeItems(2);
     items[0].orderName="A"+"\t".repeat(20)+"X";
+    items[1].orderName=Array.from({length:20},(_,index)=>index%2?"B":"A").join("\t");
     const {html,pages}=await renderInvoice(template,items);
     assert.equal(pages.length,1);
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
     await page.emulateMedia({media:"print"});
     const rendered=await page.evaluate(()=>{
-      const row=document.querySelector(".design-items tbody tr");
-      const cell=row?.querySelector('td[data-column-key="description"]');
-      const text=cell?.querySelector(".design-cell-text");
-      const range=document.createRange();
-      if(text)range.selectNodeContents(text);
-      const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
-      const lineTops=[...new Set(fragments.map(rect=>Math.round(rect.top*2)/2))];
-      return {
-        estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
-        estimatedRowHeightMm:Number(row?.getAttribute("data-estimated-height-mm"))||0,
-        renderedLines:lineTops.length,
-        renderedRowHeightMm:(row?.getBoundingClientRect().height||0)*25.4/96,
-        cellWidthPx:cell?.getBoundingClientRect().width||0,
-        tabSize:text?getComputedStyle(text).tabSize:""
-      };
+      return Array.from(document.querySelectorAll(".design-items tbody tr")).map(row=>{
+        const cell=row.querySelector('td[data-column-key="description"]');
+        const text=cell?.querySelector(".design-cell-text");
+        const range=document.createRange();
+        if(text)range.selectNodeContents(text);
+        const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
+        const lineTops=[...new Set(fragments.map(rect=>Math.round(rect.top*2)/2))];
+        return {
+          estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
+          estimatedRowHeightMm:Number(row.getAttribute("data-estimated-height-mm"))||0,
+          renderedLines:lineTops.length,
+          renderedRowHeightMm:(row.getBoundingClientRect().height||0)*25.4/96,
+          tabSize:text?getComputedStyle(text).tabSize:""
+        };
+      });
     });
-    assert.equal(rendered.tabSize,"8");
-    assert.ok(rendered.renderedLines>=15,
-      "successive tab stops must occupy separate wrapped lines in this narrow cell: "+JSON.stringify(rendered));
-    assert.ok(rendered.estimatedLines>=rendered.renderedLines,
-      "pagination must reserve every browser-measured tab line: "+JSON.stringify(rendered));
-    assert.ok(rendered.estimatedRowHeightMm+0.75>=rendered.renderedRowHeightMm,
-      "the row-height estimate must not be shorter than the browser-measured row: "+JSON.stringify(rendered));
+    assert.equal(rendered.length,2);
+    assert.deepEqual(rendered.map(row=>row.tabSize),["8","8"]);
+    assert.equal(rendered[0].renderedLines,2,
+      "a consecutive tab run should hang before the next visible word: "+JSON.stringify(rendered[0]));
+    assert.ok(rendered[1].renderedLines>=8,
+      "word-separated tabs should create multiple visible browser lines: "+JSON.stringify(rendered[1]));
+    rendered.forEach(row=>{
+      assert.ok(row.estimatedLines>=row.renderedLines,
+        "the row estimator must reserve every browser-measured line: "+JSON.stringify(row));
+      assert.ok(row.estimatedRowHeightMm+0.75>=row.renderedRowHeightMm,
+        "estimated row height must not be shorter than the rendered row: "+JSON.stringify(row));
+    });
     await page.close();
   }finally{
     await browser.close();
   }
 });
+
 
 test("Browser-measured unbroken multilingual words reserve every grapheme-wrapped line",{
   timeout:90000

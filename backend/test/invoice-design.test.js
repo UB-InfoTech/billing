@@ -1454,7 +1454,7 @@ test("custom invoice designs accept the saved LR number as a safe printable fiel
  assert.equal(saved.templates[0].blocks[0].label,"LR / consignment no.");
 });
 
-test("invoice row estimator advances repeated tabs to each wrapped eight-space stop",()=>{
+test("invoice row estimator follows tab stops for consecutive and word-separated tabs",()=>{
  const {estimateInvoiceItemRow}=require("../utils/invoiceDesignPagination");
  const columns=[
   {key:"description",label:"Description",width:8,visible:true,order:0},
@@ -1465,15 +1465,23 @@ test("invoice row estimator advances repeated tabs to each wrapped eight-space s
   lineHeight:1.25,autoFitText:false,columns
  };
  const metrics={tableWidthMm:170,tableHeightMm:120};
- const row=estimateInvoiceItemRow(
+ const consecutive=estimateInvoiceItemRow(
   {orderName:"A"+"\t".repeat(20)+"X",quantity:1},columns,metrics,table,{},1
  );
- const description=row.columnEstimates.find(column=>column.key==="description");
- assert.equal(description.estimatedLines,20,
-  "each tab must advance to the next eight-space stop after the narrow cell wraps: "+JSON.stringify(row));
- assert.ok(row.rowHeightMm>70,
-  "the physical row must reserve every browser-wrapped tab line");
+ const wordSeparated=estimateInvoiceItemRow(
+  {orderName:Array.from({length:20},(_,index)=>index%2?"B":"A").join("\t"),quantity:1},
+  columns,metrics,table,{},1
+ );
+ const consecutiveDescription=consecutive.columnEstimates.find(column=>column.key==="description");
+ const separatedDescription=wordSeparated.columnEstimates.find(column=>column.key==="description");
+ assert.equal(consecutiveDescription.estimatedLines,2,
+  "a consecutive tab run must hang as one sequence before the following word");
+ assert.equal(separatedDescription.estimatedLines,10,
+  "word-separated tabs must advance from each current line position and restart after wrapping");
+ assert.ok(wordSeparated.rowHeightMm>30,
+  "the row height must reserve the rendered lines created by separated tab stops");
 });
+
 
 test("invoice pagination measures item-table headers using their rendered font size and minimum row height",()=>{
  const makeTemplate=fontSize=>({

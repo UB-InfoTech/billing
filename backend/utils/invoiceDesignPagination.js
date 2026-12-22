@@ -248,6 +248,17 @@ function estimateWhitespaceRunLayout(value,availableUnits,typography={},starting
   let lineCount=0;
   let used=Math.max(0,Number(startingUnits)||0);
 
+  // A consecutive tab run hangs as one preserved whitespace sequence in the
+  // browser. Measure every tab stop from the current text position, but do not
+  // invent a line break inside that run.
+  if(characters.every(character=>character==="\\t")){
+    let position=used;
+    characters.forEach(character=>{
+      position+=getWhitespaceCharacterWidthUnits(character,position,typography);
+    });
+    return {lineCount:0,used,trailingWidth:Math.max(0,position-used)};
+  }
+
   // In pre-wrap mode whitespace is preserved and may wrap at line boundaries.
   // Resolve tabs against the current line, then restart tab stops after a wrap.
   // Leave the final whitespace character pending so it can hang at the line

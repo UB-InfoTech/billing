@@ -68,6 +68,21 @@ test("margin validation safely handles null, arrays and blank or non-numeric per
   assert.ok(warnings.some(warning => warning.id === "printer-safe-margin"));
 });
 
+test("non-scalar margin values are rejected and safely normalized instead of being coerced", () => {
+  const warnings = getInvoiceMarginWarnings("A4", "portrait", {
+    top: true, right: [5], bottom: { value: 3 }, left: "6"
+  });
+  const invalid = warnings.find(warning => warning.id === "invalid-print-margin");
+  assert.ok(invalid, "booleans, arrays and objects are not valid margin measurements");
+  assert.deepEqual(invalid.normalizedMargins, {
+    top: 0, right: 0, bottom: 0, left: 6
+  });
+  assert.deepEqual(
+    getInvoicePrintGeometry("A4", "portrait", { top: true, right: [5], bottom: { value: 3 }, left: "6" }).margins,
+    { top: 0, right: 0, bottom: 0, left: 6 }
+  );
+});
+
 test("numeric zero margins remain valid and are only offered the printer-safe suggestion", () => {
   const warnings = getInvoiceMarginWarnings("A4", "portrait", {
     top: 0, right: 0, bottom: 0, left: 0

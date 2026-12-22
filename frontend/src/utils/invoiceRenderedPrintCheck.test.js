@@ -2400,7 +2400,7 @@ test("safe text-box expansion refuses inconsistent or incomplete measurements ac
   ...issue,axes:["height"]
  },[
   {pageNumber:1,blocks:[{id:"note",textMetrics:{
-   measured:true,containerHeightPx:20,contentHeightPx:22,
+   measured:true,containerHeightPx:20,contentHeightPx:24,
    overflowAxes:["height"],overflowEdges:["bottom"]
   }}]},
   {pageNumber:2,blocks:[{id:"note",textMetrics:{

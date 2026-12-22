@@ -3405,7 +3405,7 @@ test("Browser-measured multilingual item rows reserve space for preserved repeat
     ];
     const items=makeItems(2);
     items[0].orderName="ગુજરાતી"+" ".repeat(60)+"fabric description";
-    items[1].orderName="ગુજરાતી"+"\\t".repeat(8)+"fabric description";
+    items[1].orderName="ગુજરાતી"+"\t".repeat(8)+"fabric description";
     const {html,pages}=await renderInvoice(template,items);
     assert.equal(pages.length,1);
     await page.setContent(html,{waitUntil:"load"});

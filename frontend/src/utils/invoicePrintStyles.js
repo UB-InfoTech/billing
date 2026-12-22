@@ -8,14 +8,15 @@ function stripCssComments(cssText) {
   return String(cssText || "").replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
-function collectCssBlocks(cssText, atRulePattern) {
+function collectCssAtRules(cssText, atRulePattern) {
   const source = String(cssText || "");
   const pattern = new RegExp(
     atRulePattern.source,
     atRulePattern.flags.includes("g") ? atRulePattern.flags : atRulePattern.flags + "g"
   );
-  const blocks = [];
-  while (pattern.exec(source)) {
+  const rules = [];
+  let match;
+  while ((match = pattern.exec(source))) {
     const openingBrace = pattern.lastIndex - 1;
     let depth = 0;
     let quote = "";
@@ -49,11 +50,18 @@ function collectCssBlocks(cssText, atRulePattern) {
     }
 
     if (closingBrace < 0) break;
-    blocks.push(source.slice(openingBrace + 1, closingBrace));
+    rules.push({
+      prelude: source.slice(match.index, openingBrace).trim(),
+      body: source.slice(openingBrace + 1, closingBrace)
+    });
     pattern.lastIndex = closingBrace + 1;
   }
 
-  return blocks;
+  return rules;
+}
+
+function collectCssBlocks(cssText, atRulePattern) {
+  return collectCssAtRules(cssText, atRulePattern).map(rule => rule.body);
 }
 
 function parseDeclarations(ruleBody) {
@@ -288,7 +296,8 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
   const add = (id, title, detail, severity = "error") => {
     warnings.push({ id, severity, title, detail });
   };
-  const pageRules = collectCssBlocks(cssText, /@page\b[^{}]*\{/gi);
+  const pageRuleRecords = collectCssAtRules(cssText, /@page\b[^{}]*\{/gi);
+  const pageRules = pageRuleRecords.map(rule => rule.body);
   const requestedPageSize = String(expectedPage.pageSize || "").trim();
   const requestedOrientation = String(expectedPage.orientation || "portrait").trim().toLowerCase();
   const supportedPageSize = Object.prototype.hasOwnProperty.call(PAGE_DIMENSIONS_MM, requestedPageSize);
@@ -319,23 +328,60 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
       "The actual invoice preview has no readable @page rule. The browser may use a different paper size, orientation or page margin when printing."
     );
   } else {
-    const pageDeclarations = pageRules.map(parseDeclarations);
+    const pageDeclarations = pageRuleRecords.map(rule => ({
+      prelude: String(rule.prelude || "").replace(/^@page\b/i, "").trim(),
+      declarations: parseDeclarations(rule.body)
+    }));
+    const globalPageDeclarations = pageDeclarations
+      .filter(rule => !rule.prelude)
+      .map(rule => rule.declarations);
+    const conditionalPageDeclarations = pageDeclarations
+      .filter(rule => Boolean(rule.prelude))
+      .map(rule => rule.declarations);
+    const hasPageMarginDeclarations = declarations =>
+      ["margin", "margin-top", "margin-right", "margin-bottom", "margin-left"]
+        .some(property => declarations[property] !== undefined);
+    const areDeclaredPageMarginsZero = declarations => {
+      const values = [];
+      if (declarations.margin) {
+        const shorthand = declarations.margin.trim().split(/\s+/);
+        if (shorthand.length < 1 || shorthand.length > 4) return false;
+        values.push(...shorthand);
+      }
+      ["margin-top", "margin-right", "margin-bottom", "margin-left"].forEach(property => {
+        if (declarations[property] !== undefined) values.push(declarations[property]);
+      });
+      return values.every(isZeroCssLength);
+    };
     const pageSize = expectedPage.pageSize;
     const orientation = requestedOrientation;
-    if (pageSize && supportedPageSize && supportedOrientation && pageDeclarations.some(declarations =>
-      !matchesExpectedPageSize(declarations.size, pageSize, orientation)
+    const declaredPageSizeRules = pageDeclarations
+      .filter(rule => String(rule.declarations.size || "").trim());
+    const hasGlobalPageSize = globalPageDeclarations.some(declarations =>
+      String(declarations.size || "").trim()
+    );
+    if (pageSize && supportedPageSize && supportedOrientation && (
+      !hasGlobalPageSize || declaredPageSizeRules.some(rule =>
+        !matchesExpectedPageSize(rule.declarations.size, pageSize, orientation)
+      )
     )) {
       add(
         "invoice-print-paper-size-mismatch",
         "Print paper size or orientation does not match",
-        "The print stylesheet does not consistently declare " + pageSize + " " + orientation + ". Correct the @page size so the printed paper matches the measured invoice pages."
+        "The print stylesheet must define the selected " + pageSize + " " + orientation +
+          " paper size in its global @page rule. Any page-specific size overrides must match it."
       );
     }
-    if (pageDeclarations.some(declarations => !arePageMarginsZero(declarations))) {
+
+    const globalMarginRules = globalPageDeclarations.filter(hasPageMarginDeclarations);
+    const conditionalMarginRules = conditionalPageDeclarations.filter(hasPageMarginDeclarations);
+    if (!globalMarginRules.length ||
+      globalMarginRules.some(declarations => !arePageMarginsZero(declarations)) ||
+      conditionalMarginRules.some(declarations => !areDeclaredPageMarginsZero(declarations))) {
       add(
         "invoice-print-page-margin-mismatch",
         "Browser print margins are not set to zero",
-        "The print stylesheet must use zero @page margins because the invoice already includes its own measured design margins. Non-zero browser margins can shift or clip invoice content."
+        "The global @page rule must define zero browser margins, and page-specific rules must not introduce non-zero margins. The invoice already includes its own measured design margins."
       );
     }
   }

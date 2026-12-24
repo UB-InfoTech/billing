@@ -290,7 +290,7 @@ test("text preflight subtracts the actual border inset from both text-box dimens
     id:"bordered-text",
     type:"text",
     text:"abcdefghij",
-    x:0,y:0,w:10.5,h:3.4,
+    x:0,y:0,w:10,h:3.4,
     fontSize:14,
     fontFamily:"Arial",
     padding:0

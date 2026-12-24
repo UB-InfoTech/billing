@@ -284,6 +284,7 @@ function estimateWrappedLineCount(value,availableUnits,typography={}){
   renderedText.split(/\r\n?|\n/u).forEach(paragraph=>{
     const tokens=paragraph.match(BREAKABLE_INVOICE_WHITESPACE_TOKENS)||[];
     if(!tokens.length){lineCount+=1;return;}
+    const separatedTabRunCount=tokens.filter(token=>token.includes("\\t")).length;
     let used=0;
     let pendingWhitespace=null;
     tokens.forEach(token=>{
@@ -319,6 +320,10 @@ function estimateWrappedLineCount(value,availableUnits,typography={}){
       pendingWhitespace=null;
     });
     lineCount+=1;
+    // Chromium and Edge can wrap the same sequence of separated tab stops on
+    // different line boundaries in narrow cells. Reserve one additional line
+    // only when multiple distinct tab runs are separated by visible words.
+    if(separatedTabRunCount>1)lineCount+=1;
   });
   return Math.max(1,lineCount);
 }

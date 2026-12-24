@@ -130,11 +130,11 @@ function readAllPdfBoxes(pdfBuffer,boxName){
     throw new Error("Unsupported PDF page box: "+boxName);
   }
   const source=pdfBuffer.toString("latin1");
-  const indirectReference=new RegExp("\\/"+boxName+"\s+\d+\s+\d+\s+R");
+  const indirectReference=new RegExp("\\/"+boxName+"\\s+\\d+\\s+\\d+\\s+R");
   if(indirectReference.test(source)){
     throw new Error("Unable to verify indirect PDF "+boxName+" object references safely");
   }
-  const pattern=new RegExp("\\/"+boxName+"\s*\\[([^\\]]+)\\]","gu");
+  const pattern=new RegExp("\\/"+boxName+"\\s*\\[([^\\]]+)\\]","gu");
   return Array.from(source.matchAll(pattern)).map(match=>{
     const values=match[1].trim().split(/\s+/u).map(Number);
     if(values.length!==4||values.some(value=>!Number.isFinite(value))){
@@ -276,12 +276,12 @@ function assertPdfPageTransformsAreIdentity(pdfBuffer,pageCount,label="Invoice P
   ];
   const results={};
   properties.forEach(property=>{
-    const referencePattern=new RegExp("\\/"+property.name+"\s+\d+\s+\d+\s+R");
+    const referencePattern=new RegExp("\\/"+property.name+"\\s+\\d+\\s+\\d+\\s+R");
     if(referencePattern.test(source)){
       throw new Error(label+" has an indirect /"+property.name+" value that cannot be verified safely");
     }
     const declarationPattern=new RegExp(
-      "\\/"+property.name+"\s+([-+]?(?:\d+(?:\.\d*)?|\.\d+))(?=\s|/|>>|$)",
+      "\\/"+property.name+"\\s+([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(?=\\s|/|>>|$)",
       "gu"
     );
     const values=Array.from(source.matchAll(declarationPattern)).map(match=>Number(match[1]));
@@ -4312,7 +4312,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
           fontFamily:getComputedStyle(element).fontFamily,
           isTableCell:Boolean(cell),
           columnIndex:columnIndex>=0?columnIndex:null,
-          columnLabel:header?.textContent?.replace(/\s+/gu," ").trim()||null,
+          columnLabel:header?.textContent?.replace(/\\s+/gu," ").trim()||null,
           cellOverflowAxes,
           fragmentCount:fragments.length,
           fragments:fragments.filter(fragment=>fragment.width>0&&fragment.height>0).map(fragment=>({

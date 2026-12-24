@@ -848,8 +848,36 @@ window.__invoiceBuilderPrintReadinessFixture={root};
 
     await page.waitForFunction(()=>{
       const frame=document.querySelector('iframe[title="Rendered invoice print preview"]');
+      return frame?.contentDocument?.readyState==="complete";
+    },null,{timeout:15000});
+    await page.waitForFunction(()=>{
+      const frame=document.querySelector('iframe[title="Rendered invoice print preview"]');
       return frame?.contentWindow?.__invoiceBackgroundDecode?.started===true;
-    },null,{timeout:20000});
+    },null,{timeout:5000}).catch(async waitError=>{
+      const diagnostics=await page.locator('iframe[title="Rendered invoice print preview"]').evaluate(frame=>{
+        const documentRef=frame.contentDocument;
+        const image=documentRef?.querySelector(".design-background");
+        const flag=frame.contentWindow?.__invoiceBackgroundDecode;
+        return {
+          srcdocContainsGate:frame.srcdoc.includes("__invoiceBackgroundDecode"),
+          readyState:documentRef?.readyState||"",
+          gateFlag:flag||null,
+          imagePresent:Boolean(image),
+          imageSource:image?.getAttribute("src")?.slice(0,90)||"",
+          imageComplete:Boolean(image?.complete),
+          naturalWidth:image?.naturalWidth||0,
+          naturalHeight:image?.naturalHeight||0,
+          decodeType:typeof image?.decode,
+          imageCount:documentRef?.images?.length||0
+        };
+      });
+      throw new Error("Required-image decode gate did not start. "+JSON.stringify({
+        diagnostics,
+        samplePreviewRequests,
+        previewError:await dialog.locator(".invoice-builder-print-preview-error").innerText().catch(()=> ""),
+        originalError:String(waitError?.message||waitError)
+      }));
+    });
     assert.equal(await printButton.isDisabled(),true,
       "the production print action must remain disabled while the required background image is decoding");
     assert.match(await printButton.innerText(),/Checking print/i,

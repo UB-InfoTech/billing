@@ -251,7 +251,7 @@ function estimateWhitespaceRunLayout(value,availableUnits,typography={},starting
   // A consecutive tab run is one preserved whitespace sequence in the
   // browser. Its tab stops advance from the current inline position, but the
   // entire run hangs at the line boundary as one unit before the next word.
-  if(characters.every(character=>character==="\\t")){
+  if(characters.every(character=>character==="\t")){
     let position=used;
     characters.forEach(character=>{
       position+=getWhitespaceCharacterWidthUnits(character,position,typography);

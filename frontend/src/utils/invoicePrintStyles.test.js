@@ -68,6 +68,47 @@ test("conditional @page rules cannot change paper size or introduce non-zero mar
   assert.ok(marginWarnings.some(issue => issue.id === "invoice-print-page-margin-mismatch"));
 });
 
+test("page-orientation rotation is blocked when it can change printed page geometry", () => {
+  const globalRotationCss = validPrintCss.replace(
+    "size: A4 portrait;",
+    "size: A4 portrait; page-orientation: rotate-left;"
+  );
+  const globalWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: globalRotationCss },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  const globalIssue = globalWarnings.find(issue =>
+    issue.id === "invoice-print-page-rotation-unsupported"
+  );
+  assert.ok(globalIssue);
+  assert.equal(globalIssue.severity, "error");
+
+  const conditionalRotationCss = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A4 portrait; margin: 0; } " +
+      "@page :left { page-orientation: rotate-right; }"
+  );
+  const conditionalWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: conditionalRotationCss },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.ok(conditionalWarnings.some(issue =>
+    issue.id === "invoice-print-page-rotation-unsupported"
+  ), "rotation on only a subset of pages must also block printing");
+
+  const uprightCss = validPrintCss.replace(
+    "size: A4 portrait;",
+    "size: A4 portrait; page-orientation: upright;"
+  );
+  const uprightWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: uprightCss },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.equal(uprightWarnings.some(issue =>
+    issue.id === "invoice-print-page-rotation-unsupported"
+  ), false, "the normal upright page orientation must remain supported");
+});
+
 test("a stylesheet without a global @page size remains blocked", () => {
   const css = validPrintCss.replace(
     "@page { size: A4 portrait; margin: 0; }",

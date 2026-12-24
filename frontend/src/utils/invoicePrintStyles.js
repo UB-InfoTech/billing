@@ -600,6 +600,24 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
       );
     }
 
+    // page-orientation rotates the page after layout. That rotation can
+    // invalidate the editor's measured portrait/landscape geometry even when
+    // the @page size descriptor itself matches the selected paper.
+    const pageRotationRules = pageDeclarations.filter(rule =>
+      ["rotate-left", "rotate-right"].includes(
+        String(rule.declarations["page-orientation"] || "").trim().toLowerCase()
+      )
+    );
+    if (pageRotationRules.length) {
+      add(
+        "invoice-print-page-rotation-unsupported",
+        "Print stylesheet rotates the invoice page",
+        "A page-specific page-orientation setting rotates the page after layout. This audit cannot safely reconcile that rotation with the selected " +
+          String(pageSize || "paper") + " " + String(orientation || "orientation") +
+          " layout. Remove the rotation or use page-orientation: upright, then reopen the actual print preview."
+      );
+    }
+
     const globalMarginRules = globalPageDeclarations.filter(hasPageMarginDeclarations);
     const conditionalMarginRules = conditionalPageDeclarations.filter(hasPageMarginDeclarations);
     if (!globalMarginRules.length ||

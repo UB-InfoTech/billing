@@ -114,7 +114,7 @@ function getPageMarginDeclarations(ruleBody) {
   });
 }
 
-function arePageMarginsZero(entries, requireAllSides) {
+function arePageRuleMarginsZero(entries, requireAllSides) {
   const sides = { top: null, right: null, bottom: null, left: null };
   for (const entry of Array.isArray(entries) ? entries : []) {
     const value = String(entry?.value || "").trim();
@@ -523,8 +523,8 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
     const globalMarginRules = globalPageDeclarations.filter(hasPageMarginDeclarations);
     const conditionalMarginRules = conditionalPageDeclarations.filter(hasPageMarginDeclarations);
     if (!globalMarginRules.length ||
-      globalMarginRules.some(rule => !arePageMarginsZero(rule.marginDeclarations, true)) ||
-      conditionalMarginRules.some(rule => !arePageMarginsZero(rule.marginDeclarations, false))) {
+      globalMarginRules.some(rule => !arePageRuleMarginsZero(rule.marginDeclarations, true)) ||
+      conditionalMarginRules.some(rule => !arePageRuleMarginsZero(rule.marginDeclarations, false))) {
       add(
         "invoice-print-page-margin-mismatch",
         "Browser print margins are not set to zero",

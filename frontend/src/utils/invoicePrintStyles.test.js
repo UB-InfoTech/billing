@@ -364,6 +364,32 @@ test("repeated @page rules honor !important when resolving effective margins", (
     "a later important longhand must override an earlier important longhand");
 });
 
+test("repeated @page rules honor !important when resolving paper size", () => {
+  const importantExpectedThenNormalWrong = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A4 portrait !important; margin: 0; }\n" +
+      "@page { size: A5 landscape; }"
+  );
+  const expectedWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: importantExpectedThenNormalWrong },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.equal(expectedWarnings.some(issue => issue.id === "invoice-print-paper-size-mismatch"), false,
+    "a later normal paper-size declaration must not override an earlier important value");
+
+  const importantWrongThenNormalExpected = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A5 landscape !important; margin: 0; }\n" +
+      "@page { size: A4 portrait; }"
+  );
+  const wrongWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: importantWrongThenNormalExpected },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.ok(wrongWarnings.some(issue => issue.id === "invoice-print-paper-size-mismatch"),
+    "a later normal paper-size declaration must not conceal an earlier important mismatch");
+});
+
 test("stylesheet collection preserves the cascade order of inline and linked styles", () => {
   const early = { textContent: "@page { size: A4 portrait; margin: 5mm; }" };
   const late = { textContent: "@page { margin: 0; }" };
@@ -410,6 +436,16 @@ test("safe browser-margin correction requires measured paper and print-sheet agr
   });
   assert.equal(plan.safe, true);
   assert.deepEqual(plan.pageRulePreludes, ["", ":first"]);
+
+  const commentedRules = makeSafePageMarginMeasurements(
+    safePageMarginCss.replace("@page :first", "@page /* selector comment */ :first")
+  );
+  const commentedPlan = buildSafeInvoicePageMarginFixPlan(commentedRules, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(commentedPlan.safe, true,
+    "comments in @page syntax must be normalized before checking a safe preview correction");
 
   const wrongPaper = buildSafeInvoicePageMarginFixPlan({
     ...measurements,

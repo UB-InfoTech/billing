@@ -122,7 +122,7 @@ test("paper-size matching rejects trailing or duplicate invalid descriptor token
 
   const invalidConditional = validPrintCss.replace(
     "@page { size: A4 portrait; margin: 0; }",
-    "@page { size: A4 portrait; margin: 0; }\\n" +
+    "@page { size: A4 portrait; margin: 0; } " +
       "@page :left { size: 210mm 297mm 10mm; }"
   );
   const conditionalWarnings = analyzeInvoicePrintStyles(

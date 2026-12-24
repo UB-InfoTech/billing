@@ -206,7 +206,7 @@ function measureTextFit(block,value,geometry,fontSize,measurementContext){
  if(context&&widthPx>0){
   const fontFamily=String(block.fontFamily||"Arial, sans-serif").trim()||"Arial, sans-serif";
   const fontWeight=String(block.fontWeight||(block.bold?"700":"400")).trim()||"400";
-  const fontStyle=String(block.fontStyle||"normal").trim()||"normal";
+  const fontStyle=String(block.fontStyle||(block.italic?"italic":"normal")).trim()||"normal";
   const fontSpec=[fontStyle,fontWeight,String(fontSize)+"px",fontFamily].join(" ");
   const fonts=typeof document!=="undefined"?document.fonts:null;
   const fontsReady=!fonts||(

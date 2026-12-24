@@ -152,3 +152,26 @@ test("text preflight reports its measurement method and safely falls back when c
   assert.ok(warning);
   assert.equal(warning.measurementMethod,"grapheme-estimate");
 });
+
+test("text preflight measures the selected italic font style",()=>{
+  const measuredFonts=[];
+  const measurementContext={
+    font:"10px sans-serif",
+    measureText(value){
+      measuredFonts.push(this.font);
+      return {width:segmentInvoiceTextGraphemes(value).length*7};
+    }
+  };
+  const warnings=estimateInvoiceTextOverflow([{
+    id:"italic-heading",
+    type:"text",
+    text:"Italic invoice heading",
+    x:0,y:0,w:95,h:30,
+    fontSize:14,
+    fontFamily:"Georgia",
+    italic:true
+  }],{},{pageSize:"A4",measurementContext});
+  assert.deepEqual(warnings,[]);
+  assert.ok(measuredFonts.some(font=>font.startsWith("italic ")&&font.includes("Georgia")),
+    "canvas measurement must mirror the editor's italic font style");
+});

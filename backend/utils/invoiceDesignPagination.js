@@ -248,11 +248,21 @@ function estimateWhitespaceRunLayout(value,availableUnits,typography={},starting
   let lineCount=0;
   let used=Math.max(0,Number(startingUnits)||0);
 
-  // In pre-wrap mode every preserved whitespace character may participate
-  // in line wrapping, including consecutive tabs. Resolve each tab stop from
-  // the current inline position and restart at the first tab stop after a wrap.
-  // Leave the final whitespace character pending so it can hang at the line
-  // end when the following word does not fit.
+  // A consecutive tab run is one preserved whitespace sequence in the
+  // browser. Its tab stops advance from the current inline position, but the
+  // entire run hangs at the line boundary as one unit before the next word.
+  if(characters.every(character=>character==="\\t")){
+    let position=used;
+    characters.forEach(character=>{
+      position+=getWhitespaceCharacterWidthUnits(character,position,typography);
+    });
+    return {lineCount:0,used,trailingWidth:Math.max(0,position-used)};
+  }
+
+  // For mixed whitespace runs, each preserved character can participate in
+  // line wrapping. Resolve tab stops from the current position and restart
+  // them after a wrap. Keep the final character pending so it can hang when
+  // the following word does not fit.
   for(let index=0;index<characters.length-1;index+=1){
     const character=characters[index];
     let width=getWhitespaceCharacterWidthUnits(character,used,typography);

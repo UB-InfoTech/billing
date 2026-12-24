@@ -737,6 +737,158 @@ window.__invoiceBuilderMobileFixture={root};
   }
 });
 
+test("Invoice print preview gates the real print action until required background images decode",{
+  timeout:240000
+},async()=>{
+  const port=4177;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const fixtureToken=""+process.pid+"-"+Date.now();
+  const fixtureHtmlName="invoice-builder-print-readiness-"+fixtureToken+".html";
+  const fixtureJsName="__invoice_builder_print_readiness_"+fixtureToken+".jsx";
+  const fixtureHtmlPath=path.join(frontendDirectory,fixtureHtmlName);
+  const fixtureJsPath=path.join(frontendDirectory,"src",fixtureJsName);
+  const fixtureJs=`import React from "react";
+import {createRoot} from "react-dom/client";
+import InvoicePrintBuilder from "./components/InvoicePrintBuilder.jsx";
+import {createInvoiceDesignTemplate} from "./utils/invoiceTemplateLibrary.js";
+const template=createInvoiceDesignTemplate("print-readiness-fixture","modern-business");
+const root=createRoot(document.getElementById("root"));
+root.render(React.createElement(InvoicePrintBuilder,{
+  design:{enabled:true,activeTemplateId:template.id,templates:[template]},
+  onChange:()=>{},onSave:()=>{},onClose:()=>{}
+}));
+window.__invoiceBuilderPrintReadinessFixture={root};
+`;
+  const fixtureHtml='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice print readiness regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
+  const template=makeTemplate("A4","portrait");
+  template.background={
+    type:"image",
+    url:"data:image/png;base64,"+createSolidPng(2100,2970,237,244,249).toString("base64"),
+    visible:true,
+    locked:true
+  };
+  const {html,pages}=await renderInvoice(template,makeItems(1,{multilingual:true}));
+  assert.equal(pages.length,1,"the print-readiness fixture should use a single physical invoice page");
+  const delayedBackgroundDecodeScript=`<script>
+(()=>{
+  const originalDecode=HTMLImageElement.prototype.decode;
+  window.__invoiceBackgroundDecode={started:false};
+  HTMLImageElement.prototype.decode=function(){
+    if(!this.matches(".design-background"))return originalDecode.call(this);
+    window.__invoiceBackgroundDecode.started=true;
+    return new Promise((resolve,reject)=>{
+      window.setTimeout(()=>{
+        Promise.resolve(originalDecode.call(this)).then(resolve,reject);
+      },1800);
+    });
+  };
+})();
+</script>`;
+  assert.ok(html.includes("</head>"),"the invoice renderer should return a complete document head");
+  const previewHtml=html.replace("</head>",delayedBackgroundDecodeScript+"</head>");
+  assert.notEqual(previewHtml,html,"the fixture must install its controlled asynchronous image-decode delay");
+
+  fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
+  fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
+  let vite=null;
+  let browser=null;
+  try{
+    vite=spawn(process.execPath,[
+      path.join(frontendDirectory,"node_modules","vite","bin","vite.js"),
+      "--host","127.0.0.1","--port",String(port),"--strictPort"
+    ],{
+      cwd:frontendDirectory,
+      stdio:"ignore",
+      env:{...process.env,VITE_API_URL:baseUrl}
+    });
+    browser=await launchPrintBrowser();
+    await waitForHttp(baseUrl,vite);
+    const page=await browser.newPage({viewport:{width:1280,height:1600}});
+    let samplePreviewRequests=0;
+    await page.route("**/api/**",async route=>{
+      const request=route.request();
+      const pathname=new URL(request.url()).pathname;
+      if(request.method()==="GET"&&pathname.endsWith("/api/invoice-config/preview-records")){
+        await route.fulfill({
+          status:200,
+          contentType:"application/json",
+          body:JSON.stringify({records:[]})
+        });
+        return;
+      }
+      if(request.method()==="POST"&&pathname.endsWith("/api/order/sample-invoice-preview")){
+        samplePreviewRequests+=1;
+        await route.fulfill({
+          status:200,
+          headers:{"content-type":"text/html; charset=utf-8"},
+          body:previewHtml
+        });
+        return;
+      }
+      await route.fulfill({
+        status:404,
+        contentType:"application/json",
+        body:JSON.stringify({message:"Unexpected API request in invoice print-readiness fixture"})
+      });
+    });
+
+    await page.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    await page.waitForSelector(".invoice-builder-overlay");
+    await page.waitForFunction(()=>{
+      const button=Array.from(document.querySelectorAll("button"))
+        .find(candidate=>candidate.textContent.includes("Print check"));
+      return Boolean(button&&!button.disabled);
+    },null,{timeout:20000});
+
+    await page.getByRole("button",{name:"Print check"}).click();
+    const dialog=page.getByRole("dialog",{name:"Sample invoice print preview"});
+    await dialog.waitFor({state:"visible"});
+    const printButton=dialog.locator("footer .btn-primary");
+
+    await page.waitForFunction(()=>{
+      const frame=document.querySelector('iframe[title="Rendered invoice print preview"]');
+      return frame?.contentWindow?.__invoiceBackgroundDecode?.started===true;
+    },null,{timeout:20000});
+    assert.equal(await printButton.isDisabled(),true,
+      "the production print action must remain disabled while the required background image is decoding");
+    assert.match(await printButton.innerText(),/Checking print/i,
+      "the user-facing print action should clearly indicate that the browser check is still running");
+
+    await page.waitForFunction(()=>{
+      const button=document.querySelector(".invoice-builder-print-preview-dialog footer .btn-primary");
+      return Boolean(button&&!button.disabled);
+    },null,{timeout:20000});
+    assert.equal(samplePreviewRequests,1,
+      "opening the actual print preview should request the sample invoice exactly once");
+    assert.match(await printButton.innerText(),/Print sample/i,
+      "the print action should become available after the required image and layout checks finish");
+    const finalReadiness=await page.locator('iframe[title="Rendered invoice print preview"]').evaluate(frame=>{
+      const image=frame.contentDocument?.querySelector(".design-background");
+      return {
+        loaded:Boolean(image?.complete&&image?.naturalWidth===2100&&image?.naturalHeight===2970),
+        decoded:Boolean(frame.contentWindow?.__invoiceBackgroundDecode?.started),
+        pageCount:frame.contentDocument?.querySelectorAll(".design-sheet").length||0
+      };
+    });
+    assert.deepEqual(finalReadiness,{loaded:true,decoded:true,pageCount:1},
+      "the print action must unlock only after the real preview contains its decoded background and measured page");
+
+    await page.close();
+  }finally{
+    if(browser)await browser.close();
+    if(vite&&vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+    fs.rmSync(fixtureJsPath,{force:true});
+    fs.rmSync(fixtureHtmlPath,{force:true});
+  }
+});
+
 test("Sales Analytics reports failures inline and retries both required data sources",{
   timeout:180000
 },async()=>{

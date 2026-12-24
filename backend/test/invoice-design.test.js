@@ -1476,8 +1476,8 @@ test("invoice row estimator follows tab stops for consecutive and word-separated
  const separatedDescription=wordSeparated.columnEstimates.find(column=>column.key==="description");
  assert.equal(consecutiveDescription.estimatedLines,2,
   "a consecutive tab run must hang as one sequence before the following word");
- assert.equal(separatedDescription.estimatedLines,10,
-  "word-separated tabs must advance from each current line position and wrap at the narrow cell's measured width");
+ assert.equal(separatedDescription.estimatedLines,11,
+  "multiple word-separated tab stops reserve one conservative line for Chromium/Edge wrapping differences");
  assert.ok(wordSeparated.rowHeightMm>30,
   "the row height must reserve the browser-measured lines created by separated tab stops");
 });

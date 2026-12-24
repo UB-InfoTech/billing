@@ -211,8 +211,10 @@ function estimateLineCountWithCanvas(value,maxWidth,context,letterSpacing=0){
  return {requiredLines:Math.max(1,requiredLines),horizontalOverflow};
 }
 function measureTextFit(block,value,geometry,fontSize,measurementContext){
- const widthPx=geometry.contentWidthMm*Math.max(0,Number(block.w)||0)/100*96/25.4-2*(Number(block.padding)||0);
- const heightPx=geometry.contentHeightMm*Math.max(0,Number(block.h)||0)/100*96/25.4-2*(Number(block.padding)||0);
+ const borderWidthPx=Math.max(0,Number(block.borderWidth)||0);
+ const textInsetPx=2*(Math.max(0,Number(block.padding)||0)+borderWidthPx);
+ const widthPx=geometry.contentWidthMm*Math.max(0,Number(block.w)||0)/100*96/25.4-textInsetPx;
+ const heightPx=geometry.contentHeightMm*Math.max(0,Number(block.h)||0)/100*96/25.4-textInsetPx;
  const lineHeight=clamp(Number(block.lineHeight)||1.25,1,2.5);
  const letterSpacing=Number.isFinite(Number(block.letterSpacing))?Number(block.letterSpacing):0;
  const maxUnits=Math.max(0.5,(widthPx/Math.max(1,fontSize))*0.96);

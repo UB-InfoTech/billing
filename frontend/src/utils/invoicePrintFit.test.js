@@ -277,3 +277,30 @@ test("browser text-fit measures growing Gujarati shaped runs instead of summing 
   assert.ok(measuredRuns.includes("કષ"),
     "the browser must measure the growing shaped text run rather than add isolated grapheme widths");
 });
+
+test("text preflight subtracts the actual border inset from both text-box dimensions",()=>{
+  const measurementContext={
+    font:"10px sans-serif",
+    measureText(value){
+      const fontSize=Number(this.font.match(/([0-9.]+)px/)?.[1])||10;
+      return {width:segmentInvoiceTextGraphemes(value).length*fontSize*0.5};
+    }
+  };
+  const block={
+    id:"bordered-text",
+    type:"text",
+    text:"abcdefghij",
+    x:0,y:0,w:10.5,h:2,
+    fontSize:14,
+    fontFamily:"Arial",
+    padding:0
+  };
+  const withoutBorder=estimateInvoiceTextOverflow([block],{},{pageSize:"A4",measurementContext});
+  const withBorder=estimateInvoiceTextOverflow([{...block,borderWidth:6}],{},{pageSize:"A4",measurementContext});
+  assert.deepEqual(withoutBorder,[],
+    "without the border the selected text run should fit on one line");
+  assert.equal(withBorder.length,1,
+    "the configured 6 px border on each side reduces the text width enough to wrap the text");
+  assert.deepEqual(withBorder[0].axes,["height"]);
+  assert.equal(withBorder[0].measurementMethod,"browser-canvas");
+});

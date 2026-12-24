@@ -737,7 +737,7 @@ window.__invoiceBuilderMobileFixture={root};
   }
 });
 
-test("Invoice print preview gates the real print action until required background images decode",{
+test("Invoice print preview gates the real print action until required preview images finish loading",{
   timeout:240000
 },async()=>{
   const port=4177;
@@ -770,24 +770,12 @@ window.__invoiceBuilderPrintReadinessFixture={root};
   };
   const {html,pages}=await renderInvoice(template,makeItems(1,{multilingual:true}));
   assert.equal(pages.length,1,"the print-readiness fixture should use a single physical invoice page");
-  const delayedBackgroundDecodeScript=`<script>
-(()=>{
-  const originalDecode=HTMLImageElement.prototype.decode;
-  window.__invoiceBackgroundDecode={started:false};
-  HTMLImageElement.prototype.decode=function(){
-    if(!this.matches(".design-background"))return originalDecode.call(this);
-    window.__invoiceBackgroundDecode.started=true;
-    return new Promise((resolve,reject)=>{
-      window.setTimeout(()=>{
-        Promise.resolve(originalDecode.call(this)).then(resolve,reject);
-      },1800);
-    });
-  };
-})();
-</script>`;
-  assert.ok(html.includes("</head>"),"the invoice renderer should return a complete document head");
-  const previewHtml=html.replace("</head>",delayedBackgroundDecodeScript+"</head>");
-  assert.notEqual(previewHtml,html,"the fixture must install its controlled asynchronous image-decode delay");
+  const pendingAssetUrl=baseUrl+"/invoice-readiness-pending.png";
+  const pendingAssetPng=createSolidPng(640,480,237,244,249);
+  const delayedLazyImage='<img class="invoice-readiness-test-asset" loading="lazy" data-invoice-background-required="true" src="'+pendingAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
+  assert.ok(html.includes("</body>"),"the invoice renderer should return a complete document body");
+  const previewHtml=html.replace("</body>",delayedLazyImage+"</body>");
+  assert.notEqual(previewHtml,html,"the fixture must include a required lazy image that the readiness checker has to load");
 
   fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
   fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
@@ -806,6 +794,18 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     await waitForHttp(baseUrl,vite);
     const page=await browser.newPage({viewport:{width:1280,height:1600}});
     let samplePreviewRequests=0;
+    let pendingAssetRequestStarted=false;
+    let pendingAssetRequestReleased=false;
+    await page.route("**/invoice-readiness-pending.png",async route=>{
+      pendingAssetRequestStarted=true;
+      await new Promise(resolve=>setTimeout(resolve,1800));
+      pendingAssetRequestReleased=true;
+      await route.fulfill({
+        status:200,
+        contentType:"image/png",
+        body:pendingAssetPng
+      });
+    });
     await page.route("**/api/**",async route=>{
       const request=route.request();
       const pathname=new URL(request.url()).pathname;
@@ -841,45 +841,22 @@ window.__invoiceBuilderPrintReadinessFixture={root};
       return Boolean(button&&!button.disabled);
     },null,{timeout:20000});
 
+    const pendingImageRequest=page.waitForRequest(
+      request=>request.url()===pendingAssetUrl,
+      {timeout:20000}
+    );
     await page.getByRole("button",{name:"Print check"}).click();
     const dialog=page.getByRole("dialog",{name:"Sample invoice print preview"});
     await dialog.waitFor({state:"visible"});
     const printButton=dialog.locator("footer .btn-primary");
 
-    await page.waitForFunction(()=>{
-      const frame=document.querySelector('iframe[title="Rendered invoice print preview"]');
-      return frame?.contentDocument?.readyState==="complete";
-    },null,{timeout:15000});
-    await page.waitForFunction(()=>{
-      const frame=document.querySelector('iframe[title="Rendered invoice print preview"]');
-      return frame?.contentWindow?.__invoiceBackgroundDecode?.started===true;
-    },null,{timeout:5000}).catch(async waitError=>{
-      const diagnostics=await page.locator('iframe[title="Rendered invoice print preview"]').evaluate(frame=>{
-        const documentRef=frame.contentDocument;
-        const image=documentRef?.querySelector(".design-background");
-        const flag=frame.contentWindow?.__invoiceBackgroundDecode;
-        return {
-          srcdocContainsGate:frame.srcdoc.includes("__invoiceBackgroundDecode"),
-          readyState:documentRef?.readyState||"",
-          gateFlag:flag||null,
-          imagePresent:Boolean(image),
-          imageSource:image?.getAttribute("src")?.slice(0,90)||"",
-          imageComplete:Boolean(image?.complete),
-          naturalWidth:image?.naturalWidth||0,
-          naturalHeight:image?.naturalHeight||0,
-          decodeType:typeof image?.decode,
-          imageCount:documentRef?.images?.length||0
-        };
-      });
-      throw new Error("Required-image decode gate did not start. "+JSON.stringify({
-        diagnostics,
-        samplePreviewRequests,
-        previewError:await dialog.locator(".invoice-builder-print-preview-error").innerText().catch(()=> ""),
-        originalError:String(waitError?.message||waitError)
-      }));
-    });
+    await pendingImageRequest;
+    assert.equal(pendingAssetRequestStarted,true,
+      "the print readiness checker should start loading the required lazy image");
+    assert.equal(pendingAssetRequestReleased,false,
+      "the delayed required image should still be in flight when print availability is checked");
     assert.equal(await printButton.isDisabled(),true,
-      "the production print action must remain disabled while the required background image is decoding");
+      "the production print action must remain disabled while a required preview image is loading");
     assert.match(await printButton.innerText(),/Checking print/i,
       "the user-facing print action should clearly indicate that the browser check is still running");
 
@@ -889,18 +866,22 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     },null,{timeout:20000});
     assert.equal(samplePreviewRequests,1,
       "opening the actual print preview should request the sample invoice exactly once");
+    assert.equal(pendingAssetRequestReleased,true,
+      "the real print action must remain unavailable until the delayed image response finishes");
     assert.match(await printButton.innerText(),/Print sample/i,
       "the print action should become available after the required image and layout checks finish");
     const finalReadiness=await page.locator('iframe[title="Rendered invoice print preview"]').evaluate(frame=>{
-      const image=frame.contentDocument?.querySelector(".design-background");
+      const documentRef=frame.contentDocument;
+      const image=documentRef?.querySelector(".design-background");
+      const pendingAsset=documentRef?.querySelector(".invoice-readiness-test-asset");
       return {
-        loaded:Boolean(image?.complete&&image?.naturalWidth===2100&&image?.naturalHeight===2970),
-        decoded:Boolean(frame.contentWindow?.__invoiceBackgroundDecode?.started),
-        pageCount:frame.contentDocument?.querySelectorAll(".design-sheet").length||0
+        backgroundLoaded:Boolean(image?.complete&&image?.naturalWidth===2100&&image?.naturalHeight===2970),
+        requiredAssetLoaded:Boolean(pendingAsset?.complete&&pendingAsset?.naturalWidth===640&&pendingAsset?.naturalHeight===480),
+        pageCount:documentRef?.querySelectorAll(".design-sheet").length||0
       };
     });
-    assert.deepEqual(finalReadiness,{loaded:true,decoded:true,pageCount:1},
-      "the print action must unlock only after the real preview contains its decoded background and measured page");
+    assert.deepEqual(finalReadiness,{backgroundLoaded:true,requiredAssetLoaded:true,pageCount:1},
+      "the print action must unlock only after the real preview background, delayed required image and page are ready");
 
     await page.close();
   }finally{

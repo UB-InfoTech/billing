@@ -2,6 +2,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const http=require("node:http");
 const fs=require("node:fs");
+const os=require("node:os");
 const path=require("node:path");
 const {spawn,execFileSync}=require("node:child_process");
 const zlib=require("node:zlib");
@@ -1911,15 +1912,87 @@ test("Chromium repeats a locked invoice background on every multipage sheet with
       assert.ok(imagePaintOperators.size>0,
         "the installed PDF.js version must expose image-paint operators for background verification");
       const renderedBackgrounds=[];
-      for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
-        const pdfPage=await pdfDocument.getPage(pageNumber);
-        const operators=await pdfPage.getOperatorList();
-        const imagePaintCount=operators.fnArray.filter(operator=>
-          imagePaintOperators.has(operator)
-        ).length;
-        renderedBackgrounds.push({pageNumber,imagePaintCount});
-        assert.ok(imagePaintCount>0,
-          "the exported PDF page "+pageNumber+" must contain its locked raster reference background");
+      let rasterDirectory=null;
+      let rasterPdfPath=null;
+      if(process.platform==="linux"){
+        // The Ubuntu browser lane installs Poppler. Rasterizing the actual PDF
+        // catches backgrounds that are embedded but clipped, white, or painted
+        // above the invoice text—cases operator counts alone cannot detect.
+        rasterDirectory=fs.mkdtempSync(path.join(os.tmpdir(),"billing-invoice-background-"));
+        rasterPdfPath=path.join(rasterDirectory,"invoice.pdf");
+        fs.writeFileSync(rasterPdfPath,pdf);
+      }
+      try{
+        for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
+          const pdfPage=await pdfDocument.getPage(pageNumber);
+          const operators=await pdfPage.getOperatorList();
+          const imagePaintCount=operators.fnArray.filter(operator=>
+            imagePaintOperators.has(operator)
+          ).length;
+          assert.ok(imagePaintCount>0,
+            "the exported PDF page "+pageNumber+" must contain its locked raster reference background");
+
+          let rasterCheck=null;
+          if(rasterDirectory){
+            const outputPrefix=path.join(rasterDirectory,"page-"+pageNumber);
+            execFileSync("pdftoppm",[
+              "-f",String(pageNumber),
+              "-l",String(pageNumber),
+              "-r","72",
+              "-singlefile",
+              rasterPdfPath,
+              outputPrefix
+            ],{timeout:45000,maxBuffer:1024*1024});
+            const raster=readPortablePixmap(fs.readFileSync(outputPrefix+".ppm"));
+            const insetX=Math.max(3,Math.round(raster.width*0.02));
+            const insetY=Math.max(3,Math.round(raster.height*0.02));
+            const backgroundPoints=[
+              [insetX,insetY],
+              [raster.width-1-insetX,insetY],
+              [insetX,raster.height-1-insetY],
+              [raster.width-1-insetX,raster.height-1-insetY]
+            ];
+            for(const [x,y] of backgroundPoints){
+              const actual=raster.pixelAt(x,y);
+              const difference=actual.map((channel,index)=>Math.abs(channel-[237,244,249][index]));
+              assert.ok(difference.every(value=>value<=8),
+                "the actual PDF page "+pageNumber+" must visibly paint the locked reference color near every paper corner; "+
+                JSON.stringify({x,y,actual,expected:[237,244,249]}));
+            }
+
+            const viewport=pdfPage.getViewport({scale:1});
+            const textContent=await pdfPage.getTextContent();
+            const textBounds=textContent.items
+              .map(item=>getPdfTextItemPageBounds(item,viewport))
+              .filter(Boolean);
+            const scaleX=raster.width/viewport.width;
+            const scaleY=raster.height/viewport.height;
+            const textVisible=textBounds.some(bounds=>{
+              const left=Math.max(0,Math.floor(bounds.left*scaleX)-2);
+              const top=Math.max(0,Math.floor(bounds.top*scaleY)-2);
+              const right=Math.min(raster.width-1,Math.ceil(bounds.right*scaleX)+2);
+              const bottom=Math.min(raster.height-1,Math.ceil(bounds.bottom*scaleY)+2);
+              for(let y=top;y<=bottom;y+=1){
+                for(let x=left;x<=right;x+=1){
+                  const [red,green,blue]=raster.pixelAt(x,y);
+                  if(red<160&&green<160&&blue<160)return true;
+                }
+              }
+              return false;
+            });
+            assert.ok(textVisible,
+              "the actual PDF page "+pageNumber+" must retain visible dark invoice text above its reference background");
+            rasterCheck={
+              width:raster.width,
+              height:raster.height,
+              sampledPaperCorners:backgroundPoints.length,
+              visibleText:textVisible
+            };
+          }
+          renderedBackgrounds.push({pageNumber,imagePaintCount,rasterCheck});
+        }
+      }finally{
+        if(rasterDirectory)fs.rmSync(rasterDirectory,{recursive:true,force:true});
       }
       assert.equal(renderedBackgrounds.length,pages.length);
     }finally{
@@ -2593,6 +2666,58 @@ function createTwoPageMixedPaperPdfFixture(){
   });
   source+="trailer\n<< /Size "+(objects.length+1)+" /Root 1 0 R >>\nstartxref\n"+xrefOffset+"\n%%EOF\n";
   return Buffer.from(source,"latin1");
+}
+
+function readPortablePixmap(buffer){
+  let offset=0;
+  const isWhitespace=byte=>byte===9||byte===10||byte===11||byte===12||byte===13||byte===32;
+  const skipHeaderWhitespace=()=>{
+    while(offset<buffer.length){
+      if(isWhitespace(buffer[offset])){
+        offset+=1;
+      }else if(buffer[offset]===35){
+        while(offset<buffer.length&&buffer[offset]!==10)offset+=1;
+      }else{
+        break;
+      }
+    }
+  };
+  const readToken=()=>{
+    skipHeaderWhitespace();
+    const start=offset;
+    while(offset<buffer.length&&!isWhitespace(buffer[offset])&&buffer[offset]!==35)offset+=1;
+    if(start===offset)throw new Error("The rasterized invoice page has an incomplete PPM header");
+    return buffer.toString("ascii",start,offset);
+  };
+  const magic=readToken();
+  const width=Number(readToken());
+  const height=Number(readToken());
+  const maximum=Number(readToken());
+  if(magic!=="P6"||!Number.isInteger(width)||width<=0||
+    !Number.isInteger(height)||height<=0||maximum!==255){
+    throw new Error("The rasterized invoice page must be an 8-bit RGB PPM image");
+  }
+  if(offset>=buffer.length||!isWhitespace(buffer[offset])){
+    throw new Error("The rasterized invoice page is missing its PPM pixel-data separator");
+  }
+  if(buffer[offset]===13&&buffer[offset+1]===10)offset+=2;
+  else offset+=1;
+  const dataOffset=offset;
+  const expectedLength=width*height*3;
+  if(buffer.length-dataOffset!==expectedLength){
+    throw new Error("The rasterized invoice page has an unexpected PPM pixel-data length");
+  }
+  return {
+    width,
+    height,
+    pixelAt(x,y){
+      if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=width||y>=height){
+        throw new RangeError("PPM pixel coordinates are outside the rasterized page");
+      }
+      const index=dataOffset+(y*width+x)*3;
+      return [buffer[index],buffer[index+1],buffer[index+2]];
+    }
+  };
 }
 
 function createSolidPng(width,height,red,green,blue){

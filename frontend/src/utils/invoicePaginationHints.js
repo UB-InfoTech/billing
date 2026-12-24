@@ -251,20 +251,35 @@ export function analyzeInvoicePagination(pages = []) {
   )) {
     const seen = new Set();
     const duplicates = [];
-    const missing = [];
     const outOfOrder = [];
-    let expected = 1;
+    let previousItemNumber = null;
     printedRows.forEach(row => {
-      if (seen.has(row.itemNumber)) duplicates.push(row.itemNumber);
-      else seen.add(row.itemNumber);
-      if (row.itemNumber > expected) {
-        for (let number = expected; number < row.itemNumber && missing.length < 10; number += 1) {
-          if (!seen.has(number)) missing.push(number);
-        }
-      } else if (row.itemNumber < expected && !duplicates.includes(row.itemNumber)) {
+      if (seen.has(row.itemNumber)) {
+        duplicates.push(row.itemNumber);
+      } else {
+        seen.add(row.itemNumber);
+      }
+      if (previousItemNumber !== null &&
+        row.itemNumber < previousItemNumber &&
+        !duplicates.includes(row.itemNumber) &&
+        !outOfOrder.includes(row.itemNumber)) {
         outOfOrder.push(row.itemNumber);
       }
-      expected = Math.max(expected, row.itemNumber + 1);
+      previousItemNumber = row.itemNumber;
+    });
+
+    // Determine omissions from the complete set, not from gaps encountered
+    // while scanning physical order. A later out-of-order row is present, not
+    // missing; keep that diagnosis separate from the ordering error.
+    const missing = [];
+    let expected = 1;
+    [...seen].sort((left, right) => left - right).some(itemNumber => {
+      while (expected < itemNumber && missing.length < 10) {
+        missing.push(expected);
+        expected += 1;
+      }
+      expected = itemNumber + 1;
+      return missing.length === 10;
     });
     if (duplicates.length || missing.length || outOfOrder.length || printedRows[0].itemNumber !== 1) {
       const parts = [];

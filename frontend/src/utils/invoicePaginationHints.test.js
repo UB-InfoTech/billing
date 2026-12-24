@@ -176,6 +176,25 @@ test("pagination audit catches duplicated and out-of-order printed item numbers"
   assert.ok(warning);
   assert.match(warning.detail, /repeated item numbers 2/);
   assert.match(warning.detail, /out-of-order item numbers 3/);
+  assert.doesNotMatch(warning.detail, /missing item numbers/,
+    "item 3 is present later in the physical sequence, so it is out of order rather than missing");
+});
+
+test("pagination audit distinguishes genuinely missing rows from rows printed out of order", () => {
+  const warnings = analyzeInvoicePagination([
+    page(1, 100, [row(1, 24), row(3, 24), row(2, 24)])
+  ]);
+  const warning = warnings.find(item => item.id === "printed-item-number-sequence");
+  assert.ok(warning);
+  assert.match(warning.detail, /out-of-order item numbers 2/);
+  assert.doesNotMatch(warning.detail, /missing item numbers/,
+    "the complete set contains 1, 2 and 3 even though page order is wrong");
+
+  const actuallyMissing = analyzeInvoicePagination([
+    page(1, 100, [row(1, 24), row(3, 24)])
+  ]).find(item => item.id === "printed-item-number-sequence");
+  assert.ok(actuallyMissing);
+  assert.match(actuallyMissing.detail, /missing item numbers 2/);
 });
 
 test("pagination audit does not assume numbering when row identifiers are not numeric", () => {

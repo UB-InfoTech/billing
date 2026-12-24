@@ -130,11 +130,11 @@ function readAllPdfBoxes(pdfBuffer,boxName){
     throw new Error("Unsupported PDF page box: "+boxName);
   }
   const source=pdfBuffer.toString("latin1");
-  const indirectReference=new RegExp("\\/"+boxName+"\\s+\\d+\\s+\\d+\\s+R");
+  const indirectReference=new RegExp("\\/"+boxName+"\s+\d+\s+\d+\s+R");
   if(indirectReference.test(source)){
     throw new Error("Unable to verify indirect PDF "+boxName+" object references safely");
   }
-  const pattern=new RegExp("\\/"+boxName+"\\s*\\[([^\\]]+)\\]","gu");
+  const pattern=new RegExp("\\/"+boxName+"\s*\\[([^\\]]+)\\]","gu");
   return Array.from(source.matchAll(pattern)).map(match=>{
     const values=match[1].trim().split(/\s+/u).map(Number);
     if(values.length!==4||values.some(value=>!Number.isFinite(value))){
@@ -276,12 +276,12 @@ function assertPdfPageTransformsAreIdentity(pdfBuffer,pageCount,label="Invoice P
   ];
   const results={};
   properties.forEach(property=>{
-    const referencePattern=new RegExp("\\/"+property.name+"\\s+\\d+\\s+\\d+\\s+R");
+    const referencePattern=new RegExp("\\/"+property.name+"\s+\d+\s+\d+\s+R");
     if(referencePattern.test(source)){
       throw new Error(label+" has an indirect /"+property.name+" value that cannot be verified safely");
     }
     const declarationPattern=new RegExp(
-      "\\/"+property.name+"\\s+([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(?=\\s|/|>>|$)",
+      "\\/"+property.name+"\s+([-+]?(?:\d+(?:\.\d*)?|\.\d+))(?=\s|/|>>|$)",
       "gu"
     );
     const values=Array.from(source.matchAll(declarationPattern)).map(match=>Number(match[1]));
@@ -1628,6 +1628,66 @@ test("Chromium PDF pagination preserves item sequence, continuation headings and
     ),"every physical page box in the multipage invoice PDF should remain A4 portrait");
     assertPdfCropBoxesMatchMediaBoxes(pdf,pages.length,"36-item multipage invoice PDF");
     assertPdfPageTransformsAreIdentity(pdf,pages.length,"36-item multipage invoice PDF");
+
+    // Confirm the actual PDF preserves the planned row allocation on every
+    // physical page. Checking only the HTML sheets and PDF page count cannot
+    // detect a row omitted from, or shifted to, the wrong exported page.
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(
+      frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs"
+    );
+    const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
+    const pdfLoadingTask=pdfjs.getDocument({
+      data:new Uint8Array(pdf),
+      useSystemFonts:true,
+      isEvalSupported:false
+    });
+    const pdfDocument=await pdfLoadingTask.promise;
+    try{
+      assert.equal(pdfDocument.numPages,pages.length,
+        "PDF.js must independently confirm the planned physical page count");
+      const expectedPageItemNumbers=pages.map(invoicePage=>
+        invoicePage.rows.map(row=>Number(row.itemNumber))
+      );
+      const extractedPageText=[];
+      for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
+        const pdfPage=await pdfDocument.getPage(pageNumber);
+        const textContent=await pdfPage.getTextContent();
+        assertPdfTextContentFitsPage(textContent,pdfPage.getViewport({scale:1}),pageNumber,
+          "36-item multipage invoice PDF");
+        const pageText=textContent.items.map(item=>String(item.str||"")).join(" ");
+        extractedPageText.push(pageText);
+        assert.ok(pageText.trim().length>0,
+          "physical PDF page "+pageNumber+" must contain invoice text");
+        const printedItemNumbers=Array.from(
+          pageText.matchAll(/#\s*(\d+)/gu),
+          match=>Number(match[1])
+        ).sort((left,right)=>left-right);
+        assert.deepEqual(printedItemNumbers,
+          expectedPageItemNumbers[pageNumber-1].slice().sort((left,right)=>left-right),
+          "the exported PDF page "+pageNumber+" must contain exactly the item rows allocated to that page");
+        assert.match(pageText,/ITEM DETAILS/i,
+          "every exported item page must retain its item-table heading");
+        if(pageNumber>1){
+          assert.match(pageText,/CONTINUED/i,
+            "every exported continuation page must retain its continued heading");
+        }
+        if(pageNumber===pdfDocument.numPages){
+          assert.match(pageText,/236\.00/,
+            "the exported final page must contain the invoice grand total");
+        }else{
+          assert.doesNotMatch(pageText,/236\.00/,
+            "invoice totals must not leak onto a non-final physical PDF page");
+        }
+      }
+      const combinedItemNumbers=extractedPageText.flatMap(pageText=>
+        Array.from(pageText.matchAll(/#\s*(\d+)/gu),match=>Number(match[1]))
+      );
+      assert.deepEqual(combinedItemNumbers,items.map((item,index)=>index+1),
+        "the physical PDF must preserve every invoice item exactly once and in order across all pages");
+    }finally{
+      await pdfDocument.destroy();
+    }
     await page.close();
   }finally{
     await browser.close();
@@ -4252,7 +4312,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
           fontFamily:getComputedStyle(element).fontFamily,
           isTableCell:Boolean(cell),
           columnIndex:columnIndex>=0?columnIndex:null,
-          columnLabel:header?.textContent?.replace(/\\s+/gu," ").trim()||null,
+          columnLabel:header?.textContent?.replace(/\s+/gu," ").trim()||null,
           cellOverflowAxes,
           fragmentCount:fragments.length,
           fragments:fragments.filter(fragment=>fragment.width>0&&fragment.height>0).map(fragment=>({

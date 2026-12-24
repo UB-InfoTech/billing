@@ -176,7 +176,7 @@ test("text preflight measures the selected italic font style",()=>{
     "canvas measurement must mirror the editor's italic font style");
 });
 
-test("unbroken words are not assumed to wrap at every grapheme in browser text-fit checks",()=>{
+test("long unbroken words wrap at grapheme boundaries like the invoice renderer",()=>{
   const measurementContext={
     font:"10px sans-serif",
     measureText(value){
@@ -184,7 +184,7 @@ test("unbroken words are not assumed to wrap at every grapheme in browser text-f
       return {width:segmentInvoiceTextGraphemes(value).length*fontSize*0.5};
     }
   };
-  const [warning]=estimateInvoiceTextOverflow([{
+  const block={
     id:"unbroken-reference",
     type:"text",
     text:"UnbrokenReferenceCodeWithNoSpaces",
@@ -192,27 +192,43 @@ test("unbroken words are not assumed to wrap at every grapheme in browser text-f
     fontSize:14,
     fontFamily:"Arial",
     padding:0
-  }],{},{pageSize:"A4",measurementContext});
-  assert.ok(warning,"an unbroken code wider than the line must be reported even when the box is tall");
-  assert.deepEqual(warning.axes,["width"]);
-  assert.equal(warning.fixable,false,
-    "the minimum font size must not be offered when the unbroken token still cannot fit");
-  assert.match(warning.detail,/wider than the available line/i);
+  };
+  assert.deepEqual(
+    estimateInvoiceTextOverflow([block],{},{pageSize:"A4",measurementContext}),
+    [],
+    "a long token should wrap across grapheme boundaries when the box has enough height"
+  );
+  assert.deepEqual(
+    estimateInvoiceTextOverflow([block],{},{pageSize:"A4",measurementContext:false}),
+    [],
+    "the fallback estimator must follow the same overflow-wrap:anywhere behavior"
+  );
 });
 
-test("unbroken-word overflow remains detectable when browser canvas metrics are unavailable",()=>{
-  const [warning]=estimateInvoiceTextOverflow([{
-    id:"unbroken-fallback",
+test("a single grapheme wider than the text box is reported as horizontal overflow",()=>{
+  const measurementContext={
+    font:"10px sans-serif",
+    measureText(value){
+      const fontSize=Number(this.font.match(/([0-9.]+)px/)?.[1])||10;
+      return {width:segmentInvoiceTextGraphemes(value).length*fontSize*0.7};
+    }
+  };
+  const block={
+    id:"wide-single-glyph",
     type:"text",
-    text:"UnbrokenReferenceCodeWithNoSpaces",
-    x:0,y:0,w:8,h:100,
+    text:"M",
+    x:0,y:0,w:0.1,h:100,
     fontSize:14,
+    fontFamily:"Arial",
     padding:0
-  }],{},{pageSize:"A4",measurementContext:false});
-  assert.ok(warning);
-  assert.deepEqual(warning.axes,["width"]);
-  assert.equal(warning.fixable,false);
-  assert.equal(warning.measurementMethod,"grapheme-estimate");
+  };
+  for(const options of [{measurementContext},{measurementContext:false}]){
+    const [warning]=estimateInvoiceTextOverflow([block],{},{pageSize:"A4",...options});
+    assert.ok(warning,"a single glyph cannot be split further and must be reported");
+    assert.deepEqual(warning.axes,["width"]);
+    assert.equal(warning.fixable,false,
+      "a one-click font reduction must not be offered if even the minimum size cannot fit");
+  }
 });
 
 test("CJK text retains natural grapheme line breaks in the browser text-fit estimate",()=>{

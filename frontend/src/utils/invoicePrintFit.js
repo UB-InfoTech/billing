@@ -66,22 +66,11 @@ export function segmentInvoiceTextGraphemes(value,segmenter=graphemeSegmenter){
   :splitGraphemesFallback(text);
 }
 
-const CJK_LINE_BREAK_SCRIPT=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-const CJK_LINE_BREAK_GRAPHEME=/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{P}\p{M}\p{N}]+$/u;
-function canWrapLongWordAtGraphemeBoundaries(value){
- const graphemes=segmentInvoiceTextGraphemes(value);
- return graphemes.length>1&&CJK_LINE_BREAK_SCRIPT.test(value)&&
-  graphemes.every(grapheme=>CJK_LINE_BREAK_GRAPHEME.test(grapheme));
-}
-function hasUnbrokenWordOverflow(value,maxUnits,letterSpacingUnits=0){
- return String(value??"").split(/\r?\n/u).some(paragraph=>
-  paragraph.trim().split(/\s+/u).filter(Boolean).some(word=>{
-   if(canWrapLongWordAtGraphemeBoundaries(word))return false;
-   const units=segmentInvoiceTextGraphemes(word).reduce((sum,grapheme)=>
-    sum+Math.max(0,charUnit(grapheme)+letterSpacingUnits),0);
-   return units>maxUnits+0.05;
-  })
- );
+function hasUnbreakableGraphemeOverflow(value,maxUnits,letterSpacingUnits=0){
+ return segmentInvoiceTextGraphemes(value).some(grapheme=>{
+  if(/^\\s+$/u.test(grapheme))return false;
+  return charUnit(grapheme)+Math.max(0,letterSpacingUnits)>maxUnits+0.05;
+ });
 }
 // Width is estimated for the whole grapheme. Marks and joiners must not erase the
 // visible base character, and flag pairs / keycaps occupy one full visual cell.
@@ -184,11 +173,6 @@ function estimateLineCountWithCanvas(value,maxWidth,context,letterSpacing=0){
     lineWidth=0;
     lineHasContent=false;
    }
-   if(!canWrapLongWordAtGraphemeBoundaries(word)){
-    requiredLines+=1;
-    horizontalOverflow=true;
-    continue;
-   }
    for(const grapheme of segmentInvoiceTextGraphemes(word)){
     const graphemeWidth=measure(grapheme);
     if(graphemeWidth===null)return null;
@@ -265,7 +249,7 @@ function measureTextFit(block,value,geometry,fontSize,measurementContext){
  }
  const letterSpacingUnits=letterSpacing/Math.max(1,fontSize);
  const requiredLines=estimateLineCount(value,maxUnits,letterSpacingUnits);
- const horizontalOverflow=hasUnbrokenWordOverflow(value,maxUnits,letterSpacingUnits);
+ const horizontalOverflow=hasUnbreakableGraphemeOverflow(value,maxUnits,letterSpacingUnits);
  return {
   requiredLines,
   availableLines,

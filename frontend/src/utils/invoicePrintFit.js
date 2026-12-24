@@ -65,6 +65,22 @@ export function segmentInvoiceTextGraphemes(value,segmenter=graphemeSegmenter){
   ?Array.from(segmenter.segment(text),part=>part.segment)
   :splitGraphemesFallback(text);
 }
+
+const CJK_LINE_BREAK_GRAPHEME=/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{P}\p{M}\p{N}]+$/u;
+function canWrapLongWordAtGraphemeBoundaries(value){
+ const graphemes=segmentInvoiceTextGraphemes(value);
+ return graphemes.length>1&&graphemes.every(grapheme=>CJK_LINE_BREAK_GRAPHEME.test(grapheme));
+}
+function hasUnbrokenWordOverflow(value,maxUnits,letterSpacingUnits=0){
+ return String(value??"").split(/\r?\n/u).some(paragraph=>
+  paragraph.trim().split(/\s+/u).filter(Boolean).some(word=>{
+   if(canWrapLongWordAtGraphemeBoundaries(word))return false;
+   const units=segmentInvoiceTextGraphemes(word).reduce((sum,grapheme)=>
+    sum+Math.max(0,charUnit(grapheme)+letterSpacingUnits),0);
+   return units>maxUnits+0.05;
+  })
+ );
+}
 // Width is estimated for the whole grapheme. Marks and joiners must not erase the
 // visible base character, and flag pairs / keycaps occupy one full visual cell.
 const charUnit=grapheme=>{
@@ -166,6 +182,11 @@ function estimateLineCountWithCanvas(value,maxWidth,context,letterSpacing=0){
     lineWidth=0;
     lineHasContent=false;
    }
+   if(!canWrapLongWordAtGraphemeBoundaries(word)){
+    requiredLines+=1;
+    horizontalOverflow=true;
+    continue;
+   }
    for(const grapheme of segmentInvoiceTextGraphemes(word)){
     const graphemeWidth=measure(grapheme);
     if(graphemeWidth===null)return null;
@@ -240,8 +261,16 @@ function measureTextFit(block,value,geometry,fontSize,measurementContext){
    horizontalOverflow:canvasMetrics.horizontalOverflow
   };
  }
- const requiredLines=estimateLineCount(value,maxUnits,letterSpacing/Math.max(1,fontSize));
- return {requiredLines,availableLines,fits:requiredLines<=availableLines+0.05,measurementMethod:"grapheme-estimate",horizontalOverflow:false};
+ const letterSpacingUnits=letterSpacing/Math.max(1,fontSize);
+ const requiredLines=estimateLineCount(value,maxUnits,letterSpacingUnits);
+ const horizontalOverflow=hasUnbrokenWordOverflow(value,maxUnits,letterSpacingUnits);
+ return {
+  requiredLines,
+  availableLines,
+  fits:!horizontalOverflow&&requiredLines<=availableLines+0.05,
+  measurementMethod:"grapheme-estimate",
+  horizontalOverflow
+ };
 }
 export function estimateInvoiceTextOverflow(blocks=[],values={},options={}){
  const geometry=getInvoicePrintGeometry(options.pageSize,options.orientation,options.printMargins),warnings=[];
@@ -266,12 +295,18 @@ export function estimateInvoiceTextOverflow(blocks=[],values={},options={}){
   const label=block.label||block.fieldKey||"Text";
   const suggestion=suggestedFontSize
    ?" A text size of "+suggestedFontSize+" px is estimated to fit; apply it and recheck the actual print preview."
-   :" Even at the 6 px minimum, the estimated text does not fit. Increase the box or shorten the content.";
+   :current.horizontalOverflow
+    ?" Even at the 6 px minimum, a word or glyph remains wider than the available line. Widen the text box or shorten the unbroken text."
+    :" Even at the 6 px minimum, the estimated text does not fit. Increase the box or shorten the content.";
+  const detail=current.horizontalOverflow
+   ?label+" contains a word or glyph wider than one line at the selected font and may be clipped horizontally."+suggestion
+   :label+" is estimated to need "+current.requiredLines+" lines; its box fits about "+current.availableLines.toFixed(1)+"."+suggestion;
   warnings.push({
    id:"text-overflow-"+(block.id||block.fieldKey||"block"),
    severity:"warning",
    title:"Text may overflow its box",
-   detail:label+" is estimated to need "+current.requiredLines+" lines; its box fits about "+current.availableLines.toFixed(1)+"."+suggestion,
+   detail,
+   axes:current.horizontalOverflow?["width"]:["height"],
    fixable:Boolean(suggestedFontSize),
    fixAction:suggestedFontSize?"fit-text":undefined,
    suggestedFontSize,

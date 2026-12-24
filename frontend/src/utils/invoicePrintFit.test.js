@@ -123,7 +123,7 @@ test("Gujarati text preflight uses the selected browser font metrics when availa
   const warnings=estimateInvoiceTextOverflow([{
     id:"gujarati-description",
     type:"text",
-    text:"ગુજરાતી".repeat(8),
+    text:Array.from({length:8},()=>"ગુજરાતી").join(" "),
     x:0,y:0,w:8,h:8,
     fontSize:14,
     fontFamily:'"Noto Sans Gujarati"'
@@ -174,4 +174,63 @@ test("text preflight measures the selected italic font style",()=>{
   assert.deepEqual(warnings,[]);
   assert.ok(measuredFonts.some(font=>font.startsWith("italic ")&&font.includes("Georgia")),
     "canvas measurement must mirror the editor's italic font style");
+});
+
+test("unbroken words are not assumed to wrap at every grapheme in browser text-fit checks",()=>{
+  const measurementContext={
+    font:"10px sans-serif",
+    measureText(value){
+      const fontSize=Number(this.font.match(/([0-9.]+)px/)?.[1])||10;
+      return {width:segmentInvoiceTextGraphemes(value).length*fontSize*0.5};
+    }
+  };
+  const [warning]=estimateInvoiceTextOverflow([{
+    id:"unbroken-reference",
+    type:"text",
+    text:"UnbrokenReferenceCodeWithNoSpaces",
+    x:0,y:0,w:8,h:100,
+    fontSize:14,
+    fontFamily:"Arial",
+    padding:0
+  }],{},{pageSize:"A4",measurementContext});
+  assert.ok(warning,"an unbroken code wider than the line must be reported even when the box is tall");
+  assert.deepEqual(warning.axes,["width"]);
+  assert.equal(warning.fixable,false,
+    "the minimum font size must not be offered when the unbroken token still cannot fit");
+  assert.match(warning.detail,/wider than one line/i);
+});
+
+test("unbroken-word overflow remains detectable when browser canvas metrics are unavailable",()=>{
+  const [warning]=estimateInvoiceTextOverflow([{
+    id:"unbroken-fallback",
+    type:"text",
+    text:"UnbrokenReferenceCodeWithNoSpaces",
+    x:0,y:0,w:8,h:100,
+    fontSize:14,
+    padding:0
+  }],{},{pageSize:"A4",measurementContext:false});
+  assert.ok(warning);
+  assert.deepEqual(warning.axes,["width"]);
+  assert.equal(warning.fixable,false);
+  assert.equal(warning.measurementMethod,"grapheme-estimate");
+});
+
+test("CJK text retains natural grapheme line breaks in the browser text-fit estimate",()=>{
+  const measurementContext={
+    font:"10px sans-serif",
+    measureText(value){
+      const fontSize=Number(this.font.match(/([0-9.]+)px/)?.[1])||10;
+      return {width:segmentInvoiceTextGraphemes(value).length*fontSize*0.5};
+    }
+  };
+  const warnings=estimateInvoiceTextOverflow([{
+    id:"cjk-description",
+    type:"text",
+    text:"漢字仮名".repeat(8),
+    x:0,y:0,w:8,h:8,
+    fontSize:14,
+    fontFamily:"Arial"
+  }],{},{pageSize:"A4",measurementContext});
+  assert.deepEqual(warnings,[],
+    "CJK text should wrap at its natural grapheme line-break opportunities");
 });

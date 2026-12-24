@@ -224,7 +224,7 @@ export function buildSafeInvoicePageMarginFixPlan(measurements = {}, expectedPag
   const expectedHeightPx = (orientation === "landscape" ? paper.width : paper.height) * 96 / 25.4;
   const matches = (actual, expected) => {
     const value = Number(actual);
-    return Number.isFinite(value) && Math.abs(value - expected) <= Math.max(2, expected * 0.005);
+    return Number.isFinite(value) && Math.abs(value - expected) <= Math.max(2, expected * 0.0025);
   };
   if (hasLayeredInvoicePageRules(styles.cssText)) {
     return { safe: false, reason: "layered-page-rules-not-supported" };

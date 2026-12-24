@@ -625,10 +625,21 @@ test("safe browser-margin correction requires measured paper and print-sheet agr
 
   const wrongPaper = buildSafeInvoicePageMarginFixPlan({
     ...measurements,
-    pages: [{ pageNumber: 1, isLastPage: true, width: 780, height: 1123, blocks: [] }]
+    pages: [{ pageNumber: 1, isLastPage: true, width: 790, height: 1123, blocks: [] }]
   }, { pageSize: "A4", orientation: "portrait" });
   assert.equal(wrongPaper.safe, false);
   assert.equal(wrongPaper.reason, "preview-does-not-match-paper");
+
+  const subtlyWrongPrintSheet = makeSafePageMarginMeasurements(
+    safePageMarginCss.replace("width: 210mm", "width: 209.2mm")
+  );
+  const subtlyWrongPlan = buildSafeInvoicePageMarginFixPlan(subtlyWrongPrintSheet, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(subtlyWrongPlan.safe, false,
+    "a print-only sheet that differs by about 0.8 mm must not receive an automatic margin correction");
+  assert.equal(subtlyWrongPlan.reason, "print-sheet-does-not-match-preview");
 
   const transformed = buildSafeInvoicePageMarginFixPlan({
     ...measurements,

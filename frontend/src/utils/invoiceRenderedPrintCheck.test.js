@@ -37,12 +37,12 @@ test("Range fragments from mixed script fonts are grouped by visual line centre"
 
 test("paper and print dimensions use a tight physical-size tolerance",()=>{
   const slightlyScaled=audit([page(1,[1],{
-    width:780,
+    width:790,
     height:1123
   })]);
   const paperIssue=warning(slightlyScaled,"page-size-mismatch-1");
   assert.ok(paperIssue,
-    "a page several millimetres narrower than A4 must not pass on a loose percentage threshold");
+    "a page about one millimetre narrower than A4 must not pass on a loose percentage threshold");
   assert.equal(paperIssue.severity,"error");
 
   const printStyles={
@@ -64,6 +64,19 @@ test("paper and print dimensions use a tight physical-size tolerance",()=>{
     "a print-only width drift of about two millimetres must be flagged");
   assert.equal(printResult.pageLayouts[0].printDimensionsMatch,false);
 
+  const nearPrintMismatchStyles={
+    ...printStyles,
+    cssText:printStyles.cssText.replace("width: 208mm","width: 209.2mm")
+  };
+  const nearPrintGeometry=measureInvoicePrintSheetGeometry(nearPrintMismatchStyles);
+  const nearPrintMismatch=analyzeRenderedInvoiceMetrics({
+    printStyles:nearPrintMismatchStyles,
+    printSheetGeometry:nearPrintGeometry,
+    pages:[{pageNumber:1,isLastPage:true,width:794,height:1123,blocks:[]}]
+  },{pageSize:"A4",orientation:"portrait"});
+  assert.ok(warning(nearPrintMismatch,"print-preview-dimension-mismatch-1"),
+    "a print-only width drift of about 0.8 mm must not be hidden by the page-size tolerance");
+
   const matching=audit([page(1,[1],{
     width:792,
     height:1123
@@ -75,11 +88,11 @@ test("paper and print dimensions use a tight physical-size tolerance",()=>{
 test("multipage print validation catches small differences between physical sheet sizes",()=>{
   const result=audit([
     page(1,[1],{width:794,height:1123}),
-    page(2,[2],{width:788,height:1123})
+    page(2,[2],{width:791,height:1123})
   ]);
   const issue=warning(result,"inconsistent-page-size-2");
   assert.ok(issue,
-    "a six-pixel width change across pages must be caught before it can shift the printed sequence");
+    "a three-pixel width change across pages must be caught before it can shift the printed sequence");
   assert.equal(issue.severity,"error");
 });
 

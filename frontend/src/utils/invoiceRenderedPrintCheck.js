@@ -1,7 +1,7 @@
 import {collectInvoicePrintStyles,analyzeInvoicePrintStyles,measureInvoicePrintSheetGeometry} from "./invoicePrintStyles.js";
 
 const RECT_TOLERANCE_PX=2;
-const PAGE_DIMENSION_TOLERANCE_RATIO=0.005;
+const PAGE_DIMENSION_TOLERANCE_RATIO=0.0025;
 const PAGE_DIMENSION_TOLERANCE_MIN_PX=2;
 const PAGE_DIMENSIONS_MM={
   A4:{width:210,height:297},

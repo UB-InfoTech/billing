@@ -1487,9 +1487,9 @@ test("Chromium print output matches invoice page geometry across supported paper
       assert.equal(mediaBoxes.length,1,pageSize+" "+orientation+" PDF must declare exactly one physical page box");
       const mediaBox=mediaBoxes[0];
       assert.ok(mediaBox,"the generated PDF should declare a physical page size");
-      assert.ok(Math.abs(mediaBox.widthPt/72*25.4-expectedWidthMm)<1.3,
+      assert.ok(Math.abs(mediaBox.widthPt/72*25.4-expectedWidthMm)<0.5,
         pageSize+" "+orientation+" PDF width should match its paper size");
-      assert.ok(Math.abs(mediaBox.heightPt/72*25.4-expectedHeightMm)<1.3,
+      assert.ok(Math.abs(mediaBox.heightPt/72*25.4-expectedHeightMm)<0.5,
         pageSize+" "+orientation+" PDF height should match its paper size");
       assertPdfCropBoxesMatchMediaBoxes(pdf,1,pageSize+" "+orientation+" invoice PDF");
       assertPdfPageTransformsAreIdentity(pdf,1,pageSize+" "+orientation+" invoice PDF");

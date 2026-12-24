@@ -290,7 +290,7 @@ test("text preflight subtracts the actual border inset from both text-box dimens
     id:"bordered-text",
     type:"text",
     text:"abcdefghij",
-    x:0,y:0,w:10.5,h:2,
+    x:0,y:0,w:10.5,h:3.4,
     fontSize:14,
     fontFamily:"Arial",
     padding:0
@@ -302,5 +302,19 @@ test("text preflight subtracts the actual border inset from both text-box dimens
   assert.equal(withBorder.length,1,
     "the configured 6 px border on each side reduces the text width enough to wrap the text");
   assert.deepEqual(withBorder[0].axes,["height"]);
+  assert.match(withBorder[0].detail,/estimated to need 2 lines/,
+    "the border's horizontal inset must make the same text wrap onto a second line");
   assert.equal(withBorder[0].measurementMethod,"browser-canvas");
+
+  const heightBlock={...block,id:"bordered-height",text:"A",w:50,h:2};
+  assert.deepEqual(
+    estimateInvoiceTextOverflow([heightBlock],{},{pageSize:"A4",measurementContext}),
+    [],
+    "without a border the one-line text fits the available height"
+  );
+  const [heightWarning]=estimateInvoiceTextOverflow(
+    [{...heightBlock,borderWidth:6}],{},{pageSize:"A4",measurementContext}
+  );
+  assert.ok(heightWarning,"the border's vertical inset must also be included");
+  assert.deepEqual(heightWarning.axes,["height"]);
 });

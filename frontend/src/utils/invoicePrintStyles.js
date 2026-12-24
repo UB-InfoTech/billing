@@ -102,39 +102,85 @@ function arePageMarginsZero(declarations) {
   return sides.every(value => value !== null && isZeroCssLength(value));
 }
 
-function getPageMarginDeclarations(ruleBody) {
-  const allowed = new Set(["margin", "margin-top", "margin-right", "margin-bottom", "margin-left"]);
+const PAGE_MARGIN_PROPERTIES = new Set([
+  "margin", "margin-top", "margin-right", "margin-bottom", "margin-left"
+]);
+
+function getPageDeclarationRecords(ruleBody) {
   return String(ruleBody || "").split(";").flatMap(entry => {
     const separator = entry.indexOf(":");
     if (separator < 1) return [];
     const property = entry.slice(0, separator).trim().toLowerCase();
-    if (!allowed.has(property)) return [];
-    const value = entry.slice(separator + 1).replace(/\s*!important\s*$/i, "").trim();
-    return value ? [{ property, value }] : [];
+    if (!property) return [];
+    const rawValue = entry.slice(separator + 1).trim();
+    const important = /\s*!important\s*$/i.test(rawValue);
+    const value = rawValue.replace(/\s*!important\s*$/i, "").trim();
+    return value ? [{ property, value, important }] : [];
   });
+}
+
+// @page declarations follow the CSS cascade too. Keep !important priority
+// while folding repeated rules with the same selector, rather than allowing
+// a later normal declaration to replace an earlier important one.
+function collectEffectivePageRuleDeclarations(cssText) {
+  const pageRulesByPrelude = new Map();
+  collectCssAtRules(cssText, /@page\b[^{}]*\{/gi).forEach(rule => {
+    const prelude = String(rule.prelude || "").replace(/^@page\b/i, "").trim();
+    const current = pageRulesByPrelude.get(prelude) || {
+      prelude,
+      declarations: {},
+      declarationPriorities: {},
+      marginDeclarations: []
+    };
+    getPageDeclarationRecords(rule.body).forEach(declaration => {
+      const hasExisting = Object.prototype.hasOwnProperty.call(
+        current.declarations, declaration.property
+      );
+      const existingImportant = current.declarationPriorities[declaration.property] === true;
+      if (!hasExisting || declaration.important || !existingImportant) {
+        current.declarations[declaration.property] = declaration.value;
+        current.declarationPriorities[declaration.property] = declaration.important;
+      }
+      if (PAGE_MARGIN_PROPERTIES.has(declaration.property)) {
+        current.marginDeclarations.push(declaration);
+      }
+    });
+    pageRulesByPrelude.set(prelude, current);
+  });
+  return Array.from(pageRulesByPrelude.values());
 }
 
 function arePageRuleMarginsZero(entries, requireAllSides) {
   const sides = { top: null, right: null, bottom: null, left: null };
+  const apply = (side, value, important) => {
+    const current = sides[side];
+    if (!current || important || current.important !== true) {
+      sides[side] = { value, important: important === true };
+    }
+  };
+
   for (const entry of Array.isArray(entries) ? entries : []) {
     const value = String(entry?.value || "").trim();
+    const important = entry?.important === true;
     if (entry?.property === "margin") {
       const values = value.split(/\s+/u);
       if (values.length < 1 || values.length > 4) return false;
       const [top, right = top, bottom = top, left = right] = values;
-      sides.top = top;
-      sides.right = right;
-      sides.bottom = bottom;
-      sides.left = left;
-    } else if (entry?.property === "margin-top") sides.top = value;
-    else if (entry?.property === "margin-right") sides.right = value;
-    else if (entry?.property === "margin-bottom") sides.bottom = value;
-    else if (entry?.property === "margin-left") sides.left = value;
+      apply("top", top, important);
+      apply("right", right, important);
+      apply("bottom", bottom, important);
+      apply("left", left, important);
+    } else if (entry?.property === "margin-top") apply("top", value, important);
+    else if (entry?.property === "margin-right") apply("right", value, important);
+    else if (entry?.property === "margin-bottom") apply("bottom", value, important);
+    else if (entry?.property === "margin-left") apply("left", value, important);
   }
+
   const values = Object.values(sides);
   if (requireAllSides && values.some(value => value === null)) return false;
   const declaredValues = values.filter(value => value !== null);
-  return declaredValues.length > 0 && declaredValues.every(isZeroCssLength);
+  return declaredValues.length > 0 &&
+    declaredValues.every(entry => isZeroCssLength(entry.value));
 }
 
 function isSupportedPageMarginPrelude(prelude) {
@@ -162,14 +208,7 @@ export function buildSafeInvoicePageMarginFixPlan(measurements = {}, expectedPag
     const value = Number(actual);
     return Number.isFinite(value) && Math.abs(value - expected) <= Math.max(2, expected * 0.005);
   };
-  const pageRulesByPrelude = new Map();
-  collectCssAtRules(styles.cssText, /@page\b[^{}]*\{/gi).forEach(rule => {
-    const prelude = String(rule.prelude || "").replace(/^@page\b/i, "").trim();
-    const current = pageRulesByPrelude.get(prelude) || { prelude, declarations: {} };
-    Object.assign(current.declarations, parseDeclarations(rule.body));
-    pageRulesByPrelude.set(prelude, current);
-  });
-  const pageRules = Array.from(pageRulesByPrelude.values());
+  const pageRules = collectEffectivePageRuleDeclarations(styles.cssText);
   if (!pageRules.length || !pageRules.some(rule => !rule.prelude)) {
     return { safe: false, reason: "global-page-rule-missing" };
   }
@@ -236,7 +275,7 @@ export function applySafeInvoicePageMarginFix(documentRef, measurements = {}, ex
     style.setAttribute("data-invoice-safe-page-margin-fix", "true");
     documentRef.head.appendChild(style);
   }
-  const zeroMargins = "margin:0;margin-top:0;margin-right:0;margin-bottom:0;margin-left:0;";
+  const zeroMargins = "margin:0!important;margin-top:0!important;margin-right:0!important;margin-bottom:0!important;margin-left:0!important;";
   style.textContent = plan.pageRulePreludes.map(prelude =>
     "@page" + (prelude ? " " + prelude : "") + "{" + zeroMargins + "}"
   ).join("\n");
@@ -480,23 +519,9 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
       "The actual invoice preview has no readable @page rule. The browser may use a different paper size, orientation or page margin when printing."
     );
   } else {
-    const pageRulesByPrelude = new Map();
-    pageRuleRecords.forEach(rule => {
-      const prelude = String(rule.prelude || "").replace(/^@page\b/i, "").trim();
-      const current = pageRulesByPrelude.get(prelude) || {
-        prelude,
-        declarations: {},
-        marginDeclarations: []
-      };
-      const declarations = parseDeclarations(rule.body);
-      Object.assign(current.declarations, declarations);
-      current.marginDeclarations.push(...getPageMarginDeclarations(rule.body));
-      pageRulesByPrelude.set(prelude, current);
-    });
-    // Repeated @page rules with the same selector participate in one cascade.
-    // The last declaration for a descriptor wins; earlier values are not
-    // treated as active print settings after a later matching override.
-    const pageDeclarations = Array.from(pageRulesByPrelude.values());
+    // Repeated @page rules with the same selector participate in one CSS
+    // cascade, including !important priority for page descriptors and margins.
+    const pageDeclarations = collectEffectivePageRuleDeclarations(cssText);
     const globalPageDeclarations = pageDeclarations.filter(rule => !rule.prelude);
     const conditionalPageDeclarations = pageDeclarations.filter(rule => Boolean(rule.prelude));
     const hasPageMarginDeclarations = rule => rule.marginDeclarations.length > 0;

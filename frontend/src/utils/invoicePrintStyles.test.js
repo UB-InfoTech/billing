@@ -479,6 +479,22 @@ test("layered @page rules block unsafe one-click browser-margin correction", () 
   );
   assert.equal(importedPlan.safe, false);
   assert.equal(importedPlan.reason, "layered-page-rules-not-supported");
+
+  const anonymousLayerImportCss =
+    "@import url('print-settings.css') layer;\n" + safePageMarginCss;
+  const anonymousImportWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: anonymousLayerImportCss },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.ok(anonymousImportWarnings.some(issue =>
+    issue.id === "invoice-print-layered-page-rules-unsupported"
+  ), "an anonymous layered import must also be treated as uninspectable page CSS");
+  const anonymousImportPlan = buildSafeInvoicePageMarginFixPlan(
+    makeSafePageMarginMeasurements(anonymousLayerImportCss),
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.equal(anonymousImportPlan.safe, false);
+  assert.equal(anonymousImportPlan.reason, "layered-page-rules-not-supported");
 });
 
 test("safe browser-margin correction requires measured paper and print-sheet agreement", () => {

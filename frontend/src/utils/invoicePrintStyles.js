@@ -123,8 +123,9 @@ function getPageDeclarationRecords(ruleBody) {
 // while folding repeated rules with the same selector, rather than allowing
 // a later normal declaration to replace an earlier important one.
 function collectEffectivePageRuleDeclarations(cssText) {
+  const normalizedCssText = stripCssComments(cssText);
   const pageRulesByPrelude = new Map();
-  collectCssAtRules(cssText, /@page\b[^{}]*\{/gi).forEach(rule => {
+  collectCssAtRules(normalizedCssText, /@page\b[^{}]*\{/gi).forEach(rule => {
     const prelude = String(rule.prelude || "").replace(/^@page\b/i, "").trim();
     const current = pageRulesByPrelude.get(prelude) || {
       prelude,

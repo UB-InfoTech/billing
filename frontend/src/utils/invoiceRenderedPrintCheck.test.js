@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument,measureRenderedTextBoundsFromRects,measureRenderedInvoiceTableCellText,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns,measureRenderedTextContent} from "./invoiceRenderedPrintCheck.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument,measureRenderedTextBoundsFromRects,measureRenderedInvoiceTableCellText,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns,measureRenderedTextContent,countRenderedTextLinesFromRects} from "./invoiceRenderedPrintCheck.js";
 import {measureInvoicePrintSheetGeometry} from "./invoicePrintStyles.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
@@ -15,6 +15,21 @@ const page=(pageNumber,itemNumbers,metadata={})=>({
 
 const audit=pages=>analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
 const warning=(result,id)=>result.warnings.find(item=>item.id===id);
+
+test("Range fragments from mixed script fonts are grouped by visual line centre",()=>{
+  // Gujarati glyph boxes and Latin glyph boxes can start at different vertical
+  // coordinates while sharing a baseline. They must still count as one line.
+  const fragments=[
+    {top:100,height:10},
+    {top:98,height:14},
+    {top:99,height:12},
+    {top:114,height:10},
+    {top:112,height:14},
+    {top:128,height:10}
+  ];
+  assert.equal(countRenderedTextLinesFromRects(fragments),3);
+  assert.equal(countRenderedTextLinesFromRects([]),0);
+});
 
 
 

@@ -375,6 +375,26 @@ test("badge-numbered continuation pages still require a visible continued item h
   assert.equal(correctlyLabelled.pageLayouts[1].continuationCaptionCorrect,true);
 });
 
+test("continuation headings are audited even when page numbers cannot be measured",()=>{
+  const result=audit([
+    page(1,[1]),
+    page(2,[2],{
+      isContinuation:true,
+      continuationCaption:{
+        measured:true,exists:true,visible:true,
+        text:"ITEM DETAILS",containsContinuation:false
+      }
+    })
+  ]);
+  const issue=warning(result,"continuation-caption-missing-2");
+  assert.ok(issue,
+    "the continuation caption is measurable and should be checked independently of page-number support");
+  assert.equal(result.pageLayouts[1].continuationCaptionChecked,true);
+  assert.equal(result.pageLayouts[1].continuationCaptionCorrect,false);
+  assert.equal(warning(result,"page-number-label-mismatch-2"),undefined,
+    "unavailable page-number measurements should not create a false missing-label warning");
+});
+
 test("item rows without an explicit page keep-together rule are warned before printing",()=>{
  const result=audit([page(1,[1],{width:794,height:1123})]);
  const issue=warning(result,"item-row-break-1-items-1-1");

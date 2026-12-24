@@ -2511,32 +2511,38 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   // A valid layout plan is not enough: verify the page counter and
   // continuation label that customers will actually see on the printed sheet.
   const hasPageIndicatorMeasurements=pages.some(page=>page?.pageNumberLabel?.measured===true);
-  if(pages.length>1&&hasPageIndicatorMeasurements){
+  if(pages.length>1){
     pages.forEach((page,index)=>{
       const pageNumber=Number(page?.pageNumber)||index+1;
       const label=page?.pageNumberLabel||{};
-      const hasCorrectVisibleLabel=label.visible===true&&
-        Number(label.pageNumber)===pageNumber&&
-        Number(label.totalPages)===pages.length;
-      if(!hasCorrectVisibleLabel){
-        const expectedLabel="Page "+pageNumber+" of "+pages.length;
-        const measuredLabel=String(label.text||"").trim();
-        addWarning(warnings,{
-          id:"page-number-label-mismatch-"+pageNumber,
-          severity:"warning",
-          title:"A printed page number is missing or incorrect",
-          detail:label.visible
-            ?"Page "+pageNumber+" shows “"+(measuredLabel||"an unreadable page label")+"”, but it should show “"+expectedLabel+"”. Check the page heading or page-number element before printing."
-            :"Page "+pageNumber+" does not show a visible “"+expectedLabel+"” label. Add a page number or make the page counter visible before printing.",
-          pageNumber,
-          expectedPageNumber:pageNumber,
-          expectedTotalPages:pages.length,
-          measuredPageNumber:Number.isFinite(Number(label.pageNumber))?Number(label.pageNumber):null,
-          measuredTotalPages:Number.isFinite(Number(label.totalPages))?Number(label.totalPages):null,
-          measuredLabel:measuredLabel||null
-        });
+      // Page-number diagnostics require at least one browser measurement so an
+      // unavailable measurement source is not treated as a missing badge.
+      if(hasPageIndicatorMeasurements){
+        const hasCorrectVisibleLabel=label.visible===true&&
+          Number(label.pageNumber)===pageNumber&&
+          Number(label.totalPages)===pages.length;
+        if(!hasCorrectVisibleLabel){
+          const expectedLabel="Page "+pageNumber+" of "+pages.length;
+          const measuredLabel=String(label.text||"").trim();
+          addWarning(warnings,{
+            id:"page-number-label-mismatch-"+pageNumber,
+            severity:"warning",
+            title:"A printed page number is missing or incorrect",
+            detail:label.visible
+              ?"Page "+pageNumber+" shows “"+(measuredLabel||"an unreadable page label")+"”, but it should show “"+expectedLabel+"”. Check the page heading or page-number element before printing."
+              :"Page "+pageNumber+" does not show a visible “"+expectedLabel+"” label. Add a page number or make the page counter visible before printing.",
+            pageNumber,
+            expectedPageNumber:pageNumber,
+            expectedTotalPages:pages.length,
+            measuredPageNumber:Number.isFinite(Number(label.pageNumber))?Number(label.pageNumber):null,
+            measuredTotalPages:Number.isFinite(Number(label.totalPages))?Number(label.totalPages):null,
+            measuredLabel:measuredLabel||null
+          });
+        }
       }
 
+      // Continuation headings are measured independently from page numbers.
+      // A missing/unavailable counter must not disable this separate audit.
       const caption=page?.continuationCaption||{};
       if(page?.isContinuation===true&&caption.measured===true&&
         (caption.visible!==true||caption.containsContinuation!==true)){

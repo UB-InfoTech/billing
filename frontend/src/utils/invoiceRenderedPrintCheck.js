@@ -2958,7 +2958,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     const hasVisibleBackgroundFrames=hasDeclaration(page.visibleBackgroundFrameCount)
       ?Number(page.visibleBackgroundFrameCount)>0
       :Number(page.backgroundFrameCount)>0;
-    if(pages.length>1&&page.visibilityMeasured===true&&Number(page.visibleBlockCount)===0&&
+    if(page.visibilityMeasured===true&&Number(page.visibleBlockCount)===0&&
       !hasVisibleBackgroundImages&&!hasVisibleBackgroundFrames){
       addWarning(warnings,{
         id:"unexpected-blank-page-"+pageNumber,

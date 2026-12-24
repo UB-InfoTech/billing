@@ -1348,6 +1348,35 @@ test("a measured empty sheet in a multipage invoice is reported as an unexpected
   assert.equal(result.hasErrors,true);
 });
 
+test("a measured empty single-page invoice is reported before printing",()=>{
+  const empty=audit([
+    page(1,[],{
+      visibilityMeasured:true,
+      visibleBlockCount:0,
+      visibleBackgroundImageCount:0,
+      visibleBackgroundFrameCount:0,
+      backgroundImages:[],
+      backgroundFrames:[],
+      backgroundFrameCount:0
+    })
+  ]);
+  assert.ok(warning(empty,"unexpected-blank-page-1"));
+  assert.equal(empty.hasErrors,true);
+
+  const populated=audit([
+    page(1,[1],{
+      visibilityMeasured:true,
+      visibleBlockCount:1,
+      visibleBackgroundImageCount:0,
+      visibleBackgroundFrameCount:0,
+      backgroundImages:[],
+      backgroundFrames:[],
+      backgroundFrameCount:0
+    })
+  ]);
+  assert.equal(warning(populated,"unexpected-blank-page-1"),undefined);
+});
+
 test("a hidden or failed background asset cannot make an otherwise empty page count as populated",()=>{
   const result=audit([
     page(1,[1],{visibilityMeasured:true,visibleBlockCount:1,visibleBackgroundImageCount:0,visibleBackgroundFrameCount:0}),

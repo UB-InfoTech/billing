@@ -135,6 +135,10 @@ function hasLayeredInvoicePageRules(cssText) {
   return explicitLayerPageRules || layeredPageImport;
 }
 
+function hasUninspectableInvoiceStyleImports(cssText) {
+  return /@import\b/iu.test(stripCssComments(cssText));
+}
+
 function collectEffectivePageRuleDeclarations(cssText) {
   const normalizedCssText = stripCssComments(cssText);
   const pageRulesByPrelude = new Map();
@@ -224,6 +228,9 @@ export function buildSafeInvoicePageMarginFixPlan(measurements = {}, expectedPag
   };
   if (hasLayeredInvoicePageRules(styles.cssText)) {
     return { safe: false, reason: "layered-page-rules-not-supported" };
+  }
+  if (hasUninspectableInvoiceStyleImports(styles.cssText)) {
+    return { safe: false, reason: "imported-page-rules-not-inspectable" };
   }
   const pageRules = collectEffectivePageRuleDeclarations(styles.cssText);
   if (!pageRules.length || !pageRules.some(rule => !rule.prelude)) {
@@ -509,6 +516,12 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
       "invoice-print-layered-page-rules-unsupported",
       "Layered print-page settings cannot be checked safely",
       "This design places @page settings inside a CSS cascade layer or a layered import. Their priority can differ from the preview-only margin correction. Move the @page rules into an unlayered stylesheet, then reopen the actual print preview."
+    );
+  } else if (hasUninspectableInvoiceStyleImports(cssText)) {
+    add(
+      "invoice-print-imported-stylesheet-uninspectable",
+      "Imported print settings cannot be checked safely",
+      "This design imports another stylesheet. It may contain page-size or browser-margin rules that are not visible in the current preview audit. Inline the imported styles or remove the import, then reopen the actual print preview before applying automatic print corrections."
     );
   }
   const pageRuleRecords = collectCssAtRules(cssText, /@page\b[^{}]*\{/gi);

@@ -158,6 +158,89 @@ function readFirstMediaBox(pdfBuffer){
   return readAllMediaBoxes(pdfBuffer)[0]||null;
 }
 
+function multiplyPdfTextMatrices(left,right){
+  return [
+    left[0]*right[0]+left[2]*right[1],
+    left[1]*right[0]+left[3]*right[1],
+    left[0]*right[2]+left[2]*right[3],
+    left[1]*right[2]+left[3]*right[3],
+    left[0]*right[4]+left[2]*right[5]+left[4],
+    left[1]*right[4]+left[3]*right[5]+left[5]
+  ];
+}
+
+function getPdfTextItemPageBounds(item,viewport){
+  const text=String(item?.str||"");
+  const itemTransform=Array.from(item?.transform||[]).map(Number);
+  const scale=Number(viewport?.scale);
+  const width=Number(item?.width);
+  const height=Number(item?.height);
+  if(!text.trim()||itemTransform.length!==6||
+    itemTransform.some(value=>!Number.isFinite(value))||
+    !Number.isFinite(scale)||scale<=0||
+    !Number.isFinite(width)||!Number.isFinite(height))return null;
+
+  const pageTransform=Array.from(viewport?.transform||[]).map(Number);
+  if(pageTransform.length!==6||pageTransform.some(value=>!Number.isFinite(value)))return null;
+  const transform=multiplyPdfTextMatrices(pageTransform,itemTransform);
+  const horizontalLength=Math.hypot(transform[0],transform[1]);
+  const verticalLength=Math.hypot(transform[2],transform[3]);
+  const horizontalDirection=horizontalLength>0.001
+    ?[transform[0]/horizontalLength,transform[1]/horizontalLength]
+    :[1,0];
+  const verticalDirection=verticalLength>0.001
+    ?[transform[2]/verticalLength,transform[3]/verticalLength]
+    :[0,-1];
+  const textWidth=Math.abs(width)*scale;
+  const textHeight=Math.max(verticalLength,Math.abs(height)*scale);
+  if(![textWidth,textHeight,transform[4],transform[5]].every(Number.isFinite))return null;
+
+  const start={x:transform[4],y:transform[5]};
+  const endX={
+    x:start.x+horizontalDirection[0]*textWidth,
+    y:start.y+horizontalDirection[1]*textWidth
+  };
+  const endY={
+    x:start.x+verticalDirection[0]*textHeight,
+    y:start.y+verticalDirection[1]*textHeight
+  };
+  const far={
+    x:endX.x+verticalDirection[0]*textHeight,
+    y:endX.y+verticalDirection[1]*textHeight
+  };
+  const points=[start,endX,endY,far];
+  return {
+    left:Math.min(...points.map(point=>point.x)),
+    top:Math.min(...points.map(point=>point.y)),
+    right:Math.max(...points.map(point=>point.x)),
+    bottom:Math.max(...points.map(point=>point.y)),
+    text:text.slice(0,80),
+    fontHeightPx:textHeight
+  };
+}
+
+function assertPdfTextContentFitsPage(textContent,viewport,pageNumber,label="Invoice PDF"){
+  const pageWidth=Number(viewport?.width);
+  const pageHeight=Number(viewport?.height);
+  assert.ok(Number.isFinite(pageWidth)&&pageWidth>0&&Number.isFinite(pageHeight)&&pageHeight>0,
+    label+" page "+pageNumber+" must expose measurable PDF viewport dimensions");
+  const scale=Number(viewport.scale)||1;
+  const measured=[];
+  (Array.isArray(textContent?.items)?textContent.items:[]).forEach((item,index)=>{
+    const bounds=getPdfTextItemPageBounds(item,viewport);
+    if(bounds)measured.push({index,...bounds});
+  });
+  const outside=measured.filter(bounds=>{
+    const tolerance=Math.max(2*scale,Math.min(4*scale,bounds.fontHeightPx*0.18));
+    return bounds.left < -tolerance||bounds.top < -tolerance||
+      bounds.right > pageWidth+tolerance||bounds.bottom > pageHeight+tolerance;
+  });
+  assert.deepEqual(outside,[],
+    label+" page "+pageNumber+" contains extracted text beyond its physical page bounds: "+
+      JSON.stringify({pageWidth,pageHeight,outside:outside.slice(0,8)}));
+  return {pageNumber,measuredTextItemCount:measured.length,outsidePageTextItemCount:outside.length};
+}
+
 function assertPdfCropBoxesMatchMediaBoxes(pdfBuffer,pageCount,label="Invoice PDF"){
   const expectedPages=Math.max(0,Math.floor(Number(pageCount)||0));
   const mediaBoxes=readAllMediaBoxes(pdfBuffer);
@@ -350,6 +433,40 @@ test("PDF page rotation and user-unit scaling cannot alter invoice paper geometr
     ()=>assertPdfPageTransformsAreIdentity(indirectRotation,1,"Indirect transform"),
     /indirect \/Rotate value that cannot be verified safely/
   );
+});
+
+test("PDF text geometry detects content outside the physical page",()=>{
+  const viewport={
+    width:100,height:100,scale:1,
+    transform:[1,0,0,-1,0,100]
+  };
+  const inside={
+    str:"Visible invoice text",width:40,height:10,
+    transform:[10,0,0,10,10,20]
+  };
+  assert.deepEqual(assertPdfTextContentFitsPage({items:[inside]},viewport,1,"Inside fixture"),{
+    pageNumber:1,measuredTextItemCount:1,outsidePageTextItemCount:0
+  });
+
+  const rotated={
+    str:"Rotated label",width:20,height:10,
+    transform:[0,10,-10,0,30,30]
+  };
+  assert.deepEqual(assertPdfTextContentFitsPage({items:[rotated]},viewport,2,"Rotated fixture"),{
+    pageNumber:2,measuredTextItemCount:1,outsidePageTextItemCount:0
+  });
+
+  const clipped={
+    str:"Clipped invoice amount",width:20,height:10,
+    transform:[10,0,0,10,90,20]
+  };
+  assert.throws(
+    ()=>assertPdfTextContentFitsPage({items:[clipped]},viewport,3,"Clipped fixture"),
+    /contains extracted text beyond its physical page bounds/
+  );
+  assert.deepEqual(assertPdfTextContentFitsPage({items:[{str:"   "}]},viewport,4,"Empty fixture"),{
+    pageNumber:4,measuredTextItemCount:0,outsidePageTextItemCount:0
+  });
 });
 
 function readPngPixel(pngBuffer,x,y){
@@ -1610,6 +1727,8 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
       for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
         const pdfPage=await pdfDocument.getPage(pageNumber);
         const textContent=await pdfPage.getTextContent();
+        assertPdfTextContentFitsPage(textContent,pdfPage.getViewport({scale:1}),pageNumber,
+          "Closing-only invoice PDF");
         pageText.push(textContent.items.map(item=>String(item.str||"")).join(" ")
           .replace(/\s+/gu," ").trim());
       }
@@ -3829,6 +3948,8 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
       const pdfPage=await pdfDocument.getPage(pageNumber);
       const content=await pdfPage.getTextContent();
+      assertPdfTextContentFitsPage(content,pdfPage.getViewport({scale:1}),pageNumber,
+        "Multilingual designed invoice PDF");
       extractedPages.push(content.items.map(item=>String(item.str||"")).join(" "));
     }
     const extractedText=extractedPages.join("\n").replace(/\s+/gu," ").trim();
@@ -4374,6 +4495,8 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
       const pdfPage=await pdfDocument.getPage(pageNumber);
       const text=await pdfPage.getTextContent();
+      assertPdfTextContentFitsPage(text,pdfPage.getViewport({scale:1}),pageNumber,
+        "Legacy multilingual invoice PDF");
       extractedPages.push(text.items.map(item=>String(item.str||"")).join(" "));
     }
     assert.ok(extractedPages.every(pageText=>pageText.trim().length>0),

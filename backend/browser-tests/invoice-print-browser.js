@@ -770,18 +770,49 @@ window.__invoiceBuilderPrintReadinessFixture={root};
   };
   const {html,pages}=await renderInvoice(template,makeItems(1,{multilingual:true}));
   assert.equal(pages.length,1,"the print-readiness fixture should use a single physical invoice page");
-  const pendingAssetUrl=baseUrl+"/invoice-readiness-pending.png";
   const pendingAssetPng=createSolidPng(640,480,237,244,249);
-  const delayedLazyImage='<img class="invoice-readiness-test-asset" loading="lazy" data-invoice-background-required="true" src="'+pendingAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
-  assert.ok(html.includes("</body>"),"the invoice renderer should return a complete document body");
-  const previewHtml=html.replace("</body>",delayedLazyImage+"</body>");
-  assert.notEqual(previewHtml,html,"the fixture must include a required lazy image that the readiness checker has to load");
+  let pendingAssetRequestStarted=false;
+  let pendingAssetRequestReleased=false;
+  let notifyPendingAssetRequestStarted=()=>{};
+  const pendingAssetRequestStartedPromise=new Promise(resolve=>{
+    notifyPendingAssetRequestStarted=resolve;
+  });
+  let imageServer=null;
 
   fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
   fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
   let vite=null;
   let browser=null;
   try{
+    imageServer=http.createServer((request,response)=>{
+      if(request.url!=="/invoice-readiness-pending.png"){
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      pendingAssetRequestStarted=true;
+      notifyPendingAssetRequestStarted();
+      setTimeout(()=>{
+        if(response.destroyed)return;
+        pendingAssetRequestReleased=true;
+        response.writeHead(200,{
+          "content-type":"image/png",
+          "cache-control":"no-store",
+          "content-length":String(pendingAssetPng.length)
+        });
+        response.end(pendingAssetPng);
+      },1800);
+    });
+    await new Promise((resolve,reject)=>{
+      imageServer.once("error",reject);
+      imageServer.listen(0,"127.0.0.1",resolve);
+    });
+    const pendingAssetUrl="http://127.0.0.1:"+imageServer.address().port+"/invoice-readiness-pending.png";
+    const delayedLazyImage='<img class="invoice-readiness-test-asset" loading="lazy" data-invoice-background-required="true" src="'+pendingAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
+    assert.ok(html.includes("</body>"),"the invoice renderer should return a complete document body");
+    const previewHtml=html.replace("</body>",delayedLazyImage+"</body>");
+    assert.notEqual(previewHtml,html,"the fixture must include a required lazy image that the readiness checker has to load");
+
     vite=spawn(process.execPath,[
       path.join(frontendDirectory,"node_modules","vite","bin","vite.js"),
       "--host","127.0.0.1","--port",String(port),"--strictPort"
@@ -794,18 +825,6 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     await waitForHttp(baseUrl,vite);
     const page=await browser.newPage({viewport:{width:1280,height:1600}});
     let samplePreviewRequests=0;
-    let pendingAssetRequestStarted=false;
-    let pendingAssetRequestReleased=false;
-    await page.route("**/invoice-readiness-pending.png",async route=>{
-      pendingAssetRequestStarted=true;
-      await new Promise(resolve=>setTimeout(resolve,1800));
-      pendingAssetRequestReleased=true;
-      await route.fulfill({
-        status:200,
-        contentType:"image/png",
-        body:pendingAssetPng
-      });
-    });
     await page.route("**/api/**",async route=>{
       const request=route.request();
       const pathname=new URL(request.url()).pathname;
@@ -851,6 +870,7 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     const printButton=dialog.locator("footer .btn-primary");
 
     await pendingImageRequest;
+    await pendingAssetRequestStartedPromise;
     assert.equal(pendingAssetRequestStarted,true,
       "the print readiness checker should start loading the required lazy image");
     assert.equal(pendingAssetRequestReleased,false,
@@ -892,6 +912,9 @@ window.__invoiceBuilderPrintReadinessFixture={root};
         const timeout=setTimeout(resolve,5000);
         vite.once("exit",()=>{clearTimeout(timeout);resolve();});
       });
+    }
+    if(imageServer){
+      await new Promise(resolve=>imageServer.close(()=>resolve()));
     }
     fs.rmSync(fixtureJsPath,{force:true});
     fs.rmSync(fixtureHtmlPath,{force:true});

@@ -462,7 +462,6 @@ test("layered @page rules block unsafe one-click browser-margin correction", () 
   assert.equal(unrelatedWarnings.some(issue =>
     issue.id === "invoice-print-layered-page-rules-unsupported"
   ), false, "unrelated layered styles must not block the page-margin audit");
-}
 
   const layeredImportCss = "@import url('print-settings.css') layer(print-settings);\n" +
     safePageMarginCss;

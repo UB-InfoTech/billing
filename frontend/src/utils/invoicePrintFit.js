@@ -66,10 +66,12 @@ export function segmentInvoiceTextGraphemes(value,segmenter=graphemeSegmenter){
   :splitGraphemesFallback(text);
 }
 
+const CJK_LINE_BREAK_SCRIPT=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const CJK_LINE_BREAK_GRAPHEME=/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{P}\p{M}\p{N}]+$/u;
 function canWrapLongWordAtGraphemeBoundaries(value){
  const graphemes=segmentInvoiceTextGraphemes(value);
- return graphemes.length>1&&graphemes.every(grapheme=>CJK_LINE_BREAK_GRAPHEME.test(grapheme));
+ return graphemes.length>1&&CJK_LINE_BREAK_SCRIPT.test(value)&&
+  graphemes.every(grapheme=>CJK_LINE_BREAK_GRAPHEME.test(grapheme));
 }
 function hasUnbrokenWordOverflow(value,maxUnits,letterSpacingUnits=0){
  return String(value??"").split(/\r?\n/u).some(paragraph=>
@@ -284,7 +286,7 @@ export function estimateInvoiceTextOverflow(blocks=[],values={},options={}){
   value=normalizeTextTransform(value,block.textTransform);
   const fontSize=Math.max(6,Math.min(48,Number(block.fontSize)||10));
   const current=measureTextFit(block,value,geometry,fontSize,measurementContext);
-  if(current.requiredLines<=current.availableLines+0.25)return;
+  if(!current.horizontalOverflow&&current.requiredLines<=current.availableLines+0.25)return;
   let suggestedFontSize=null;
   for(let candidate=Math.floor((fontSize-0.25)*4)/4;candidate>=6;candidate=Math.round((candidate-0.25)*100)/100){
    if(measureTextFit(block,value,geometry,candidate,measurementContext).fits){

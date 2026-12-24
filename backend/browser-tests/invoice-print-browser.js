@@ -762,6 +762,7 @@ window.__invoiceBuilderPrintReadinessFixture={root};
 `;
   const fixtureHtml='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice print readiness regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
   const template=makeTemplate("A4","portrait");
+  template.blocks=template.blocks.map(block=>block.id==="totals"?{...block,y:70,h:28}:block);
   template.background={
     type:"image",
     url:"data:image/png;base64,"+createSolidPng(2100,2970,237,244,249).toString("base64"),

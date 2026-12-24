@@ -12,6 +12,7 @@ import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,buildInvoiceBlankTableColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry,getInvoicePrintableAreaInset,isInvoiceBlockWithinPrintableArea} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
+import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix} from "../utils/invoicePrintStyles.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck,buildInvoicePreviewAssetWarnings} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
@@ -786,7 +787,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
             " did not finish decoding within "+assetReadiness.timeoutMs+" ms. Printing is paused until invoice images finish decoding. Wait and recheck the actual print preview."
         });
       }
-      setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error"),measurementPages:measurements.pages,printSheetGeometry:measurements.printSheetGeometry});
+      setPrintPreviewAudit({...audit,warnings,hasErrors:warnings.some(issue=>issue.severity==="error"),measurementPages:measurements.pages,printSheetGeometry:measurements.printSheetGeometry,printStyles:measurements.printStyles});
       setPrintPreviewReady(true);
     }catch{
       if(!isCurrentCheck())return;
@@ -858,7 +859,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         ...audit,
         warnings,
         hasErrors:warnings.some(issue=>issue.severity==="error"),
-        measurementPages:measurements.pages
+        measurementPages:measurements.pages,
+        printSheetGeometry:measurements.printSheetGeometry,
+        printStyles:measurements.printStyles
       };
     };
 
@@ -4457,6 +4460,14 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                           },{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation})
                           :null;
                         const canFixPrintGeometry=Boolean(printGeometryFixPlan?.safe);
+                        const pageMarginFixPlan=issue.id==="invoice-print-page-margin-mismatch"
+                          ?buildSafeInvoicePageMarginFixPlan({
+                            pages:printPreviewAudit.measurementPages,
+                            printSheetGeometry:printPreviewAudit.printSheetGeometry,
+                            printStyles:printPreviewAudit.printStyles
+                          },{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation})
+                          :null;
+                        const canFixPageMargins=Boolean(pageMarginFixPlan?.safe);
                         const textBoxExpansionPlan=issue.id?.startsWith("rendered-text-overflow-")&&
                           ["field","text"].includes(issue.blockType)
                           ?buildSafeInvoiceTextBoxExpansionPlan(
@@ -4507,6 +4518,22 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                               setPrintPreviewReady(false);
                               void handleActualPreviewLoad({currentTarget:frame});
                             }} disabled={!printPreviewReady}><i className="bi bi-rulers me-1"/>Match print size to preview</button>}
+                            {canFixPageMargins&&<button type="button" className="btn btn-outline-primary" onClick={()=>{
+                              const frame=printPreviewFrameRef.current;
+                              const previewDocument=frame?.contentDocument;
+                              const measurements=measureRenderedInvoiceDocument(previewDocument);
+                              const result=applySafeInvoicePageMarginFix(previewDocument,measurements,{
+                                pageSize:activeTemplate.pageSize,
+                                orientation:activeTemplate.orientation
+                              });
+                              if(!result.applied){
+                                setPrintPreviewError("Browser margins could not be corrected safely. The page size or print layout changed after it was checked.");
+                                return;
+                              }
+                              setPrintPreviewError("");
+                              setPrintPreviewReady(false);
+                              void handleActualPreviewLoad({currentTarget:frame});
+                            }} disabled={!printPreviewReady}><i className="bi bi-rulers me-1"/>Set browser margins to zero</button>}
                             {canRecheckFonts&&<button type="button" className="btn btn-outline-primary" onClick={recheckActualPrintPreview} disabled={!printPreviewReady}><i className="bi bi-arrow-repeat me-1"/>Wait and recheck</button>}
                           </div>
                         </li>;

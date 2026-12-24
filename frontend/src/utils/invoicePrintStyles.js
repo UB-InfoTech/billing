@@ -140,7 +140,7 @@ function arePageRuleMarginsZero(entries, requireAllSides) {
 function isSupportedPageMarginPrelude(prelude) {
   const normalized = String(prelude || "").replace(/\s+/gu, "").toLowerCase();
   if (!normalized) return true;
-  return /^:(?:(?:first|left|right|blank))(?:\:(?:first|left|right|blank))*$/u.test(normalized);
+  return /^:(?:(?:first|left|right|blank))(?::(?:first|left|right|blank))*$/u.test(normalized);
 }
 
 export function buildSafeInvoicePageMarginFixPlan(measurements = {}, expectedPage = {}) {

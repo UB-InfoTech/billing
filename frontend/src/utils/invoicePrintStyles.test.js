@@ -428,6 +428,42 @@ const safePageMarginCss =
   "  .design-sheet.is-last-page { break-after: auto; }\n" +
   "}";
 
+test("layered @page rules block unsafe one-click browser-margin correction", () => {
+  const layeredCss = safePageMarginCss.replace(
+    "@page { size: A4 portrait; margin: 5mm; }",
+    "@layer print-settings { @page { size: A4 portrait; margin: 5mm !important; } }"
+  );
+  const warnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: layeredCss },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  const unsupported = warnings.find(issue =>
+    issue.id === "invoice-print-layered-page-rules-unsupported"
+  );
+  assert.ok(unsupported);
+  assert.equal(unsupported.severity, "error");
+
+  const layeredMeasurements = makeSafePageMarginMeasurements(layeredCss);
+  const plan = buildSafeInvoicePageMarginFixPlan(layeredMeasurements, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(plan.safe, false);
+  assert.equal(plan.reason, "layered-page-rules-not-supported");
+
+  const unrelatedLayerCss = safePageMarginCss.replace(
+    "@media print",
+    "@layer theme { .invoice-title { color: #123456; } }\n@media print"
+  );
+  const unrelatedWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: unrelatedLayerCss },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.equal(unrelatedWarnings.some(issue =>
+    issue.id === "invoice-print-layered-page-rules-unsupported"
+  ), false, "unrelated layered styles must not block the page-margin audit");
+});
+
 test("safe browser-margin correction requires measured paper and print-sheet agreement", () => {
   const measurements = makeSafePageMarginMeasurements(safePageMarginCss);
   const plan = buildSafeInvoicePageMarginFixPlan(measurements, {

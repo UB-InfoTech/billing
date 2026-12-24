@@ -1560,7 +1560,7 @@ test("Chromium PDF pagination preserves item sequence, continuation headings and
   try{
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
     const template=makeTemplate("A4","portrait");
-    const items=makeItems(36,{longDescriptions:true});
+    const items=makeItems(36,{longDescriptions:true,multilingual:true});
     const {html,pages}=await renderInvoice(template,items);
     assert.ok(pages.length>1,"the pagination fixture should exercise multiple invoice pages");
 
@@ -1659,6 +1659,15 @@ test("Chromium PDF pagination preserves item sequence, continuation headings and
         extractedPageText.push(pageText);
         assert.ok(pageText.trim().length>0,
           "physical PDF page "+pageNumber+" must contain invoice text");
+        const pageCharacters=Array.from(pageText);
+        assert.ok(pageCharacters.some(character=>{
+          const codePoint=character.codePointAt(0);
+          return codePoint>=0x0A80&&codePoint<=0x0AFF;
+        }),"the exported PDF page "+pageNumber+" must retain Gujarati item text");
+        assert.ok(pageCharacters.some(character=>{
+          const codePoint=character.codePointAt(0);
+          return codePoint>=0x0900&&codePoint<=0x097F;
+        }),"the exported PDF page "+pageNumber+" must retain Devanagari item text");
         const printedItemNumbers=Array.from(
           pageText.matchAll(/#\s*(\d+)/gu),
           match=>Number(match[1])

@@ -883,7 +883,38 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     await page.waitForFunction(()=>{
       const button=document.querySelector(".invoice-builder-print-preview-dialog footer .btn-primary");
       return Boolean(button&&!button.disabled);
-    },null,{timeout:20000});
+    },null,{timeout:8000}).catch(async waitError=>{
+      const diagnostics=await dialog.evaluate(element=>{
+        const frame=element.querySelector('iframe[title="Rendered invoice print preview"]');
+        const previewDocument=frame?.contentDocument;
+        const background=previewDocument?.querySelector(".design-background");
+        const pendingAsset=previewDocument?.querySelector(".invoice-readiness-test-asset");
+        const audit=element.querySelector(".invoice-builder-rendered-audit");
+        const printAction=element.querySelector("footer .btn-primary");
+        return {
+          printButtonText:printAction?.innerText||"",
+          printButtonDisabled:Boolean(printAction?.disabled),
+          auditStatus:audit?.querySelector(".invoice-builder-rendered-audit-status")?.innerText||"",
+          auditText:audit?.innerText||"",
+          findings:Array.from(element.querySelectorAll(".invoice-builder-rendered-finding-copy")).map(issue=>({
+            title:issue.querySelector("strong")?.innerText||"",
+            detail:issue.querySelector("p")?.innerText||""
+          })),
+          previewError:element.querySelector(".invoice-builder-print-preview-error")?.innerText||"",
+          background:{complete:Boolean(background?.complete),width:background?.naturalWidth||0,height:background?.naturalHeight||0},
+          pendingAsset:{complete:Boolean(pendingAsset?.complete),width:pendingAsset?.naturalWidth||0,height:pendingAsset?.naturalHeight||0,loading:pendingAsset?.loading||""},
+          fontStatus:previewDocument?.fonts?.status||"unavailable",
+          pageCount:previewDocument?.querySelectorAll(".design-sheet").length||0
+        };
+      });
+      throw new Error("Invoice preview did not unlock printing after the delayed image completed. "+JSON.stringify({
+        diagnostics,
+        pendingAssetRequestStarted,
+        pendingAssetRequestReleased,
+        samplePreviewRequests,
+        originalError:String(waitError?.message||waitError)
+      }));
+    });
     assert.equal(samplePreviewRequests,1,
       "opening the actual print preview should request the sample invoice exactly once");
     assert.equal(pendingAssetRequestReleased,true,

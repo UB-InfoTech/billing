@@ -197,7 +197,7 @@ test("unbroken words are not assumed to wrap at every grapheme in browser text-f
   assert.deepEqual(warning.axes,["width"]);
   assert.equal(warning.fixable,false,
     "the minimum font size must not be offered when the unbroken token still cannot fit");
-  assert.match(warning.detail,/wider than one line/i);
+  assert.match(warning.detail,/wider than the available line/i);
 });
 
 test("unbroken-word overflow remains detectable when browser canvas metrics are unavailable",()=>{

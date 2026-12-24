@@ -299,7 +299,7 @@ export function estimateInvoiceTextOverflow(blocks=[],values={},options={}){
     ?" Even at the 6 px minimum, a word or glyph remains wider than the available line. Widen the text box or shorten the unbroken text."
     :" Even at the 6 px minimum, the estimated text does not fit. Increase the box or shorten the content.";
   const detail=current.horizontalOverflow
-   ?label+" contains a word or glyph wider than one line at the selected font and may be clipped horizontally."+suggestion
+   ?label+" is estimated to need "+current.requiredLines+" lines, but a word or glyph is wider than the available line and may be clipped horizontally."+suggestion
    :label+" is estimated to need "+current.requiredLines+" lines; its box fits about "+current.availableLines.toFixed(1)+"."+suggestion;
   warnings.push({
    id:"text-overflow-"+(block.id||block.fieldKey||"block"),

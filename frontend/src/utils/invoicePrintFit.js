@@ -151,48 +151,58 @@ function estimateLineCountWithCanvas(value,maxWidth,context,letterSpacing=0){
    requiredLines+=1;
    continue;
   }
+  let lineText="";
   let lineWidth=0;
   let lineHasContent=false;
   for(const word of words){
    const wordWidth=measure(word);
    if(wordWidth===null)return null;
-   const gapWidth=lineHasContent?measure(" "):0;
-   if(gapWidth===null)return null;
-   if(wordWidth<=maxWidth+0.05){
-    if(lineHasContent&&lineWidth+gapWidth+wordWidth>maxWidth+0.05){
-     requiredLines+=1;
-     lineWidth=wordWidth;
-    }else{
-     lineWidth+=gapWidth+wordWidth;
-    }
+   const candidateText=lineHasContent?lineText+" "+word:word;
+   const candidateWidth=lineHasContent?measure(candidateText):wordWidth;
+   if(candidateWidth===null)return null;
+   if(candidateWidth<=maxWidth+0.05){
+    lineText=candidateText;
+    lineWidth=candidateWidth;
     lineHasContent=true;
     continue;
    }
    if(lineHasContent){
     requiredLines+=1;
+    lineText="";
     lineWidth=0;
     lineHasContent=false;
    }
+   if(wordWidth<=maxWidth+0.05){
+    lineText=word;
+    lineWidth=wordWidth;
+    lineHasContent=true;
+    continue;
+   }
    for(const grapheme of segmentInvoiceTextGraphemes(word)){
-    const graphemeWidth=measure(grapheme);
-    if(graphemeWidth===null)return null;
-    if(graphemeWidth>maxWidth+0.05){
+    const nextLineText=lineText+grapheme;
+    const nextLineWidth=measure(nextLineText);
+    if(nextLineWidth===null)return null;
+    if(nextLineWidth>maxWidth+0.05){
      if(lineHasContent){
       requiredLines+=1;
+      lineText="";
       lineWidth=0;
       lineHasContent=false;
      }
-     requiredLines+=1;
-     horizontalOverflow=true;
+     const graphemeWidth=measure(grapheme);
+     if(graphemeWidth===null)return null;
+     if(graphemeWidth>maxWidth+0.05){
+      requiredLines+=1;
+      horizontalOverflow=true;
+      continue;
+     }
+     lineText=grapheme;
+     lineWidth=graphemeWidth;
+     lineHasContent=true;
      continue;
     }
-    const spacing=lineHasContent?letterSpacing:0;
-    if(lineHasContent&&lineWidth+spacing+graphemeWidth>maxWidth+0.05){
-     requiredLines+=1;
-     lineWidth=0;
-     lineHasContent=false;
-    }
-    lineWidth=Math.max(0,lineWidth+(lineHasContent?letterSpacing:0)+graphemeWidth);
+    lineText=nextLineText;
+    lineWidth=nextLineWidth;
     lineHasContent=true;
    }
   }
@@ -200,7 +210,6 @@ function estimateLineCountWithCanvas(value,maxWidth,context,letterSpacing=0){
  }
  return {requiredLines:Math.max(1,requiredLines),horizontalOverflow};
 }
-
 function measureTextFit(block,value,geometry,fontSize,measurementContext){
  const widthPx=geometry.contentWidthMm*Math.max(0,Number(block.w)||0)/100*96/25.4-2*(Number(block.padding)||0);
  const heightPx=geometry.contentHeightMm*Math.max(0,Number(block.h)||0)/100*96/25.4-2*(Number(block.padding)||0);

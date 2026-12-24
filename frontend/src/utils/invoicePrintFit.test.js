@@ -250,3 +250,30 @@ test("CJK text retains natural grapheme line breaks in the browser text-fit esti
   assert.deepEqual(warnings,[],
     "CJK text should wrap at its natural grapheme line-break opportunities");
 });
+
+test("browser text-fit measures growing Gujarati shaped runs instead of summing isolated glyph widths",()=>{
+  const measuredRuns=[];
+  const measurementContext={
+    font:"10px sans-serif",
+    measureText(value){
+      measuredRuns.push(value);
+      const graphemeCount=segmentInvoiceTextGraphemes(value).length;
+      if(graphemeCount===1)return {width:6};
+      if(value==="કષ")return {width:9};
+      return {width:graphemeCount*6};
+    }
+  };
+  const warnings=estimateInvoiceTextOverflow([{
+    id:"shaped-gujarati-run",
+    type:"text",
+    text:"કષકષ",
+    x:0,y:0,w:1.3,h:100,
+    fontSize:10,
+    fontFamily:"Noto Sans Gujarati",
+    padding:0
+  }],{},{pageSize:"A4",measurementContext});
+  assert.deepEqual(warnings,[],
+    "the shaped pair fits the measured line and the remaining run can wrap onto another line");
+  assert.ok(measuredRuns.includes("કષ"),
+    "the browser must measure the growing shaped text run rather than add isolated grapheme widths");
+});

@@ -122,6 +122,19 @@ function getPageDeclarationRecords(ruleBody) {
 // @page declarations follow the CSS cascade too. Keep !important priority
 // while folding repeated rules with the same selector, rather than allowing
 // a later normal declaration to replace an earlier important one.
+function hasLayeredInvoicePageRules(cssText) {
+  const normalizedCssText = stripCssComments(cssText);
+  const explicitLayerPageRules = collectCssAtRules(
+    normalizedCssText, /@layer\b[^{}]*\{/gi
+  ).some(layerRule =>
+    collectCssAtRules(layerRule.body, /@page\b[^{}]*\{/gi).length > 0
+  );
+  // CSSImportRule text does not expose the imported stylesheet's nested rules
+  // in every browser. A layered import may carry @page rules we cannot inspect.
+  const layeredPageImport = /@import\b[^;]*\blayer(?:\s*\(|\s*;)/iu.test(normalizedCssText);
+  return explicitLayerPageRules || layeredPageImport;
+}
+
 function collectEffectivePageRuleDeclarations(cssText) {
   const normalizedCssText = stripCssComments(cssText);
   const pageRulesByPrelude = new Map();
@@ -209,6 +222,9 @@ export function buildSafeInvoicePageMarginFixPlan(measurements = {}, expectedPag
     const value = Number(actual);
     return Number.isFinite(value) && Math.abs(value - expected) <= Math.max(2, expected * 0.005);
   };
+  if (hasLayeredInvoicePageRules(styles.cssText)) {
+    return { safe: false, reason: "layered-page-rules-not-supported" };
+  }
   const pageRules = collectEffectivePageRuleDeclarations(styles.cssText);
   if (!pageRules.length || !pageRules.some(rule => !rule.prelude)) {
     return { safe: false, reason: "global-page-rule-missing" };
@@ -488,6 +504,13 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
   const add = (id, title, detail, severity = "error") => {
     warnings.push({ id, severity, title, detail });
   };
+  if (hasLayeredInvoicePageRules(cssText)) {
+    add(
+      "invoice-print-layered-page-rules-unsupported",
+      "Layered print-page settings cannot be checked safely",
+      "This design places @page settings inside a CSS cascade layer or a layered import. Their priority can differ from the preview-only margin correction. Move the @page rules into an unlayered stylesheet, then reopen the actual print preview."
+    );
+  }
   const pageRuleRecords = collectCssAtRules(cssText, /@page\b[^{}]*\{/gi);
   const pageRules = pageRuleRecords.map(rule => rule.body);
   const requestedPageSize = String(expectedPage.pageSize || "").trim();

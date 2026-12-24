@@ -102,6 +102,143 @@ function arePageMarginsZero(declarations) {
   return sides.every(value => value !== null && isZeroCssLength(value));
 }
 
+function getPageMarginDeclarations(ruleBody) {
+  const allowed = new Set(["margin", "margin-top", "margin-right", "margin-bottom", "margin-left"]);
+  return String(ruleBody || "").split(";").flatMap(entry => {
+    const separator = entry.indexOf(":");
+    if (separator < 1) return [];
+    const property = entry.slice(0, separator).trim().toLowerCase();
+    if (!allowed.has(property)) return [];
+    const value = entry.slice(separator + 1).replace(/\s*!important\s*$/i, "").trim();
+    return value ? [{ property, value }] : [];
+  });
+}
+
+function arePageMarginsZero(entries, requireAllSides) {
+  const sides = { top: null, right: null, bottom: null, left: null };
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const value = String(entry?.value || "").trim();
+    if (entry?.property === "margin") {
+      const values = value.split(/\s+/u);
+      if (values.length < 1 || values.length > 4) return false;
+      const [top, right = top, bottom = top, left = right] = values;
+      sides.top = top;
+      sides.right = right;
+      sides.bottom = bottom;
+      sides.left = left;
+    } else if (entry?.property === "margin-top") sides.top = value;
+    else if (entry?.property === "margin-right") sides.right = value;
+    else if (entry?.property === "margin-bottom") sides.bottom = value;
+    else if (entry?.property === "margin-left") sides.left = value;
+  }
+  const values = Object.values(sides);
+  if (requireAllSides && values.some(value => value === null)) return false;
+  const declaredValues = values.filter(value => value !== null);
+  return declaredValues.length > 0 && declaredValues.every(isZeroCssLength);
+}
+
+function isSupportedPageMarginPrelude(prelude) {
+  const normalized = String(prelude || "").replace(/\s+/gu, "").toLowerCase();
+  if (!normalized) return true;
+  return /^:(?:(?:first|left|right|blank))(?:\:(?:first|left|right|blank))*$/u.test(normalized);
+}
+
+export function buildSafeInvoicePageMarginFixPlan(measurements = {}, expectedPage = {}) {
+  const pages = Array.isArray(measurements.pages) ? measurements.pages : [];
+  const pageSize = String(expectedPage.pageSize || "").trim();
+  const orientation = String(expectedPage.orientation || "portrait").trim().toLowerCase();
+  const paper = PAGE_DIMENSIONS_MM[pageSize];
+  const styles = measurements.printStyles;
+  const geometry = measurements.printSheetGeometry;
+  if (!pages.length || !paper || !["portrait", "landscape"].includes(orientation) ||
+    !styles?.available || Number(styles.unreadableStyleSheetCount) > 0 ||
+    !geometry?.hasPrintRules || !geometry?.base) {
+    return { safe: false, reason: "missing-or-unreadable-measurements" };
+  }
+
+  const expectedWidthPx = (orientation === "landscape" ? paper.height : paper.width) * 96 / 25.4;
+  const expectedHeightPx = (orientation === "landscape" ? paper.width : paper.height) * 96 / 25.4;
+  const matches = (actual, expected) => {
+    const value = Number(actual);
+    return Number.isFinite(value) && Math.abs(value - expected) <= Math.max(2, expected * 0.005);
+  };
+  const pageRules = collectCssAtRules(styles.cssText, /@page\b[^{}]*\{/gi).map(rule => ({
+    prelude: String(rule.prelude || "").replace(/^@page\b/i, "").trim(),
+    declarations: parseDeclarations(rule.body)
+  }));
+  if (!pageRules.length || !pageRules.some(rule => !rule.prelude)) {
+    return { safe: false, reason: "global-page-rule-missing" };
+  }
+  if (pageRules.some(rule => !isSupportedPageMarginPrelude(rule.prelude))) {
+    return { safe: false, reason: "unsupported-named-page-rule" };
+  }
+  const globalRule = pageRules.filter(rule => !rule.prelude).slice(-1)[0];
+  if (!matchesExpectedPageSize(globalRule?.declarations?.size, pageSize, orientation) ||
+    pageRules.some(rule => rule.declarations.size &&
+      !matchesExpectedPageSize(rule.declarations.size, pageSize, orientation))) {
+    return { safe: false, reason: "paper-size-is-not-already-correct" };
+  }
+  const otherPrintErrors = analyzeInvoicePrintStyles(styles, { pageSize, orientation })
+    .filter(issue => issue.severity === "error" && issue.id !== "invoice-print-page-margin-mismatch");
+  if (otherPrintErrors.length) return { safe: false, reason: "other-print-errors-need-review" };
+
+  const dimensionsMatch = pages.every(page =>
+    matches(page?.width, expectedWidthPx) && matches(page?.height, expectedHeightPx)
+  );
+  if (!dimensionsMatch) return { safe: false, reason: "preview-does-not-match-paper" };
+
+  const base = geometry.base || {};
+  const last = geometry.lastPage || {};
+  const transformProperties = ["transform", "translate", "rotate", "scale", "zoom"];
+  for (const page of pages) {
+    const isLastPage = page?.isLastPage === true;
+    const effective = { ...base };
+    if (isLastPage) {
+      ["width", "height", ...transformProperties].forEach(key => {
+        if (last[key + "Declared"] !== true) return;
+        effective[key + "Declared"] = true;
+        if (key === "width" || key === "height") effective[key + "Px"] = last[key + "Px"];
+        else effective[key + "NonIdentity"] = last[key + "NonIdentity"];
+      });
+    }
+    if (!effective.widthDeclared || !effective.heightDeclared ||
+      transformProperties.some(key => effective[key + "Declared"] && effective[key + "NonIdentity"] === true)) {
+      return { safe: false, reason: "print-sheet-geometry-is-not-safe" };
+    }
+    if (!matches(effective.widthPx, page.width) || !matches(effective.heightPx, page.height)) {
+      return { safe: false, reason: "print-sheet-does-not-match-preview" };
+    }
+  }
+
+  const pageRulePreludes = [...new Set(pageRules.map(rule => rule.prelude))];
+  return {
+    safe: true,
+    pageSize,
+    orientation,
+    pageCount: pages.length,
+    pageRulePreludes
+  };
+}
+
+export function applySafeInvoicePageMarginFix(documentRef, measurements = {}, expectedPage = {}) {
+  const plan = buildSafeInvoicePageMarginFixPlan(measurements, expectedPage);
+  if (!plan.safe) return { ...plan, applied: false };
+  if (!documentRef?.head || typeof documentRef.createElement !== "function") {
+    return { safe: false, applied: false, reason: "preview-document-unavailable" };
+  }
+  let style = documentRef.querySelector?.('style[data-invoice-safe-page-margin-fix="true"]') || null;
+  if (!style) {
+    style = documentRef.createElement("style");
+    style.setAttribute("data-invoice-safe-page-margin-fix", "true");
+    documentRef.head.appendChild(style);
+  }
+  const zeroMargins = "margin:0;margin-top:0;margin-right:0;margin-bottom:0;margin-left:0;";
+  style.textContent = plan.pageRulePreludes.map(prelude =>
+    "@page" + (prelude ? " " + prelude : "") + "{" + zeroMargins + "}"
+  ).join("\n");
+  return { ...plan, applied: true };
+}
+
 function toMillimetres(value, unit) {
   const number = Number(value);
   const factors = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: 25.4 / 96 };
@@ -260,16 +397,20 @@ export function collectInvoicePrintStyles(documentRef) {
   const cssParts = [];
   const styleNodes = Array.from(documentRef.querySelectorAll?.("style") || []);
   const knownStyleNodes = new Set(styleNodes);
+  const seenStyleNodes = new Set();
   let unreadableStyleSheetCount = 0;
 
-  styleNodes.forEach(node => {
-    const cssText = String(node?.textContent || "");
-    if (cssText.trim()) cssParts.push(cssText);
-  });
-
+  // Preserve stylesheet order. Appended preview-only @page corrections must
+  // be audited after the stylesheets they override, not before linked CSS.
   try {
     Array.from(documentRef.styleSheets || []).forEach(sheet => {
-      if (sheet?.ownerNode && knownStyleNodes.has(sheet.ownerNode)) return;
+      const ownerNode = sheet?.ownerNode;
+      if (ownerNode && knownStyleNodes.has(ownerNode)) {
+        seenStyleNodes.add(ownerNode);
+        const cssText = String(ownerNode.textContent || "");
+        if (cssText.trim()) cssParts.push(cssText);
+        return;
+      }
       try {
         const rules = Array.from(sheet?.cssRules || []);
         if (rules.length) cssParts.push(rules.map(rule => rule.cssText || "").join("\n"));
@@ -280,6 +421,13 @@ export function collectInvoicePrintStyles(documentRef) {
   } catch {
     unreadableStyleSheetCount += 1;
   }
+
+  // Include detached/mock style nodes that are not represented in styleSheets.
+  styleNodes.forEach(node => {
+    if (seenStyleNodes.has(node)) return;
+    const cssText = String(node?.textContent || "");
+    if (cssText.trim()) cssParts.push(cssText);
+  });
 
   return {
     available: true,
@@ -328,31 +476,26 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
       "The actual invoice preview has no readable @page rule. The browser may use a different paper size, orientation or page margin when printing."
     );
   } else {
-    const pageDeclarations = pageRuleRecords.map(rule => ({
-      prelude: String(rule.prelude || "").replace(/^@page\b/i, "").trim(),
-      declarations: parseDeclarations(rule.body)
-    }));
-    const globalPageDeclarations = pageDeclarations
-      .filter(rule => !rule.prelude)
-      .map(rule => rule.declarations);
-    const conditionalPageDeclarations = pageDeclarations
-      .filter(rule => Boolean(rule.prelude))
-      .map(rule => rule.declarations);
-    const hasPageMarginDeclarations = declarations =>
-      ["margin", "margin-top", "margin-right", "margin-bottom", "margin-left"]
-        .some(property => declarations[property] !== undefined);
-    const areDeclaredPageMarginsZero = declarations => {
-      const values = [];
-      if (declarations.margin) {
-        const shorthand = declarations.margin.trim().split(/\s+/);
-        if (shorthand.length < 1 || shorthand.length > 4) return false;
-        values.push(...shorthand);
-      }
-      ["margin-top", "margin-right", "margin-bottom", "margin-left"].forEach(property => {
-        if (declarations[property] !== undefined) values.push(declarations[property]);
-      });
-      return values.every(isZeroCssLength);
-    };
+    const pageRulesByPrelude = new Map();
+    pageRuleRecords.forEach(rule => {
+      const prelude = String(rule.prelude || "").replace(/^@page\b/i, "").trim();
+      const current = pageRulesByPrelude.get(prelude) || {
+        prelude,
+        declarations: {},
+        marginDeclarations: []
+      };
+      const declarations = parseDeclarations(rule.body);
+      Object.assign(current.declarations, declarations);
+      current.marginDeclarations.push(...getPageMarginDeclarations(rule.body));
+      pageRulesByPrelude.set(prelude, current);
+    });
+    // Repeated @page rules with the same selector participate in one cascade.
+    // The last declaration for a descriptor wins; earlier values are not
+    // treated as active print settings after a later matching override.
+    const pageDeclarations = Array.from(pageRulesByPrelude.values());
+    const globalPageDeclarations = pageDeclarations.filter(rule => !rule.prelude);
+    const conditionalPageDeclarations = pageDeclarations.filter(rule => Boolean(rule.prelude));
+    const hasPageMarginDeclarations = rule => rule.marginDeclarations.length > 0;
     const pageSize = expectedPage.pageSize;
     const orientation = requestedOrientation;
     const declaredPageSizeRules = pageDeclarations
@@ -376,8 +519,8 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
     const globalMarginRules = globalPageDeclarations.filter(hasPageMarginDeclarations);
     const conditionalMarginRules = conditionalPageDeclarations.filter(hasPageMarginDeclarations);
     if (!globalMarginRules.length ||
-      globalMarginRules.some(declarations => !arePageMarginsZero(declarations)) ||
-      conditionalMarginRules.some(declarations => !areDeclaredPageMarginsZero(declarations))) {
+      globalMarginRules.some(rule => !arePageMarginsZero(rule.marginDeclarations, true)) ||
+      conditionalMarginRules.some(rule => !arePageMarginsZero(rule.marginDeclarations, false))) {
       add(
         "invoice-print-page-margin-mismatch",
         "Browser print margins are not set to zero",

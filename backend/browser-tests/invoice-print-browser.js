@@ -3429,8 +3429,8 @@ test("Browser-measured multilingual item rows reserve space for preserved repeat
           tabSize:text?getComputedStyle(text).tabSize:""
         };
       });
-    rendered.forEach(row=>{row.renderedLines=countRenderedTextLinesFromRects(row.lineFragments);});
     });
+    rendered.forEach(row=>{row.renderedLines=countRenderedTextLinesFromRects(row.lineFragments);});
     assert.equal(rendered.length,2);
     assert.deepEqual(rendered.map(row=>row.tabSize),["8","8"],
       "tab-based descriptions must use the same explicit eight-space tab stops as the estimator");
@@ -3494,8 +3494,8 @@ test("Browser-measured consecutive and word-separated tabs follow eight-space st
           tabSize:text?getComputedStyle(text).tabSize:""
         };
       });
-    rendered.forEach(row=>{row.renderedLines=countRenderedTextLinesFromRects(row.lineFragments);});
     });
+    rendered.forEach(row=>{row.renderedLines=countRenderedTextLinesFromRects(row.lineFragments);});
     assert.equal(rendered.length,2);
     assert.deepEqual(rendered.map(row=>row.tabSize),["8","8"]);
     assert.equal(rendered[0].renderedLines,2,
@@ -3556,7 +3556,7 @@ test("Browser-measured unbroken multilingual words reserve every grapheme-wrappe
         textFontSize:getComputedStyle(text||cell).fontSize
       };
     });
-    rendered.forEach(row=>{row.renderedLines=countRenderedTextLinesFromRects(row.lineFragments);});
+    rendered.renderedLines=countRenderedTextLinesFromRects(rendered.lineFragments);
     assert.equal(rendered.renderedLines,3,
       "the actual narrow browser cell must wrap each wide Cyrillic glyph onto its own line: "+JSON.stringify(rendered));
     assert.ok(rendered.estimatedLines>=rendered.renderedLines,

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {
   analyzeInvoicePrintStyles,
   collectInvoicePrintStyles,
-  measureInvoicePrintSheetGeometry
+  measureInvoicePrintSheetGeometry,
+  buildSafeInvoicePageMarginFixPlan,
+  applySafeInvoicePageMarginFix
 } from "./invoicePrintStyles.js";
 import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument} from "./invoiceRenderedPrintCheck.js";
 
@@ -296,4 +298,125 @@ test("zero-valued individual transform properties do not create false print warn
   });
   assert.equal(geometry.base.translateNonIdentity,false);
   assert.equal(geometry.base.rotateNonIdentity,false);
+});
+
+
+test("repeated matching @page rules are audited by their effective cascade", () => {
+  const css = "@page { size: A4 portrait; margin: 5mm; }\n" +
+    "@page { margin: 0; margin-top: 0; margin-right: 0; margin-bottom: 0; margin-left: 0; }\n" +
+    "@page :first { margin-top: 3mm; }\n" +
+    "@page :first { margin: 0; margin-top: 0; margin-right: 0; margin-bottom: 0; margin-left: 0; }\n" +
+    "@media print { .design-sheet { width: 210mm; height: 297mm; margin: 0; break-after: page; } .design-sheet.is-last-page { break-after: auto; } }";
+  const warnings = analyzeInvoicePrintStyles({ available: true, cssText: css }, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(warnings.some(issue => issue.id === "invoice-print-page-margin-mismatch"), false);
+});
+
+test("stylesheet collection preserves the cascade order of inline and linked styles", () => {
+  const early = { textContent: "@page { size: A4 portrait; margin: 5mm; }" };
+  const late = { textContent: "@page { margin: 0; }" };
+  const linked = {
+    ownerNode: { tagName: "LINK" },
+    cssRules: [{ cssText: "@page :first { margin-top: 4mm; }" }]
+  };
+  const profile = collectInvoicePrintStyles({
+    documentElement: {},
+    querySelectorAll: selector => selector === "style" ? [early, late] : [],
+    styleSheets: [
+      { ownerNode: early },
+      linked,
+      { ownerNode: late }
+    ]
+  });
+  assert.ok(profile.cssText.indexOf("margin: 5mm") < profile.cssText.indexOf("margin-top: 4mm"));
+  assert.ok(profile.cssText.indexOf("margin-top: 4mm") < profile.cssText.lastIndexOf("margin: 0"));
+  assert.equal(profile.styleCount, 3);
+});
+
+function makeSafePageMarginMeasurements(cssText) {
+  const printStyles = { available: true, cssText, unreadableStyleSheetCount: 0 };
+  return {
+    printStyles,
+    printSheetGeometry: measureInvoicePrintSheetGeometry(printStyles),
+    pages: [{ pageNumber: 1, isLastPage: true, width: 794, height: 1123, blocks: [] }]
+  };
+}
+
+const safePageMarginCss =
+  "@page { size: A4 portrait; margin: 5mm; }\n" +
+  "@page :first { margin-top: 2mm; }\n" +
+  "@media print {\n" +
+  "  .design-sheet { width: 210mm; height: 297mm; margin: 0; break-after: page; }\n" +
+  "  .design-sheet.is-last-page { break-after: auto; }\n" +
+  "}";
+
+test("safe browser-margin correction requires measured paper and print-sheet agreement", () => {
+  const measurements = makeSafePageMarginMeasurements(safePageMarginCss);
+  const plan = buildSafeInvoicePageMarginFixPlan(measurements, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(plan.safe, true);
+  assert.deepEqual(plan.pageRulePreludes, ["", ":first"]);
+
+  const wrongPaper = buildSafeInvoicePageMarginFixPlan({
+    ...measurements,
+    pages: [{ pageNumber: 1, isLastPage: true, width: 780, height: 1123, blocks: [] }]
+  }, { pageSize: "A4", orientation: "portrait" });
+  assert.equal(wrongPaper.safe, false);
+  assert.equal(wrongPaper.reason, "preview-does-not-match-paper");
+
+  const transformed = buildSafeInvoicePageMarginFixPlan({
+    ...measurements,
+    printSheetGeometry: {
+      ...measurements.printSheetGeometry,
+      base: { ...measurements.printSheetGeometry.base, transformDeclared: true, transformNonIdentity: true }
+    }
+  }, { pageSize: "A4", orientation: "portrait" });
+  assert.equal(transformed.safe, false);
+  assert.equal(transformed.reason, "print-sheet-geometry-is-not-safe");
+
+  const namedPage = makeSafePageMarginMeasurements(safePageMarginCss.replace(
+    "@page :first", "@page invoice"
+  ));
+  const namedPlan = buildSafeInvoicePageMarginFixPlan(namedPage, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(namedPlan.safe, false);
+  assert.equal(namedPlan.reason, "unsupported-named-page-rule");
+});
+
+test("safe browser-margin correction changes only the open preview and clears its margin warning", () => {
+  const measurements = makeSafePageMarginMeasurements(safePageMarginCss);
+  const appended = [];
+  const documentRef = {
+    head: { appendChild: style => appended.push(style) },
+    createElement: tag => ({
+      tagName: tag,
+      setAttribute(name, value) { this[name] = value; },
+      textContent: ""
+    }),
+    querySelector: () => null
+  };
+  const result = applySafeInvoicePageMarginFix(documentRef, measurements, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(result.applied, true);
+  assert.equal(appended.length, 1);
+  assert.match(appended[0].textContent, /@page\s*\{margin:0;margin-top:0;margin-right:0;margin-bottom:0;margin-left:0;\}/);
+  assert.match(appended[0].textContent, /@page :first/);
+
+  const correctedStyles = {
+    ...measurements.printStyles,
+    cssText: measurements.printStyles.cssText + "\n" + appended[0].textContent
+  };
+  const warnings = analyzeInvoicePrintStyles(correctedStyles, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(warnings.some(issue => issue.id === "invoice-print-page-margin-mismatch"), false);
 });

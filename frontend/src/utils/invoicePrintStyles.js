@@ -318,21 +318,39 @@ function matchesExpectedPageSize(value, pageSize, orientation) {
   const expected = PAGE_DIMENSIONS_MM[pageSize];
   if (!expected || !String(value || "").trim()) return false;
   const expectedLandscape = orientation === "landscape";
-  const normalized = String(value).trim().toLowerCase().replace(/\s+/g, " ");
-  const namedSize = normalized.match(/\b(a4|a5|letter)\b/);
+  const tokens = String(value).trim().toLowerCase().split(/\s+/u).filter(Boolean);
+  const namedPageSizes = new Set(["a4", "a5", "letter"]);
+  const pageSizeTokens = tokens.filter(token => namedPageSizes.has(token));
+  const orientationTokens = tokens.filter(token =>
+    token === "portrait" || token === "landscape"
+  );
 
-  if (namedSize) {
-    const namedOrientation = /\blandscape\b/.test(normalized)
-      ? "landscape"
-      : "portrait";
-    return namedSize[1].toLowerCase() === pageSize.toLowerCase() &&
+  // The descriptor grammar permits one page-size keyword and, optionally,
+  // one orientation keyword. Do not accept a matching keyword buried in an
+  // otherwise invalid descriptor such as "A4 portrait 20mm".
+  if (pageSizeTokens.length || orientationTokens.length) {
+    if (pageSizeTokens.length !== 1 ||
+      orientationTokens.length > 1 ||
+      tokens.length !== pageSizeTokens.length + orientationTokens.length ||
+      tokens.some(token =>
+        !namedPageSizes.has(token) && token !== "portrait" && token !== "landscape"
+      )) {
+      return false;
+    }
+    const namedOrientation = orientationTokens[0] || "portrait";
+    return pageSizeTokens[0] === pageSize.toLowerCase() &&
       namedOrientation === (expectedLandscape ? "landscape" : "portrait");
   }
 
-  const dimensions = Array.from(normalized.matchAll(/([+-]?(?:\d+\.?\d*|\.\d+))\s*(mm|cm|in|pt|pc|px)\b/gi))
-    .slice(0, 2)
-    .map(match => toMillimetres(match[1], match[2]));
-  if (dimensions.length !== 2 || dimensions.some(value => value === null)) return false;
+  // The dimension form is exactly two absolute lengths (width then height).
+  // Requiring full-token matches avoids silently ignoring extra invalid terms.
+  if (tokens.length !== 2) return false;
+  const lengthPattern = /^([+-]?(?:\d+\.?\d*|\.\d+))(mm|cm|in|pt|pc|px)$/iu;
+  const dimensions = tokens.map(token => {
+    const match = token.match(lengthPattern);
+    return match ? toMillimetres(match[1], match[2]) : null;
+  });
+  if (dimensions.some(value => value === null)) return false;
 
   const expectedWidth = expectedLandscape ? expected.height : expected.width;
   const expectedHeight = expectedLandscape ? expected.width : expected.height;

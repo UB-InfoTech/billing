@@ -101,6 +101,56 @@ test("A5 landscape and physical page dimensions are validated", () => {
   );
 });
 
+test("paper-size matching rejects trailing or duplicate invalid descriptor tokens", () => {
+  const invalidGlobalValues = [
+    "A4 portrait 10mm",
+    "A4 landscape portrait",
+    "A4 unsupported",
+    "210mm 297mm 10mm",
+    "210mm 297mm portrait"
+  ];
+
+  invalidGlobalValues.forEach(value => {
+    const css = validPrintCss.replace("size: A4 portrait", "size: " + value);
+    const warnings = analyzeInvoicePrintStyles(
+      { available: true, cssText: css },
+      { pageSize: "A4", orientation: "portrait" }
+    );
+    assert.ok(warnings.some(issue => issue.id === "invoice-print-paper-size-mismatch"),
+      "invalid global size descriptor must not pass: " + value);
+  });
+
+  const invalidConditional = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A4 portrait; margin: 0; }\\n" +
+      "@page :left { size: 210mm 297mm 10mm; }"
+  );
+  const conditionalWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: invalidConditional },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.ok(conditionalWarnings.some(issue => issue.id === "invoice-print-paper-size-mismatch"),
+    "a malformed page-specific size descriptor must also block printing");
+
+  const validReordered = validPrintCss.replace("size: A4 portrait", "size: portrait A4");
+  assert.deepEqual(
+    analyzeInvoicePrintStyles({ available: true, cssText: validReordered }, {
+      pageSize: "A4", orientation: "portrait"
+    }),
+    [],
+    "the valid page-size/orientation order must remain supported"
+  );
+
+  const validImplicitPortrait = validPrintCss.replace("size: A4 portrait", "size: A4");
+  assert.deepEqual(
+    analyzeInvoicePrintStyles({ available: true, cssText: validImplicitPortrait }, {
+      pageSize: "A4", orientation: "portrait"
+    }),
+    [],
+    "a page-size keyword without an orientation uses the portrait default"
+  );
+});
+
 test("unsupported paper sizes are explicitly blocked instead of silently falling back to A4", () => {
   const warnings = analyzeInvoicePrintStyles(
     { available: true, cssText: validPrintCss },

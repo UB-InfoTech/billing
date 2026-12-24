@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { estimateInvoiceTextOverflow, getInvoiceMarginWarnings, getInvoicePrintGeometry } from "./invoicePrintFit.js";
+import { estimateInvoiceTextOverflow, getInvoiceMarginWarnings, getInvoicePrintGeometry, segmentInvoiceTextGraphemes } from "./invoicePrintFit.js";
 
 test("text-fit warnings expose an actionable fix only when a safe font size is estimated", () => {
   const [warning] = estimateInvoiceTextOverflow([
@@ -108,4 +108,47 @@ test("print geometry safely normalizes malformed persisted margin containers", (
   assert.equal(fromNull.heightMm, 297);
   assert.equal(fromArray.widthMm, 210);
   assert.equal(fromArray.heightMm, 148);
+});
+
+test("Gujarati text preflight uses the selected browser font metrics when available",()=>{
+  const measuredFonts=[];
+  const measurementContext={
+    font:"10px sans-serif",
+    measureText(value){
+      measuredFonts.push(this.font);
+      const fontSize=Number(this.font.match(/([0-9.]+)px/)?.[1])||10;
+      return {width:segmentInvoiceTextGraphemes(value).length*fontSize*0.1};
+    }
+  };
+  const warnings=estimateInvoiceTextOverflow([{
+    id:"gujarati-description",
+    type:"text",
+    text:"ગુજરાતી".repeat(8),
+    x:0,y:0,w:8,h:8,
+    fontSize:14,
+    fontFamily:'"Noto Sans Gujarati"'
+  }],{},{
+    pageSize:"A4",
+    orientation:"portrait",
+    measurementContext
+  });
+  assert.deepEqual(warnings,[],
+    "the selected font's measured glyph widths should replace the conservative script-width estimate");
+  assert.ok(measuredFonts.some(font=>font.includes("Noto Sans Gujarati")),
+    "the selected font family must be used for canvas measurement");
+});
+
+test("text preflight reports its measurement method and safely falls back when canvas metrics are unavailable",()=>{
+  const [warning]=estimateInvoiceTextOverflow([{
+    id:"fallback-text",
+    type:"text",
+    text:"A long description with many words that needs additional lines",
+    x:0,y:0,w:8,h:8,
+    fontSize:14
+  }],{},{
+    pageSize:"A4",
+    measurementContext:false
+  });
+  assert.ok(warning);
+  assert.equal(warning.measurementMethod,"grapheme-estimate");
 });

@@ -108,18 +108,145 @@ function normalizeTextTransform(value,transform){
  if(transform==="capitalize")return text.replace(/(^|[\s\p{P}])(\p{L})/gu,parts=>parts[1]+parts[2].toLocaleUpperCase());
  return text;
 }
-function measureTextFit(block,value,geometry,fontSize){
+let cachedCanvasMeasurementContext;
+let canvasMeasurementContextResolved=false;
+
+function getCanvasMeasurementContext(){
+ if(canvasMeasurementContextResolved)return cachedCanvasMeasurementContext;
+ canvasMeasurementContextResolved=true;
+ try{
+  if(typeof document!=="undefined"&&typeof document.createElement==="function"){
+   cachedCanvasMeasurementContext=document.createElement("canvas").getContext("2d");
+  }
+  if(!cachedCanvasMeasurementContext&&typeof OffscreenCanvas==="function"){
+   cachedCanvasMeasurementContext=new OffscreenCanvas(1,1).getContext("2d");
+  }
+ }catch{
+  cachedCanvasMeasurementContext=null;
+ }
+ return cachedCanvasMeasurementContext;
+}
+
+function estimateLineCountWithCanvas(value,maxWidth,context,letterSpacing=0){
+ if(!context||typeof context.measureText!=="function"||!Number.isFinite(maxWidth)||maxWidth<=0)return null;
+ let requiredLines=0;
+ let horizontalOverflow=false;
+ const measure=text=>{
+  const metrics=context.measureText(text);
+  const width=Number(metrics?.width);
+  if(!Number.isFinite(width)||width<0)return null;
+  const graphemeCount=segmentInvoiceTextGraphemes(text).length;
+  return Math.max(0,width+Math.max(0,graphemeCount-1)*letterSpacing);
+ };
+ for(const paragraph of String(value??"").split(/\r?\n/u)){
+  const words=paragraph.trim().split(/\s+/u).filter(Boolean);
+  if(!words.length){
+   requiredLines+=1;
+   continue;
+  }
+  let lineWidth=0;
+  let lineHasContent=false;
+  for(const word of words){
+   const wordWidth=measure(word);
+   if(wordWidth===null)return null;
+   const gapWidth=lineHasContent?measure(" "):0;
+   if(gapWidth===null)return null;
+   if(wordWidth<=maxWidth+0.05){
+    if(lineHasContent&&lineWidth+gapWidth+wordWidth>maxWidth+0.05){
+     requiredLines+=1;
+     lineWidth=wordWidth;
+    }else{
+     lineWidth+=gapWidth+wordWidth;
+    }
+    lineHasContent=true;
+    continue;
+   }
+   if(lineHasContent){
+    requiredLines+=1;
+    lineWidth=0;
+    lineHasContent=false;
+   }
+   for(const grapheme of segmentInvoiceTextGraphemes(word)){
+    const graphemeWidth=measure(grapheme);
+    if(graphemeWidth===null)return null;
+    if(graphemeWidth>maxWidth+0.05){
+     if(lineHasContent){
+      requiredLines+=1;
+      lineWidth=0;
+      lineHasContent=false;
+     }
+     requiredLines+=1;
+     horizontalOverflow=true;
+     continue;
+    }
+    const spacing=lineHasContent?letterSpacing:0;
+    if(lineHasContent&&lineWidth+spacing+graphemeWidth>maxWidth+0.05){
+     requiredLines+=1;
+     lineWidth=0;
+     lineHasContent=false;
+    }
+    lineWidth=Math.max(0,lineWidth+(lineHasContent?letterSpacing:0)+graphemeWidth);
+    lineHasContent=true;
+   }
+  }
+  if(lineHasContent)requiredLines+=1;
+ }
+ return {requiredLines:Math.max(1,requiredLines),horizontalOverflow};
+}
+
+function measureTextFit(block,value,geometry,fontSize,measurementContext){
  const widthPx=geometry.contentWidthMm*Math.max(0,Number(block.w)||0)/100*96/25.4-2*(Number(block.padding)||0);
  const heightPx=geometry.contentHeightMm*Math.max(0,Number(block.h)||0)/100*96/25.4-2*(Number(block.padding)||0);
  const lineHeight=clamp(Number(block.lineHeight)||1.25,1,2.5);
  const letterSpacing=Number.isFinite(Number(block.letterSpacing))?Number(block.letterSpacing):0;
  const maxUnits=Math.max(0.5,(widthPx/Math.max(1,fontSize))*0.96);
  const availableLines=Math.max(0,(heightPx/(Math.max(1,fontSize)*lineHeight))*0.98);
+ const context=measurementContext||null;
+ let canvasMetrics=null;
+ if(context&&widthPx>0){
+  const fontFamily=String(block.fontFamily||"Arial, sans-serif").trim()||"Arial, sans-serif";
+  const fontWeight=String(block.fontWeight||(block.bold?"700":"400")).trim()||"400";
+  const fontStyle=String(block.fontStyle||"normal").trim()||"normal";
+  const fontSpec=[fontStyle,fontWeight,String(fontSize)+"px",fontFamily].join(" ");
+  const fonts=typeof document!=="undefined"?document.fonts:null;
+  const fontsReady=!fonts||(
+   fonts.status!=="loading"&&
+   (typeof fonts.check!=="function"||fonts.check(fontSpec))
+  );
+  if(fontsReady){
+   const previousFont=context.font;
+   const previousDirection=context.direction;
+   try{
+    context.font=fontSpec;
+    const direction=String(block.direction||"").toLowerCase();
+    if(["ltr","rtl","inherit"].includes(direction)&&"direction" in context)context.direction=direction;
+    if(String(context.font||"").includes(String(fontSize)+"px")){
+     canvasMetrics=estimateLineCountWithCanvas(value,widthPx,context,letterSpacing);
+    }
+   }catch{
+    canvasMetrics=null;
+   }finally{
+    if(previousFont!==undefined)context.font=previousFont;
+    if(previousDirection!==undefined)context.direction=previousDirection;
+   }
+  }
+ }
+ if(canvasMetrics){
+  return {
+   requiredLines:canvasMetrics.requiredLines,
+   availableLines,
+   fits:!canvasMetrics.horizontalOverflow&&canvasMetrics.requiredLines<=availableLines+0.05,
+   measurementMethod:"browser-canvas",
+   horizontalOverflow:canvasMetrics.horizontalOverflow
+  };
+ }
  const requiredLines=estimateLineCount(value,maxUnits,letterSpacing/Math.max(1,fontSize));
- return {requiredLines,availableLines,fits:requiredLines<=availableLines+0.05};
+ return {requiredLines,availableLines,fits:requiredLines<=availableLines+0.05,measurementMethod:"grapheme-estimate",horizontalOverflow:false};
 }
 export function estimateInvoiceTextOverflow(blocks=[],values={},options={}){
  const geometry=getInvoicePrintGeometry(options.pageSize,options.orientation,options.printMargins),warnings=[];
+ const measurementContext=options.measurementContext===false?null:
+  (options.measurementContext||getCanvasMeasurementContext());
  (Array.isArray(blocks)?blocks:[]).forEach(block=>{
   if(!block||block.visible===false||!["field","text"].includes(block.type))return;
   let value=block.type==="text"?(block.text||block.label):(values[block.fieldKey]??"");
@@ -127,11 +254,11 @@ export function estimateInvoiceTextOverflow(blocks=[],values={},options={}){
   if(block.type==="field"&&block.label&&block.showLabel!==false)value=block.label+": "+value;
   value=normalizeTextTransform(value,block.textTransform);
   const fontSize=Math.max(6,Math.min(48,Number(block.fontSize)||10));
-  const current=measureTextFit(block,value,geometry,fontSize);
+  const current=measureTextFit(block,value,geometry,fontSize,measurementContext);
   if(current.requiredLines<=current.availableLines+0.25)return;
   let suggestedFontSize=null;
   for(let candidate=Math.floor((fontSize-0.25)*4)/4;candidate>=6;candidate=Math.round((candidate-0.25)*100)/100){
-   if(measureTextFit(block,value,geometry,candidate).fits){
+   if(measureTextFit(block,value,geometry,candidate,measurementContext).fits){
     suggestedFontSize=Number(candidate.toFixed(2));
     break;
    }
@@ -148,6 +275,7 @@ export function estimateInvoiceTextOverflow(blocks=[],values={},options={}){
    fixable:Boolean(suggestedFontSize),
    fixAction:suggestedFontSize?"fit-text":undefined,
    suggestedFontSize,
+   measurementMethod:current.measurementMethod,
    blockId:block.id
   });
  });

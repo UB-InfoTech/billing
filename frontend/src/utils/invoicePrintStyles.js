@@ -162,17 +162,21 @@ export function buildSafeInvoicePageMarginFixPlan(measurements = {}, expectedPag
     const value = Number(actual);
     return Number.isFinite(value) && Math.abs(value - expected) <= Math.max(2, expected * 0.005);
   };
-  const pageRules = collectCssAtRules(styles.cssText, /@page\b[^{}]*\{/gi).map(rule => ({
-    prelude: String(rule.prelude || "").replace(/^@page\b/i, "").trim(),
-    declarations: parseDeclarations(rule.body)
-  }));
+  const pageRulesByPrelude = new Map();
+  collectCssAtRules(styles.cssText, /@page\b[^{}]*\{/gi).forEach(rule => {
+    const prelude = String(rule.prelude || "").replace(/^@page\b/i, "").trim();
+    const current = pageRulesByPrelude.get(prelude) || { prelude, declarations: {} };
+    Object.assign(current.declarations, parseDeclarations(rule.body));
+    pageRulesByPrelude.set(prelude, current);
+  });
+  const pageRules = Array.from(pageRulesByPrelude.values());
   if (!pageRules.length || !pageRules.some(rule => !rule.prelude)) {
     return { safe: false, reason: "global-page-rule-missing" };
   }
   if (pageRules.some(rule => !isSupportedPageMarginPrelude(rule.prelude))) {
     return { safe: false, reason: "unsupported-named-page-rule" };
   }
-  const globalRule = pageRules.filter(rule => !rule.prelude).slice(-1)[0];
+  const globalRule = pageRules.find(rule => !rule.prelude);
   if (!matchesExpectedPageSize(globalRule?.declarations?.size, pageSize, orientation) ||
     pageRules.some(rule => rule.declarations.size &&
       !matchesExpectedPageSize(rule.declarations.size, pageSize, orientation))) {
@@ -500,8 +504,8 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
     const orientation = requestedOrientation;
     const declaredPageSizeRules = pageDeclarations
       .filter(rule => String(rule.declarations.size || "").trim());
-    const hasGlobalPageSize = globalPageDeclarations.some(declarations =>
-      String(declarations.size || "").trim()
+    const hasGlobalPageSize = globalPageDeclarations.some(rule =>
+      String(rule.declarations.size || "").trim()
     );
     if (pageSize && supportedPageSize && supportedOrientation && (
       !hasGlobalPageSize || declaredPageSizeRules.some(rule =>

@@ -3411,6 +3411,7 @@ test("Browser-measured multilingual item rows reserve space for preserved repeat
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
     await page.emulateMedia({media:"print"});
+    const {countRenderedTextLinesFromRects}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
     const rendered=await page.evaluate(()=>{
       return Array.from(document.querySelectorAll(".design-items tbody tr")).map(row=>{
         const cell=row.querySelector('td[data-column-key="description"]');
@@ -3418,16 +3419,17 @@ test("Browser-measured multilingual item rows reserve space for preserved repeat
         const range=document.createRange();
         if(text)range.selectNodeContents(text);
         const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
-        const lineTops=[...new Set(fragments.map(rect=>Math.round(rect.top*2)/2))];
+        const lineFragments=fragments.map(rect=>({top:Number(rect.top),height:Number(rect.height)}));
         return {
           itemNumber:Number(row.getAttribute("data-item-number"))||0,
           estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
           estimatedRowHeightMm:Number(row.getAttribute("data-estimated-height-mm"))||0,
-          renderedLines:lineTops.length,
+          lineFragments,
           renderedRowHeightMm:(row.getBoundingClientRect().height||0)*25.4/96,
           tabSize:text?getComputedStyle(text).tabSize:""
         };
       });
+    rendered.forEach(row=>{row.renderedLines=countRenderedTextLinesFromRects(row.lineFragments);});
     });
     assert.equal(rendered.length,2);
     assert.deepEqual(rendered.map(row=>row.tabSize),["8","8"],
@@ -3475,6 +3477,7 @@ test("Browser-measured consecutive and word-separated tabs follow eight-space st
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
     await page.emulateMedia({media:"print"});
+    const {countRenderedTextLinesFromRects}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
     const rendered=await page.evaluate(()=>{
       return Array.from(document.querySelectorAll(".design-items tbody tr")).map(row=>{
         const cell=row.querySelector('td[data-column-key="description"]');
@@ -3482,15 +3485,16 @@ test("Browser-measured consecutive and word-separated tabs follow eight-space st
         const range=document.createRange();
         if(text)range.selectNodeContents(text);
         const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
-        const lineTops=[...new Set(fragments.map(rect=>Math.round(rect.top*2)/2))];
+        const lineFragments=fragments.map(rect=>({top:Number(rect.top),height:Number(rect.height)}));
         return {
           estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
           estimatedRowHeightMm:Number(row.getAttribute("data-estimated-height-mm"))||0,
-          renderedLines:lineTops.length,
+          lineFragments,
           renderedRowHeightMm:(row.getBoundingClientRect().height||0)*25.4/96,
           tabSize:text?getComputedStyle(text).tabSize:""
         };
       });
+    rendered.forEach(row=>{row.renderedLines=countRenderedTextLinesFromRects(row.lineFragments);});
     });
     assert.equal(rendered.length,2);
     assert.deepEqual(rendered.map(row=>row.tabSize),["8","8"]);
@@ -3534,6 +3538,7 @@ test("Browser-measured unbroken multilingual words reserve every grapheme-wrappe
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
     await page.emulateMedia({media:"print"});
+    const {countRenderedTextLinesFromRects}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
     const rendered=await page.evaluate(()=>{
       const row=document.querySelector(".design-items tbody tr");
       const cell=row?.querySelector('td[data-column-key="description"]');
@@ -3541,16 +3546,17 @@ test("Browser-measured unbroken multilingual words reserve every grapheme-wrappe
       const range=document.createRange();
       if(text)range.selectNodeContents(text);
       const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
-      const lineTops=[...new Set(fragments.map(rect=>Math.round(rect.top*2)/2))];
+      const lineFragments=fragments.map(rect=>({top:Number(rect.top),height:Number(rect.height)}));
       return {
         estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
         estimatedRowHeightMm:Number(row?.getAttribute("data-estimated-height-mm"))||0,
-        renderedLines:lineTops.length,
+        lineFragments,
         renderedRowHeightMm:(row?.getBoundingClientRect().height||0)*25.4/96,
         cellWidthPx:cell?.getBoundingClientRect().width||0,
         textFontSize:getComputedStyle(text||cell).fontSize
       };
     });
+    rendered.forEach(row=>{row.renderedLines=countRenderedTextLinesFromRects(row.lineFragments);});
     assert.equal(rendered.renderedLines,3,
       "the actual narrow browser cell must wrap each wide Cyrillic glyph onto its own line: "+JSON.stringify(rendered));
     assert.ok(rendered.estimatedLines>=rendered.renderedLines,

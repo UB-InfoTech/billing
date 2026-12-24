@@ -1818,10 +1818,15 @@ test("Chromium repeats a locked invoice background on every multipage sheet with
   try{
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
     const template=makeTemplate("A4","portrait");
-    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="210" height="297" viewBox="0 0 210 297"><rect width="210" height="297" fill="#ffffff"/><path d="M0 0H210V9H0Z" fill="#dbe6f0"/><path d="M8 287H202" stroke="#dbe6f0" stroke-width="0.8"/></svg>';
+    // Keep the test's reference as a high-resolution raster asset and hide the
+    // normal logo so each PDF page's image paint can be attributed to this
+    // repeated background rather than an unrelated business image.
+    const logoBlock=template.blocks.find(block=>block.id==="logo");
+    if(logoBlock)logoBlock.visible=false;
+    const referencePng=createSolidPng(2100,2970,237,244,249);
     template.background={
       type:"image",
-      url:"data:image/svg+xml;base64,"+Buffer.from(svg).toString("base64"),
+      url:"data:image/png;base64,"+referencePng.toString("base64"),
       visible:true,
       locked:true
     };
@@ -1830,7 +1835,7 @@ test("Chromium repeats a locked invoice background on every multipage sheet with
     assert.ok(pages.length>1,"the background fixture must exercise more than one printed sheet");
     await page.setContent(html,{waitUntil:"load"});
     await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet .design-background"))
-      .every(image=>image.complete&&image.naturalWidth===210&&image.naturalHeight===297));
+      .every(image=>image.complete&&image.naturalWidth===2100&&image.naturalHeight===2970));
     await page.evaluate(()=>document.fonts.ready);
     await page.emulateMedia({media:"print"});
     const backgrounds=await page.evaluate(()=>Array.from(document.querySelectorAll(".design-sheet")).map(sheet=>{
@@ -1852,7 +1857,7 @@ test("Chromium repeats a locked invoice background on every multipage sheet with
       "the browser DOM must keep the same number of sheets as the invoice pagination model");
     assert.ok(backgrounds.every(background=>background.present&&background.loaded),
       "the locked reference image must repeat and load on every continuation sheet");
-    assert.ok(backgrounds.every(background=>background.naturalWidth===210&&background.naturalHeight===297),
+    assert.ok(backgrounds.every(background=>background.naturalWidth===2100&&background.naturalHeight===2970),
       "every page should use the same original reference asset");
     assert.ok(backgrounds.every(background=>background.fillsSheet),
       "the background element should align exactly to the physical page box on every sheet");
@@ -1872,6 +1877,45 @@ test("Chromium repeats a locked invoice background on every multipage sheet with
     const expectedHeightPt=297/25.4*72;
     assert.ok(mediaBoxes.every(box=>Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2),
       "every PDF sheet with the repeated reference must remain A4 portrait");
+
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(
+      frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs"
+    );
+    const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
+    const pdfLoadingTask=pdfjs.getDocument({
+      data:new Uint8Array(pdf),
+      useSystemFonts:true,
+      isEvalSupported:false
+    });
+    const pdfDocument=await pdfLoadingTask.promise;
+    try{
+      assert.equal(pdfDocument.numPages,pages.length,
+        "PDF.js must independently confirm every background page exists");
+      const imagePaintOperators=new Set([
+        "paintImageXObject",
+        "paintInlineImageXObject",
+        "paintImageXObjectRepeat",
+        "paintImageMaskXObject",
+        "paintImageMaskXObjectGroup"
+      ].map(name=>pdfjs.OPS?.[name]).filter(Number.isInteger));
+      assert.ok(imagePaintOperators.size>0,
+        "the installed PDF.js version must expose image-paint operators for background verification");
+      const renderedBackgrounds=[];
+      for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
+        const pdfPage=await pdfDocument.getPage(pageNumber);
+        const operators=await pdfPage.getOperatorList();
+        const imagePaintCount=operators.fnArray.filter(operator=>
+          imagePaintOperators.has(operator)
+        ).length;
+        renderedBackgrounds.push({pageNumber,imagePaintCount});
+        assert.ok(imagePaintCount>0,
+          "the exported PDF page "+pageNumber+" must contain its locked raster reference background");
+      }
+      assert.equal(renderedBackgrounds.length,pages.length);
+    }finally{
+      await pdfDocument.destroy();
+    }
     await page.close();
   }finally{
     await browser.close();

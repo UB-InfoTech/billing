@@ -314,6 +314,56 @@ test("repeated matching @page rules are audited by their effective cascade", () 
   assert.equal(warnings.some(issue => issue.id === "invoice-print-page-margin-mismatch"), false);
 });
 
+test("repeated @page rules honor !important when resolving effective margins", () => {
+  const importantZeroThenNormalNonZero = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A4 portrait; margin: 0 !important; }\n" +
+      "@page { margin: 6mm; }"
+  );
+  const zeroWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: importantZeroThenNormalNonZero },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.equal(zeroWarnings.some(issue => issue.id === "invoice-print-page-margin-mismatch"), false,
+    "a later normal declaration must not override an earlier important zero margin");
+
+  const importantNonZeroThenNormalZero = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A4 portrait; margin: 6mm !important; }\n" +
+      "@page { margin: 0; }"
+  );
+  const nonZeroWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: importantNonZeroThenNormalZero },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.ok(nonZeroWarnings.some(issue => issue.id === "invoice-print-page-margin-mismatch"),
+    "a later normal zero margin must not hide an earlier important non-zero margin");
+
+  const importantLonghand = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A4 portrait; margin: 0; margin-top: 6mm !important; }\n" +
+      "@page { margin-top: 0; }"
+  );
+  const longhandWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: importantLonghand },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.ok(longhandWarnings.some(issue => issue.id === "invoice-print-page-margin-mismatch"),
+    "an important longhand must survive a later normal shorthand-side override");
+
+  const laterImportantZero = validPrintCss.replace(
+    "@page { size: A4 portrait; margin: 0; }",
+    "@page { size: A4 portrait; margin: 0; margin-top: 6mm !important; }\n" +
+      "@page { margin-top: 0 !important; }"
+  );
+  const laterImportantWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: laterImportantZero },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.equal(laterImportantWarnings.some(issue => issue.id === "invoice-print-page-margin-mismatch"), false,
+    "a later important longhand must override an earlier important longhand");
+});
+
 test("stylesheet collection preserves the cascade order of inline and linked styles", () => {
   const early = { textContent: "@page { size: A4 portrait; margin: 5mm; }" };
   const late = { textContent: "@page { margin: 0; }" };
@@ -390,7 +440,10 @@ test("safe browser-margin correction requires measured paper and print-sheet agr
 });
 
 test("safe browser-margin correction changes only the open preview and clears its margin warning", () => {
-  const measurements = makeSafePageMarginMeasurements(safePageMarginCss);
+  const importantMarginCss = safePageMarginCss
+    .replace("margin: 5mm;", "margin: 5mm !important;")
+    .replace("margin-top: 2mm;", "margin-top: 2mm !important;");
+  const measurements = makeSafePageMarginMeasurements(importantMarginCss);
   const appended = [];
   const documentRef = {
     head: { appendChild: style => appended.push(style) },
@@ -407,7 +460,7 @@ test("safe browser-margin correction changes only the open preview and clears it
   });
   assert.equal(result.applied, true);
   assert.equal(appended.length, 1);
-  assert.match(appended[0].textContent, /@page\s*\{margin:0;margin-top:0;margin-right:0;margin-bottom:0;margin-left:0;\}/);
+  assert.match(appended[0].textContent, /@page\s*\{margin:0!important;margin-top:0!important;margin-right:0!important;margin-bottom:0!important;margin-left:0!important;\}/);
   assert.match(appended[0].textContent, /@page :first/);
 
   const correctedStyles = {

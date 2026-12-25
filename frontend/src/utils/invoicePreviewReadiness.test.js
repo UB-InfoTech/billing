@@ -132,7 +132,7 @@ test("failed required img elements block printing while optional logo failures r
 test("completed images without decode support are checked using their natural dimensions", async () => {
   const result = await waitForInvoicePreviewAssets({
     images: [
-      { complete: true, naturalWidth: 0, getAttribute: () => "true" },
+      { complete: true, naturalWidth: 0, getAttribute: name => name === "data-invoice-background-required" ? "true" : null },
       { complete: true, naturalWidth: 80, getAttribute: () => null },
       { complete: false, naturalWidth: 0, getAttribute: () => null }
     ]

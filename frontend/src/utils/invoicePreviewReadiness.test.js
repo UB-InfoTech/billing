@@ -111,6 +111,39 @@ test("failed image and font resources settle without rejecting preview readiness
   assert.equal(result.fontsPending, false);
 });
 
+test("failed required img elements block printing while optional logo failures remain warnings", async () => {
+  const makeImage = (required, naturalWidth = 0) => ({
+    complete: true,
+    naturalWidth,
+    getAttribute: name => name === "data-invoice-background-required" && required ? "true" : null,
+    decode: async () => { throw new Error("image decode failed"); }
+  });
+  const result = await waitForInvoicePreviewAssets({
+    images: [makeImage(true), makeImage(false)]
+  }, { timeoutMs: 50 });
+  const warnings = buildInvoicePreviewAssetWarnings(result);
+
+  assert.equal(result.failedImageCount, 2);
+  assert.equal(result.failedRequiredImageCount, 1);
+  assert.equal(warnings.find(issue => issue.id === "required-image-assets-failed")?.severity, "error");
+  assert.equal(warnings.find(issue => issue.id === "image-assets-failed")?.severity, "warning");
+});
+
+test("completed images without decode support are checked using their natural dimensions", async () => {
+  const result = await waitForInvoicePreviewAssets({
+    images: [
+      { complete: true, naturalWidth: 0, getAttribute: () => "true" },
+      { complete: true, naturalWidth: 80, getAttribute: () => null },
+      { complete: false, naturalWidth: 0, getAttribute: () => null }
+    ]
+  }, { timeoutMs: 50 });
+
+  assert.equal(result.failedImageCount, 1);
+  assert.equal(result.failedRequiredImageCount, 1);
+  assert.equal(result.unverifiedImageCount, 1);
+  assert.equal(result.pendingImageCount, 0);
+});
+
 test("preview readiness accepts documents without image or font APIs", async () => {
   assert.deepEqual(
     await waitForInvoicePreviewAssets({}, { timeoutMs: 50 }),
@@ -122,6 +155,10 @@ test("preview readiness accepts documents without image or font APIs", async () 
       skippedImageCount: 0,
       pendingImageCount: 0,
       fontsPending: false,
+      failedImageCount: 0,
+      failedRequiredImageCount: 0,
+      unverifiedImageCount: 0,
+      unverifiedRequiredImageCount: 0,
       backgroundImageCount: 0,
       pendingBackgroundImageCount: 0,
       pendingRequiredBackgroundImageCount: 0,

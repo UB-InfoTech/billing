@@ -174,6 +174,9 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
   const failedOptionalImages = Math.max(0, Number(readiness.failedImageCount) - failedRequiredImages || 0);
   const unverifiedRequiredImages = Math.max(0, Number(readiness.unverifiedRequiredImageCount) || 0);
   const unverifiedOptionalImages = Math.max(0, Number(readiness.unverifiedImageCount) - unverifiedRequiredImages || 0);
+  const pendingRequiredImages = Math.max(0, Number(readiness.pendingRequiredImageCount) || 0);
+  const pendingImages = Math.max(0, Number(readiness.pendingImageCount) || 0);
+  const pendingOptionalImages = Math.max(0, pendingImages - pendingRequiredImages);
   const pendingRequired = Math.max(0, Number(readiness.pendingRequiredBackgroundImageCount) || 0);
   const pendingOptional = Math.max(0,
     (Number(readiness.pendingBackgroundImageCount) || 0) - pendingRequired);
@@ -200,6 +203,24 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
       title: "An invoice image could not be loaded",
       detail: failedOptionalImages + " decorative invoice image" + (failedOptionalImages === 1 ? " failed" : "s failed") +
         " to load. Check the image source if it is part of the intended design."
+    });
+  }
+  if (pendingRequiredImages) {
+    warnings.push({
+      id: "required-image-assets-still-loading",
+      severity: "error",
+      title: "A required invoice image is still loading",
+      detail: pendingRequiredImages + " required invoice image" + (pendingRequiredImages === 1 ? " has" : "s have") +
+        " not finished loading. Wait and recheck the actual print preview before printing."
+    });
+  }
+  if (pendingOptionalImages) {
+    warnings.push({
+      id: "image-assets-still-loading",
+      severity: "warning",
+      title: "A decorative invoice image is still loading",
+      detail: pendingOptionalImages + " decorative invoice image" + (pendingOptionalImages === 1 ? " is" : "s are") +
+        " still loading. Recheck the preview if this image is important to the design."
     });
   }
   if (unverifiedRequiredImages || unverifiedOptionalImages) {
@@ -327,6 +348,7 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
   const getImageCounts = () => ({
     failedImageCount: imageStates.filter(image => image.status === "failed").length,
     failedRequiredImageCount: imageStates.filter(image => image.required && image.status === "failed").length,
+    pendingRequiredImageCount: imageStates.filter(image => image.required && image.status === "pending").length,
     unverifiedImageCount: imageStates.filter(image => image.status === "unverified").length,
     unverifiedRequiredImageCount: imageStates.filter(image => image.required && image.status === "unverified").length
   });

@@ -96,8 +96,26 @@ test("a stalled font and image decode time out instead of freezing the print aud
   assert.equal(result.timedOut, true);
   assert.equal(result.imageCount, 1);
   assert.equal(result.pendingImageCount, 1);
+  assert.equal(result.pendingRequiredImageCount, 0);
   assert.equal(result.fontsPending, true);
   assert.equal(result.timeoutMs, 10);
+});
+
+test("stalled required image elements block printing while optional images remain warnings", async () => {
+  const never = new Promise(() => {});
+  const images = [
+    { loading: "eager", decode: () => never,
+      getAttribute: name => name === "data-invoice-background-required" ? "true" : null },
+    { loading: "eager", decode: () => never, getAttribute: () => null }
+  ];
+  const result = await waitForInvoicePreviewAssets({ images }, { timeoutMs: 5 });
+  const warnings = buildInvoicePreviewAssetWarnings(result);
+
+  assert.equal(result.timedOut, true);
+  assert.equal(result.pendingImageCount, 2);
+  assert.equal(result.pendingRequiredImageCount, 1);
+  assert.equal(warnings.find(issue => issue.id === "required-image-assets-still-loading")?.severity, "error");
+  assert.equal(warnings.find(issue => issue.id === "image-assets-still-loading")?.severity, "warning");
 });
 
 test("failed image and font resources settle without rejecting preview readiness", async () => {
@@ -157,6 +175,7 @@ test("preview readiness accepts documents without image or font APIs", async () 
       fontsPending: false,
       failedImageCount: 0,
       failedRequiredImageCount: 0,
+      pendingRequiredImageCount: 0,
       unverifiedImageCount: 0,
       unverifiedRequiredImageCount: 0,
       backgroundImageCount: 0,

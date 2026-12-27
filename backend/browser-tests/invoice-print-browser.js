@@ -574,7 +574,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
           '@media print { .invoice-page + .invoice-page { break-before: recto; } }'+
           '</style></head><body>'+
           '<section class="invoice-page"><h1>Tax Invoice</h1><p>Shree Sample Textiles</p></section>'+
-          '<section class="invoice-page"><h2>Continued</h2><p>Invoice item details</p></section>'+
+          '<section class="invoice-page"><h2>Continued</h2><p>Invoice item details</p>'+
+          '<p>Original invoice content remains editable after import.</p></section>'+
           '</body></html>',
           "multi-page-invoice.html"
         );
@@ -590,7 +591,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
           '<section class="invoice-page"><h1>Invoice instructions</h1>'+
           '<p>Shree Sample Textiles</p></section>'+
           '<section class="invoice-page"><h2>Item details</h2>'+
-          '<p>Quantities and amounts appear here.</p></section>'+
+          '<p>Quantities and amounts appear here.</p>'+
+          '<p>Original invoice content remains editable after import.</p></section>'+
           '</body></html>',
           "single-page-invoice.html"
         );
@@ -602,6 +604,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         realBreakError,
         realBreakWarning:realBreak?.warning||"",
         realBreakBlockCount:realBreak?.blocks?.length||0,
+        realBreakStaticTextCount:realBreak?.staticTextCount||0,
         realBreakPageSize:realBreak?.pageSize||"",
         mentionedOnlyError,
         textOnlyWarning:mentionedOnly?.warning||"",
@@ -613,6 +616,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       "the real CSS page-break invoice must be converted into editable blocks: "+JSON.stringify({
         error:result.realBreakError,pageSize:result.realBreakPageSize
       }));
+    assert.ok(result.realBreakStaticTextCount>0,
+      "the browser import must preserve ordinary invoice wording as editable text");
     assert.equal(result.mentionedOnlyError,"",
       "CSS comments and quoted strings must not prevent ordinary HTML content from converting: "+result.mentionedOnlyError);
     assert.equal(result.realBreakPageSize,"A4");

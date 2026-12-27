@@ -611,7 +611,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     if(!renderedLayoutPlanPreview)return;
     coordinatedPrintPreviewOpenerRef.current=typeof document!=="undefined"?document.activeElement:null;
     if(renderedLayoutPlanPreview.baseSnapshot!==JSON.stringify(activeTemplate.blocks)||
-      renderedLayoutPlanPreview.suggestionsSnapshot!==JSON.stringify(renderedLayoutOptimizationSuggestions)){
+      renderedLayoutPlanPreview.suggestionsSnapshot!==JSON.stringify(renderedLayoutOptimizationSuggestions)
+      ||renderedLayoutPlanPreview.contextSnapshot!==renderedLayoutPlanContextSnapshot){
       setRenderedLayoutPlanPreview(null);
       setCoordinatedPrintPreviewOpen(false);
       setCoordinatedPrintPreviewHtml("");
@@ -1353,19 +1354,30 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     ...getInvoiceMarginWarnings(activeTemplate.pageSize,activeTemplate.orientation,printMargins)
   ],[activeTemplate.blocks,activeTemplate.pageSize,activeTemplate.orientation,previewColumns,previewFields,printMargins]);
   const layoutOptimizationSuggestions=useMemo(()=>buildInvoiceLayoutOptimizationSuggestions(activeTemplate.blocks,previewColumns,designWarnings),[activeTemplate.blocks,previewColumns,designWarnings]);
+  const renderedLayoutPlanContext={
+    templateId:activeTemplate.id,
+    pageSize:activeTemplate.pageSize,
+    orientation:activeTemplate.orientation,
+    printMargins:activeTemplate.printMargins||{},
+    background:activeTemplate.background||{},
+    defaultColumns:previewColumns
+  };
+  const renderedLayoutPlanContextSnapshot=JSON.stringify(renderedLayoutPlanContext);
   const renderedLayoutOptimizationSuggestions=useMemo(()=>[
     ...layoutOptimizationSuggestions,
     ...buildInvoiceRenderedLayoutOptimizationSuggestions(activeTemplate.blocks,printPreviewAudit?.warnings||[],previewColumns)
   ],[activeTemplate.blocks,layoutOptimizationSuggestions,printPreviewAudit?.warnings,previewColumns]);
   useEffect(()=>{
-    if(layoutPlanPreview&&(layoutPlanPreview.baseSnapshot!==JSON.stringify(activeTemplate.blocks)||layoutPlanPreview.suggestionsSnapshot!==JSON.stringify(layoutOptimizationSuggestions))){
+    if(layoutPlanPreview&&(layoutPlanPreview.baseSnapshot!==JSON.stringify(activeTemplate.blocks)||layoutPlanPreview.suggestionsSnapshot!==JSON.stringify(layoutOptimizationSuggestions)
+      ||layoutPlanPreview.contextSnapshot!==renderedLayoutPlanContextSnapshot)){
       setLayoutPlanPreview(null);
     }
-  },[layoutPlanPreview,activeTemplate,layoutOptimizationSuggestions]);
+  },[layoutPlanPreview,activeTemplate.blocks,layoutOptimizationSuggestions,renderedLayoutPlanContextSnapshot]);
   useEffect(()=>{
     if(renderedLayoutPlanPreview&&
       (renderedLayoutPlanPreview.baseSnapshot!==JSON.stringify(activeTemplate.blocks)||
-       renderedLayoutPlanPreview.suggestionsSnapshot!==JSON.stringify(renderedLayoutOptimizationSuggestions))){
+       renderedLayoutPlanPreview.suggestionsSnapshot!==JSON.stringify(renderedLayoutOptimizationSuggestions)
+      ||renderedLayoutPlanPreview.contextSnapshot!==renderedLayoutPlanContextSnapshot)){
       coordinatedPrintPreviewRequestRef.current+=1;
       setCoordinatedPrintPreviewOpen(false);
       setCoordinatedPrintPreviewHtml("");
@@ -1375,7 +1387,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       setCoordinatedPrintPreviewError("");
       setRenderedLayoutPlanPreview(null);
     }
-  },[renderedLayoutPlanPreview,activeTemplate.blocks,renderedLayoutOptimizationSuggestions]);
+  },[renderedLayoutPlanPreview,activeTemplate.blocks,renderedLayoutOptimizationSuggestions,renderedLayoutPlanContextSnapshot]);
 
   const applyDesign=next=>{
     currentDesignRef.current=next;
@@ -1691,7 +1703,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
 
   const openLayoutPlanPreview=()=>{
-    const preview=buildInvoiceLayoutOptimizationPlanPreview(activeTemplate.blocks,layoutOptimizationSuggestions,previewColumns);
+    const preview=buildInvoiceLayoutOptimizationPlanPreview(activeTemplate.blocks,layoutOptimizationSuggestions,previewColumns,renderedLayoutPlanContext);
     if(!preview||!preview.appliedCount){
       setLayoutPlanPreview(null);
       setMessage("No safe layout changes are ready to review. Check the current design suggestions.");
@@ -1701,7 +1713,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
   const applyLayoutPlanPreview=()=>{
     if(!layoutPlanPreview)return;
-    if(layoutPlanPreview.baseSnapshot!==JSON.stringify(activeTemplate.blocks)||layoutPlanPreview.suggestionsSnapshot!==JSON.stringify(layoutOptimizationSuggestions)){
+    if(layoutPlanPreview.baseSnapshot!==JSON.stringify(activeTemplate.blocks)||layoutPlanPreview.suggestionsSnapshot!==JSON.stringify(layoutOptimizationSuggestions)
+      ||layoutPlanPreview.contextSnapshot!==renderedLayoutPlanContextSnapshot){
       setLayoutPlanPreview(null);
       setMessage("The design changed while this review was open. Review the latest suggestions before applying.");
       return;
@@ -1721,7 +1734,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       " Use Undo to restore the previous design.");
   };
   const openRenderedLayoutPlanPreview=()=>{
-    const preview=buildInvoiceLayoutOptimizationPlanPreview(activeTemplate.blocks,renderedLayoutOptimizationSuggestions,previewColumns);
+    const preview=buildInvoiceLayoutOptimizationPlanPreview(activeTemplate.blocks,renderedLayoutOptimizationSuggestions,previewColumns,renderedLayoutPlanContext);
     if(!preview||!preview.appliedCount){
       setRenderedLayoutPlanPreview(null);
       setMessage("No coordinated layout changes are safe to apply. Review the remaining print findings manually.");
@@ -1732,7 +1745,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const applyRenderedLayoutPlanPreview=()=>{
     if(!renderedLayoutPlanPreview)return;
     if(renderedLayoutPlanPreview.baseSnapshot!==JSON.stringify(activeTemplate.blocks)||
-      renderedLayoutPlanPreview.suggestionsSnapshot!==JSON.stringify(renderedLayoutOptimizationSuggestions)){
+      renderedLayoutPlanPreview.suggestionsSnapshot!==JSON.stringify(renderedLayoutOptimizationSuggestions)
+      ||renderedLayoutPlanPreview.contextSnapshot!==renderedLayoutPlanContextSnapshot){
       setRenderedLayoutPlanPreview(null);
       setMessage("The invoice layout or measured findings changed. Run the print check again before applying.");
       return;

@@ -2115,6 +2115,27 @@ test("confirmed image source failures are errors while pending images remain war
   assert.equal(pendingImage?.severity,"error");
 });
 
+test("missing or broken explicitly required invoice images block printing",()=>{
+  const result=audit([page(1,[1],{
+    blocks:[{
+      id:"required-assets",type:"logo",visible:true,rows:[],images:[
+        {
+          sourceMissing:true,broken:false,incomplete:false,rendered:true,
+          required:true,alt:"Required business logo"
+        },
+        {
+          sourceMissing:false,broken:true,incomplete:false,rendered:true,
+          required:true,alt:"Required signature"
+        }
+      ]
+    }]
+  })]);
+  assert.equal(warning(result,"missing-image-source-1-required-assets-0")?.severity,"error");
+  assert.equal(warning(result,"broken-image-1-required-assets-1")?.severity,"error");
+  assert.equal(result.hasErrors,true,
+    "a missing required logo or signature must block printing just like a missing required page background");
+});
+
 test("legacy PDF viewer is print-blocked when its required page cannot be verified",()=>{
   const result=audit([page(1,[1],{
     backgroundFrames:[

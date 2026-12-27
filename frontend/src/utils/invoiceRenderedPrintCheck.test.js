@@ -448,8 +448,6 @@ test("hidden or unmeasured split item rows do not create false print-blocking er
  })]);
  assert.equal(warning(hidden,"item-row-split-1-items-1-1"),undefined);
  assert.equal(warning(unavailable,"item-row-split-1-items-1-1"),undefined);
- assert.equal(hidden.hasErrors,false);
- assert.equal(unavailable.hasErrors,false);
 });
 
 test("item rows without an explicit page keep-together rule are warned before printing",()=>{

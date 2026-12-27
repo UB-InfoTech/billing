@@ -171,10 +171,16 @@ export function rollbackMeasuredPageRebalanceMoves(appliedMoves = []) {
     if(!row||typeof sourceBody?.insertBefore!=="function"){
       return {complete:false,restoredCount};
     }
-    const anchor=move.originalNextSibling?.parentNode===sourceBody
-      ?move.originalNextSibling:null;
+    const originalNextSibling=move.originalNextSibling||null;
+    if(originalNextSibling&&originalNextSibling.parentNode!==sourceBody){
+      return {
+        complete:false,
+        restoredCount,
+        error:new Error("The original next-row position is no longer available.")
+      };
+    }
     try{
-      sourceBody.insertBefore(row,anchor);
+      sourceBody.insertBefore(row,originalNextSibling);
       restoredCount+=1;
     }catch(error){
       return {complete:false,restoredCount,error};

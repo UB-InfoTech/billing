@@ -815,6 +815,28 @@ test("safe item-row keep-together plan includes only fully measured, non-overflo
   ]);
 });
 
+test("a measured split row can be reinforced when its existing keep-together rule failed",()=>{
+  const alreadyProtected=makeKeepTogetherRow(1,{
+    height:70,
+    bottom:215,
+    breakInside:"avoid",
+    pageBreakInside:"avoid",
+    renderedFragmentCount:2,
+    renderedFragments:[
+      {left:20,top:145,right:760,bottom:175,width:740,height:30},
+      {left:20,top:175,right:760,bottom:215,width:740,height:40}
+    ]
+  });
+  const plan=buildSafeInvoiceItemRowKeepTogetherFixPlan(
+    makeKeepTogetherMeasurements([alreadyProtected])
+  );
+  assert.equal(plan.safe,true,
+    "the browser has proved that the current CSS rule failed, so a stronger inline preview-only override may be attempted");
+  assert.deepEqual(plan.rows,[
+    {pageNumber:1,blockId:"items",itemNumber:1}
+  ]);
+});
+
 test("safe keep-together plan accepts split rows only when fragments are complete, contained and non-overlapping",()=>{
   const valid=makeKeepTogetherRow(1,{
     height:70,bottom:215,

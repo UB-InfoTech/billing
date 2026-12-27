@@ -2628,6 +2628,182 @@ test("Print-media audit uses only visible invoice rows and visible repeating hea
 });
 
 
+test("Chromium applies the safe item-row keep-together fix in the real print preview without changing PDF pagination",{
+  timeout:180000
+},async()=>{
+  const port=4183;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const vite=spawn(process.execPath,[
+    path.join(frontendDirectory,"node_modules","vite","bin","vite.js"),
+    "--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  let browser=null;
+  try{
+    await waitForHttp(baseUrl,vite);
+    browser=await launchPrintBrowser();
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+    const template=makeTemplate("A4","portrait");
+    const items=makeItems(36,{longDescriptions:true,multilingual:true});
+    const {html,pages}=await renderInvoice(template,items);
+    assert.ok(pages.length>1,"the keep-together fix must be tested across continuation pages");
+    await page.setContent(html,{waitUntil:"load"});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-block img"))
+      .every(image=>image.complete&&image.naturalWidth>0));
+    await page.emulateMedia({media:"print"});
+
+    const result=await page.evaluate(async()=>{
+      const [
+        {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics},
+        {buildSafeInvoiceItemRowKeepTogetherFixPlan,applySafeInvoiceItemRowKeepTogetherFix}
+      ]=await Promise.all([
+        import("/src/utils/invoiceRenderedPrintCheck.js"),
+        import("/src/utils/invoicePrintStyles.js")
+      ]);
+      const resetRules=document.createElement("style");
+      resetRules.media="print";
+      resetRules.textContent=[
+        ".design-sheet .design-items tbody tr[data-item-number]{",
+        "break-inside:auto!important;",
+        "page-break-inside:auto!important;",
+        "}"
+      ].join("\\n");
+      document.head.appendChild(resetRules);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+
+      const beforeMeasurements=measureRenderedInvoiceDocument(document);
+      const beforeAudit=analyzeRenderedInvoiceMetrics(beforeMeasurements,{
+        pageSize:"A4",orientation:"portrait"
+      });
+      const plan=buildSafeInvoiceItemRowKeepTogetherFixPlan(beforeMeasurements);
+      const rowsBefore=beforeMeasurements.pages.flatMap(page=>page.blocks
+        .filter(block=>block.type==="items_table")
+        .flatMap(block=>block.rows.map(row=>({
+          pageNumber:page.pageNumber,
+          itemNumber:row.itemNumber,
+          breakInside:row.breakInside,
+          pageBreakInside:row.pageBreakInside,
+          visible:row.visible,
+          geometryAvailable:row.geometryAvailable,
+          layoutGeometryAvailable:row.layoutGeometryAvailable,
+          height:row.height,
+          renderedFragmentCount:row.renderedFragmentCount
+        }))));
+      const application=applySafeInvoiceItemRowKeepTogetherFix(document,beforeMeasurements);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const afterMeasurements=measureRenderedInvoiceDocument(document);
+      const afterAudit=analyzeRenderedInvoiceMetrics(afterMeasurements,{
+        pageSize:"A4",orientation:"portrait"
+      });
+      const actualRowStyles=Array.from(document.querySelectorAll(
+        ".design-sheet .design-items tbody tr[data-item-number]"
+      )).map(row=>({
+        pageNumber:Number(row.closest(".design-sheet")?.getAttribute("data-page-number"))||0,
+        itemNumber:Number(row.getAttribute("data-item-number")),
+        breakInside:getComputedStyle(row).breakInside,
+        pageBreakInside:getComputedStyle(row).pageBreakInside
+      }));
+      return {
+        pageCount:afterMeasurements.pages.length,
+        rowCount:rowsBefore.length,
+        visibleRowCount:rowsBefore.filter(row=>row.visible===true).length,
+        eligiblePlan:plan,
+        application,
+        beforeRowBreakWarningCount:beforeAudit.warnings.filter(issue=>issue.id?.startsWith("item-row-break-")).length,
+        afterRowBreakWarningIds:afterAudit.warnings.filter(issue=>issue.id?.startsWith("item-row-break-")).map(issue=>issue.id),
+        afterItemCellOverflowCount:afterAudit.warnings.filter(issue=>issue.id?.startsWith("item-cell-overflow-")).length,
+        afterRowPageOverflowCount:afterAudit.warnings.filter(issue=>issue.id?.startsWith("row-page-overflow-")).length,
+        afterUnmeasuredRowCount:afterAudit.warnings.filter(issue=>issue.id?.startsWith("item-row-unmeasured-")).length,
+        actualRowStyles,
+        itemNumbers:afterMeasurements.pages.flatMap(page=>page.blocks
+          .filter(block=>block.type==="items_table")
+          .flatMap(block=>block.rows.filter(row=>row.visible).map(row=>row.itemNumber)))
+      };
+    });
+
+    assert.equal(result.pageCount,pages.length,
+      "applying row keep-together styles must preserve the planned invoice page count");
+    assert.equal(result.rowCount,items.length,
+      "the measured preview must include every invoice row before applying the correction");
+    assert.equal(result.visibleRowCount,items.length,
+      "every fixture item must remain visible in the real print preview");
+    assert.equal(result.eligiblePlan.safe,true,
+      "the preview must produce a safe plan from browser-measured item row geometry: "+JSON.stringify(result.eligiblePlan));
+    assert.equal(result.eligiblePlan.rowCount,items.length,
+      "all fully measured, fitting item rows should be eligible for the safe keep-together rule");
+    assert.equal(result.application.applied,true,
+      "the preview-only correction must apply to the freshly measured DOM: "+JSON.stringify(result.application));
+    assert.equal(result.application.appliedCount,items.length);
+    assert.ok(result.beforeRowBreakWarningCount>0,
+      "the deliberately reset print styles should produce real audit findings before correction");
+    assert.deepEqual(result.afterRowBreakWarningIds,[],
+      "remeasuring the actual print DOM must confirm the keep-together correction removed every corresponding warning");
+    assert.equal(result.afterItemCellOverflowCount,0,
+      "the safe page-break correction must not introduce any item-cell overflow");
+    assert.equal(result.afterRowPageOverflowCount,0,
+      "the safe page-break correction must not move rows outside the printed page");
+    assert.equal(result.afterUnmeasuredRowCount,0,
+      "every row must remain measurable after the correction");
+    assert.ok(result.actualRowStyles.every(row=>
+      row.breakInside==="avoid"&&row.pageBreakInside==="avoid"
+    ),"every targeted row must expose both modern and legacy keep-together rules in computed print styles");
+    assert.deepEqual(result.itemNumbers,items.map((item,index)=>index+1),
+      "re-measured item sequence must remain complete and ordered after the preview-only correction");
+
+    const pdf=await page.pdf({
+      preferCSSPageSize:true,
+      printBackground:true,
+      displayHeaderFooter:false
+    });
+    assert.equal(countPdfPages(pdf),pages.length,
+      "the corrected browser print output must retain the planned physical page count");
+    const mediaBoxes=readAllMediaBoxes(pdf);
+    assert.ok(mediaBoxes.length===1||mediaBoxes.length===pages.length,
+      "the corrected multipage PDF must retain consistent physical page boxes");
+    assert.ok(mediaBoxes.every(box=>
+      Math.abs(box.widthPt-(210/25.4*72))<2&&
+      Math.abs(box.heightPt-(297/25.4*72))<2
+    ),"the correction must preserve A4 portrait page dimensions");
+    assertPdfCropBoxesMatchMediaBoxes(pdf,pages.length,"keep-together correction PDF");
+    assertPdfPageTransformsAreIdentity(pdf,pages.length,"keep-together correction PDF");
+
+    if(process.platform!=="win32"){
+      const output=execFileSync("pdftotext",["-enc","UTF-8","-raw","-","-"],{
+        input:Buffer.from(pdf),encoding:"utf8",maxBuffer:16*1024*1024
+      });
+      const physicalPages=output.split("\\f").map(value=>String(value||"").trim());
+      while(physicalPages.length&&!physicalPages.at(-1))physicalPages.pop();
+      assert.equal(physicalPages.length,pages.length,
+        "independent PDF text extraction must agree with the physical page count");
+      assert.ok(physicalPages.every(value=>value.length>0),
+        "the correction must not create blank physical PDF pages");
+      const combinedText=physicalPages.join("\\n");
+      for(let index=0;index<items.length;index+=1){
+        assert.ok(combinedText.includes(items[index].orderName),
+          "the corrected PDF must retain item "+(index+1)+" text without loss");
+      }
+      assert.ok(combinedText.includes("236.00"),
+        "the correction must preserve the rendered invoice grand total");
+    }
+    await page.close();
+  }finally{
+    if(browser)await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+  }
+});
+
 test("Chromium preserves long-invoice pagination in every built-in template",{
   timeout:240000
 },async()=>{

@@ -14,7 +14,7 @@ import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeom
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
 import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix,buildSafeInvoiceItemRowKeepTogetherFixPlan,applySafeInvoiceItemRowKeepTogetherFix,isInvoiceItemRowKeepTogetherIssue,findFirstVerifiedInvoiceItemRowIssue} from "../utils/invoicePrintStyles.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck,buildInvoicePreviewAssetWarnings} from "../utils/invoicePreviewReadiness.js";
-import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved} from "../utils/invoicePaginationHints.js";
+import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved,rollbackMeasuredPageRebalanceMoves} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate,shouldOpenInvoiceTemplateLibrary,getInvoiceTemplatePrimaryEditableBlockId,getInvoiceTemplatePaletteChoices,getInvoiceTemplateActivePaletteKey,applyInvoiceTemplateColorPalette} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
@@ -909,11 +909,12 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       refreshedSuccessfully=true;
     }catch(rebalanceError){
       if(!isCurrentCheck())return;
-      for(let index=appliedMoves.length-1;index>=0;index-=1){
-        const move=appliedMoves[index];
-        const anchor=move.originalNextSibling?.parentNode===move.sourceBody
-          ?move.originalNextSibling:null;
-        move.sourceBody.insertBefore(move.row,anchor);
+      const rollbackResult=rollbackMeasuredPageRebalanceMoves(appliedMoves);
+      if(!rollbackResult.complete){
+        setPrintPreviewError(
+          "The original page layout could not be fully restored. Close and reopen Actual print before printing."
+        );
+        return;
       }
       changedSheets.forEach(updateSheetItemMetadata);
       try{

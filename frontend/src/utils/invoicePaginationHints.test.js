@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan, hasMeasuredInvoicePageBalanceImproved, rollbackMeasuredPageRebalanceMoves } from "./invoicePaginationHints.js";
+import { analyzeInvoicePagination, applyMeasuredPageRebalanceMoves, buildMeasuredPageRebalancePlan, hasMeasuredInvoicePageBalanceImproved, rollbackMeasuredPageRebalanceMoves } from "./invoicePaginationHints.js";
 
 const px = mm => mm * 96 / 25.4;
 const row = (itemNumber, heightMm, overrides = {}) => {
@@ -171,6 +171,61 @@ test("measured page rebalance does not propose a local move that leaves whole-in
   const plan=buildMeasuredPageRebalancePlan(pages);
   assert.deepEqual(plan.moves,[],
     "improving only the middle page pair while the invoice-wide utilization spread stays unchanged must not offer a misleading balance action");
+});
+
+test("partial measured page moves retain enough information to restore every earlier row",()=>{
+  const makeRow=itemNumber=>({
+    itemNumber,parentNode:null,
+    getAttribute(name){return name==="data-item-number"?String(itemNumber):null;},
+    get nextSibling(){
+      const siblings=this.parentNode?.children||[];
+      const index=siblings.indexOf(this);
+      return index>=0?siblings[index+1]||null:null;
+    }
+  });
+  const makeBody=rows=>{
+    const body={children:[]};
+    Object.defineProperty(body,"firstElementChild",{get:()=>body.children[0]||null});
+    body.querySelectorAll=selector=>selector==="tr[data-item-number]"?body.children.slice():[];
+    body.insertBefore=(row,reference)=>{
+      if(reference&&reference.parentNode!==body)throw new Error("Invalid sibling reference");
+      if(row.parentNode){
+        const previous=row.parentNode.children.indexOf(row);
+        if(previous>=0)row.parentNode.children.splice(previous,1);
+      }
+      const index=reference?body.children.indexOf(reference):body.children.length;
+      body.children.splice(index,0,row);
+      row.parentNode=body;
+      return row;
+    };
+    body.appendChild=row=>body.insertBefore(row,null);
+    rows.forEach(row=>body.appendChild(row));
+    return body;
+  };
+  const sourceBody=makeBody([makeRow(1),makeRow(2)]);
+  const targetBody=makeBody([makeRow(3)]);
+  const makeSheet=(pageNumber,body)=>({
+    getAttribute:name=>name==="data-page-number"?String(pageNumber):null,
+    querySelector:selector=>selector==='.design-block[data-block-type="items_table"] .design-items tbody'
+      ?body:null
+  });
+  const firstSheet=makeSheet(1,sourceBody);
+  const secondSheet=makeSheet(2,targetBody);
+  const documentRef={querySelectorAll:selector=>selector===".design-sheet"
+    ?[firstSheet,secondSheet]:[]};
+  const result=applyMeasuredPageRebalanceMoves(documentRef,[
+    {fromPageNumber:1,toPageNumber:2,itemNumber:1},
+    {fromPageNumber:1,toPageNumber:2,itemNumber:99}
+  ]);
+  assert.equal(result.complete,false);
+  assert.equal(result.appliedMoves.length,1);
+  assert.equal(result.changedSheets.length,2);
+  assert.deepEqual(sourceBody.children.map(row=>row.itemNumber),[2]);
+  assert.deepEqual(targetBody.children.map(row=>row.itemNumber),[1,3]);
+  const rollback=rollbackMeasuredPageRebalanceMoves(result.appliedMoves);
+  assert.deepEqual(rollback,{complete:true,restoredCount:1});
+  assert.deepEqual(sourceBody.children.map(row=>row.itemNumber),[1,2]);
+  assert.deepEqual(targetBody.children.map(row=>row.itemNumber),[3]);
 });
 
 test("page-balance rollback restores multiple forward moves in original row order",()=>{

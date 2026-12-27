@@ -600,6 +600,41 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
           diagnostics:error?.diagnostics||null
         };
       }
+      const imagePayloads=Array.from({length:3},(_,seedIndex)=>{
+        const canvas=document.createElement("canvas");
+        canvas.width=190;
+        canvas.height=190;
+        const context=canvas.getContext("2d");
+        const imageData=context.createImageData(canvas.width,canvas.height);
+        let seed=(seedIndex+1)*987654321;
+        for(let index=0;index<imageData.data.length;index+=4){
+          seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+          imageData.data[index]=seed>>>24;
+          imageData.data[index+1]=(seed>>>16)&255;
+          imageData.data[index+2]=(seed>>>8)&255;
+          imageData.data[index+3]=255;
+        }
+        context.putImageData(imageData,0,0);
+        return canvas.toDataURL("image/png");
+      });
+      let imageBudget=null,imageBudgetError="";
+      try{
+        imageBudget=await importHtml(
+          '<!doctype html><html><body><h1>Image budget invoice</h1>'+
+          '<p>Three embedded image references exercise the combined image limit.</p>'+
+          imagePayloads.map((src,index)=>
+            '<img alt="Embedded sample '+(index+1)+'" width="18" height="18" src="'+src+'">'
+          ).join("")+
+          '</body></html>',
+          "image-budget.html"
+        );
+      }catch(error){imageBudgetError=String(error?.message||error);}
+      let sourceSizeLimitMessage="";
+      try{
+        await convertInvoiceHtml(new File([
+          " ".repeat(1024*1024+1)
+        ],"oversized.html",{type:"text/html"}));
+      }catch(error){sourceSizeLimitMessage=String(error?.message||error);}
       const noFalsePositive=hasHtmlImportPageBreaks(
         '<!doctype html><html><head><style>'+
         '/* break-before: recto; */'+
@@ -678,6 +713,14 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         },
         noFalsePositive,
         sanitizerSafety,
+        imageBudgetError,
+        imageBudget:imageBudget?{
+          imageCount:imageBudget.imageCount,
+          warning:imageBudget.warning,
+          imageSourceLengths:imagePayloads.map(src=>src.length),
+          totalImageSourceLength:imagePayloads.reduce((sum,src)=>sum+src.length,0)
+        }:null,
+        sourceSizeLimitMessage,
         plainTextMentionsPageBreak
       };
     });
@@ -699,6 +742,18 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
     await page.waitForTimeout(100);
     assert.deepEqual(externalResourceRequests,[],
       "HTML import must strip external images/stylesheets and never request them");
+    assert.equal(result.imageBudgetError,"",
+      "an HTML document within the 1 MB source limit should still import");
+    assert.ok(result.imageBudget);
+    assert.ok(result.imageBudget.imageSourceLengths.every(length=>length<200000),
+      "each test image must remain below the individual 200 KB limit");
+    assert.ok(result.imageBudget.totalImageSourceLength>500000,
+      "the three valid images must exceed the 500 KB combined budget");
+    assert.equal(result.imageBudget.imageCount,2,
+      "only images within the combined 500 KB budget should be imported");
+    assert.match(result.imageBudget.warning,/external or oversized image\(s\) were skipped/u);
+    assert.match(result.sourceSizeLimitMessage,/1 MB or smaller/u,
+      "HTML files above the source-size limit should be rejected before measurement");
     assert.equal(result.noFalsePositive,false,
       "CSS comments and quoted content strings must not trigger a false multi-page warning");
     assert.equal(result.sanitizerSafety.removedScripts,1);

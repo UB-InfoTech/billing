@@ -1960,6 +1960,8 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
         pageNumber:Number(sheet.getAttribute("data-page-number")),
         totalPages:Number(sheet.getAttribute("data-page-total-pages")),
         closingOnly:sheet.getAttribute("data-page-closing-only")==="true",
+        firstItemNumber:Number(sheet.getAttribute("data-page-first-item")),
+        lastItemNumber:Number(sheet.getAttribute("data-page-last-item")),
         captionTitle:captionTitle?.textContent?.replace(/\s+/gu," ").trim()||"",
         captionMeta:captionMeta?.textContent?.replace(/\s+/gu," ").trim()||"",
         itemNumbers:Array.from(sheet.querySelectorAll(".design-items tbody tr"))
@@ -1977,6 +1979,10 @@ test("Chromium PDF keeps closing details on a separate page when no item fits th
     assert.deepEqual(rendered.map(sheet=>sheet.hasItemTable),[true,false],
       "the closing-only page must not create an empty item-table heading");
     assert.deepEqual(rendered.map(sheet=>sheet.closingOnly),[false,true]);
+    assert.deepEqual(rendered.map(sheet=>sheet.firstItemNumber),[1,0],
+      "the real EJS preview must use the zero sentinel for a closing page with no first item");
+    assert.deepEqual(rendered.map(sheet=>sheet.lastItemNumber),[1,0],
+      "the real EJS preview must use the zero sentinel for a closing page with no last item");
     assert.deepEqual(rendered.map(sheet=>sheet.pageNumber),[1,2]);
     assert.deepEqual(rendered.map(sheet=>sheet.totalPages),[2,2]);
     assert.equal(rendered[1].captionTitle,"INVOICE SUMMARY",

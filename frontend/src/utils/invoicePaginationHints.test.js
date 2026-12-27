@@ -116,8 +116,8 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
     after[0],{...after[1],pageNumber:5},after[2],after[3]
   ]),false,"the physical item-page set must remain unchanged");
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
-    after[0],after[1],after[2],{...after[3],pageNumber:1}
-  ]),false,"duplicate physical page labels must invalidate the comparison");
+    after[0],{...after[1],pageNumber:1},after[2],after[3]
+  ]),false,"duplicate physical item-page labels must invalidate the comparison");
 });
 
 test("actual page balance requires a meaningful reduction in utilization spread",()=>{

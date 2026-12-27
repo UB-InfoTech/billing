@@ -2155,6 +2155,24 @@ test("legacy PDF viewer is print-blocked when its required page cannot be verifi
 });
 
 
+test("rendered invoice image measurement recognizes explicit required print assets",()=>{
+  const image={
+    complete:true,naturalWidth:120,naturalHeight:60,currentSrc:"/uploads/business-logo.png",
+    getAttribute:name=>({
+      "data-invoice-print-required":"true",
+      alt:"Business logo"
+    }[name]??null),
+    getBoundingClientRect:()=>({left:0,top:0,right:120,bottom:60,width:120,height:60})
+  };
+  const measured=measureRenderedInvoiceImageAsset(image,{
+    defaultView:{getComputedStyle:()=>({
+      display:"block",visibility:"visible",opacity:"1",objectFit:"contain"
+    })}
+  });
+  assert.equal(measured.required,true);
+  assert.equal(measured.loaded,true);
+});
+
 test("image asset measurement calculates effective print resolution at its rendered size",()=>{
   const makeImage=({width=120,height=60,naturalWidth=1200,naturalHeight=600}={})=>({
     complete:true,naturalWidth,naturalHeight,loading:"eager",currentSrc:"/uploads/photo.png",

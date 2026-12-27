@@ -171,6 +171,13 @@ export function rollbackMeasuredPageRebalanceMoves(appliedMoves = []) {
     if(!row||typeof sourceBody?.insertBefore!=="function"){
       return {complete:false,restoredCount};
     }
+    if(!Object.prototype.hasOwnProperty.call(move,"originalNextSibling")){
+      return {
+        complete:false,
+        restoredCount,
+        error:new Error("The original next-row position was not recorded.")
+      };
+    }
     const originalNextSibling=move.originalNextSibling||null;
     if(originalNextSibling&&originalNextSibling.parentNode!==sourceBody){
       return {

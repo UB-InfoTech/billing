@@ -462,7 +462,7 @@ function sanitizeInvoiceHtmlSource(source){
   parsed.querySelectorAll("*").forEach(element=>{
     [...element.attributes].forEach(attribute=>{
       const name=attribute.name.toLowerCase();
-      if(name.startsWith("on")||name==="srcdoc"||name==="formaction"||name==="action"||name==="xlink:href"){
+      if(name.startsWith("on")||name==="srcdoc"||name==="formaction"||name==="action"||name==="xlink:href"||name==="srcset"||name==="background"||name==="poster"){
         element.removeAttribute(attribute.name);
       }else if(name==="href"){
         element.removeAttribute(attribute.name);

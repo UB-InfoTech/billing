@@ -747,7 +747,8 @@ test("safe item-row keep-together plan includes only fully measured, non-overflo
     makeKeepTogetherRow(3, { cellOverflowAxes: ["width"] }),
     makeKeepTogetherRow(4, { top: 105, bottom: 1115, height: 1010 }),
     makeKeepTogetherRow(5, { layoutGeometryAvailable: false }),
-    makeKeepTogetherRow(6, { breakInside: "avoid-column" })
+    makeKeepTogetherRow(6, { breakInside: "avoid-column" }),
+    makeKeepTogetherRow(7, { renderedFragmentCount: 2 })
   ]);
   const plan = buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements);
   assert.equal(plan.safe, true);
@@ -756,6 +757,17 @@ test("safe item-row keep-together plan includes only fully measured, non-overflo
     { pageNumber: 1, blockId: "items", itemNumber: 1 },
     { pageNumber: 1, blockId: "items", itemNumber: 6 }
   ]);
+});
+
+test("safe item-row keep-together plan excludes rows already split into multiple rendered fragments",()=>{
+  const measurements=makeKeepTogetherMeasurements([
+    makeKeepTogetherRow(1,{renderedFragmentCount:2}),
+    makeKeepTogetherRow(2,{renderedFragmentCount:3})
+  ]);
+  const plan=buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements);
+  assert.equal(plan.safe,false,
+    "a row already split into multiple rendered fragments has ambiguous geometry and must not be auto-modified");
+  assert.equal(plan.reason,"no-verified-safe-item-rows");
 });
 
 test("item-row keep-together plan refuses ambiguous page labels and duplicate row numbers", () => {

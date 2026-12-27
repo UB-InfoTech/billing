@@ -271,7 +271,8 @@ export function measureRenderedInvoiceImageAsset(image,documentRef){
     broken,
     incomplete,
     vectorAsset,
-    required:image?.getAttribute?.("data-invoice-background-required")==="true",
+    required:image?.getAttribute?.("data-invoice-print-required")==="true"||
+      image?.getAttribute?.("data-invoice-background-required")==="true",
     loaded:!sourceMissing&&!broken&&!incomplete&&naturalWidth>0&&naturalHeight>0,
     complete,
     rendered,

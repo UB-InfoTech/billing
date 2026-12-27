@@ -837,6 +837,48 @@ test("a measured split row can be reinforced when its existing keep-together rul
   ]);
 });
 
+test("preview override strengthens existing normal keep-together rules on a measured split row",()=>{
+  const splitRow=makeKeepTogetherRow(1,{
+    height:70,bottom:215,
+    breakInside:"avoid",pageBreakInside:"avoid",
+    renderedFragmentCount:2,
+    renderedFragments:[
+      {left:20,top:145,right:760,bottom:175,width:740,height:30},
+      {left:20,top:175,right:760,bottom:215,width:740,height:40}
+    ]
+  });
+  const measurements=makeKeepTogetherMeasurements([splitRow]);
+  const styles=new Map([
+    ["break-inside",{value:"avoid",priority:""}],
+    ["page-break-inside",{value:"avoid",priority:""}]
+  ]);
+  const rowElement={
+    getAttribute:name=>name==="data-item-number"?"1":null,
+    style:{
+      setProperty:(name,value,priority)=>styles.set(name,{value,priority}),
+      getPropertyValue:name=>styles.get(name)?.value||"",
+      getPropertyPriority:name=>styles.get(name)?.priority||"",
+      removeProperty:name=>styles.delete(name)
+    }
+  };
+  const tableBlock={
+    getAttribute:name=>name==="data-block-id"?"items":null,
+    querySelectorAll:selector=>selector===".design-items tbody tr[data-item-number]"?[rowElement]:[]
+  };
+  const sheet={
+    getAttribute:name=>name==="data-page-number"?"1":null,
+    querySelectorAll:selector=>selector==='.design-block[data-block-type="items_table"]'?[tableBlock]:[]
+  };
+  const documentRef={
+    querySelectorAll:selector=>selector===".design-sheet"?[sheet]:[]
+  };
+  const result=applySafeInvoiceItemRowKeepTogetherFix(documentRef,measurements);
+  assert.equal(result.applied,true);
+  assert.equal(result.appliedCount,1);
+  assert.deepEqual(styles.get("break-inside"),{value:"avoid",priority:"important"});
+  assert.deepEqual(styles.get("page-break-inside"),{value:"avoid",priority:"important"});
+});
+
 test("safe keep-together plan accepts split rows only when fragments are complete, contained and non-overlapping",()=>{
   const valid=makeKeepTogetherRow(1,{
     height:70,bottom:215,

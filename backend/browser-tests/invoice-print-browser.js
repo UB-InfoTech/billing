@@ -2780,6 +2780,8 @@ test("browser-measured page balancing improves the whole invoice without changin
         beforeRows,afterRows,
         plan,moveResults,
         beforeAuditHasErrors:beforeAudit.hasErrors,
+        beforeAuditErrors:beforeAudit.warnings.filter(issue=>issue.severity==="error")
+          .map(issue=>({id:issue.id,title:issue.title,pageNumber:issue.pageNumber,blockId:issue.blockId,detail:issue.detail})),
         afterHasErrors:afterWarnings.some(issue=>issue.severity==="error"),
         itemOrderPreserved,
         balanceImproved,
@@ -2791,7 +2793,7 @@ test("browser-measured page balancing improves the whole invoice without changin
     });
 
     assert.equal(result.beforeAuditHasErrors,false,
-      "the real preview must be valid before considering page balancing: "+JSON.stringify(result.beforeAuditHasErrors));
+      "the real preview must be valid before considering page balancing: "+JSON.stringify(result.beforeAuditErrors));
     assert.ok(result.plan.moves.length>0,
       "the measured uneven-page fixture must offer at least one complete boundary-row move: "+JSON.stringify(result.plan));
     assert.equal(result.moveResults.length,result.plan.moves.length,

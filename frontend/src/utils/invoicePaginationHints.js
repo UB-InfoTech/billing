@@ -38,6 +38,55 @@ function measuredRowHeightMm(row) {
  * The plan never changes invoice data or a saved design. It only proposes
  * moving complete, consecutive rows between adjacent, normally-sized pages.
  */
+/**
+ * Confirms that a live-preview row move improved actual page-space utilization.
+ * Only complete, measured item pages are compared. Closing-only and expanded
+ * tall-item pages are excluded. Unmeasured or changed page sets are unsafe.
+ */
+export function hasMeasuredInvoicePageBalanceImproved(beforePages = [], afterPages = [], options = {}) {
+  const minimumImprovement=Math.max(0.001,Number(options.minimumImprovement)||0.005);
+  const collect=pages=>{
+    if(!Array.isArray(pages)||!pages.length)return null;
+    const comparable=new Map();
+    for(const page of pages){
+      if(page?.closingOnly===true||page?.expandedTableForItem===true)continue;
+      const pageNumber=Number(page?.pageNumber);
+      const itemCount=Number(page?.itemCount);
+      const capacity=Number(page?.itemCapacityMm);
+      const height=Number(page?.renderedItemHeightMm);
+      if(!Number.isInteger(pageNumber)||pageNumber<1||comparable.has(pageNumber)||
+        !Number.isInteger(itemCount)||itemCount<1||
+        !Number.isFinite(capacity)||capacity<=0||
+        !Number.isFinite(height)||height<0||
+        height>capacity+0.5)return null;
+      comparable.set(pageNumber,{itemCount,capacity,utilization:height/capacity});
+    }
+    return comparable.size>=2?comparable:null;
+  };
+  const before=collect(beforePages);
+  const after=collect(afterPages);
+  if(!before||!after||before.size!==after.size)return false;
+  const pageNumbers=[...before.keys()].sort((a,b)=>a-b);
+  const afterPageNumbers=[...after.keys()].sort((a,b)=>a-b);
+  if(pageNumbers.some((number,index)=>number!==afterPageNumbers[index]))return false;
+
+  let beforeItemCount=0,afterItemCount=0;
+  const beforeUtilization=[],afterUtilization=[];
+  for(const pageNumber of pageNumbers){
+    const previous=before.get(pageNumber);
+    const next=after.get(pageNumber);
+    if(Math.abs(previous.capacity-next.capacity)>0.1)return false;
+    beforeItemCount+=previous.itemCount;
+    afterItemCount+=next.itemCount;
+    beforeUtilization.push(previous.utilization);
+    afterUtilization.push(next.utilization);
+  }
+  if(beforeItemCount<=0||beforeItemCount!==afterItemCount)return false;
+
+  const spread=values=>Math.max(...values)-Math.min(...values);
+  return spread(beforeUtilization)-spread(afterUtilization)>=minimumImprovement;
+}
+
 export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
   const source = Array.isArray(pages) ? pages : [];
   const safetyGapMm = Math.max(1, Number(options.safetyGapMm) || 1.5);

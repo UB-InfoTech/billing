@@ -312,6 +312,19 @@ export function isInvoiceItemRowKeepTogetherIssue(issue = {}) {
   return id.startsWith("item-row-break-") || id.startsWith("item-row-split-");
 }
 
+export function findFirstVerifiedInvoiceItemRowIssue(issues = [], plan = {}) {
+  const warnings=Array.isArray(issues)?issues:[];
+  const targets=Array.isArray(plan?.rows)?plan.rows:[];
+  return warnings.find(issue=>
+    isInvoiceItemRowKeepTogetherIssue(issue)&&
+    targets.some(target=>
+      Number(target.pageNumber)===Number(issue.pageNumber)&&
+      target.blockId===issue.blockId&&
+      Number(target.itemNumber)===Number(issue.itemNumber)
+    )
+  );
+}
+
 function hasInvoiceKeepTogetherRule(row) {
   return [row?.breakInside, row?.pageBreakInside].some(value =>
     ["avoid", "avoid-page"].includes(String(value || "").trim().toLowerCase())

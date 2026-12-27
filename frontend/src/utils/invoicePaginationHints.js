@@ -190,16 +190,34 @@ export function applyMeasuredPageRebalanceMoves(documentRef,moves=[]) {
     const targetSheet=sheetByNumber.get(toPageNumber);
     const sourceBody=getItemBody(sourceSheet);
     const targetBody=getItemBody(targetSheet);
-    const row=Array.from(sourceBody?.querySelectorAll("tr[data-item-number]")||[])
-      .find(candidate=>Number(candidate.getAttribute("data-item-number"))===Number(move?.itemNumber));
+    const sourceRows=Array.from(sourceBody?.querySelectorAll("tr[data-item-number]")||[]);
+    const targetRows=Array.from(targetBody?.querySelectorAll("tr[data-item-number]")||[]);
+    const itemNumber=Number(move?.itemNumber);
+    const row=sourceRows.find(candidate=>Number(candidate.getAttribute("data-item-number"))===itemNumber);
+    const movingForward=toPageNumber===fromPageNumber+1;
+    const movingBackward=toPageNumber===fromPageNumber-1;
+    const destinationBoundaryNumber=Number(
+      (movingForward?targetRows[0]:targetRows[targetRows.length-1])
+        ?.getAttribute("data-item-number")
+    );
+    const isCorrectBoundaryMove=movingForward&&
+      (move?.targetPosition===undefined||move?.targetPosition==="start")&&
+      sourceRows.length>1&&row===sourceRows[sourceRows.length-1]&&
+      destinationBoundaryNumber===itemNumber+1||
+      movingBackward&&move?.targetPosition==="end"&&
+      sourceRows.length>1&&row===sourceRows[0]&&
+      destinationBoundaryNumber===itemNumber-1;
     if(!Number.isInteger(fromPageNumber)||!Number.isInteger(toPageNumber)||
-      fromPageNumber<1||toPageNumber<1||fromPageNumber===toPageNumber||
-      !sourceBody||!targetBody||sourceBody===targetBody||!row||!targetBody.firstElementChild){
+      fromPageNumber<1||toPageNumber<1||(!movingForward&&!movingBackward)||
+      !Number.isInteger(itemNumber)||itemNumber<1||
+      !sourceBody||!targetBody||sourceBody===targetBody||
+      !sourceRows.length||!targetRows.length||!row||!targetBody.firstElementChild||
+      !isCorrectBoundaryMove){
       return {
         complete:false,
         appliedMoves,
         changedSheets:Array.from(changedSheets),
-        error:new Error("A page changed while the balance was being prepared.")
+        error:new Error("The preview rows no longer match the measured adjacent-page move.")
       };
     }
     const recordedMove={

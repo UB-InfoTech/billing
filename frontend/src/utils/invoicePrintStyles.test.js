@@ -772,7 +772,7 @@ test("safe item-row keep-together plan includes only fully measured, non-overflo
   ]);
 });
 
-test("safe keep-together plan accepts split rows only when every measured fragment is contained",()=>{
+test("safe keep-together plan accepts split rows only when fragments are complete, contained and non-overlapping",()=>{
   const valid=makeKeepTogetherRow(1,{
     height:70,bottom:215,
     renderedFragmentCount:2,
@@ -795,8 +795,16 @@ test("safe keep-together plan accepts split rows only when every measured fragme
       left:20,top:280,right:760,bottom:310,width:740,height:30
     }]
   });
+  const overlapping=makeKeepTogetherRow(5,{
+    height:65,bottom:390,
+    renderedFragmentCount:2,
+    renderedFragments:[
+      {left:20,top:325,right:760,bottom:370,width:740,height:45},
+      {left:20,top:360,right:760,bottom:390,width:740,height:30}
+    ]
+  });
   const plan=buildSafeInvoiceItemRowKeepTogetherFixPlan(
-    makeKeepTogetherMeasurements([valid,outside,incomplete,mismatched])
+    makeKeepTogetherMeasurements([valid,outside,incomplete,mismatched,overlapping])
   );
   assert.equal(plan.safe,true);
   assert.deepEqual(plan.rows,[

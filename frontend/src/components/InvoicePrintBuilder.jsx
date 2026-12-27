@@ -14,6 +14,7 @@ import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeom
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
 import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix,buildSafeInvoiceItemRowKeepTogetherFixPlan,applySafeInvoiceItemRowKeepTogetherFix,isInvoiceItemRowKeepTogetherIssue,findFirstVerifiedInvoiceItemRowIssue} from "../utils/invoicePrintStyles.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck,buildInvoicePreviewAssetWarnings} from "../utils/invoicePreviewReadiness.js";
+import {createInvoicePreviewTransactionGate} from "../utils/invoicePreviewTransaction.js";
 import {analyzeInvoicePagination,applyMeasuredPageRebalanceMoves,buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved,rollbackMeasuredPageRebalanceMoves} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate,shouldOpenInvoiceTemplateLibrary,getInvoiceTemplatePrimaryEditableBlockId,getInvoiceTemplatePaletteChoices,getInvoiceTemplateActivePaletteKey,applyInvoiceTemplateColorPalette} from "../utils/invoiceTemplateLibrary.js";
@@ -458,7 +459,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const canvasScrollRef=useRef(null);
   const printPreviewFrameRef=useRef(null);
   const printPreviewAuditRequestRef=useRef(0);
-  const pageRebalanceTransactionRef=useRef(0);
+  const pageRebalanceTransactionRef=useRef(null);
+  if(pageRebalanceTransactionRef.current===null){
+    pageRebalanceTransactionRef.current=createInvoicePreviewTransactionGate();
+  }
   const coordinatedPrintPreviewFrameRef=useRef(null);
   const coordinatedPrintPreviewRequestRef=useRef(0);
   const closeActualPrintPreviewRef=useRef(null);
@@ -556,7 +560,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
 
   const openActualPrintPreview=async()=>{
     printPreviewOpenerRef.current=typeof document!=="undefined"?document.activeElement:null;
-    pageRebalanceTransactionRef.current+=1;
+    pageRebalanceTransactionRef.current.invalidate();
     const requestId=++printPreviewAuditRequestRef.current;
     const useSampleInvoice=!previewRecordId;
     setPrintPreviewLoading(true);
@@ -718,7 +722,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
 
   const closeActualPrintPreview=()=>{
-    pageRebalanceTransactionRef.current+=1;
+    pageRebalanceTransactionRef.current.invalidate();
     printPreviewAuditRequestRef.current+=1;
     coordinatedPrintPreviewRequestRef.current+=1;
     setCoordinatedPrintPreviewOpen(false);
@@ -749,7 +753,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     if(!previewDocument||!documentHtml.trim())return;
     // A new preview audit supersedes any balance operation using older
     // measurements on this document.
-    pageRebalanceTransactionRef.current+=1;
+    pageRebalanceTransactionRef.current.invalidate();
     setPageRebalanceBusy(false);
     const requestId=++printPreviewAuditRequestRef.current;
     const isCurrentCheck=()=>isCurrentInvoicePreviewCheck(
@@ -823,7 +827,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     if(pageRebalanceBusy||!printPreviewReady||printPreviewAudit?.hasErrors||
       !previewFrame||!previewDocument||!previewWindow||!plan?.moves?.length||!isCurrentCheck())return;
 
-    const transactionId=++pageRebalanceTransactionRef.current;
+    const transactionId=pageRebalanceTransactionRef.current.begin();
     setPageRebalanceBusy(true);
     setPageRebalanceMessage("");
     setPrintPreviewReady(false);
@@ -955,7 +959,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       }
     }finally{
       // An older operation must never clear the busy state of a newer preview.
-      if(transactionId===pageRebalanceTransactionRef.current){
+      if(pageRebalanceTransactionRef.current.isCurrent(transactionId)){
         setPageRebalanceBusy(false);
         if(isCurrentCheck())setPrintPreviewReady(refreshedSuccessfully);
       }

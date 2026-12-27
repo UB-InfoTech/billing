@@ -104,6 +104,9 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
       const [tableLeft,tableTop,tableRight,tableBottom] = tableEdges;
       const [left,top,right,bottom] = rowEdges;
       const [fragmentLeft,fragmentTop,fragmentRight,fragmentBottom] = fragmentEdges;
+      const measuredHeightPx=Number(row?.height);
+      if (!Number.isFinite(measuredHeightPx) ||
+        Math.abs((bottom-top)-measuredHeightPx)>2) return false;
       const rowInsideTable = left >= tableLeft - 2 && top >= tableTop - 2 &&
         right <= tableRight + 2 && bottom <= tableBottom + 2 &&
         right > left && bottom > top;

@@ -76,12 +76,14 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
     // duplicate content; never move rows based on only the first table.
     if (page.closingOnly || page.expanded || page.tableCount !== 1 || !page.table ||
       !Number.isFinite(page.capacityMm) || page.capacityMm <= 0 || !page.rows.length) return false;
-    const tableBounds = page.table.bounds || {};
+    const tableBounds = page.table.tableBounds || {};
     const tableEdges = ["left","top","right","bottom"].map(key =>
       Number(tableBounds[key])
     );
+    const headerHeightPx=Number(page.table.headerHeightPx);
     if (!tableEdges.every(Number.isFinite) ||
-      tableEdges[2] <= tableEdges[0] || tableEdges[3] <= tableEdges[1]) return false;
+      tableEdges[2] <= tableEdges[0] || tableEdges[3] <= tableEdges[1] ||
+      !Number.isFinite(headerHeightPx) || headerHeightPx<0) return false;
 
     const rowsAreOrderedAndSeparate=page.rows.every((row,index)=>{
       if(index===0)return true;
@@ -118,7 +120,8 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
       const measuredHeightPx=Number(row?.height);
       if (!Number.isFinite(measuredHeightPx) ||
         Math.abs((bottom-top)-measuredHeightPx)>2) return false;
-      const rowInsideTable = left >= tableLeft - 2 && top >= tableTop - 2 &&
+      const headerBottom=tableTop+headerHeightPx;
+      const rowInsideTable = left >= tableLeft - 2 && top >= headerBottom - 2 &&
         right <= tableRight + 2 && bottom <= tableBottom + 2 &&
         right > left && bottom > top;
       const fragmentMatchesRow = Math.abs(fragmentLeft-left)<=2 &&

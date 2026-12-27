@@ -849,15 +849,21 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     const restoreRowsForStaleCheck=()=>{
       if(!appliedMoves.length)return {complete:true,restoredCount:0};
       const result=rollbackMeasuredPageRebalanceMoves(appliedMoves);
-      if(result.complete){
-        changedSheets.forEach(updateSheetItemMetadata);
-      }
+      changedSheets.forEach(updateSheetItemMetadata);
       if(isPreviewDocumentStillMounted()){
-        setPrintPreviewReady(false);
-        setPrintPreviewError(result.complete
-          ?"The preview changed while pages were being balanced. Close and reopen Actual print before printing."
-          :"The original page layout could not be fully restored. Close and reopen Actual print before printing."
-        );
+        if(result.complete){
+          // A newer preview check may have started against the temporary row
+          // positions. Replace it with a fresh measurement after restoration.
+          void handleActualPreviewLoad({currentTarget:previewFrame},10000);
+        }else{
+          // Prevent an overlapping audit from enabling print on a partially
+          // restored preview.
+          printPreviewAuditRequestRef.current+=1;
+          setPrintPreviewReady(false);
+          setPrintPreviewError(
+            "The original page layout could not be fully restored. Close and reopen Actual print before printing."
+          );
+        }
       }
       return result;
     };

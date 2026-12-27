@@ -571,6 +571,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       const importHtml=(html,name)=>convertInvoiceHtml(new File([html],name,{
         type:"text/html"
       }));
+      const gujaratiCopy="આભાર! આપનો વ્યવહાર અમારા માટે ખૂબ મહત્વનો છે. કૃપા કરીને ઇન્વૉઇસની વિગતો અને ચુકવણીની માહિતી ધ્યાનથી તપાસો. કોઈ પ્રશ્ન હોય તો અમારી ટીમનો સંપર્ક કરો. અમે આપના વિશ્વાસ માટે હૃદયપૂર્વક આભારી છીએ.";
       let realBreak=null,realBreakError=null;
       try{
         realBreak=await importHtml(
@@ -591,6 +592,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
           '<section class="invoice-page" style="break-before: page">'+
           '<h2>Continued</h2><p>Invoice item details</p>'+
           '<p>We appreciate your continued support.</p>'+
+          '<p style="width:220px;font-family:\'Noto Sans Gujarati\',sans-serif;font-size:13px;line-height:1.5">'+gujaratiCopy+'</p>'+
           '<table><thead><tr><th>Description</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead>'+
           '<tbody><tr><td>Sample product A</td><td>2</td><td>100</td><td>200</td></tr>'+
           '<tr><td>Sample product B</td><td>1</td><td>150</td><td>150</td></tr></tbody></table></section>'+
@@ -603,6 +605,9 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
           diagnostics:error?.diagnostics||null
         };
       }
+      const gujaratiTextBlock=realBreak?.blocks?.find(block=>
+        block.type==="text"&&block.text===gujaratiCopy
+      )||null;
       const imagePayloads=Array.from({length:3},(_,seedIndex)=>{
         const canvas=document.createElement("canvas");
         canvas.width=205;
@@ -712,6 +717,12 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         realBreakStaticTextCount:realBreak?.staticTextCount||0,
         realBreakItemTableCount:realBreak?.itemTableCount||0,
         realBreakPageSize:realBreak?.pageSize||"",
+        gujaratiTextBlock:gujaratiTextBlock?{
+          text:gujaratiTextBlock.text,
+          x:gujaratiTextBlock.x,y:gujaratiTextBlock.y,
+          w:gujaratiTextBlock.w,h:gujaratiTextBlock.h,
+          fontFamily:gujaratiTextBlock.fontFamily||gujaratiTextBlock.style?.fontFamily||""
+        }:null,
         realBreakExternalResourceWarnings:{
           stylesheet:realBreak?.warning?.includes("External CSS files were skipped for safety")||false,
           imports:realBreak?.warning?.includes("External CSS imports were skipped for safety")||false,
@@ -737,6 +748,12 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       "the browser import must convert the recognized invoice item table into editable columns and rows");
     assert.ok(result.realBreakStaticTextCount>0,
       "the browser import must preserve ordinary invoice wording as editable text");
+    assert.ok(result.gujaratiTextBlock,
+      "Gujarati invoice wording must survive HTML import as an editable text block");
+    assert.ok(result.gujaratiTextBlock.h>2,
+      "the imported Gujarati paragraph must retain a multi-line measured text height");
+    assert.match(result.gujaratiTextBlock.fontFamily,/Noto Sans Gujarati/u,
+      "the imported Gujarati block must preserve its chosen script-capable font stack");
     assert.equal(result.realBreakPageSize,"A4");
     assert.match(result.realBreakWarning,/contains page-break rules/u,
       "the HTML import summary must explain that only the first page was converted");

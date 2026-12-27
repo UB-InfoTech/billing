@@ -562,7 +562,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
     const page=await browser.newPage({viewport:{width:1200,height:900}});
     await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
     const result=await page.evaluate(async()=>{
-      const {convertInvoiceHtml}=await import("/src/utils/invoiceHtmlImporter.js");
+      const {convertInvoiceHtml,hasHtmlImportPageBreaks}=await import("/src/utils/invoiceHtmlImporter.js");
       const importHtml=(html,name)=>convertInvoiceHtml(new File([html],name,{
         type:"text/html"
       }));
@@ -582,17 +582,23 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         '.note::after { content:"page-break-before: always"; }'+
         '.note { color:#172335; }'+
         '</style></head><body>'+
-        '<h1>Invoice instructions</h1>'+
-        '<p>For a new section, the words break-after: page are sometimes used in CSS guides.</p>'+
+        '<section class="invoice-page"><h1>Invoice instructions</h1>'+
+        '<p>Shree Sample Textiles</p></section>'+
+        '<section class="invoice-page"><h2>Item details</h2>'+
+        '<p>Quantities and amounts appear here.</p></section>'+
         '</body></html>',
         "single-page-invoice.html"
+      );
+      const plainTextMentionsPageBreak=hasHtmlImportPageBreaks(
+        '<!doctype html><html><body><p>For printing, page-break-before: always is sometimes mentioned in a guide.</p></body></html>'
       );
       return {
         realBreakWarning:realBreak.warning,
         realBreakBlockCount:realBreak.blocks.length,
         realBreakPageSize:realBreak.pageSize,
         textOnlyWarning:mentionedOnly.warning,
-        textOnlyBlockCount:mentionedOnly.blocks.length
+        textOnlyBlockCount:mentionedOnly.blocks.length,
+        plainTextMentionsPageBreak
       };
     });
     assert.ok(result.realBreakBlockCount>0,
@@ -602,8 +608,10 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       "the HTML import summary must explain that only the first page was converted");
     assert.ok(result.textOnlyBlockCount>0,
       "ordinary invoice text must still be converted");
+    assert.equal(result.plainTextMentionsPageBreak,false,
+      "page-break text in visible invoice wording must not be treated as CSS");
     assert.doesNotMatch(result.textOnlyWarning,/contains page-break rules/u,
-      "CSS comments, content strings and ordinary invoice wording must not trigger a false multi-page warning");
+      "CSS comments and content strings must not trigger a false multi-page warning");
     await page.close();
   }finally{
     if(browser)await browser.close();

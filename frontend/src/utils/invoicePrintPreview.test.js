@@ -106,6 +106,22 @@ test("the template gallery restores its opener, traps keyboard focus and closes 
   assert.ok(builder.includes("restoreInvoiceDialogFocus(templateDialogOpenerRef.current,backButtonRef?.current);"));
 });
 
+test("actual print preview relays Escape from its iframe and removes the listener when closed",()=>{
+  assert.ok(builder.includes("attachInvoiceDialogFrameEscapeHandler(frame,printPreviewDialogRef.current,()=>closeActualPrintPreviewRef.current?.())"));
+  const closeStart=builder.indexOf("const closeActualPrintPreview=()=>{");
+  const closeEnd=builder.indexOf("closeActualPrintPreviewRef.current=closeActualPrintPreview;",closeStart);
+  const closeHandler=builder.slice(closeStart,closeEnd);
+  assert.ok(closeHandler.indexOf("printPreviewFrameEscapeCleanupRef.current?.()")<
+    closeHandler.indexOf("pageRebalanceTransactionRef.current.invalidate()"),
+    "closing the dialog must remove the iframe keyboard listener before disposing the preview");
+  const loadStart=builder.indexOf("const handleActualPreviewLoad=");
+  const loadEnd=builder.indexOf("const recheckActualPrintPreview=",loadStart);
+  const loadHandler=builder.slice(loadStart,loadEnd);
+  assert.ok(loadHandler.includes("printPreviewFrameEscapeCleanupRef.current?.()"));
+  assert.ok(loadHandler.includes("attachInvoiceDialogFrameEscapeHandler("),
+    "a newly loaded invoice iframe must receive its own Escape listener");
+});
+
 test("actual and proposed print previews restore focus and trap only the active dialog",()=>{
   assert.ok(builder.includes("printPreviewOpenerRef.current=typeof document!==\"undefined\"?document.activeElement:null;"));
   assert.ok(builder.includes('focusInvoiceDialog(printPreviewDialogRef.current,"[data-invoice-preview-initial-focus]");'));

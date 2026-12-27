@@ -5,7 +5,9 @@ import {
   collectInvoicePrintStyles,
   measureInvoicePrintSheetGeometry,
   buildSafeInvoicePageMarginFixPlan,
-  applySafeInvoicePageMarginFix
+  applySafeInvoicePageMarginFix,
+  buildSafeInvoiceItemRowKeepTogetherFixPlan,
+  applySafeInvoiceItemRowKeepTogetherFix
 } from "./invoicePrintStyles.js";
 import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument} from "./invoiceRenderedPrintCheck.js";
 
@@ -695,4 +697,146 @@ test("safe browser-margin correction changes only the open preview and clears it
     orientation: "portrait"
   });
   assert.equal(warnings.some(issue => issue.id === "invoice-print-page-margin-mismatch"), false);
+});
+
+
+function makeKeepTogetherRow(itemNumber, overrides = {}) {
+  const top = 100 + itemNumber * 45;
+  const height = 30;
+  return {
+    itemNumber,
+    visible: true,
+    geometryAvailable: true,
+    layoutGeometryAvailable: true,
+    left: 20,
+    top,
+    right: 760,
+    bottom: top + height,
+    height,
+    renderedFragmentCount: 1,
+    cellOverflowAxes: [],
+    breakInside: "auto",
+    pageBreakInside: "auto",
+    ...overrides
+  };
+}
+
+function makeKeepTogetherMeasurements(rows, pageOverrides = {}) {
+  return {
+    pages: [{
+      pageNumber: 1,
+      height: 1123,
+      contentAreaHeightPx: 1030,
+      blocks: [{
+        id: "items",
+        type: "items_table",
+        visible: true,
+        tablePresent: true,
+        tableBounds: { left: 10, top: 90, right: 780, bottom: 1120, width: 770, height: 1030 },
+        rows
+      }],
+      ...pageOverrides
+    }]
+  };
+}
+
+test("safe item-row keep-together plan includes only fully measured, non-overflowing rows that fit a page", () => {
+  const measurements = makeKeepTogetherMeasurements([
+    makeKeepTogetherRow(1),
+    makeKeepTogetherRow(2, { breakInside: "avoid" }),
+    makeKeepTogetherRow(3, { cellOverflowAxes: ["width"] }),
+    makeKeepTogetherRow(4, { top: 105, bottom: 1115, height: 1010 }),
+    makeKeepTogetherRow(5, { layoutGeometryAvailable: false }),
+    makeKeepTogetherRow(6, { breakInside: "avoid-column" })
+  ]);
+  const plan = buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements);
+  assert.equal(plan.safe, true);
+  assert.equal(plan.rowCount, 2);
+  assert.deepEqual(plan.rows, [
+    { pageNumber: 1, blockId: "items", itemNumber: 1 },
+    { pageNumber: 1, blockId: "items", itemNumber: 6 }
+  ]);
+});
+
+test("item-row keep-together plan refuses ambiguous page labels and duplicate row numbers", () => {
+  const duplicateRows = makeKeepTogetherMeasurements([
+    makeKeepTogetherRow(1),
+    makeKeepTogetherRow(1)
+  ]);
+  assert.equal(buildSafeInvoiceItemRowKeepTogetherFixPlan(duplicateRows).safe, false);
+
+  const duplicatePages = {
+    pages: [
+      duplicateRows.pages[0],
+      { ...duplicateRows.pages[0], pageNumber: 1 }
+    ]
+  };
+  const plan = buildSafeInvoiceItemRowKeepTogetherFixPlan(duplicatePages);
+  assert.equal(plan.safe, false);
+  assert.equal(plan.reason, "page-labels-are-not-unique");
+});
+
+test("keep-together preview fix updates only measured item rows and remains outside saved design data", () => {
+  const measurements = makeKeepTogetherMeasurements([
+    makeKeepTogetherRow(1),
+    makeKeepTogetherRow(2)
+  ]);
+  const styles = [new Map(), new Map()];
+  const rowElements = [1, 2].map((itemNumber, index) => ({
+    getAttribute: name => name === "data-item-number" ? String(itemNumber) : null,
+    style: {
+      setProperty: (name, value, priority) => styles[index].set(name, { value, priority }),
+      getPropertyValue: name => styles[index].get(name)?.value || "",
+      getPropertyPriority: name => styles[index].get(name)?.priority || "",
+      removeProperty: name => styles[index].delete(name)
+    }
+  }));
+  const tableBlock = {
+    getAttribute: name => name === "data-block-id" ? "items" : null,
+    querySelectorAll: selector => selector === ".design-items tbody tr[data-item-number]" ? rowElements : []
+  };
+  const sheet = {
+    getAttribute: name => name === "data-page-number" ? "1" : null,
+    querySelectorAll: selector => selector === '.design-block[data-block-type="items_table"]' ? [tableBlock] : []
+  };
+  const documentRef = {
+    querySelectorAll: selector => selector === ".design-sheet" ? [sheet] : []
+  };
+
+  const savedRowsBefore = JSON.stringify(measurements);
+  const result = applySafeInvoiceItemRowKeepTogetherFix(documentRef, measurements);
+  assert.equal(result.applied, true);
+  assert.equal(result.appliedCount, 2);
+  for (const style of styles) {
+    assert.deepEqual(style.get("break-inside"), { value: "avoid", priority: "important" });
+    assert.deepEqual(style.get("page-break-inside"), { value: "avoid", priority: "important" });
+  }
+  assert.equal(JSON.stringify(measurements), savedRowsBefore,
+    "the fix must alter only the live preview DOM, never the saved invoice measurements or design");
+});
+
+test("keep-together preview fix makes no partial change when a measured row no longer exists", () => {
+  const measurements = makeKeepTogetherMeasurements([
+    makeKeepTogetherRow(1),
+    makeKeepTogetherRow(2)
+  ]);
+  const appliedStyles = new Map();
+  const onlyRow = {
+    getAttribute: name => name === "data-item-number" ? "1" : null,
+    style: { setProperty: (name, value) => appliedStyles.set(name, value) }
+  };
+  const tableBlock = {
+    getAttribute: name => name === "data-block-id" ? "items" : null,
+    querySelectorAll: () => [onlyRow]
+  };
+  const sheet = {
+    getAttribute: name => name === "data-page-number" ? "1" : null,
+    querySelectorAll: () => [tableBlock]
+  };
+  const documentRef = { querySelectorAll: () => [sheet] };
+
+  const result = applySafeInvoiceItemRowKeepTogetherFix(documentRef, measurements);
+  assert.equal(result.applied, false);
+  assert.equal(result.reason, "measured-row-no-longer-matches-preview");
+  assert.equal(appliedStyles.size, 0);
 });

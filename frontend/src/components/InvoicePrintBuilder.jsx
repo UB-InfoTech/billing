@@ -14,7 +14,7 @@ import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeom
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
 import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix,buildSafeInvoiceItemRowKeepTogetherFixPlan,applySafeInvoiceItemRowKeepTogetherFix,isInvoiceItemRowKeepTogetherIssue,findFirstVerifiedInvoiceItemRowIssue} from "../utils/invoicePrintStyles.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck,buildInvoicePreviewAssetWarnings} from "../utils/invoicePreviewReadiness.js";
-import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
+import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate,shouldOpenInvoiceTemplateLibrary,getInvoiceTemplatePrimaryEditableBlockId,getInvoiceTemplatePaletteChoices,getInvoiceTemplateActivePaletteKey,applyInvoiceTemplateColorPalette} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
@@ -809,6 +809,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     const previewDocument=previewFrame?.contentDocument;
     const previewWindow=previewFrame?.contentWindow;
     const requestId=printPreviewAuditRequestRef.current;
+    const beforePageLayouts=printPreviewAudit?.pageLayouts;
     const isCurrentCheck=()=>isCurrentInvoicePreviewCheck(
       requestId,printPreviewAuditRequestRef.current,previewFrame,previewDocument
     );
@@ -890,8 +891,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       const nextAudit=measureCurrentPreview();
       const itemCountMatches=!Number.isFinite(nextAudit.expectedInvoiceItemCount)||
         nextAudit.renderedInvoiceItemCount===nextAudit.expectedInvoiceItemCount;
-      if(nextAudit.hasErrors||!itemCountMatches){
-        throw new Error("The rebalanced preview did not pass every item and layout check.");
+      const actualBalanceImproved=hasMeasuredInvoicePageBalanceImproved(
+        beforePageLayouts,nextAudit.pageLayouts
+      );
+      if(nextAudit.hasErrors||!itemCountMatches||!actualBalanceImproved){
+        throw new Error(
+          !actualBalanceImproved
+            ?"The actual print measurements did not show a meaningful page-balance improvement."
+            :"The rebalanced preview did not pass every item and layout check."
+        );
       }
       setPrintPreviewAudit(nextAudit);
       setPageRebalanceMessage(

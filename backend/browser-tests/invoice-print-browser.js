@@ -2774,7 +2774,7 @@ test("browser-measured page balancing improves the whole invoice without changin
           hasTotals:Boolean(sheet.querySelector(".design-totals .grand"))
         })).filter(page=>page.hasTotals);
       return {
-        plannedPageCount:pages.length,
+        plannedPageCount:beforeMeasurements.pages.length,
         beforePageCount:beforeMeasurements.pages.length,
         afterPageCount:afterMeasurements.pages.length,
         beforeRows,afterRows,

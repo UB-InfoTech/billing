@@ -572,7 +572,10 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         '<p>Shree Sample Textiles</p></section>'+
         '<section class="invoice-page" style="break-before: page">'+
         '<h2>Continued</h2><p>Invoice item details</p>'+
-        '<p>We appreciate your continued support.</p></section>'+
+        '<p>We appreciate your continued support.</p>'+
+        '<table><thead><tr><th>Description</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead>'+
+        '<tbody><tr><td>Sample product A</td><td>2</td><td>100</td><td>200</td></tr>'+
+        '<tr><td>Sample product B</td><td>1</td><td>150</td><td>150</td></tr></tbody></table></section>'+
         '</body></html>',
         "multi-page-invoice.html"
       );
@@ -592,6 +595,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         realBreakWarning:realBreak.warning,
         realBreakBlockCount:realBreak.blocks.length,
         realBreakStaticTextCount:realBreak.staticTextCount,
+        realBreakItemTableCount:realBreak.itemTableCount,
         realBreakPageSize:realBreak.pageSize,
         noFalsePositive,
         plainTextMentionsPageBreak
@@ -599,6 +603,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
     });
     assert.ok(result.realBreakBlockCount>0,
       "the inline CSS page-break invoice must be converted into editable blocks");
+    assert.ok(result.realBreakItemTableCount>0,
+      "the browser import must convert the recognized invoice item table into editable columns and rows");
     assert.ok(result.realBreakStaticTextCount>0,
       "the browser import must preserve ordinary invoice wording as editable text");
     assert.equal(result.realBreakPageSize,"A4");

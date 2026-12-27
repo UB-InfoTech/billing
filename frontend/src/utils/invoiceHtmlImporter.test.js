@@ -143,11 +143,49 @@ test("HTML import detects content extending beyond the one-page editing area",()
  assert.equal(clipped.heightOverflowPx,297);
 });
 
-test("HTML import identifies explicit print page breaks but ignores normal page CSS",()=>{
- assert.equal(hasHtmlImportPageBreaks("@media print {.next-page { page-break-before: always; }}"),true);
- assert.equal(hasHtmlImportPageBreaks(".section { break-after: page; }"),true);
- assert.equal(hasHtmlImportPageBreaks(".keep-together { page-break-inside: avoid; }"),false);
- assert.equal(hasHtmlImportPageBreaks("@page { size: A4 portrait; }"),false);
+test("HTML import identifies all forced page-break directions and parity values",()=>{
+ [
+  "break-before: page",
+  "break-after: left",
+  "break-before: right",
+  "break-after: recto",
+  "break-before: verso",
+  "break-after: all",
+  "page-break-before: always",
+  "page-break-after: left",
+  "page-break-before: right"
+ ].forEach(declaration=>{
+  assert.equal(hasHtmlImportPageBreaks("@media print {.next-page { "+declaration+"; }}"),true,declaration);
+ });
+});
+
+test("HTML import identifies forced page breaks in inline style attributes",()=>{
+ assert.equal(hasHtmlImportPageBreaks(
+  '<html><body><section style="break-before: recto; margin-top: 0">Invoice</section></body></html>'
+ ),true);
+ assert.equal(hasHtmlImportPageBreaks(
+  "<html><body><section style='page-break-after: always'>Invoice</section></body></html>"
+ ),true);
+});
+
+test("HTML import ignores page-break text, CSS comments and quoted content strings",()=>{
+ assert.equal(hasHtmlImportPageBreaks(
+  "<html><body><p>For the next page, use page-break-before: always in your editor.</p></body></html>"
+ ),false);
+ assert.equal(hasHtmlImportPageBreaks(
+  "<html><head><style>/* break-before: page; */ .note { color: red; }</style></head><body>Invoice</body></html>"
+ ),false);
+ assert.equal(hasHtmlImportPageBreaks(
+  '.note::after { content: "page-break-before: always"; }'
+ ),false);
+ assert.equal(hasHtmlImportPageBreaks(
+  "<!-- .page { break-after: page; } --><html><body>Invoice</body></html>"
+ ),false);
+});
+
+test("HTML import ignores keep-together and paper-size declarations",()=>{
+ assert.equal(hasHtmlImportPageBreaks(".keep-together { page-break-inside: avoid; break-inside: avoid; }"),false);
+ assert.equal(hasHtmlImportPageBreaks("@page { size: A4 portrait; margin: 0; }"),false);
 });
 
 

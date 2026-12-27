@@ -737,7 +737,10 @@ window.__invoiceBuilderMobileFixture={root};
     await actualPreview.waitFor({state:"visible"});
     const previewNav=actualPreview.locator(".invoice-builder-print-preview-mobile-nav");
     await previewNav.waitFor({state:"visible"});
+    await actualPreview.locator(".invoice-builder-rendered-audit").waitFor({state:"attached",timeout:20000});
+    await previewNav.getByRole("button",{name:/Print check/}).click();
     await actualPreview.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:20000});
+    await previewNav.getByRole("button",{name:"Invoice",exact:true}).click();
 
     const previewSizes=[
       {width:320,height:740},

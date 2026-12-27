@@ -569,7 +569,11 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       let realBreak=null,realBreakError=null;
       try{
         realBreak=await importHtml(
-          '<!doctype html><html><body>'+
+          '<!doctype html><html><head><style>'+
+          '@import url("https://example.invalid/invoice.css");'+
+          '/* @import url("https://example.invalid/commented.css"); */'+
+          '.note::after { content:"@import is literal text here"; }'+
+          '</style></head><body>'+
           '<section class="invoice-page"><h1>Tax Invoice</h1>'+
           '<p>Shree Sample Textiles</p></section>'+
           '<section class="invoice-page" style="break-before: page">'+
@@ -602,6 +606,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         '<link rel="stylesheet" href="https://example.invalid/invoice.css">'+
         '<style>'+
         '@import url("https://example.invalid/remote.css");'+
+        '/* @import url("https://example.invalid/commented.css"); */'+
+        '.note::after { content:"@import remains a literal string"; }'+
         '@font-face { font-family:Remote; src:url("https://example.invalid/font.woff"); }'+
         '.unsafe { background-image:url("https://example.invalid/pixel.png"); color:#123456; width:expression(alert(1)); behavior:url("javascript:alert(1)"); }'+
         '</style></head><body>'+
@@ -616,6 +622,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         '<div id="styled" style="color:#123456;position:absolute;break-before:page;background-image:url(https://example.invalid/bg.png)" onclick="alert(1)">Safe text</div>'+
         '</body></html>'
       );
+      const sanitizedCssWithoutStrings=String(sanitized.styles||"")
+        .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu," ");
       const sanitizedDoc=new DOMParser().parseFromString(sanitized.body,"text/html");
       const remoteImage=sanitizedDoc.getElementById("remote-image");
       const oversizedImage=sanitizedDoc.getElementById("oversized-image");
@@ -626,6 +634,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       const sanitizerSafety={
         removedScripts:sanitized.removedScripts,
         externalStylesheetCount:sanitized.externalStylesheetCount,
+        externalCssImportCount:sanitized.externalCssImportCount,
+        preservedCssContent:sanitized.styles.includes('content:"@import remains a literal string"'),
         hasScript:Boolean(sanitizedDoc.querySelector("script")),
         hasIframe:Boolean(sanitizedDoc.querySelector("iframe")),
         hasForm:Boolean(sanitizedDoc.querySelector("form")),
@@ -638,7 +648,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         svgImageSrc:svgImage?.getAttribute("src")||"",
         embeddedImageSrc:embeddedImage?.getAttribute("src")||"",
         inlineStyle:styledElement?.getAttribute("style")||"",
-        unsafeStyleRetained:["@import","@font-face","url(","expression","behavior:"].some(pattern=>String(sanitized.styles||"").toLowerCase().includes(pattern))
+        unsafeStyleRetained:["@import","@font-face","url(","expression","behavior:"].some(pattern=>sanitizedCssWithoutStrings.toLowerCase().includes(pattern))
       };
       const plainTextMentionsPageBreak=hasHtmlImportPageBreaks(
         '<!doctype html><html><body><p>For printing, page-break-before: always is sometimes mentioned in a guide.</p></body></html>'
@@ -665,10 +675,16 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
     assert.equal(result.realBreakPageSize,"A4");
     assert.match(result.realBreakWarning,/contains page-break rules/u,
       "the HTML import summary must explain that only the first page was converted");
+    assert.match(result.realBreakWarning,/External CSS imports were skipped for safety/u,
+      "the HTML import summary must disclose when external CSS imports are removed");
     assert.equal(result.noFalsePositive,false,
       "CSS comments and quoted content strings must not trigger a false multi-page warning");
     assert.equal(result.sanitizerSafety.removedScripts,1);
     assert.equal(result.sanitizerSafety.externalStylesheetCount,1);
+    assert.equal(result.sanitizerSafety.externalCssImportCount,1,
+      "only actual CSS @import rules count; comments and quoted strings do not");
+    assert.equal(result.sanitizerSafety.preservedCssContent,true,
+      "quoted CSS content must survive sanitizer rule removal");
     assert.equal(result.sanitizerSafety.hasScript,false);
     assert.equal(result.sanitizerSafety.hasIframe,false);
     assert.equal(result.sanitizerSafety.hasForm,false);

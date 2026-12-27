@@ -2673,7 +2673,7 @@ test("Chromium applies the safe item-row keep-together fix in the real print pre
         "break-inside:auto!important;",
         "page-break-inside:auto!important;",
         "}"
-      ].join("\\n");
+      ].join("\n");
       document.head.appendChild(resetRules);
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
 
@@ -2777,13 +2777,13 @@ test("Chromium applies the safe item-row keep-together fix in the real print pre
       const output=execFileSync("pdftotext",["-enc","UTF-8","-raw","-","-"],{
         input:Buffer.from(pdf),encoding:"utf8",maxBuffer:16*1024*1024
       });
-      const physicalPages=output.split("\\f").map(value=>String(value||"").trim());
+      const physicalPages=output.split("\f").map(value=>String(value||"").trim());
       while(physicalPages.length&&!physicalPages.at(-1))physicalPages.pop();
       assert.equal(physicalPages.length,pages.length,
         "independent PDF text extraction must agree with the physical page count");
       assert.ok(physicalPages.every(value=>value.length>0),
         "the correction must not create blank physical PDF pages");
-      const combinedText=physicalPages.join("\\n");
+      const combinedText=physicalPages.join("\n");
       for(let index=0;index<items.length;index+=1){
         assert.ok(combinedText.includes(items[index].orderName),
           "the corrected PDF must retain item "+(index+1)+" text without loss");

@@ -27,13 +27,13 @@ function getHtmlImportPageOverflow({clientWidth=0,clientHeight=0,scrollWidth=0,s
 
 function hasHtmlImportPageBreaks(source=""){
   const input=String(source||"");
-  const isHtml=/<[a-z][\\w:-]*(?:\\s|\\/?\\s*>)/iu.test(input)||/<!doctype\\b/iu.test(input);
+  const isHtml=/<[a-z][\w:-]*(?:\s|\/?\s*>)/iu.test(input)||/<!doctype\b/iu.test(input);
   const cssParts=[];
   if(isHtml){
-    const markup=input.replace(/<!--[\\s\\S]*?-->/gu," ");
-    const styleSections=[...markup.matchAll(/<style\\b[^>]*>([\\s\\S]*?)<\\/style\\s*>/giu)];
+    const markup=input.replace(/<!--[\s\S]*?-->/gu," ");
+    const styleSections=[...markup.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/giu)];
     styleSections.forEach(match=>cssParts.push(match[1]||""));
-    const inlineStyles=/\\bstyle\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/giu;
+    const inlineStyles=/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu;
     let match;
     while((match=inlineStyles.exec(markup))){
       cssParts.push(match[1]??match[2]??match[3]??"");
@@ -43,12 +43,12 @@ function hasHtmlImportPageBreaks(source=""){
     cssParts.push(input);
   }
 
-  const modernPageBreak=/\\bbreak-(?:before|after)\\s*:\\s*(?:page|left|right|recto|verso|all)\\b/iu;
-  const legacyPageBreak=/\\bpage-break-(?:before|after)\\s*:\\s*(?:always|left|right)\\b/iu;
+  const modernPageBreak=/\bbreak-(?:before|after)\s*:\s*(?:page|left|right|recto|verso|all)\b/iu;
+  const legacyPageBreak=/\bpage-break-(?:before|after)\s*:\s*(?:always|left|right)\b/iu;
   return cssParts.some(part=>{
     const css=String(part||"")
-      .replace(/\\/\\*[\\s\\S]*?\\*\\//gu," ")
-      .replace(/"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'/gu," ");
+      .replace(/\/\*[\s\S]*?\*\//gu," ")
+      .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu," ");
     return modernPageBreak.test(css)||legacyPageBreak.test(css);
   });
 }

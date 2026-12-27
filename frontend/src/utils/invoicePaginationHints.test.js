@@ -26,16 +26,42 @@ const row = (itemNumber, heightMm, overrides = {}) => {
     ...overrides
   };
 };
-const page = (pageNumber, capacityMm, itemRows) => ({
-  pageNumber,
-  itemCapacityMm: capacityMm,
-  blocks: [{
-    id: "items-" + pageNumber,
-    type: "items_table",
-    bounds: { left: 0, top: 0, right: 700, bottom: 2200 },
-    rows: itemRows
-  }]
-});
+const page = (pageNumber, capacityMm, itemRows) => {
+  let nextTop=100;
+  const rows=itemRows.map(source=>{
+    const height=Number(source?.height);
+    const itemNumber=Number(source?.itemNumber);
+    const defaultTop=100+(itemNumber-1)*200;
+    const defaultBottom=defaultTop+height;
+    const fragment=Array.isArray(source?.renderedFragments)?source.renderedFragments[0]:null;
+    const hasDefaultGeometry=Number(source?.left)===20&&
+      Number(source?.right)===680&&Number(source?.top)===defaultTop&&
+      Number(source?.bottom)===defaultBottom&&
+      Number(fragment?.left)===20&&Number(fragment?.top)===defaultTop&&
+      Number(fragment?.right)===680&&Number(fragment?.bottom)===defaultBottom;
+    if(!hasDefaultGeometry)return source;
+    const top=nextTop;
+    const bottom=top+height;
+    nextTop=bottom+8;
+    return {
+      ...source,
+      top,bottom,
+      renderedFragments:[{
+        left:20,top,right:680,bottom,width:660,height:bottom-top
+      }]
+    };
+  });
+  return {
+    pageNumber,
+    itemCapacityMm:capacityMm,
+    blocks:[{
+      id:"items-"+pageNumber,
+      type:"items_table",
+      bounds:{left:0,top:0,right:700,bottom:2200},
+      rows
+    }]
+  };
+};
 
 test("measured page rebalance can move a boundary row backward into earlier unused space", () => {
   const plan = buildMeasuredPageRebalancePlan([
@@ -153,7 +179,9 @@ test("pagination audit does not flag complete rows with no measured overflow", (
 test("pagination audit warns when a measured item row extends beyond its owning table bounds", () => {
   const overflowing = row(5, 24);
   Object.assign(overflowing, { left: -3, top: 10, right: 710, bottom: 905 });
-  const warnings = analyzeInvoicePagination([page(4, 100, [overflowing])]);
+  const overflowingPage=page(4,100,[overflowing]);
+  overflowingPage.blocks[0].bounds.bottom=900;
+  const warnings = analyzeInvoicePagination([overflowingPage]);
   const warning = warnings.find(item => item.id === "item-row-outside-table-4-0-5");
   assert.ok(warning);
   assert.equal(warning.severity, "error");

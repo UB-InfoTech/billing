@@ -132,6 +132,18 @@ test("actual page balance requires a meaningful reduction in utilization spread"
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,tinyChange),false);
 });
 
+test("measured page rebalance does not propose a local move that leaves whole-invoice balance unchanged",()=>{
+  const pages=[
+    page(1,100,[row(1,90)]),
+    page(2,100,[row(2,50),row(3,10)]),
+    page(3,100,[row(4,30)]),
+    page(4,100,[row(5,10)])
+  ];
+  const plan=buildMeasuredPageRebalancePlan(pages);
+  assert.deepEqual(plan.moves,[],
+    "improving only the middle page pair while the invoice-wide utilization spread stays unchanged must not offer a misleading balance action");
+});
+
 test("measured page rebalance can move a boundary row backward into earlier unused space", () => {
   const plan = buildMeasuredPageRebalancePlan([
     page(1, 100, [row(1, 30)]),

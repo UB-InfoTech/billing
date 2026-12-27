@@ -360,7 +360,7 @@ export function buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements = {}) {
           !Number.isFinite(rowHeight) || rowHeight <= 0 ||
           rowHeight >= availableHeight - 24 ||
           !Number.isInteger(Number(row.renderedFragmentCount)) ||
-          Number(row.renderedFragmentCount) < 1 ||
+          Number(row.renderedFragmentCount) !== 1 ||
           !Array.isArray(row.cellOverflowAxes) || row.cellOverflowAxes.length ||
           hasInvoiceKeepTogetherRule(row) ||
           !rowEdges.every(Number.isFinite)) return;

@@ -104,10 +104,10 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
   ];
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,after),true);
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
-    after[0],{...after[1],renderedItemHeightMm:null},after[2]
+    after[0],{...after[1],renderedItemHeightMm:null},after[2],after[3]
   ]),false);
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
-    after[0],{...after[1],itemCapacityMm:80},after[2]
+    after[0],{...after[1],itemCapacityMm:80},after[2],after[3]
   ]),false);
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
     after[0],{...after[1],itemCount:1},after[2],after[3]
@@ -118,6 +118,20 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
     after[0],{...after[1],pageNumber:1},after[2],after[3]
   ]),false,"duplicate physical item-page labels must invalidate the comparison");
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,after.slice(0,3)),false,
+    "removing an expanded tall-item page must invalidate the comparison");
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],after[1],{...after[2],pageNumber:4},after[3]
+  ]),false,"moving a closing-only page must invalidate the comparison");
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],after[1],{...after[2],closingOnly:false},after[3]
+  ]),false,"changing the closing-only page role must invalidate the comparison");
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],after[1],after[2],{...after[3],firstItemNumber:2,lastItemNumber:2}
+  ]),false,"moving the item assigned to an expanded page must invalidate the comparison");
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],after[1],after[2],{...after[3],renderedItemHeightMm:90}
+  ]),false,"changing the measured height of an expanded tall-item page must invalidate the comparison");
 });
 
 test("actual page balance requires a meaningful reduction in utilization spread",()=>{

@@ -474,6 +474,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const printPreviewDialogRef=useRef(null);
   const printPreviewOpenerRef=useRef(null);
   const printPreviewFrameEscapeCleanupRef=useRef(null);
+  const coordinatedPrintPreviewFrameEscapeCleanupRef=useRef(null);
   const printPreviewWasOpenRef=useRef(false);
   const coordinatedPrintPreviewDialogRef=useRef(null);
   const coordinatedPrintPreviewOpenerRef=useRef(null);
@@ -668,6 +669,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
 
   const closeCoordinatedPrintPreview=()=>{
+    coordinatedPrintPreviewFrameEscapeCleanupRef.current?.();
+    coordinatedPrintPreviewFrameEscapeCleanupRef.current=null;
     setCoordinatedPrintPreviewOpen(false);
   };
   closeCoordinatedPrintPreviewRef.current=closeCoordinatedPrintPreview;
@@ -678,6 +681,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     const previewDocument=frame.contentDocument;
     const documentHtml=previewDocument?.documentElement?.innerHTML||"";
     if(!previewDocument||!documentHtml.trim())return;
+    coordinatedPrintPreviewFrameEscapeCleanupRef.current?.();
+    coordinatedPrintPreviewFrameEscapeCleanupRef.current=attachInvoiceDialogFrameEscapeHandler(
+      frame,coordinatedPrintPreviewDialogRef.current,()=>closeCoordinatedPrintPreviewRef.current?.()
+    );
 
     setCoordinatedPrintPreviewReady(false);
     setCoordinatedPrintPreviewAudit(null);
@@ -725,6 +732,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const closeActualPrintPreview=()=>{
     printPreviewFrameEscapeCleanupRef.current?.();
     printPreviewFrameEscapeCleanupRef.current=null;
+    coordinatedPrintPreviewFrameEscapeCleanupRef.current?.();
+    coordinatedPrintPreviewFrameEscapeCleanupRef.current=null;
     pageRebalanceTransactionRef.current.invalidate();
     printPreviewAuditRequestRef.current+=1;
     coordinatedPrintPreviewRequestRef.current+=1;

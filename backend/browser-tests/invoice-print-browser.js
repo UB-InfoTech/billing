@@ -2743,13 +2743,13 @@ test("browser-measured page balancing improves the whole invoice without changin
           ".design-sheet .design-items tbody tr[data-item-number]"
         )).map(row=>({
           itemNumber:Number(row.getAttribute("data-item-number")),
-          text:row.textContent.replace(/\\s+/gu," ").trim()
+          text:row.textContent.replace(/\s+/gu," ").trim()
         })),
         totals:Array.from(document.querySelectorAll(".design-sheet"))
           .map((sheet,index)=>({
             pageNumber:Number(sheet.getAttribute("data-page-number"))||index+1,
             text:sheet.querySelector(".design-totals")?.textContent
-              ?.replace(/\\s+/gu," ").trim()||""
+              ?.replace(/\s+/gu," ").trim()||""
           })).filter(page=>page.text)
       });
       const financialContentBefore=readFinancialContent();

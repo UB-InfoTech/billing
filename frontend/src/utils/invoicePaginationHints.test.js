@@ -5,7 +5,7 @@ import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan } from "./invo
 const px = mm => mm * 96 / 25.4;
 const row = (itemNumber, heightMm, overrides = {}) => {
   const height=px(heightMm);
-  const top=100+(itemNumber-1)*28;
+  const top=100+(itemNumber-1)*200;
   const left=20;
   const right=680;
   const bottom=top+height;
@@ -32,7 +32,7 @@ const page = (pageNumber, capacityMm, itemRows) => ({
   blocks: [{
     id: "items-" + pageNumber,
     type: "items_table",
-    bounds: { left: 0, top: 0, right: 700, bottom: 900 },
+    bounds: { left: 0, top: 0, right: 700, bottom: 2200 },
     rows: itemRows
   }]
 });
@@ -225,6 +225,40 @@ test("pagination audit reports a print sequence that starts after item one", () 
   const warning = warnings.find(item => item.id === "printed-item-number-sequence");
   assert.ok(warning);
   assert.match(warning.detail, /missing item numbers 1/);
+});
+
+test("measured page rebalance refuses visually overlapping or out-of-order rows",()=>{
+  const overlapFirst=row(1,30);
+  const overlapSecond=row(2,25);
+  overlapSecond.top=overlapFirst.top+20;
+  overlapSecond.bottom=overlapSecond.top+overlapSecond.height;
+  overlapSecond.renderedFragments=[{
+    left:overlapSecond.left,top:overlapSecond.top,
+    right:overlapSecond.right,bottom:overlapSecond.bottom,
+    width:overlapSecond.right-overlapSecond.left,
+    height:overlapSecond.bottom-overlapSecond.top
+  }];
+  const overlapping=buildMeasuredPageRebalancePlan([
+    page(1,100,[overlapFirst,overlapSecond]),
+    page(2,100,[row(3,20),row(4,30)])
+  ]);
+  assert.deepEqual(overlapping.moves,[]);
+
+  const orderedFirst=row(1,30);
+  const outOfOrderSecond=row(2,25);
+  outOfOrderSecond.top=orderedFirst.top-10;
+  outOfOrderSecond.bottom=outOfOrderSecond.top+outOfOrderSecond.height;
+  outOfOrderSecond.renderedFragments=[{
+    left:outOfOrderSecond.left,top:outOfOrderSecond.top,
+    right:outOfOrderSecond.right,bottom:outOfOrderSecond.bottom,
+    width:outOfOrderSecond.right-outOfOrderSecond.left,
+    height:outOfOrderSecond.bottom-outOfOrderSecond.top
+  }];
+  const outOfOrder=buildMeasuredPageRebalancePlan([
+    page(1,100,[orderedFirst,outOfOrderSecond]),
+    page(2,100,[row(3,20),row(4,30)])
+  ]);
+  assert.deepEqual(outOfOrder.moves,[]);
 });
 
 test("measured page rebalance refuses rows outside any item-table edge",()=>{

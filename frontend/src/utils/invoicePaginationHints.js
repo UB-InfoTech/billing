@@ -83,6 +83,17 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
     if (!tableEdges.every(Number.isFinite) ||
       tableEdges[2] <= tableEdges[0] || tableEdges[3] <= tableEdges[1]) return false;
 
+    const rowsAreOrderedAndSeparate=page.rows.every((row,index)=>{
+      if(index===0)return true;
+      const previous=page.rows[index-1];
+      const previousTop=Number(previous?.top);
+      const previousBottom=Number(previous?.bottom);
+      const currentTop=Number(row?.top);
+      return [previousTop,previousBottom,currentTop].every(Number.isFinite) &&
+        currentTop>=previousTop-2 && currentTop>=previousBottom-2;
+    });
+    if(!rowsAreOrderedAndSeparate)return false;
+
     return page.rows.every(row => {
       const height = measuredRowHeightMm(row);
       if (!Number.isFinite(height) || row?.geometryAvailable !== true ||

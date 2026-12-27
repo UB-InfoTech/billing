@@ -566,19 +566,27 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       const importHtml=(html,name)=>convertInvoiceHtml(new File([html],name,{
         type:"text/html"
       }));
-      const realBreak=await importHtml(
-        '<!doctype html><html><body>'+
-        '<section class="invoice-page"><h1>Tax Invoice</h1>'+
-        '<p>Shree Sample Textiles</p></section>'+
-        '<section class="invoice-page" style="break-before: page">'+
-        '<h2>Continued</h2><p>Invoice item details</p>'+
-        '<p>We appreciate your continued support.</p>'+
-        '<table><thead><tr><th>Description</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead>'+
-        '<tbody><tr><td>Sample product A</td><td>2</td><td>100</td><td>200</td></tr>'+
-        '<tr><td>Sample product B</td><td>1</td><td>150</td><td>150</td></tr></tbody></table></section>'+
-        '</body></html>',
-        "multi-page-invoice.html"
-      );
+      let realBreak=null,realBreakError=null;
+      try{
+        realBreak=await importHtml(
+          '<!doctype html><html><body>'+
+          '<section class="invoice-page"><h1>Tax Invoice</h1>'+
+          '<p>Shree Sample Textiles</p></section>'+
+          '<section class="invoice-page" style="break-before: page">'+
+          '<h2>Continued</h2><p>Invoice item details</p>'+
+          '<p>We appreciate your continued support.</p>'+
+          '<table><thead><tr><th>Description</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead>'+
+          '<tbody><tr><td>Sample product A</td><td>2</td><td>100</td><td>200</td></tr>'+
+          '<tr><td>Sample product B</td><td>1</td><td>150</td><td>150</td></tr></tbody></table></section>'+
+          '</body></html>',
+          "multi-page-invoice.html"
+        );
+      }catch(error){
+        realBreakError={
+          message:String(error?.message||error),
+          diagnostics:error?.diagnostics||null
+        };
+      }
       const noFalsePositive=hasHtmlImportPageBreaks(
         '<!doctype html><html><head><style>'+
         '/* break-before: recto; */'+
@@ -592,17 +600,19 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         '<!doctype html><html><body><p>For printing, page-break-before: always is sometimes mentioned in a guide.</p></body></html>'
       );
       return {
-        realBreakWarning:realBreak.warning,
-        realBreakBlockCount:realBreak.blocks.length,
-        realBreakStaticTextCount:realBreak.staticTextCount,
-        realBreakItemTableCount:realBreak.itemTableCount,
-        realBreakPageSize:realBreak.pageSize,
+        realBreakError,
+        realBreakWarning:realBreak?.warning||"",
+        realBreakBlockCount:realBreak?.blocks?.length||0,
+        realBreakStaticTextCount:realBreak?.staticTextCount||0,
+        realBreakItemTableCount:realBreak?.itemTableCount||0,
+        realBreakPageSize:realBreak?.pageSize||"",
         noFalsePositive,
         plainTextMentionsPageBreak
       };
     });
     assert.ok(result.realBreakBlockCount>0,
-      "the inline CSS page-break invoice must be converted into editable blocks");
+      "the inline CSS page-break invoice must be converted into editable blocks: "+
+      JSON.stringify(result.realBreakError));
     assert.ok(result.realBreakItemTableCount>0,
       "the browser import must convert the recognized invoice item table into editable columns and rows");
     assert.ok(result.realBreakStaticTextCount>0,

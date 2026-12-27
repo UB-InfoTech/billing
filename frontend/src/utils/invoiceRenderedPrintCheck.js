@@ -3534,7 +3534,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           const missingSource=Boolean(image.sourceMissing);
           addWarning(warnings,{
             id:(missingSource?"missing-image-source-":image.broken?"broken-image-":"incomplete-image-")+pageNumber+"-"+block.id+"-"+imageIndex,
-            severity:confirmedMissing?"warning":"error",
+            severity:confirmedMissing&&!image.required?"warning":"error",
             title:missingSource?"An image has no source":
               image.broken?"An image could not be loaded":"An image is still loading",
             detail:missingSource

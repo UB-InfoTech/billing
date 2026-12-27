@@ -77,18 +77,40 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
     if (page.closingOnly || page.expanded || page.tableCount !== 1 || !page.table ||
       !Number.isFinite(page.capacityMm) || page.capacityMm <= 0 || !page.rows.length) return false;
     const tableBounds = page.table.bounds || {};
+    const tableEdges = ["left","top","right","bottom"].map(key =>
+      Number(tableBounds[key])
+    );
+    if (!tableEdges.every(Number.isFinite) ||
+      tableEdges[2] <= tableEdges[0] || tableEdges[3] <= tableEdges[1]) return false;
+
     return page.rows.every(row => {
       const height = measuredRowHeightMm(row);
-      if (!Number.isFinite(height) || row?.geometryAvailable !== true) return false;
+      if (!Number.isFinite(height) || row?.geometryAvailable !== true ||
+        row?.layoutGeometryAvailable !== true) return false;
       const fragments = Number(row?.renderedFragmentCount);
       // Only a positively measured, single-fragment row with a completed
       // cell-overflow check may be considered for a layout recommendation.
-      if (!Number.isInteger(fragments) || fragments !== 1) return false;
+      if (!Number.isInteger(fragments) || fragments !== 1 ||
+        !Array.isArray(row?.renderedFragments) ||
+        row.renderedFragments.length !== 1) return false;
       if (!Array.isArray(row?.cellOverflowAxes) || row.cellOverflowAxes.length) return false;
-      const bottom = Number(row?.bottom);
-      const tableBottom = Number(tableBounds.bottom);
-      if (Number.isFinite(bottom) && Number.isFinite(tableBottom) && bottom > tableBottom + 2) return false;
-      return true;
+
+      const rowEdges = ["left","top","right","bottom"].map(key => Number(row?.[key]));
+      const fragmentEdges = ["left","top","right","bottom"].map(key =>
+        Number(row.renderedFragments[0]?.[key])
+      );
+      if (!rowEdges.every(Number.isFinite) || !fragmentEdges.every(Number.isFinite)) return false;
+
+      const [tableLeft,tableTop,tableRight,tableBottom] = tableEdges;
+      const [left,top,right,bottom] = rowEdges;
+      const [fragmentLeft,fragmentTop,fragmentRight,fragmentBottom] = fragmentEdges;
+      const rowInsideTable = left >= tableLeft - 2 && top >= tableTop - 2 &&
+        right <= tableRight + 2 && bottom <= tableBottom + 2 &&
+        right > left && bottom > top;
+      const fragmentInsideRow = fragmentLeft >= left - 2 && fragmentTop >= top - 2 &&
+        fragmentRight <= right + 2 && fragmentBottom <= bottom + 2 &&
+        fragmentRight > fragmentLeft && fragmentBottom > fragmentTop;
+      return rowInsideTable && fragmentInsideRow;
     });
   };
 

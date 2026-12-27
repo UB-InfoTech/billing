@@ -183,6 +183,21 @@ test("HTML import ignores page-break text, CSS comments and quoted content strin
  ),false);
 });
 
+test("HTML import does not mistake data attributes, quoted values or script text for inline CSS",()=>{
+  const falsePositiveSources=[
+    '<html><body><div data-style="break-before: page">Invoice</div></body></html>',
+    '<html><body><div title="style=\'break-before: page\'">Invoice</div></body></html>',
+    '<html><body><script>const sample = \'<div style="break-before: page">\';</script><p>Invoice details</p></body></html>',
+    '<html><head><style>.note::after { content:\'<div style="break-before: page">\'; }</style></head><body>Invoice</body></html>'
+  ];
+  falsePositiveSources.forEach(source=>{
+    assert.equal(hasHtmlImportPageBreaks(source),false,source);
+  });
+  assert.equal(hasHtmlImportPageBreaks(
+    '<html><body><div title="Invoice" style="break-before: page">Invoice</div></body></html>'
+  ),true,"an actual style attribute must still be detected when it follows another quoted attribute");
+});
+
 test("HTML import ignores keep-together and paper-size declarations",()=>{
  assert.equal(hasHtmlImportPageBreaks(".keep-together { page-break-inside: avoid; break-inside: avoid; }"),false);
  assert.equal(hasHtmlImportPageBreaks("@page { size: A4 portrait; margin: 0; }"),false);

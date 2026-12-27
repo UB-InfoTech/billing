@@ -63,9 +63,12 @@ export function hasMeasuredInvoicePageBalanceImproved(beforePages = [], afterPag
         ?null:Number(renderedHeightValue);
       const firstItemValue=page?.firstItemNumber;
       const lastItemValue=page?.lastItemNumber;
-      const firstItemNumber=firstItemValue===null||firstItemValue===undefined
+      const closingPageHasNoItems=closingOnly&&itemCount===0;
+      const firstItemNumber=firstItemValue===null||firstItemValue===undefined||
+        (closingPageHasNoItems&&Number(firstItemValue)===0)
         ?null:Number(firstItemValue);
-      const lastItemNumber=lastItemValue===null||lastItemValue===undefined
+      const lastItemNumber=lastItemValue===null||lastItemValue===undefined||
+        (closingPageHasNoItems&&Number(lastItemValue)===0)
         ?null:Number(lastItemValue);
       const reservedClosingSpace=Number(page?.reservedClosingSpaceMm)||0;
       if(!Number.isInteger(pageNumber)||pageNumber<1||allPages.has(pageNumber)||

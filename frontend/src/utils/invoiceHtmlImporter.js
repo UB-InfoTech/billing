@@ -784,7 +784,6 @@ async function convertInvoiceHtml(file){
         pageSize:pageGeometry.pageSize,
         sourceHtmlLength:String(source||"").length,
         sanitizedBodyLength:String(safeDocument.body||"").length,
-        sanitizedBodyStart:String(safeDocument.body||"").slice(0,400),
         sanitizedStylesLength:String(safeDocument.styles||"").length,
         frameRect:{width:frameRect.width,height:frameRect.height},
         bodyRect:{width:bodyRect.width,height:bodyRect.height,scrollWidth:doc.body.scrollWidth,scrollHeight:doc.body.scrollHeight},

@@ -417,8 +417,8 @@ const CSP="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'n
 
 function countCssImports(css=""){
   const source=String(css||"")
-    .replace(/\/\*[\s\S]*?\*\//gu," ")
-    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu," ");
+    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu," ")
+    .replace(/\/\*[\s\S]*?\*\//gu," ");
   return (source.match(/@import\b/giu)||[]).length;
 }
 

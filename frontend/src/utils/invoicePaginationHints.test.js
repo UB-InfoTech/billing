@@ -254,7 +254,12 @@ test("measured page rebalance refuses incomplete or out-of-row rendered fragment
       left:20,top:120,right:690,bottom:150,width:670,height:30
     }]
   });
-  for(const invalidRow of [missingFragmentGeometry,outsideFragment]){
+  const partialFragment=row(2,25,{
+    renderedFragments:[{
+      left:20,top:120,right:680,bottom:145,width:660,height:25
+    }]
+  });
+  for(const invalidRow of [missingFragmentGeometry,outsideFragment,partialFragment]){
     const plan=buildMeasuredPageRebalancePlan([
       page(1,100,[row(1,30),invalidRow]),
       page(2,100,[row(3,20),row(4,30)])

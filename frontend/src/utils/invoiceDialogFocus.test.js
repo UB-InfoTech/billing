@@ -141,6 +141,43 @@ test("iframe Escape binding safely handles an unavailable or cross-origin docume
   assert.equal(attachInvoiceDialogFrameEscapeHandler({contentDocument:null},dialog,()=>{})(),false);
 });
 
+test("reloading a preview replaces the old document Escape listener",()=>{
+  const dialog=makeDialog([makeControl()]);
+  const createDocument=()=>{
+    const listeners=new Map();
+    return {
+      listeners,
+      addEventListener(type,handler){listeners.set(type,handler);},
+      removeEventListener(type,handler){
+        if(listeners.get(type)===handler)listeners.delete(type);
+      }
+    };
+  };
+  const firstDocument=createDocument();
+  const secondDocument=createDocument();
+  const frame={contentDocument:firstDocument};
+  let closed=0;
+  const removeFirst=attachInvoiceDialogFrameEscapeHandler(frame,dialog,()=>{closed+=1;});
+  assert.equal(firstDocument.listeners.size,1);
+  removeFirst();
+  frame.contentDocument=secondDocument;
+  const removeSecond=attachInvoiceDialogFrameEscapeHandler(frame,dialog,()=>{closed+=1;});
+  assert.equal(firstDocument.listeners.size,0);
+  assert.equal(secondDocument.listeners.size,1);
+  const escape=keyboardEvent("Escape");
+  secondDocument.listeners.get("keydown")(escape);
+  assert.equal(closed,1);
+  removeSecond();
+  assert.equal(secondDocument.listeners.size,0);
+});
+
+test("an inaccessible iframe document fails closed without throwing",()=>{
+  const frame=Object.defineProperty({}, "contentDocument", {
+    get(){throw new Error("cross-origin document access");}
+  });
+  assert.equal(attachInvoiceDialogFrameEscapeHandler(frame,makeDialog([]),()=>{})(),false);
+});
+
 test("closing a dialog restores focus to its visible opener or a visible fallback",()=>{
   const opener=makeControl({visible:false});
   const fallback=makeControl();

@@ -70,26 +70,40 @@ export function hasMeasuredInvoicePageBalanceImproved(beforePages = [], afterPag
       const lastItemNumber=lastItemValue===null||lastItemValue===undefined||
         (closingPageHasNoItems&&Number(lastItemValue)===0)
         ?null:Number(lastItemValue);
-      const reservedClosingSpace=Number(page?.reservedClosingSpaceMm)||0;
+      const reservedClosingValue=page?.reservedClosingSpaceMm;
+      const reservedClosingSpace=reservedClosingValue===null||
+        reservedClosingValue===undefined||reservedClosingValue===""
+        ?0:Number(reservedClosingValue);
+      const hasValidItemRange=Number.isInteger(firstItemNumber)&&
+        Number.isInteger(lastItemNumber)&&firstItemNumber>=1&&
+        lastItemNumber>=firstItemNumber&&lastItemNumber-firstItemNumber+1===itemCount;
       if(!Number.isInteger(pageNumber)||pageNumber<1||allPages.has(pageNumber)||
         !Number.isInteger(itemCount)||itemCount<0||
         (capacity!==null&&(!Number.isFinite(capacity)||capacity<0))||
         (renderedHeight!==null&&(!Number.isFinite(renderedHeight)||renderedHeight<0))||
         (firstItemNumber!==null&&(!Number.isInteger(firstItemNumber)||firstItemNumber<1))||
         (lastItemNumber!==null&&(!Number.isInteger(lastItemNumber)||lastItemNumber<1))||
-        !Number.isFinite(reservedClosingSpace)||reservedClosingSpace<0)return null;
+        !Number.isFinite(reservedClosingSpace)||reservedClosingSpace<0||
+        (closingOnly&&expanded)||
+        (closingOnly&&(itemCount!==0||firstItemNumber!==null||lastItemNumber!==null))||
+        (!closingOnly&&!hasValidItemRange))return null;
 
       const pageRecord={
-        role:closingOnly&&expanded?"closing-expanded":closingOnly?"closing-only":expanded?"expanded-tall-item":"item",
+        role:closingOnly?"closing-only":expanded?"expanded-tall-item":"item",
         itemCount,capacity,renderedHeight,firstItemNumber,lastItemNumber,
         reservedClosingSpace
       };
       allPages.set(pageNumber,pageRecord);
-      if(closingOnly||expanded)continue;
+      if(closingOnly||expanded){
+        if(expanded&&(!Number.isFinite(capacity)||capacity<=0||
+          !Number.isFinite(renderedHeight)||renderedHeight<=0||
+          renderedHeight>capacity+0.5))return null;
+        continue;
+      }
 
       const height=renderedHeight;
       if(itemCount<1||!Number.isFinite(capacity)||capacity<=0||
-        !Number.isFinite(height)||height>capacity+0.5)return null;
+        !Number.isFinite(height)||height<=0||height>capacity+0.5)return null;
       comparable.set(pageNumber,{itemCount,capacity,utilization:height/capacity});
     }
     return comparable.size>=2?{allPages,comparable}:null;

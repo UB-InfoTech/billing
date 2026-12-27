@@ -2682,7 +2682,7 @@ test("browser-measured page balancing improves the whole invoice without changin
     const result=await page.evaluate(async()=>{
       const [
         {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics},
-        {buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved,rollbackMeasuredPageRebalanceMoves},
+        {applyMeasuredPageRebalanceMoves,buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved,rollbackMeasuredPageRebalanceMoves},
         {analyzeInvoicePagination}
       ]=await Promise.all([
         import("/src/utils/invoiceRenderedPrintCheck.js"),
@@ -2782,25 +2782,20 @@ test("browser-measured page balancing improves the whole invoice without changin
           })).filter(page=>page.text)
       });
       const financialContentBefore=readFinancialContent();
-      const moveResults=[];
-      for(const move of plan.moves){
-        const sourceSheet=pageByNumber.get(Number(move.fromPageNumber));
-        const targetSheet=pageByNumber.get(Number(move.toPageNumber));
-        const sourceBody=getBody(sourceSheet);
-        const targetBody=getBody(targetSheet);
-        const row=Array.from(sourceBody?.querySelectorAll("tr[data-item-number]")||[])
-          .find(candidate=>Number(candidate.getAttribute("data-item-number"))===Number(move.itemNumber));
-        if(!sourceBody||!targetBody||!row||!targetBody.firstElementChild){
-          return {plan,beforeAudit,reason:"a measured boundary row no longer matched its preview DOM"};
-        }
-        if(move.targetPosition==="end")targetBody.appendChild(row);
-        else targetBody.insertBefore(row,targetBody.firstElementChild);
-        moveResults.push({
-          itemNumber:Number(move.itemNumber),
-          fromPageNumber:Number(move.fromPageNumber),
-          toPageNumber:Number(move.toPageNumber)
-        });
+      const moveResult=applyMeasuredPageRebalanceMoves(document,plan.moves);
+      if(!moveResult.complete||moveResult.appliedMoves.length!==plan.moves.length){
+        const rollback=rollbackMeasuredPageRebalanceMoves(moveResult.appliedMoves);
+        return {
+          plan,beforeAudit,
+          reason:moveResult.error?.message||"a measured boundary row no longer matched its preview DOM",
+          rollbackComplete:rollback.complete
+        };
       }
+      const moveResults=plan.moves.map(move=>({
+        itemNumber:Number(move.itemNumber),
+        fromPageNumber:Number(move.fromPageNumber),
+        toPageNumber:Number(move.toPageNumber)
+      }));
       const updateSheetMetadata=sheet=>{
         const body=getBody(sheet);
         if(!body)return;

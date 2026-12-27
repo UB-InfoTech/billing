@@ -380,7 +380,7 @@ export function buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements = {}) {
           !Number.isInteger(Number(row.renderedFragmentCount)) ||
           Number(row.renderedFragmentCount) < 1 ||
           !Array.isArray(row.cellOverflowAxes) || row.cellOverflowAxes.length ||
-          hasInvoiceKeepTogetherRule(row) ||
+          (hasInvoiceKeepTogetherRule(row) && Number(row.renderedFragmentCount) === 1) ||
           !rowEdges.every(Number.isFinite)) return;
 
         const [left, top, right, bottom] = rowEdges;

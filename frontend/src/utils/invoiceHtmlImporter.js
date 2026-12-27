@@ -25,6 +25,46 @@ function getHtmlImportPageOverflow({clientWidth=0,clientHeight=0,scrollWidth=0,s
   };
 }
 
+function extractHtmlInlineStyleValues(markup=""){
+  const source=String(markup||"")
+    .replace(/<!--[\\s\\S]*?-->/gu," ")
+    .replace(/<(script|style|textarea|title|noscript)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/giu," ");
+  const tags=source.match(/<[a-z][\\w:-]*(?:\\s+(?:[^"'<>]|"[^"]*"|'[^']*')*)?\\s*\\/?>/giu)||[];
+  const styleValues=[];
+  for(const tag of tags){
+    let index=1;
+    while(index<tag.length){
+      while(index<tag.length&&/\\s/u.test(tag[index]))index+=1;
+      if(index>=tag.length||tag[index]===">"||
+        (tag[index]==="/"&&tag[index+1]===">"))break;
+      const attributeStart=index;
+      while(index<tag.length&&!/[\\s=/>]/u.test(tag[index]))index+=1;
+      if(index===attributeStart){index+=1;continue;}
+      const name=tag.slice(attributeStart,index).toLowerCase();
+      while(index<tag.length&&/\\s/u.test(tag[index]))index+=1;
+      let value="";
+      if(tag[index]==="="){
+        index+=1;
+        while(index<tag.length&&/\\s/u.test(tag[index]))index+=1;
+        const quote=tag[index]==='"'||tag[index]==="'"?tag[index]:"";
+        if(quote){
+          index+=1;
+          const valueStart=index;
+          while(index<tag.length&&tag[index]!==quote)index+=1;
+          value=tag.slice(valueStart,index);
+          if(index<tag.length)index+=1;
+        }else{
+          const valueStart=index;
+          while(index<tag.length&&!/[\\s>]/u.test(tag[index]))index+=1;
+          value=tag.slice(valueStart,index).replace(/\\/$/u,"");
+        }
+      }
+      if(name==="style"&&value)styleValues.push(value);
+    }
+  }
+  return styleValues;
+}
+
 function hasHtmlImportPageBreaks(source=""){
   const input=String(source||"");
   const isHtml=/<[a-z][\w:-]*(?:\s|\/?\s*>)/iu.test(input)||/<!doctype\b/iu.test(input);
@@ -33,11 +73,7 @@ function hasHtmlImportPageBreaks(source=""){
     const markup=input.replace(/<!--[\s\S]*?-->/gu," ");
     const styleSections=[...markup.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/giu)];
     styleSections.forEach(match=>cssParts.push(match[1]||""));
-    const inlineStyles=/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu;
-    let match;
-    while((match=inlineStyles.exec(markup))){
-      cssParts.push(match[1]??match[2]??match[3]??"");
-    }
+    cssParts.push(...extractHtmlInlineStyleValues(markup));
   }else{
     // The exported helper also accepts a CSS-only string for tests and tools.
     cssParts.push(input);

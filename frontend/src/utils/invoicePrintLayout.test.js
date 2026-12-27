@@ -2299,6 +2299,46 @@ test("combined layout preview owns detached nested blocks for applied and stale 
   assert.equal(JSON.stringify(blocks),sourceSnapshot);
 });
 
+test("combined layout preview records page geometry and template context",()=>{
+  const blocks=[{
+    id:"customer",type:"field",label:"Customer",x:95,y:10,w:10,h:10
+  }];
+  const suggestions=[{
+    id:"move-customer",action:"move-inside-page",blockId:"customer",
+    expected:{x:95,y:10,w:10,h:10},next:{x:90,y:10}
+  }];
+  const portraitContext={
+    templateId:"template-a",
+    pageSize:"A4",
+    orientation:"portrait",
+    printMargins:{top:5,right:5,bottom:5,left:5},
+    background:{url:"/invoice-bg.png",fit:"contain"},
+    defaultColumns:[{key:"description",width:60},{key:"amount",width:40}]
+  };
+  const portrait=buildInvoiceLayoutOptimizationPlanPreview(
+    blocks,suggestions,portraitContext.defaultColumns,portraitContext
+  );
+  const landscape=buildInvoiceLayoutOptimizationPlanPreview(
+    blocks,suggestions,portraitContext.defaultColumns,
+    {...portraitContext,orientation:"landscape"}
+  );
+  const differentMargins=buildInvoiceLayoutOptimizationPlanPreview(
+    blocks,suggestions,portraitContext.defaultColumns,
+    {...portraitContext,printMargins:{...portraitContext.printMargins,left:12}}
+  );
+  const differentBackground=buildInvoiceLayoutOptimizationPlanPreview(
+    blocks,suggestions,portraitContext.defaultColumns,
+    {...portraitContext,background:{...portraitContext.background,url:"/new-bg.png"}}
+  );
+  assert.equal(portrait.contextSnapshot,JSON.stringify(portraitContext));
+  assert.notEqual(portrait.contextSnapshot,landscape.contextSnapshot,
+    "orientation changes invalidate a proposal made for another page geometry");
+  assert.notEqual(portrait.contextSnapshot,differentMargins.contextSnapshot,
+    "print-margin changes invalidate a proposal measured against the old printable area");
+  assert.notEqual(portrait.contextSnapshot,differentBackground.contextSnapshot,
+    "changing the page background invalidates the old rendered overlap/asset context");
+});
+
 test("combined layout review returns no plan when no suggestions are supplied", () => {
   assert.equal(buildInvoiceLayoutOptimizationPlanPreview([], []), null);
 });

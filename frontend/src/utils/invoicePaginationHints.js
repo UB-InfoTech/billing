@@ -110,10 +110,10 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
       const rowInsideTable = left >= tableLeft - 2 && top >= tableTop - 2 &&
         right <= tableRight + 2 && bottom <= tableBottom + 2 &&
         right > left && bottom > top;
-      const fragmentInsideRow = fragmentLeft >= left - 2 && fragmentTop >= top - 2 &&
-        fragmentRight <= right + 2 && fragmentBottom <= bottom + 2 &&
-        fragmentRight > fragmentLeft && fragmentBottom > fragmentTop;
-      return rowInsideTable && fragmentInsideRow;
+      const fragmentMatchesRow = Math.abs(fragmentLeft-left)<=2 &&
+        Math.abs(fragmentTop-top)<=2 && Math.abs(fragmentRight-right)<=2 &&
+        Math.abs(fragmentBottom-bottom)<=2;
+      return rowInsideTable && fragmentMatchesRow;
     });
   };
 

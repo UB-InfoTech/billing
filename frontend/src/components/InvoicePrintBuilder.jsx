@@ -12,7 +12,7 @@ import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,buildInvoiceBlankTableColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry,getInvoicePrintableAreaInset,isInvoiceBlockWithinPrintableArea} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
-import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix,buildSafeInvoiceItemRowKeepTogetherFixPlan,applySafeInvoiceItemRowKeepTogetherFix,isInvoiceItemRowKeepTogetherIssue} from "../utils/invoicePrintStyles.js";
+import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix,buildSafeInvoiceItemRowKeepTogetherFixPlan,applySafeInvoiceItemRowKeepTogetherFix,isInvoiceItemRowKeepTogetherIssue,findFirstVerifiedInvoiceItemRowIssue} from "../utils/invoicePrintStyles.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck,buildInvoicePreviewAssetWarnings} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
@@ -4476,13 +4476,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                           target.blockId===issue.blockId&&
                           target.itemNumber===Number(issue.itemNumber)
                         ));
-                        const firstVerifiedItemRowIssue=printPreviewAudit.warnings.find(warning=>
-                          isInvoiceItemRowKeepTogetherIssue(warning)&&
-                          itemRowKeepTogetherPlan?.rows?.some(target=>
-                            target.pageNumber===Number(warning.pageNumber)&&
-                            target.blockId===warning.blockId&&
-                            target.itemNumber===Number(warning.itemNumber)
-                          )
+                        const firstVerifiedItemRowIssue=findFirstVerifiedInvoiceItemRowIssue(
+                          visiblePrintWarnings,
+                          itemRowKeepTogetherPlan
                         );
                         const canFixItemRowBreaks=Boolean(itemRowKeepTogetherPlan?.safe)&&
                           isVerifiedItemRowTarget&&firstVerifiedItemRowIssue?.id===issue.id;

@@ -425,6 +425,7 @@ test("a measured split item row is a print-blocking error even when keep-togethe
 
 test("hidden or unmeasured split item rows do not create false print-blocking errors",()=>{
  const hidden=audit([page(1,[1],{
+  width:794,height:1123,
   blocks:[{
    id:"items-1",type:"items_table",
    bounds:{left:20,top:80,right:760,bottom:1040},
@@ -435,6 +436,7 @@ test("hidden or unmeasured split item rows do not create false print-blocking er
   }]
  })]);
  const unavailable=audit([page(1,[1],{
+  width:794,height:1123,
   blocks:[{
    id:"items-1",type:"items_table",
    bounds:{left:20,top:80,right:760,bottom:1040},

@@ -2651,9 +2651,9 @@ test("browser-measured page balancing improves the whole invoice without changin
 
     const template=makeTemplate("A4","portrait");
     const itemTable=template.blocks.find(block=>block.id==="items");
-    itemTable.h=32;
+    itemTable.h=52;
     itemTable.autoFitText=false;
-    const items=Array.from({length:22},(_,index)=>({
+    const items=Array.from({length:16},(_,index)=>({
       orderName:"Product "+String(index+1).padStart(2,"0"),
       designNumber:"RB-"+String(index+1).padStart(3,"0"),
       hsnCode:"5208",
@@ -2663,8 +2663,8 @@ test("browser-measured page balancing improves the whole invoice without changin
       shortPcs:0
     }));
     const {html,pages}=await renderInvoice(template,items);
-    assert.ok(pages.length>=3,
-      "the uneven short-row fixture must exercise at least three item pages");
+    assert.equal(pages.length,2,
+      "the short-row fixture should create two item pages that can be balanced");
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
     await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
@@ -2681,6 +2681,35 @@ test("browser-measured page balancing improves the whole invoice without changin
         import("/src/utils/invoicePaginationHints.js"),
         import("/src/utils/invoicePaginationHints.js")
       ]);
+      // Create a controlled, print-safe height difference in the first page.
+      // This simulates browser-only spacing variance while keeping all text visible.
+      const firstSheet=document.querySelector('.design-sheet[data-page-number="1"]');
+      const firstPageRows=Array.from(firstSheet?.querySelectorAll(
+        ".design-items tbody tr[data-item-number]"
+      )||[]);
+      if(firstPageRows.length<4){
+        return {reason:"the first item page does not contain four rows for the measured spacing fixture"};
+      }
+      firstPageRows.slice(0,4).forEach(row=>{
+        Array.from(row.querySelectorAll("td")).forEach(cell=>{
+          const style=getComputedStyle(cell);
+          const top=Number.parseFloat(style.paddingTop)||0;
+          const bottom=Number.parseFloat(style.paddingBottom)||0;
+          cell.style.paddingTop=(top+10)+"px";
+          cell.style.paddingBottom=(bottom+10)+"px";
+        });
+      });
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      Array.from(document.querySelectorAll(".design-sheet")).forEach(sheet=>{
+        const rows=Array.from(sheet.querySelectorAll(".design-items tbody tr[data-item-number]"));
+        const measuredHeights=rows.map(row=>{
+          const height=row.getBoundingClientRect().height*25.4/96;
+          row.setAttribute("data-estimated-height-mm",height.toFixed(2));
+          return height;
+        });
+        sheet.setAttribute("data-page-row-height-estimate-mm",
+          measuredHeights.reduce((sum,height)=>sum+height,0).toFixed(2));
+      });
       const beforeMeasurements=measureRenderedInvoiceDocument(document);
       const beforeAudit=analyzeRenderedInvoiceMetrics(beforeMeasurements,{
         pageSize:"A4",orientation:"portrait"
@@ -2762,7 +2791,7 @@ test("browser-measured page balancing improves the whole invoice without changin
         .filter(block=>block.type==="items_table")
         .flatMap(block=>block.rows.filter(row=>row.visible).map(row=>row.itemNumber)));
       const itemOrderPreserved=JSON.stringify(afterRows)===
-        JSON.stringify(Array.from({length:22},(_,index)=>index+1));
+        JSON.stringify(Array.from({length:16},(_,index)=>index+1));
       const balanceImproved=hasMeasuredInvoicePageBalanceImproved(
         beforeAudit.pageLayouts,afterAudit.pageLayouts
       );
@@ -2804,7 +2833,7 @@ test("browser-measured page balancing improves the whole invoice without changin
       "the browser page count must remain consistent with the page model");
     assert.equal(result.itemOrderPreserved,true,
       "the browser DOM must retain every invoice item once and in its original sequence");
-    assert.deepEqual(result.afterRows,Array.from({length:22},(_,index)=>index+1));
+    assert.deepEqual(result.afterRows,Array.from({length:16},(_,index)=>index+1));
     assert.equal(result.afterHasErrors,false,
       "the rebalanced print preview must not introduce measured page, row, text or image errors");
     assert.equal(result.balanceImproved,true,

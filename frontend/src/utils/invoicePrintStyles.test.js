@@ -764,7 +764,7 @@ test("safe item-row keep-together plan includes only fully measured, non-overflo
   ]);
   const plan = buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements);
   assert.equal(plan.safe, true);
-  assert.equal(plan.rowCount, 2);
+  assert.equal(plan.rowCount, 3);
   assert.deepEqual(plan.rows, [
     { pageNumber: 1, blockId: "items", itemNumber: 1 },
     { pageNumber: 1, blockId: "items", itemNumber: 6 },

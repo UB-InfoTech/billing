@@ -562,7 +562,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
     const page=await browser.newPage({viewport:{width:1200,height:900}});
     await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
     const result=await page.evaluate(async()=>{
-      const {convertInvoiceHtml,hasHtmlImportPageBreaks}=await import("/src/utils/invoiceHtmlImporter.js");
+      const {convertInvoiceHtml,hasHtmlImportPageBreaks,sanitizeInvoiceHtmlSource}=await import("/src/utils/invoiceHtmlImporter.js");
       const importHtml=(html,name)=>convertInvoiceHtml(new File([html],name,{
         type:"text/html"
       }));
@@ -596,6 +596,43 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         '<p>For printing, page-break-before: always is sometimes mentioned in a guide.</p>'+
         '</body></html>'
       );
+      const sanitized=sanitizeInvoiceHtmlSource(
+        '<!doctype html><html><head>'+
+        '<link rel="stylesheet" href="https://example.invalid/invoice.css">'+
+        '<style>'+
+        '@import url("https://example.invalid/remote.css");'+
+        '@font-face { font-family:Remote; src:url("https://example.invalid/font.woff"); }'+
+        '.unsafe { background-image:url("https://example.invalid/pixel.png"); color:#123456; width:expression(alert(1)); behavior:url("javascript:alert(1)"); }'+
+        '</style></head><body>'+
+        '<script>window.importedHtmlExecuted=true;</script>'+
+        '<iframe src="https://example.invalid/frame"></iframe>'+
+        '<form action="https://example.invalid/submit"><input name="customer"></form>'+
+        '<a id="external-link" href="https://example.invalid/invoice" onclick="alert(1)">External link</a>'+
+        '<img id="remote-image" src="https://example.invalid/photo.png" srcset="https://example.invalid/photo-2x.png 2x" background="https://example.invalid/bg.png">'+
+        '<img id="embedded-image" src="data:image/png;base64,AAAA">'+
+        '<div id="styled" style="color:#123456;position:absolute;break-before:page;background-image:url(https://example.invalid/bg.png)" onclick="alert(1)">Safe text</div>'+
+        '</body></html>'
+      );
+      const sanitizedDoc=new DOMParser().parseFromString(sanitized.body,"text/html");
+      const remoteImage=sanitizedDoc.getElementById("remote-image");
+      const embeddedImage=sanitizedDoc.getElementById("embedded-image");
+      const externalLink=sanitizedDoc.getElementById("external-link");
+      const styledElement=sanitizedDoc.getElementById("styled");
+      const sanitizerSafety={
+        removedScripts:sanitized.removedScripts,
+        externalStylesheetCount:sanitized.externalStylesheetCount,
+        hasScript:Boolean(sanitizedDoc.querySelector("script")),
+        hasIframe:Boolean(sanitizedDoc.querySelector("iframe")),
+        hasForm:Boolean(sanitizedDoc.querySelector("form")),
+        externalHref:externalLink?.getAttribute("href")||"",
+        externalClickHandler:externalLink?.getAttribute("onclick")||"",
+        remoteImageSrc:remoteImage?.getAttribute("src")||"",
+        remoteImageSrcset:remoteImage?.getAttribute("srcset")||"",
+        remoteImageBackground:remoteImage?.getAttribute("background")||"",
+        embeddedImageSrc:embeddedImage?.getAttribute("src")||"",
+        inlineStyle:styledElement?.getAttribute("style")||"",
+        unsafeStyleRetained:/@import|@font-face|url\\s*\\(|expression|behavior\\s*:/iu.test(sanitized.styles)
+      };
       const plainTextMentionsPageBreak=hasHtmlImportPageBreaks(
         '<!doctype html><html><body><p>For printing, page-break-before: always is sometimes mentioned in a guide.</p></body></html>'
       );
@@ -607,6 +644,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         realBreakItemTableCount:realBreak?.itemTableCount||0,
         realBreakPageSize:realBreak?.pageSize||"",
         noFalsePositive,
+        sanitizerSafety,
         plainTextMentionsPageBreak
       };
     });
@@ -622,6 +660,19 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       "the HTML import summary must explain that only the first page was converted");
     assert.equal(result.noFalsePositive,false,
       "CSS comments and quoted content strings must not trigger a false multi-page warning");
+    assert.equal(result.sanitizerSafety.removedScripts,1);
+    assert.equal(result.sanitizerSafety.externalStylesheetCount,1);
+    assert.equal(result.sanitizerSafety.hasScript,false);
+    assert.equal(result.sanitizerSafety.hasIframe,false);
+    assert.equal(result.sanitizerSafety.hasForm,false);
+    assert.equal(result.sanitizerSafety.externalHref,"");
+    assert.equal(result.sanitizerSafety.externalClickHandler,"");
+    assert.equal(result.sanitizerSafety.remoteImageSrc,"");
+    assert.equal(result.sanitizerSafety.remoteImageSrcset,"");
+    assert.equal(result.sanitizerSafety.remoteImageBackground,"");
+    assert.equal(result.sanitizerSafety.embeddedImageSrc,"data:image/png;base64,AAAA");
+    assert.equal(result.sanitizerSafety.inlineStyle,"color:#123456;position:absolute");
+    assert.equal(result.sanitizerSafety.unsafeStyleRetained,false);
     assert.equal(result.plainTextMentionsPageBreak,false,
       "page-break text in visible invoice wording must not be treated as CSS");
     await page.close();

@@ -753,7 +753,43 @@ async function convertInvoiceHtml(file){
         if(add(candidate))staticTextCount+=1;
       });
     }
-    if(!blocks.length)throw new Error("No visible invoice content could be converted. Try saving this design as PDF or image instead.");
+    if(!blocks.length){
+      const describeElement=element=>{
+        const rect=element.getBoundingClientRect();
+        const style=view.getComputedStyle(element);
+        return {
+          tag:element.tagName.toLowerCase(),
+          text:String(element.textContent||"").replace(/\\s+/gu," ").trim().slice(0,100),
+          directTextNodes:getDirectTextNodes(element).length,
+          rect:{
+            left:Math.round(rect.left*10)/10,
+            top:Math.round(rect.top*10)/10,
+            width:Math.round(rect.width*10)/10,
+            height:Math.round(rect.height*10)/10
+          },
+          display:style.display,
+          visibility:style.visibility,
+          opacity:style.opacity
+        };
+      };
+      const frameRect=measured.frame.getBoundingClientRect();
+      const bodyRect=doc.body.getBoundingClientRect();
+      const diagnosticError=new Error(
+        "No visible invoice content could be converted. Try saving this design as PDF or image instead."
+      );
+      diagnosticError.diagnostics={
+        pageSize:pageGeometry.pageSize,
+        frameRect:{width:frameRect.width,height:frameRect.height},
+        bodyRect:{width:bodyRect.width,height:bodyRect.height,scrollWidth:doc.body.scrollWidth,scrollHeight:doc.body.scrollHeight},
+        pageRect:{width:pageRect.width,height:pageRect.height},
+        pageChildren:page.children.length,
+        textElements:[...page.querySelectorAll("h1,h2,h3,h4,h5,h6,p,div,span,strong,b,em,i,small,label,td,th,li")]
+          .slice(0,16).map(describeElement),
+        tables:[...page.querySelectorAll("table")].slice(0,6).map(describeElement),
+        images:[...page.querySelectorAll("img")].slice(0,6).map(describeElement)
+      };
+      throw diagnosticError;
+    }
     const warnings=[];
     if(omittedBlockCount)warnings.push("The HTML converter supports up to "+MAX_BLOCKS+" editable elements per import. "+omittedBlockCount+" additional elements were left out.");
     if(measured.pageOverflow.hasVerticalOverflow||measured.pageOverflow.hasHorizontalOverflow){

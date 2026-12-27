@@ -2121,6 +2121,68 @@ test("applying the optimization plan changes layout only and keeps financial fie
 });
 
 
+test("coordinated layout optimizations preserve every invoice content and financial field",()=>{
+  const hiddenColumn={key:"internal",label:"Internal note",width:17,visible:false,order:4,custom:"preserve"};
+  const blocks=[
+    {
+      id:"business",type:"field",fieldKey:"company_name",label:"Business name",
+      text:"Bhanderi InfoTech",value:"Bhanderi InfoTech",
+      x:95,y:8,w:10,h:8,fontSize:12,
+      amount:1200,tax:18,due:500,
+      customFields:{registeredName:"Bhanderi InfoTech Pvt Ltd",reference:"GST-27"}
+    },
+    {
+      id:"items",type:"items_table",label:"Invoice items",x:0,y:20,w:100,h:40,
+      columns:[
+        {key:"description",label:"Description",fieldKey:"orderName",width:60,visible:true,order:0,custom:"keep description"},
+        {key:"amount",label:"Amount",fieldKey:"amount",width:60,visible:true,order:1,custom:"keep amount"},
+        hiddenColumn
+      ],
+      rows:[{
+        itemNumber:1,description:"ગુજરાતી કાપડ",quantity:2,unitPrice:125,
+        lineAmount:250,taxPercentage:18,discountRate:5,
+        customFields:{designNumber:"D-001",hsn:"5208"}
+      }],
+      taxPercentage:18,discountRate:5
+    },
+    {
+      id:"totals",type:"totals",label:"Invoice totals",
+      x:60,y:60,w:35,h:10,
+      subtotal:250,tax:45,grandTotal:295,amountPaid:100,balanceDue:195,
+      paymentReference:"PAY-001",notes:"Do not rewrite settlement content"
+    }
+  ];
+  const sourceSnapshot=JSON.stringify(blocks);
+  const suggestions=buildInvoiceLayoutOptimizationSuggestions(blocks,[],[
+    {fixAction:"fit-text",blockId:"business",suggestedFontSize:9}
+  ]);
+  const preview=buildInvoiceLayoutOptimizationPlanPreview(blocks,suggestions);
+  const applied=applyInvoiceLayoutOptimizationPlan(blocks,suggestions);
+  assert.ok(preview?.appliedCount>0);
+  assert.equal(applied.changed,true);
+
+  const layoutKeys=new Set(["x","y","w","h","fontSize","autoFitText","columns","tableColumns"]);
+  const contentSignature=items=>items.map(block=>{
+    const content={};
+    Object.keys(block).sort().forEach(key=>{
+      if(!layoutKeys.has(key))content[key]=block[key];
+    });
+    return content;
+  });
+  assert.deepEqual(contentSignature(preview.blocks),contentSignature(blocks),
+    "the coordinated review preview must not rewrite any stored field, text, row or financial content");
+  assert.deepEqual(contentSignature(applied.blocks),contentSignature(blocks),
+    "applying the plan must change layout only");
+  assert.deepEqual(preview.blocks[1].columns.map(({width,...column})=>column),
+    blocks[1].columns.map(({width,...column})=>column),
+    "visible column identity and metadata must be preserved");
+  assert.deepEqual(preview.blocks[1].columns[2],hiddenColumn,
+    "hidden column width and metadata must remain unchanged");
+  assert.deepEqual(blocks.map(block=>block.id),["business","items","totals"]);
+  assert.equal(JSON.stringify(blocks),sourceSnapshot,
+    "preview and application must not mutate the original design");
+});
+
 test("combined layout review previews positions, text size and table columns without mutating the design", () => {
   const hidden = { key: "internal", label: "Hidden", width: 18, visible: false };
   const blocks = [

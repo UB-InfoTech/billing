@@ -689,11 +689,15 @@ function hasForcedPageBreak(value) {
   );
 }
 
-function hasPageBreak(declarations) {
+function hasForcedPageBreakAfter(declarations) {
   return hasForcedPageBreak(declarations["break-after"]) ||
+    hasForcedPageBreak(declarations["page-break-after"]);
+}
+
+function hasPageBreak(declarations) {
+  return hasForcedPageBreakAfter(declarations) ||
     hasForcedPageBreak(declarations["break-before"]) ||
-    String(declarations["page-break-after"] || "").toLowerCase() === "always" ||
-    String(declarations["page-break-before"] || "").toLowerCase() === "always";
+    hasForcedPageBreak(declarations["page-break-before"]);
 }
 
 function hasAutomaticPageBreak(declarations) {
@@ -884,15 +888,22 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
         "The print stylesheet must remove screen spacing around each .design-sheet so the physical paper edges match the measured page geometry."
       );
     }
-    const finalPageRules = rules.filter(rule =>
-      rule.selector.split(",").some(selector => selector.includes(".design-sheet.is-last-page"))
+    // A final-page reset is needed only when the sheet separator uses
+    // break-after. A break-before rule cannot leave a trailing blank page.
+    const usesForcedBreakAfter=sheetRules.some(rule=>
+      hasForcedPageBreakAfter(rule.declarations)
     );
-    if (!finalPageRules.some(rule => hasAutomaticPageBreak(rule.declarations))) {
-      add(
-        "invoice-print-final-page-break-missing",
-        "The final invoice page may create a blank page",
-        "The print stylesheet must cancel the page break after .design-sheet.is-last-page so printing ends after the final invoice sheet."
+    if(usesForcedBreakAfter){
+      const finalPageRules = rules.filter(rule =>
+        rule.selector.split(",").some(selector => selector.includes(".design-sheet.is-last-page"))
       );
+      if (!finalPageRules.some(rule => hasAutomaticPageBreak(rule.declarations))) {
+        add(
+          "invoice-print-final-page-break-missing",
+          "The final invoice page may create a blank page",
+          "The print stylesheet uses break-after for invoice sheets, so it must cancel that break on .design-sheet.is-last-page to prevent a trailing blank page."
+        );
+      }
     }
   }
 

@@ -262,6 +262,14 @@ test("page-balance rollback reports incomplete restoration instead of claiming s
     rollbackMeasuredPageRebalanceMoves([{row:null,sourceBody:null}]),
     {complete:false,restoredCount:0}
   );
+  const insertionFailure=rollbackMeasuredPageRebalanceMoves([{
+    row:{id:"moved-row"},
+    sourceBody:{insertBefore(){throw new Error("simulated restore failure");}},
+    originalNextSibling:null
+  }]);
+  assert.equal(insertionFailure.complete,false);
+  assert.equal(insertionFailure.restoredCount,0);
+  assert.match(insertionFailure.error?.message||"",/simulated restore failure/u);
   assert.deepEqual(
     rollbackMeasuredPageRebalanceMoves([]),
     {complete:true,restoredCount:0}

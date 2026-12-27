@@ -26,7 +26,7 @@ import {canStartInvoiceBlockDrag,getInvoicePointerDragThreshold,getInvoiceBlockS
 import {getInvoiceBuilderShortcutAction} from "../utils/invoiceBuilderKeyboard.js";
 import {getInvoiceBlockGroupMemberIds,assignInvoiceBlockGroup,expandInvoiceBlockGroupSelection,moveInvoiceLayerStack,ungroupInvoiceBlocks} from "../utils/invoiceBlockGroups.js";
 import {filterInvoiceLayerRows,isInvoiceLayerLocked,areInvoiceLayersMovable} from "../utils/invoiceLayerHelpers.js";
-import {focusInvoiceDialog,handleInvoiceDialogKeyDown,restoreInvoiceDialogFocus} from "../utils/invoiceDialogFocus.js";
+import {attachInvoiceDialogFrameEscapeHandler,focusInvoiceDialog,handleInvoiceDialogKeyDown,restoreInvoiceDialogFocus} from "../utils/invoiceDialogFocus.js";
 
 const API=(import.meta.env.VITE_API_URL||"http://localhost:5000").replace(/\/$/,"");
 const auth=()=>({headers:{"x-auth-token":localStorage.getItem("token")||""}});
@@ -473,6 +473,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const templateDialogWasOpenRef=useRef(false);
   const printPreviewDialogRef=useRef(null);
   const printPreviewOpenerRef=useRef(null);
+  const printPreviewFrameEscapeCleanupRef=useRef(null);
   const printPreviewWasOpenRef=useRef(false);
   const coordinatedPrintPreviewDialogRef=useRef(null);
   const coordinatedPrintPreviewOpenerRef=useRef(null);
@@ -722,6 +723,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
 
   const closeActualPrintPreview=()=>{
+    printPreviewFrameEscapeCleanupRef.current?.();
+    printPreviewFrameEscapeCleanupRef.current=null;
     pageRebalanceTransactionRef.current.invalidate();
     printPreviewAuditRequestRef.current+=1;
     coordinatedPrintPreviewRequestRef.current+=1;
@@ -751,6 +754,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     const previewDocument=frame.contentDocument;
     const documentHtml=previewDocument?.documentElement?.innerHTML||"";
     if(!previewDocument||!documentHtml.trim())return;
+    printPreviewFrameEscapeCleanupRef.current?.();
+    printPreviewFrameEscapeCleanupRef.current=attachInvoiceDialogFrameEscapeHandler(
+      frame,printPreviewDialogRef.current,()=>closeActualPrintPreviewRef.current?.()
+    );
     // A new preview audit supersedes any balance operation using older
     // measurements on this document.
     pageRebalanceTransactionRef.current.invalidate();

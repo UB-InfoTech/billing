@@ -602,8 +602,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       }
       const imagePayloads=Array.from({length:3},(_,seedIndex)=>{
         const canvas=document.createElement("canvas");
-        canvas.width=190;
-        canvas.height=190;
+        canvas.width=220;
+        canvas.height=220;
         const context=canvas.getContext("2d");
         const imageData=context.createImageData(canvas.width,canvas.height);
         let seed=(seedIndex+1)*987654321;

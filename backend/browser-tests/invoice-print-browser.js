@@ -541,6 +541,82 @@ const pageSizesMm={
   Letter:{width:215.9,height:279.4}
 };
 
+test("HTML import warns for real CSS page breaks but ignores text and comment mentions",{
+  timeout:180000
+},async()=>{
+  const port=4191;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const vite=spawn(process.execPath,[
+    path.join(frontendDirectory,"node_modules","vite","bin","vite.js"),
+    "--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  let browser=null;
+  try{
+    await waitForHttp(baseUrl,vite);
+    browser=await launchPrintBrowser();
+    const page=await browser.newPage({viewport:{width:1200,height:900}});
+    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+    const result=await page.evaluate(async()=>{
+      const {convertInvoiceHtml}=await import("/src/utils/invoiceHtmlImporter.js");
+      const importHtml=(html,name)=>convertInvoiceHtml(new File([html],name,{
+        type:"text/html"
+      }));
+      const realBreak=await importHtml(
+        '<!doctype html><html><head><style>'+
+        '@page { size:A4 portrait; margin:0; }'+
+        '@media print { .invoice-page + .invoice-page { break-before: recto; } }'+
+        '</style></head><body>'+
+        '<section class="invoice-page"><h1>Tax Invoice</h1><p>Shree Sample Textiles</p></section>'+
+        '<section class="invoice-page"><h2>Continued</h2><p>Invoice item details</p></section>'+
+        '</body></html>',
+        "multi-page-invoice.html"
+      );
+      const mentionedOnly=await importHtml(
+        '<!doctype html><html><head><style>'+
+        '/* break-before: recto; */'+
+        '.note::after { content:"page-break-before: always"; }'+
+        '.note { color:#172335; }'+
+        '</style></head><body>'+
+        '<h1>Invoice instructions</h1>'+
+        '<p>For a new section, the words break-after: page are sometimes used in CSS guides.</p>'+
+        '</body></html>',
+        "single-page-invoice.html"
+      );
+      return {
+        realBreakWarning:realBreak.warning,
+        realBreakBlockCount:realBreak.blocks.length,
+        realBreakPageSize:realBreak.pageSize,
+        textOnlyWarning:mentionedOnly.warning,
+        textOnlyBlockCount:mentionedOnly.blocks.length
+      };
+    });
+    assert.ok(result.realBreakBlockCount>0,
+      "the real CSS page-break invoice must be converted into editable blocks");
+    assert.equal(result.realBreakPageSize,"A4");
+    assert.match(result.realBreakWarning,/contains page-break rules/u,
+      "the HTML import summary must explain that only the first page was converted");
+    assert.ok(result.textOnlyBlockCount>0,
+      "ordinary invoice text must still be converted");
+    assert.doesNotMatch(result.textOnlyWarning,/contains page-break rules/u,
+      "CSS comments, content strings and ordinary invoice wording must not trigger a false multi-page warning");
+    await page.close();
+  }finally{
+    if(browser)await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+  }
+});
+
 test("proposed invoice preview closes from its iframe without closing Actual print",{
   timeout:240000
 },async()=>{

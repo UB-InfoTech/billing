@@ -501,7 +501,7 @@ test("dedicated expanded tall-item pages are not reported as orphan pages or bal
 
 const makeMeasuredItemRow = (itemNumber, heightMm, overrides = {}) => {
   const height = heightMm * 96 / 25.4;
-  const top = 100 + itemNumber * 10;
+  const top = 100 + (itemNumber - 1) * 200;
   const left = 20;
   const right = 780;
   const bottom = top + height;

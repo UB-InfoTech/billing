@@ -3,13 +3,29 @@ import assert from "node:assert/strict";
 import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan } from "./invoicePaginationHints.js";
 
 const px = mm => mm * 96 / 25.4;
-const row = (itemNumber, heightMm) => ({
-  itemNumber,
-  height: px(heightMm),
-  geometryAvailable: true,
-  renderedFragmentCount: 1,
-  cellOverflowAxes: []
-});
+const row = (itemNumber, heightMm, overrides = {}) => {
+  const height=px(heightMm);
+  const top=100+(itemNumber-1)*28;
+  const left=20;
+  const right=680;
+  const bottom=top+height;
+  return {
+    itemNumber,
+    height,
+    top,
+    bottom,
+    left,
+    right,
+    geometryAvailable:true,
+    layoutGeometryAvailable:true,
+    renderedFragments:[{
+      left,top,right,bottom,width:right-left,height:bottom-top
+    }],
+    renderedFragmentCount:1,
+    cellOverflowAxes:[],
+    ...overrides
+  };
+};
 const page = (pageNumber, capacityMm, itemRows) => ({
   pageNumber,
   itemCapacityMm: capacityMm,
@@ -209,6 +225,42 @@ test("pagination audit reports a print sequence that starts after item one", () 
   const warning = warnings.find(item => item.id === "printed-item-number-sequence");
   assert.ok(warning);
   assert.match(warning.detail, /missing item numbers 1/);
+});
+
+test("measured page rebalance refuses rows outside any item-table edge",()=>{
+  const invalidRows=[
+    row(2,25,{left:-5}),
+    row(2,25,{top:-5,bottom:px(25)-5+100}),
+    row(2,25,{right:710}),
+    row(2,25,{bottom:920,top:920-px(25)})
+  ];
+  for(const invalidRow of invalidRows){
+    const plan=buildMeasuredPageRebalancePlan([
+      page(1,100,[row(1,30),invalidRow]),
+      page(2,100,[row(3,20),row(4,30)])
+    ]);
+    assert.deepEqual(plan.moves,[],
+      "a row outside the measured table rectangle must never be moved automatically");
+  }
+});
+
+test("measured page rebalance refuses incomplete or out-of-row rendered fragment geometry",()=>{
+  const missingFragmentGeometry=row(2,25,{
+    renderedFragments:[{left:20,top:120,right:680,bottom:150,width:660}]
+  });
+  const outsideFragment=row(2,25,{
+    renderedFragments:[{
+      left:20,top:120,right:690,bottom:150,width:670,height:30
+    }]
+  });
+  for(const invalidRow of [missingFragmentGeometry,outsideFragment]){
+    const plan=buildMeasuredPageRebalancePlan([
+      page(1,100,[row(1,30),invalidRow]),
+      page(2,100,[row(3,20),row(4,30)])
+    ]);
+    assert.deepEqual(plan.moves,[],
+      "a row without a complete fragment contained in its measured rectangle is not safe to rebalance");
+  }
 });
 
 test("measured page rebalance refuses rows when browser geometry is not positively confirmed", () => {

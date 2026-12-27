@@ -1057,10 +1057,11 @@ function cloneInvoiceLayoutValue(value) {
  return value;
 }
 
-export function buildInvoiceLayoutOptimizationPlanPreview(blocks=[],suggestions=[],defaultColumns=[]) {
+export function buildInvoiceLayoutOptimizationPlanPreview(blocks=[],suggestions=[],defaultColumns=[],context={}) {
  const source=Array.isArray(blocks)?blocks:[];
  const requested=Array.isArray(suggestions)?suggestions:[];
  if(!requested.length)return null;
+ const contextSnapshot=JSON.stringify(context??{});
 
  // The proposed layout must own every nested object so preview-only changes
  // can never leak into the active, saved design.
@@ -1078,6 +1079,7 @@ export function buildInvoiceLayoutOptimizationPlanPreview(blocks=[],suggestions=
  if(!appliedSuggestions.length)return {
   baseSnapshot:JSON.stringify(source),
   suggestionsSnapshot:JSON.stringify(requested),
+  contextSnapshot,
   blocks:working,
   changes:[],
   appliedCount:0,
@@ -1134,6 +1136,7 @@ export function buildInvoiceLayoutOptimizationPlanPreview(blocks=[],suggestions=
  return {
   baseSnapshot:JSON.stringify(source),
   suggestionsSnapshot:JSON.stringify(requested),
+  contextSnapshot,
   blocks:next,
   changes,
   appliedCount:appliedSuggestions.length,

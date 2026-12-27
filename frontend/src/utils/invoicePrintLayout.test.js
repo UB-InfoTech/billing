@@ -2243,6 +2243,62 @@ test("combined layout review counts stale suggestions as skipped and leaves sour
   assert.equal(blocks[0].x, 95);
 });
 
+test("combined layout preview owns detached nested blocks for applied and stale plans",()=>{
+  const blocks=[
+    {
+      id:"stable",type:"field",label:"Customer address",
+      x:10,y:10,w:30,h:10,
+      customContent:{
+        text:"Keep this wording",
+        values:[{key:"address-line",value:"Ring Road, Surat"}]
+      }
+    },
+    {
+      id:"edge",type:"field",label:"Customer",
+      x:95,y:10,w:10,h:10,
+      data:{amount:900,tax:18,items:[{description:"Preserve this item",quantity:2}]}
+    }
+  ];
+  const sourceSnapshot=JSON.stringify(blocks);
+  const suggestion={
+    id:"move-edge-inside",
+    action:"move-inside-page",
+    blockId:"edge",
+    title:"Move Customer inside the page",
+    expected:{x:95,y:10,w:10,h:10},
+    next:{x:90,y:10}
+  };
+  const preview=buildInvoiceLayoutOptimizationPlanPreview(blocks,[suggestion]);
+  assert.equal(preview.appliedCount,1);
+  assert.equal(preview.blocks[1].x,90);
+  assert.notEqual(preview.blocks,blocks);
+  assert.notEqual(preview.blocks[0],blocks[0],
+    "even unchanged preview elements must be separate objects");
+  assert.notEqual(preview.blocks[0].customContent,blocks[0].customContent);
+  assert.notEqual(preview.blocks[0].customContent.values,blocks[0].customContent.values);
+  assert.notEqual(preview.blocks[1].data.items,blocks[1].data.items);
+
+  preview.blocks[0].customContent.values[0].value="Changed only inside the preview";
+  preview.blocks[1].data.items[0].description="Changed preview wording";
+  preview.blocks[1].data.amount=1;
+  assert.equal(JSON.stringify(blocks),sourceSnapshot,
+    "editing preview-only data must not mutate source text, item values or financial fields");
+  assert.equal(preview.baseSnapshot,sourceSnapshot,
+    "the stale-design guard must retain the original design snapshot");
+
+  const staleSuggestion={
+    ...suggestion,
+    expected:{x:12,y:10,w:30,h:10}
+  };
+  const stalePreview=buildInvoiceLayoutOptimizationPlanPreview(blocks,[staleSuggestion]);
+  assert.equal(stalePreview.appliedCount,0);
+  assert.equal(stalePreview.skippedCount,1);
+  assert.notEqual(stalePreview.blocks[0],blocks[0],
+    "a preview with no applicable fixes must still be detached");
+  stalePreview.blocks[0].customContent.text="Stale preview edit";
+  assert.equal(JSON.stringify(blocks),sourceSnapshot);
+});
+
 test("combined layout review returns no plan when no suggestions are supplied", () => {
   assert.equal(buildInvoiceLayoutOptimizationPlanPreview([], []), null);
 });

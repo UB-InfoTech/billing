@@ -552,14 +552,14 @@ test("proposed invoice preview closes from its iframe without closing Actual pri
   const fixtureJsName="__invoice_builder_proposed_preview_"+fixtureToken+".jsx";
   const fixtureHtmlPath=path.join(frontendDirectory,fixtureHtmlName);
   const fixtureJsPath=path.join(frontendDirectory,"src",fixtureJsName);
-  const template=createInvoiceDesignTemplate("proposed-preview-fixture","modern-business");
-  const repairableBlock=template.blocks.find(block=>block.id==="invoice-copy-type");
-  assert.ok(repairableBlock,"the professional template must include its original-invoice notice");
-  repairableBlock.x=110;
   const fixtureJs=`import React from "react";
 import {createRoot} from "react-dom/client";
 import InvoicePrintBuilder from "./components/InvoicePrintBuilder.jsx";
-const template=${JSON.stringify(template)};
+import {createInvoiceDesignTemplate} from "./utils/invoiceTemplateLibrary.js";
+const template=createInvoiceDesignTemplate("proposed-preview-fixture","modern-business");
+const repairableBlock=template.blocks.find(block=>block.id==="invoice-copy-type");
+if(!repairableBlock)throw new Error("The professional template must include its original-invoice notice.");
+repairableBlock.x=110;
 const root=createRoot(document.getElementById("root"));
 root.render(React.createElement(InvoicePrintBuilder,{
   design:{enabled:true,activeTemplateId:template.id,templates:[template]},
@@ -592,15 +592,25 @@ window.__invoiceBuilderProposedPreviewFixture={root};
     });
     await page.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
     await page.waitForSelector(".invoice-builder-overlay");
+    await page.getByRole("button",{name:/Page/}).click();
     await page.waitForFunction(()=>Boolean(document.querySelector(".invoice-builder-preview-select button")));
 
-    const sampleTemplate=createInvoiceDesignTemplate("proposed-preview-sample","modern-business");
-    const sample=await renderInvoice(sampleTemplate,makeItems(6));
-    await page.route("**/api/order/sample-invoice-preview",route=>route.fulfill({
-      status:200,
-      contentType:"text/html; charset=utf-8",
-      body:sample.html
-    }));
+    await page.route("**/api/order/sample-invoice-preview",async route=>{
+      const requestBody=route.request().postDataJSON();
+      const design=requestBody?.design;
+      const templates=Array.isArray(design?.templates)?design.templates:[];
+      const submittedTemplate=templates.find(template=>template.id===design?.activeTemplateId)||templates[0];
+      if(!submittedTemplate){
+        await route.fulfill({status:400,contentType:"text/plain",body:"Missing invoice design"});
+        return;
+      }
+      const rendered=await renderInvoice(submittedTemplate,makeItems(6));
+      await route.fulfill({
+        status:200,
+        contentType:"text/html; charset=utf-8",
+        body:rendered.html
+      });
+    });
 
     await page.locator(".invoice-builder-preview-select button").click();
     const actualPreview=page.getByRole("dialog",{name:"Sample invoice print preview"});

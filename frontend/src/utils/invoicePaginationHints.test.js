@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan } from "./invoicePaginationHints.js";
+import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan, hasMeasuredInvoicePageBalanceImproved } from "./invoicePaginationHints.js";
 
 const px = mm => mm * 96 / 25.4;
 const row = (itemNumber, heightMm, overrides = {}) => {
@@ -66,6 +66,63 @@ const page = (pageNumber, capacityMm, itemRows) => {
     }]
   };
 };
+
+test("actual page balance is accepted only when browser-measured utilization spread improves",()=>{
+  const before=[
+    {pageNumber:1,itemCount:3,itemCapacityMm:100,renderedItemHeightMm:60},
+    {pageNumber:2,itemCount:1,itemCapacityMm:100,renderedItemHeightMm:20}
+  ];
+  const improved=[
+    {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40},
+    {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40}
+  ];
+  const unchanged=[
+    {pageNumber:1,itemCount:3,itemCapacityMm:100,renderedItemHeightMm:60},
+    {pageNumber:2,itemCount:1,itemCapacityMm:100,renderedItemHeightMm:20}
+  ];
+  const worsened=[
+    {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:75},
+    {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:25}
+  ];
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,improved),true);
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,unchanged),false);
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,worsened),false);
+});
+
+test("actual page balance ignores closing-only pages and rejects incomplete or mismatched measurements",()=>{
+  const before=[
+    {pageNumber:1,itemCount:3,itemCapacityMm:100,renderedItemHeightMm:60},
+    {pageNumber:2,itemCount:1,itemCapacityMm:100,renderedItemHeightMm:20},
+    {pageNumber:3,itemCount:0,itemCapacityMm:null,renderedItemHeightMm:null,closingOnly:true}
+  ];
+  const after=[
+    {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40},
+    {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40},
+    {pageNumber:3,itemCount:0,itemCapacityMm:null,renderedItemHeightMm:null,closingOnly:true}
+  ];
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,after),true);
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],{...after[1],renderedItemHeightMm:null},after[2]
+  ]),false);
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],{...after[1],itemCapacityMm:80},after[2]
+  ]),false);
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],{...after[1],itemCount:1},after[2]
+  ]),false);
+});
+
+test("actual page balance requires a meaningful reduction in utilization spread",()=>{
+  const before=[
+    {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:50},
+    {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:48}
+  ];
+  const tinyChange=[
+    {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:49.8},
+    {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:48.2}
+  ];
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,tinyChange),false);
+});
 
 test("measured page rebalance can move a boundary row backward into earlier unused space", () => {
   const plan = buildMeasuredPageRebalancePlan([

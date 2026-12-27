@@ -732,7 +732,8 @@ window.__invoiceBuilderMobileFixture={root};
       body:mobilePrintInvoice.html
     }));
     await page.setViewportSize({width:390,height:844});
-    await page.getByRole("button",{name:"Print check",exact:true}).click();
+    await page.getByRole("button",{name:/Page/}).click();
+    await page.locator(".invoice-builder-preview-select button").click();
     const actualPreview=page.getByRole("dialog",{name:"Sample invoice print preview"});
     await actualPreview.waitFor({state:"visible"});
     const previewNav=actualPreview.locator(".invoice-builder-print-preview-mobile-nav");

@@ -3,6 +3,7 @@
  * These checks are advisory only: they never move rows or alter invoice data.
  */
 const CLOSING_FIELD_KEYS = new Set(["amount_words", "amount_paid", "balance_due", "bank_details", "terms", "signature"]);
+const MINIMUM_PAGE_BALANCE_IMPROVEMENT = 0.005;
 
 function getBlockBounds(block) {
   const bounds = block?.bounds || {};
@@ -44,7 +45,7 @@ function measuredRowHeightMm(row) {
  * tall-item pages are excluded. Unmeasured or changed page sets are unsafe.
  */
 export function hasMeasuredInvoicePageBalanceImproved(beforePages = [], afterPages = [], options = {}) {
-  const minimumImprovement=Math.max(0.001,Number(options.minimumImprovement)||0.005);
+  const minimumImprovement=Math.max(0.001,Number(options?.minimumImprovement)||MINIMUM_PAGE_BALANCE_IMPROVEMENT);
   const collect=pages=>{
     if(!Array.isArray(pages)||!pages.length)return null;
     const comparable=new Map();
@@ -90,6 +91,7 @@ export function hasMeasuredInvoicePageBalanceImproved(beforePages = [], afterPag
 export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
   const source = Array.isArray(pages) ? pages : [];
   const safetyGapMm = Math.max(1, Number(options.safetyGapMm) || 1.5);
+  const minimumBalanceImprovement=MINIMUM_PAGE_BALANCE_IMPROVEMENT;
   const normalized = source.map((page, index) => {
     const blocks = Array.isArray(page?.blocks) ? page.blocks : [];
     const tables = blocks.filter(block => block?.type === "items_table");
@@ -181,6 +183,22 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
   };
 
   const safePages = normalized.map(hasSafeMeasuredRows);
+  const balancingPageIndexes=normalized.map((page,index)=>({page,index}))
+    .filter(({page})=>!page.closingOnly&&!page.expanded&&page.rows.length>0)
+    .map(({index})=>index);
+  if(balancingPageIndexes.length<2||
+    balancingPageIndexes.some(index=>!safePages[index])){
+    return {moves:[],movedItemNumbers:[],pages:[]};
+  }
+  const pageHeights=normalized.map(page=>page.rows.reduce(
+    (sum,row)=>sum+measuredRowHeightMm(row),0
+  ));
+  const getBalanceSpread=heights=>{
+    const utilization=balancingPageIndexes.map(index=>
+      heights[index]/normalized[index].capacityMm
+    );
+    return Math.max(...utilization)-Math.min(...utilization);
+  };
   const moves = [];
   const totalRows = allRows.length;
   const maximumMoves = Math.max(1, totalRows * normalized.length);
@@ -194,8 +212,8 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
       if (!safePages[pageIndex] || !safePages[pageIndex + 1] ||
         !previous.rows.length || !next.rows.length) continue;
 
-      let previousHeight = previous.rows.reduce((sum, row) => sum + measuredRowHeightMm(row), 0);
-      let nextHeight = next.rows.reduce((sum, row) => sum + measuredRowHeightMm(row), 0);
+      let previousHeight = pageHeights[pageIndex];
+      let nextHeight = pageHeights[pageIndex+1];
 
       while (moves.length < maximumMoves) {
         const previousUtilization = previousHeight / previous.capacityMm;
@@ -228,6 +246,13 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
         );
         if (afterGap >= beforeGap - 0.000001) break;
 
+        const beforeInvoiceSpread=getBalanceSpread(pageHeights);
+        const nextPageHeights=pageHeights.slice();
+        nextPageHeights[pageIndex]=afterPreviousHeight;
+        nextPageHeights[pageIndex+1]=afterNextHeight;
+        const afterInvoiceSpread=getBalanceSpread(nextPageHeights);
+        if(beforeInvoiceSpread-afterInvoiceSpread<minimumBalanceImprovement-0.000001)break;
+
         if (moveForward) {
           previous.rows.pop();
           next.rows.unshift(candidate);
@@ -239,6 +264,8 @@ export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
           previousHeight = afterPreviousHeight;
           nextHeight = afterNextHeight;
         }
+        pageHeights[pageIndex]=previousHeight;
+        pageHeights[pageIndex+1]=nextHeight;
 
         moves.push({
           itemNumber: Number(candidate.itemNumber),

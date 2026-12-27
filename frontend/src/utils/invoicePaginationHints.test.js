@@ -93,12 +93,14 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
   const before=[
     {pageNumber:1,itemCount:3,itemCapacityMm:100,renderedItemHeightMm:60},
     {pageNumber:2,itemCount:1,itemCapacityMm:100,renderedItemHeightMm:20},
-    {pageNumber:3,itemCount:0,itemCapacityMm:null,renderedItemHeightMm:null,closingOnly:true}
+    {pageNumber:3,itemCount:0,itemCapacityMm:null,renderedItemHeightMm:null,closingOnly:true},
+    {pageNumber:4,itemCount:1,itemCapacityMm:120,renderedItemHeightMm:100,expandedTableForItem:true}
   ];
   const after=[
     {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40},
     {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40},
-    {pageNumber:3,itemCount:0,itemCapacityMm:null,renderedItemHeightMm:null,closingOnly:true}
+    {pageNumber:3,itemCount:0,itemCapacityMm:null,renderedItemHeightMm:null,closingOnly:true},
+    {pageNumber:4,itemCount:1,itemCapacityMm:120,renderedItemHeightMm:100,expandedTableForItem:true}
   ];
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,after),true);
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
@@ -108,8 +110,14 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
     after[0],{...after[1],itemCapacityMm:80},after[2]
   ]),false);
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
-    after[0],{...after[1],itemCount:1},after[2]
+    after[0],{...after[1],itemCount:1},after[2],after[3]
   ]),false);
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],{...after[1],pageNumber:5},after[2],after[3]
+  ]),false,"the physical item-page set must remain unchanged");
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],after[1],after[2],{...after[3],pageNumber:1}
+  ]),false,"duplicate physical page labels must invalidate the comparison");
 });
 
 test("actual page balance requires a meaningful reduction in utilization spread",()=>{

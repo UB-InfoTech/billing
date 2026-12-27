@@ -541,6 +541,137 @@ const pageSizesMm={
   Letter:{width:215.9,height:279.4}
 };
 
+test("proposed invoice preview closes from its iframe without closing Actual print",{
+  timeout:240000
+},async()=>{
+  const port=4188;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const fixtureToken=""+process.pid+"-"+Date.now();
+  const fixtureHtmlName="invoice-builder-proposed-preview-"+fixtureToken+".html";
+  const fixtureJsName="__invoice_builder_proposed_preview_"+fixtureToken+".jsx";
+  const fixtureHtmlPath=path.join(frontendDirectory,fixtureHtmlName);
+  const fixtureJsPath=path.join(frontendDirectory,"src",fixtureJsName);
+  const template=createInvoiceDesignTemplate("proposed-preview-fixture","modern-business");
+  const repairableBlock=template.blocks.find(block=>block.id==="invoice-copy-type");
+  assert.ok(repairableBlock,"the professional template must include its original-invoice notice");
+  repairableBlock.x=110;
+  const fixtureJs=`import React from "react";
+import {createRoot} from "react-dom/client";
+import InvoicePrintBuilder from "./components/InvoicePrintBuilder.jsx";
+const template=${JSON.stringify(template)};
+const root=createRoot(document.getElementById("root"));
+root.render(React.createElement(InvoicePrintBuilder,{
+  design:{enabled:true,activeTemplateId:template.id,templates:[template]},
+  onChange:()=>{},
+  onSave:()=>{},
+  onClose:()=>{}
+}));
+window.__invoiceBuilderProposedPreviewFixture={root};
+`;
+  const fixtureHtml='<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Invoice proposed preview keyboard regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
+  fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
+  fs.writeFileSync(fixtureHtmlPath,fixtureHtml,"utf8");
+  const vite=spawn(process.execPath,[
+    path.join(frontendDirectory,"node_modules","vite","bin","vite.js"),
+    "--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  let browser=null;
+  try{
+    await waitForHttp(baseUrl,vite);
+    browser=await launchPrintBrowser();
+    const page=await browser.newPage({
+      viewport:{width:390,height:844},
+      deviceScaleFactor:2,
+      isMobile:true,
+      hasTouch:true
+    });
+    await page.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    await page.waitForSelector(".invoice-builder-overlay");
+    await page.waitForFunction(()=>Boolean(document.querySelector(".invoice-builder-preview-select button")));
+
+    const sampleTemplate=createInvoiceDesignTemplate("proposed-preview-sample","modern-business");
+    const sample=await renderInvoice(sampleTemplate,makeItems(6));
+    await page.route("**/api/order/sample-invoice-preview",route=>route.fulfill({
+      status:200,
+      contentType:"text/html; charset=utf-8",
+      body:sample.html
+    }));
+
+    await page.locator(".invoice-builder-preview-select button").click();
+    const actualPreview=page.getByRole("dialog",{name:"Sample invoice print preview"});
+    await actualPreview.waitFor({state:"visible"});
+    const nav=actualPreview.locator(".invoice-builder-print-preview-mobile-nav");
+    await nav.waitFor({state:"visible"});
+    await nav.getByRole("button",{name:/Print check/}).click();
+
+    const suggestedImprovements=actualPreview.getByRole("region",{name:"Suggested layout improvements"});
+    await suggestedImprovements.waitFor({state:"visible",timeout:20000});
+    const previewFixes=suggestedImprovements.getByRole("button",{name:"Preview fixes"});
+    await previewFixes.click();
+    const coordinatedReview=actualPreview.locator(".invoice-builder-coordinated-review");
+    await coordinatedReview.waitFor({state:"visible"});
+    assert.ok(await coordinatedReview.locator(".invoice-builder-layout-map-panel.is-proposed").count()>0,
+      "the before-and-after plan must include a proposed layout map");
+
+    const proposedOpener=coordinatedReview.locator(".invoice-builder-layout-plan-actions button.btn-outline-primary");
+    await proposedOpener.click();
+    const proposedPreview=page.getByRole("dialog",{name:"Proposed invoice print preview"});
+    await proposedPreview.waitFor({state:"visible"});
+    await proposedPreview.locator("iframe").waitFor({state:"attached"});
+    await page.frameLocator(".invoice-builder-coordinated-print-preview iframe")
+      .locator("body").evaluate(body=>{
+        body.setAttribute("tabindex","-1");
+        body.focus();
+        return document.activeElement===body;
+      });
+    const focusedInProposedFrame=await page.evaluate(()=>document.activeElement?.tagName==="IFRAME"&&
+      document.activeElement?.getAttribute("title")==="Rendered proposed invoice print preview");
+    assert.equal(focusedInProposedFrame,true,
+      "the proposed invoice must receive keyboard focus before the Escape key is pressed");
+
+    await page.keyboard.press("Escape");
+    await proposedPreview.waitFor({state:"hidden"});
+    await actualPreview.waitFor({state:"visible"});
+    const focusReturnedToProposedOpener=await proposedOpener.evaluate(button=>button===document.activeElement);
+    assert.equal(focusReturnedToProposedOpener,true,
+      "closing the proposed invoice must restore focus to the Preview proposed invoice action");
+    assert.equal(await actualPreview.locator("iframe").count(),1,
+      "closing the nested proposal must leave the original invoice iframe intact");
+
+    await actualPreview.locator(".invoice-builder-print-preview-mobile-nav")
+      .getByRole("button",{name:"Invoice",exact:true}).click();
+    await page.frameLocator(".invoice-builder-print-preview iframe")
+      .locator("body").evaluate(body=>{
+        body.setAttribute("tabindex","-1");
+        body.focus();
+        return document.activeElement===body;
+      });
+    await page.keyboard.press("Escape");
+    await actualPreview.waitFor({state:"hidden"});
+    const focusReturnedToActualOpener=await page.locator(".invoice-builder-preview-select button")
+      .evaluate(button=>button===document.activeElement);
+    assert.equal(focusReturnedToActualOpener,true,
+      "closing Actual print afterwards must still restore focus to the original Print check action");
+    await page.close();
+  }finally{
+    if(browser)await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+    fs.unlinkSync(fixtureJsPath);
+    fs.unlinkSync(fixtureHtmlPath);
+  }
+});
+
 test("Invoice builder remains usable without horizontal overflow on phone and tablet screens",{
   timeout:240000
 },async()=>{

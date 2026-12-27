@@ -12,7 +12,7 @@ import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,buildInvoiceBlankTableColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry,getInvoicePrintableAreaInset,isInvoiceBlockWithinPrintableArea} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
-import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix} from "../utils/invoicePrintStyles.js";
+import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix,buildSafeInvoiceItemRowKeepTogetherFixPlan,applySafeInvoiceItemRowKeepTogetherFix} from "../utils/invoicePrintStyles.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck,buildInvoicePreviewAssetWarnings} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
@@ -4468,6 +4468,24 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                           },{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation})
                           :null;
                         const canFixPageMargins=Boolean(pageMarginFixPlan?.safe);
+                        const itemRowKeepTogetherPlan=issue.id?.startsWith("item-row-break-")
+                          ?buildSafeInvoiceItemRowKeepTogetherFixPlan(printPreviewAudit.measurementPages||[])
+                          :null;
+                        const isVerifiedItemRowTarget=Boolean(itemRowKeepTogetherPlan?.rows?.some(target=>
+                          target.pageNumber===Number(issue.pageNumber)&&
+                          target.blockId===issue.blockId&&
+                          target.itemNumber===Number(issue.itemNumber)
+                        ));
+                        const firstVerifiedItemRowIssue=printPreviewAudit.warnings.find(warning=>
+                          warning.id?.startsWith("item-row-break-")&&
+                          itemRowKeepTogetherPlan?.rows?.some(target=>
+                            target.pageNumber===Number(warning.pageNumber)&&
+                            target.blockId===warning.blockId&&
+                            target.itemNumber===Number(warning.itemNumber)
+                          )
+                        );
+                        const canFixItemRowBreaks=Boolean(itemRowKeepTogetherPlan?.safe)&&
+                          isVerifiedItemRowTarget&&firstVerifiedItemRowIssue?.id===issue.id;
                         const textBoxExpansionPlan=issue.id?.startsWith("rendered-text-overflow-")&&
                           ["field","text"].includes(issue.blockType)
                           ?buildSafeInvoiceTextBoxExpansionPlan(
@@ -4534,6 +4552,24 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                               setPrintPreviewReady(false);
                               void handleActualPreviewLoad({currentTarget:frame});
                             }} disabled={!printPreviewReady}><i className="bi bi-rulers me-1"/>Set browser margins to zero</button>}
+                            {canFixItemRowBreaks&&<button type="button" className="btn btn-outline-primary" onClick={()=>{
+                              const frame=printPreviewFrameRef.current;
+                              const previewDocument=frame?.contentDocument;
+                              if(!frame||!previewDocument){
+                                setPrintPreviewError("The invoice preview is no longer available. Reopen Actual print and run the layout check again.");
+                                return;
+                              }
+                              const measurements=measureRenderedInvoiceDocument(previewDocument);
+                              const result=applySafeInvoiceItemRowKeepTogetherFix(previewDocument,measurements);
+                              if(!result.applied){
+                                setPrintPreviewError("The measured item rows changed and could not be protected safely. Recheck the actual print preview before trying again.");
+                                return;
+                              }
+                              setPrintPreviewError("");
+                              setPrintPreviewReady(false);
+                              setMessage("Added keep-together rules to "+result.appliedCount+" measured item rows in this preview only. Rechecking page breaks.");
+                              void handleActualPreviewLoad({currentTarget:frame});
+                            }} disabled={!printPreviewReady}><i className="bi bi-layout-text-sidebar-reverse me-1"/>Keep {itemRowKeepTogetherPlan.rowCount} measured item rows together</button>}
                             {canRecheckFonts&&<button type="button" className="btn btn-outline-primary" onClick={recheckActualPrintPreview} disabled={!printPreviewReady}><i className="bi bi-arrow-repeat me-1"/>Wait and recheck</button>}
                           </div>
                         </li>;

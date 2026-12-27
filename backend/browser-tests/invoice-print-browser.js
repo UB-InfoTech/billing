@@ -845,6 +845,14 @@ window.__invoiceBuilderMobileFixture={root};
         "Back and Print controls must remain tappable from Print check at "+size.width+"px");
       await previewNav.getByRole("button",{name:"Invoice",exact:true}).click();
     }
+    const iframeBodyFocused=await page.frameLocator(".invoice-builder-print-preview iframe")
+      .locator("body").evaluate(body=>{
+        body.setAttribute("tabindex","-1");
+        body.focus();
+        return document.activeElement===body;
+      });
+    assert.equal(iframeBodyFocused,true,
+      "the test must place keyboard focus inside the rendered invoice iframe before pressing Escape");
     await page.keyboard.press("Escape");
     await actualPreview.waitFor({state:"hidden"});
     const focusReturnedToOpener=await page.locator(".invoice-builder-preview-select button")

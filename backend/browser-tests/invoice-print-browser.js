@@ -566,43 +566,55 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       const importHtml=(html,name)=>convertInvoiceHtml(new File([html],name,{
         type:"text/html"
       }));
-      const realBreak=await importHtml(
-        '<!doctype html><html><head><style>'+
-        '@page { size:A4 portrait; margin:0; }'+
-        '@media print { .invoice-page + .invoice-page { break-before: recto; } }'+
-        '</style></head><body>'+
-        '<section class="invoice-page"><h1>Tax Invoice</h1><p>Shree Sample Textiles</p></section>'+
-        '<section class="invoice-page"><h2>Continued</h2><p>Invoice item details</p></section>'+
-        '</body></html>',
-        "multi-page-invoice.html"
-      );
-      const mentionedOnly=await importHtml(
-        '<!doctype html><html><head><style>'+
-        '/* break-before: recto; */'+
-        '.note::after { content:"page-break-before: always"; }'+
-        '.note { color:#172335; }'+
-        '</style></head><body>'+
-        '<section class="invoice-page"><h1>Invoice instructions</h1>'+
-        '<p>Shree Sample Textiles</p></section>'+
-        '<section class="invoice-page"><h2>Item details</h2>'+
-        '<p>Quantities and amounts appear here.</p></section>'+
-        '</body></html>',
-        "single-page-invoice.html"
-      );
+      let realBreak=null,realBreakError="";
+      try{
+        realBreak=await importHtml(
+          '<!doctype html><html><head><style>'+
+          '@page { size:A4 portrait; margin:0; }'+
+          '@media print { .invoice-page + .invoice-page { break-before: recto; } }'+
+          '</style></head><body>'+
+          '<section class="invoice-page"><h1>Tax Invoice</h1><p>Shree Sample Textiles</p></section>'+
+          '<section class="invoice-page"><h2>Continued</h2><p>Invoice item details</p></section>'+
+          '</body></html>',
+          "multi-page-invoice.html"
+        );
+      }catch(error){realBreakError=String(error?.message||error);}
+      let mentionedOnly=null,mentionedOnlyError="";
+      try{
+        mentionedOnly=await importHtml(
+          '<!doctype html><html><head><style>'+
+          '/* break-before: recto; */'+
+          '.note::after { content:"page-break-before: always"; }'+
+          '.note { color:#172335; }'+
+          '</style></head><body>'+
+          '<section class="invoice-page"><h1>Invoice instructions</h1>'+
+          '<p>Shree Sample Textiles</p></section>'+
+          '<section class="invoice-page"><h2>Item details</h2>'+
+          '<p>Quantities and amounts appear here.</p></section>'+
+          '</body></html>',
+          "single-page-invoice.html"
+        );
+      }catch(error){mentionedOnlyError=String(error?.message||error);}
       const plainTextMentionsPageBreak=hasHtmlImportPageBreaks(
         '<!doctype html><html><body><p>For printing, page-break-before: always is sometimes mentioned in a guide.</p></body></html>'
       );
       return {
-        realBreakWarning:realBreak.warning,
-        realBreakBlockCount:realBreak.blocks.length,
-        realBreakPageSize:realBreak.pageSize,
-        textOnlyWarning:mentionedOnly.warning,
-        textOnlyBlockCount:mentionedOnly.blocks.length,
+        realBreakError,
+        realBreakWarning:realBreak?.warning||"",
+        realBreakBlockCount:realBreak?.blocks?.length||0,
+        realBreakPageSize:realBreak?.pageSize||"",
+        mentionedOnlyError,
+        textOnlyWarning:mentionedOnly?.warning||"",
+        textOnlyBlockCount:mentionedOnly?.blocks?.length||0,
         plainTextMentionsPageBreak
       };
     });
     assert.ok(result.realBreakBlockCount>0,
-      "the real CSS page-break invoice must be converted into editable blocks");
+      "the real CSS page-break invoice must be converted into editable blocks: "+JSON.stringify({
+        error:result.realBreakError,pageSize:result.realBreakPageSize
+      }));
+    assert.equal(result.mentionedOnlyError,"",
+      "CSS comments and quoted strings must not prevent ordinary HTML content from converting: "+result.mentionedOnlyError);
     assert.equal(result.realBreakPageSize,"A4");
     assert.match(result.realBreakWarning,/contains page-break rules/u,
       "the HTML import summary must explain that only the first page was converted");

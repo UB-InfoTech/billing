@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan, hasMeasuredInvoicePageBalanceImproved } from "./invoicePaginationHints.js";
+import { analyzeInvoicePagination, buildMeasuredPageRebalancePlan, hasMeasuredInvoicePageBalanceImproved, rollbackMeasuredPageRebalanceMoves } from "./invoicePaginationHints.js";
 
 const px = mm => mm * 96 / 25.4;
 const row = (itemNumber, heightMm, overrides = {}) => {
@@ -171,6 +171,101 @@ test("measured page rebalance does not propose a local move that leaves whole-in
   const plan=buildMeasuredPageRebalancePlan(pages);
   assert.deepEqual(plan.moves,[],
     "improving only the middle page pair while the invoice-wide utilization spread stays unchanged must not offer a misleading balance action");
+});
+
+test("page-balance rollback restores multiple forward moves in original row order",()=>{
+  const makeRow=id=>({
+    id,parentNode:null,
+    get nextSibling(){
+      const siblings=this.parentNode?.children||[];
+      const index=siblings.indexOf(this);
+      return index>=0?siblings[index+1]||null:null;
+    }
+  });
+  const makeBody=rows=>{
+    const body={children:[]};
+    body.insertBefore=(row,reference)=>{
+      if(reference&&reference.parentNode!==body)throw new Error("Invalid sibling reference");
+      if(row.parentNode){
+        const previous=row.parentNode.children.indexOf(row);
+        if(previous>=0)row.parentNode.children.splice(previous,1);
+      }
+      const index=reference?body.children.indexOf(reference):body.children.length;
+      body.children.splice(index,0,row);
+      row.parentNode=body;
+      return row;
+    };
+    body.appendChild=row=>body.insertBefore(row,null);
+    rows.forEach(row=>body.appendChild(row));
+    return body;
+  };
+  const rows=[1,2,3,4].map(makeRow);
+  const source=makeBody(rows);
+  const target=makeBody([makeRow(5)]);
+  const applied=[];
+  for(const row of [rows[1],rows[2]]){
+    const originalNextSibling=row.nextSibling;
+    applied.push({row,sourceBody:source,originalNextSibling});
+    target.appendChild(row);
+  }
+  assert.deepEqual(source.children.map(row=>row.id),[1,4]);
+  const result=rollbackMeasuredPageRebalanceMoves(applied);
+  assert.deepEqual(result,{complete:true,restoredCount:2});
+  assert.deepEqual(source.children.map(row=>row.id),[1,2,3,4]);
+  assert.deepEqual(target.children.map(row=>row.id),[5]);
+});
+
+test("page-balance rollback restores multiple backward moves in original row order",()=>{
+  const makeRow=id=>({
+    id,parentNode:null,
+    get nextSibling(){
+      const siblings=this.parentNode?.children||[];
+      const index=siblings.indexOf(this);
+      return index>=0?siblings[index+1]||null:null;
+    }
+  });
+  const makeBody=rows=>{
+    const body={children:[]};
+    body.insertBefore=(row,reference)=>{
+      if(reference&&reference.parentNode!==body)throw new Error("Invalid sibling reference");
+      if(row.parentNode){
+        const previous=row.parentNode.children.indexOf(row);
+        if(previous>=0)row.parentNode.children.splice(previous,1);
+      }
+      const index=reference?body.children.indexOf(reference):body.children.length;
+      body.children.splice(index,0,row);
+      row.parentNode=body;
+      return row;
+    };
+    body.appendChild=row=>body.insertBefore(row,null);
+    rows.forEach(row=>body.appendChild(row));
+    return body;
+  };
+  const previousPage=makeBody([makeRow(1),makeRow(2)]);
+  const nextRows=[makeRow(3),makeRow(4)];
+  const nextPage=makeBody(nextRows);
+  const applied=[];
+  for(const row of nextRows.slice()){
+    const originalNextSibling=row.nextSibling;
+    applied.push({row,sourceBody:nextPage,originalNextSibling});
+    previousPage.appendChild(row);
+  }
+  assert.deepEqual(previousPage.children.map(row=>row.id),[1,2,3,4]);
+  const result=rollbackMeasuredPageRebalanceMoves(applied);
+  assert.deepEqual(result,{complete:true,restoredCount:2});
+  assert.deepEqual(previousPage.children.map(row=>row.id),[1,2]);
+  assert.deepEqual(nextPage.children.map(row=>row.id),[3,4]);
+});
+
+test("page-balance rollback reports incomplete restoration instead of claiming success",()=>{
+  assert.deepEqual(
+    rollbackMeasuredPageRebalanceMoves([{row:null,sourceBody:null}]),
+    {complete:false,restoredCount:0}
+  );
+  assert.deepEqual(
+    rollbackMeasuredPageRebalanceMoves([]),
+    {complete:true,restoredCount:0}
+  );
 });
 
 test("measured page rebalance can move a boundary row backward into earlier unused space", () => {

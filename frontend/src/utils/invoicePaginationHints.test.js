@@ -69,20 +69,20 @@ const page = (pageNumber, capacityMm, itemRows) => {
 
 test("actual page balance is accepted only when browser-measured utilization spread improves",()=>{
   const before=[
-    {pageNumber:1,itemCount:3,itemCapacityMm:100,renderedItemHeightMm:60},
-    {pageNumber:2,itemCount:1,itemCapacityMm:100,renderedItemHeightMm:20}
+    {pageNumber:1,itemCount:3,firstItemNumber:1,lastItemNumber:3,itemCapacityMm:100,renderedItemHeightMm:60},
+    {pageNumber:2,itemCount:1,firstItemNumber:4,lastItemNumber:4,itemCapacityMm:100,renderedItemHeightMm:20}
   ];
   const improved=[
-    {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40},
-    {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40}
+    {pageNumber:1,itemCount:2,firstItemNumber:1,lastItemNumber:2,itemCapacityMm:100,renderedItemHeightMm:40},
+    {pageNumber:2,itemCount:2,firstItemNumber:3,lastItemNumber:4,itemCapacityMm:100,renderedItemHeightMm:40}
   ];
   const unchanged=[
-    {pageNumber:1,itemCount:3,itemCapacityMm:100,renderedItemHeightMm:60},
-    {pageNumber:2,itemCount:1,itemCapacityMm:100,renderedItemHeightMm:20}
+    {pageNumber:1,itemCount:3,firstItemNumber:1,lastItemNumber:3,itemCapacityMm:100,renderedItemHeightMm:60},
+    {pageNumber:2,itemCount:1,firstItemNumber:4,lastItemNumber:4,itemCapacityMm:100,renderedItemHeightMm:20}
   ];
   const worsened=[
-    {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:75},
-    {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:25}
+    {pageNumber:1,itemCount:2,firstItemNumber:1,lastItemNumber:2,itemCapacityMm:100,renderedItemHeightMm:75},
+    {pageNumber:2,itemCount:2,firstItemNumber:3,lastItemNumber:4,itemCapacityMm:100,renderedItemHeightMm:25}
   ];
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,improved),true);
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,unchanged),false);
@@ -91,14 +91,14 @@ test("actual page balance is accepted only when browser-measured utilization spr
 
 test("actual page balance ignores closing-only pages and rejects incomplete or mismatched measurements",()=>{
   const before=[
-    {pageNumber:1,itemCount:3,itemCapacityMm:100,renderedItemHeightMm:60},
-    {pageNumber:2,itemCount:1,itemCapacityMm:100,renderedItemHeightMm:20},
+    {pageNumber:1,itemCount:3,firstItemNumber:1,lastItemNumber:3,itemCapacityMm:100,renderedItemHeightMm:60},
+    {pageNumber:2,itemCount:1,firstItemNumber:4,lastItemNumber:4,itemCapacityMm:100,renderedItemHeightMm:20},
     {pageNumber:3,itemCount:0,itemCapacityMm:0,renderedItemHeightMm:0,closingOnly:true,firstItemNumber:0,lastItemNumber:0},
     {pageNumber:4,itemCount:1,itemCapacityMm:120,renderedItemHeightMm:100,expandedTableForItem:true,firstItemNumber:7,lastItemNumber:7}
   ];
   const after=[
-    {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40},
-    {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40},
+    {pageNumber:1,itemCount:2,firstItemNumber:1,lastItemNumber:2,itemCapacityMm:100,renderedItemHeightMm:40},
+    {pageNumber:2,itemCount:2,firstItemNumber:3,lastItemNumber:4,itemCapacityMm:100,renderedItemHeightMm:40},
     {pageNumber:3,itemCount:0,itemCapacityMm:0,renderedItemHeightMm:0,closingOnly:true,firstItemNumber:0,lastItemNumber:0},
     {pageNumber:4,itemCount:1,itemCapacityMm:120,renderedItemHeightMm:100,expandedTableForItem:true,firstItemNumber:7,lastItemNumber:7}
   ];
@@ -106,6 +106,15 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
     after[0],{...after[1],renderedItemHeightMm:null},after[2],after[3]
   ]),false);
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],{...after[1],firstItemNumber:undefined,lastItemNumber:undefined},after[2],after[3]
+  ]),false,"ordinary item pages require their measured item range");
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],{...after[1],lastItemNumber:5},after[2],after[3]
+  ]),false,"the measured item range must match the number of rows");
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],after[1],after[2],{...after[3],firstItemNumber:undefined,lastItemNumber:undefined}
+  ]),false,"expanded tall-item pages require their assigned item range");
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
     after[0],{...after[1],itemCapacityMm:80},after[2],after[3]
   ]),false);
@@ -127,6 +136,9 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
     after[0],after[1],{...after[2],closingOnly:false},after[3]
   ]),false,"changing the closing-only page role must invalidate the comparison");
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],after[1],{...after[2],reservedClosingSpaceMm:"not-measured"},after[3]
+  ]),false,"invalid closing-space measurements must invalidate the comparison");
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
     after[0],after[1],{...after[2],firstItemNumber:1,lastItemNumber:1},after[3]
   ]),false,"adding an item range to a no-item closing page must invalidate the comparison");
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
@@ -139,12 +151,12 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
 
 test("actual page balance requires a meaningful reduction in utilization spread",()=>{
   const before=[
-    {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:50},
-    {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:48}
+    {pageNumber:1,itemCount:2,firstItemNumber:1,lastItemNumber:2,itemCapacityMm:100,renderedItemHeightMm:50},
+    {pageNumber:2,itemCount:2,firstItemNumber:3,lastItemNumber:4,itemCapacityMm:100,renderedItemHeightMm:48}
   ];
   const tinyChange=[
-    {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:49.8},
-    {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:48.2}
+    {pageNumber:1,itemCount:2,firstItemNumber:1,lastItemNumber:2,itemCapacityMm:100,renderedItemHeightMm:49.8},
+    {pageNumber:2,itemCount:2,firstItemNumber:3,lastItemNumber:4,itemCapacityMm:100,renderedItemHeightMm:48.2}
   ];
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,tinyChange),false);
 });

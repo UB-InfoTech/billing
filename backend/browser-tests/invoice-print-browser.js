@@ -1965,9 +1965,25 @@ window.__creditNoteMobileFixture={root};
     await waitForHttp(baseUrl,vite);
     const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     await installMocks(mobile);
+    const initialInvoiceResponse=mobile.waitForResponse(response=>
+      response.request().method()==="GET"&&
+      new URL(response.url()).pathname.endsWith("/api/credit-notes/available/order-1"),
+      {timeout:60000}
+    );
     await mobile.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
+    const initialResponse=await initialInvoiceResponse;
+    assert.equal(initialResponse.ok(),true,
+      "the initial Credit Note invoice request must succeed before checking its mobile item cards");
+    const initialPayload=await initialResponse.json();
+    assert.equal(initialPayload?.items?.length,2,
+      "the initial Credit Note fixture must contain both creditable invoice rows");
+    assert.equal(initialPayload?.items?.[0]?.orderName,
+      "Premium embroidered cotton fabric with custom finishing");
     const cards=mobile.locator(".dynamic-table-mobile-cards");
-    await cards.locator("tbody tr").first().waitFor({state:"visible"});
+    const mobileItemRows=cards.locator("tbody tr:not(.dynamic-table-empty-row)");
+    await mobileItemRows.first().waitFor({state:"visible",timeout:60000});
+    await mobileItemRows.filter({hasText:"Premium embroidered cotton fabric with custom finishing"})
+      .waitFor({state:"visible",timeout:60000});
 
     for(const width of [320,360,390,430]){
       await mobile.setViewportSize({width,height:844});
@@ -2026,8 +2042,17 @@ window.__creditNoteMobileFixture={root};
 
     const desktop=await browser.newPage({viewport:{width:1280,height:900}});
     await installMocks(desktop);
+    const desktopInvoiceResponse=desktop.waitForResponse(response=>
+      response.request().method()==="GET"&&
+      new URL(response.url()).pathname.endsWith("/api/credit-notes/available/order-1"),
+      {timeout:60000}
+    );
     await desktop.goto(baseUrl+"/"+fixtureHtmlName,{waitUntil:"domcontentloaded"});
-    await desktop.locator(".dynamic-table-mobile-cards tbody tr").first().waitFor({state:"visible"});
+    const desktopInitialResponse=await desktopInvoiceResponse;
+    assert.equal(desktopInitialResponse.ok(),true,
+      "desktop Credit Note fixture must load its original invoice before checking the table layout");
+    await desktop.locator(".dynamic-table-mobile-cards tbody tr:not(.dynamic-table-empty-row)")
+      .first().waitFor({state:"visible",timeout:60000});
     const desktopLayout=await desktop.evaluate(()=>({
       pageWidth:document.documentElement.scrollWidth,
       wrapperWidth:document.querySelector(".dynamic-table-mobile-cards")?.getBoundingClientRect().width||0,

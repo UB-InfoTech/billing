@@ -307,6 +307,11 @@ export function applySafeInvoicePageMarginFix(documentRef, measurements = {}, ex
 }
 
 
+export function isInvoiceItemRowKeepTogetherIssue(issue = {}) {
+  const id = String(issue?.id || "");
+  return id.startsWith("item-row-break-") || id.startsWith("item-row-split-");
+}
+
 function hasInvoiceKeepTogetherRule(row) {
   return [row?.breakInside, row?.pageBreakInside].some(value =>
     ["avoid", "avoid-page"].includes(String(value || "").trim().toLowerCase())

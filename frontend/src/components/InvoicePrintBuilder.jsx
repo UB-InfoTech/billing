@@ -844,6 +844,23 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       sheet.setAttribute("data-page-last-item",String(itemNumbers[itemNumbers.length-1]||0));
       sheet.setAttribute("data-page-row-height-estimate-mm",estimatedHeight.toFixed(2));
     };
+    const isPreviewDocumentStillMounted=()=>printPreviewFrameRef.current===previewFrame&&
+      previewFrame?.contentDocument===previewDocument;
+    const restoreRowsForStaleCheck=()=>{
+      if(!appliedMoves.length)return {complete:true,restoredCount:0};
+      const result=rollbackMeasuredPageRebalanceMoves(appliedMoves);
+      if(result.complete){
+        changedSheets.forEach(updateSheetItemMetadata);
+      }
+      if(isPreviewDocumentStillMounted()){
+        setPrintPreviewReady(false);
+        setPrintPreviewError(result.complete
+          ?"The preview changed while pages were being balanced. Close and reopen Actual print before printing."
+          :"The original page layout could not be fully restored. Close and reopen Actual print before printing."
+        );
+      }
+      return result;
+    };
     const measureCurrentPreview=()=>{
       const measurements=measureRenderedInvoiceDocument(previewDocument);
       const audit=analyzeRenderedInvoiceMetrics(measurements,{
@@ -873,7 +890,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
 
       changedSheets.forEach(updateSheetItemMetadata);
       await waitForLayout();
-      if(!isCurrentCheck())return;
+      if(!isCurrentCheck()){
+        restoreRowsForStaleCheck();
+        return;
+      }
       const nextAudit=measureCurrentPreview();
       const itemCountMatches=!Number.isFinite(nextAudit.expectedInvoiceItemCount)||
         nextAudit.renderedInvoiceItemCount===nextAudit.expectedInvoiceItemCount;
@@ -894,7 +914,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       );
       refreshedSuccessfully=true;
     }catch(rebalanceError){
-      if(!isCurrentCheck())return;
+      if(!isCurrentCheck()){
+        restoreRowsForStaleCheck();
+        return;
+      }
       const rollbackResult=rollbackMeasuredPageRebalanceMoves(appliedMoves);
       if(!rollbackResult.complete){
         setPrintPreviewError(
@@ -917,10 +940,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         setPrintPreviewError("The page-balance check could not be completed. Close and reopen Actual print before printing.");
       }
     }finally{
-      if(isCurrentCheck()){
-        setPageRebalanceBusy(false);
-        setPrintPreviewReady(refreshedSuccessfully);
-      }
+      // Always release the busy state, even when this preview request became
+      // stale or the user closed the dialog while the browser was remeasuring.
+      setPageRebalanceBusy(false);
+      if(isCurrentCheck())setPrintPreviewReady(refreshedSuccessfully);
     }
   };
 

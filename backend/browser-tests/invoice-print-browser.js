@@ -561,13 +561,20 @@ const repairableBlock=template.blocks.find(block=>block.id==="invoice-copy-type"
 if(!repairableBlock)throw new Error("The professional template must include its original-invoice notice.");
 repairableBlock.x=110;
 const root=createRoot(document.getElementById("root"));
+const originalDesign={enabled:true,activeTemplateId:template.id,templates:[template]};
+window.__invoiceBuilderProposedPreviewFixture={
+  root,
+  originalDesign:JSON.parse(JSON.stringify(originalDesign)),
+  changes:[]
+};
 root.render(React.createElement(InvoicePrintBuilder,{
-  design:{enabled:true,activeTemplateId:template.id,templates:[template]},
-  onChange:()=>{},
+  design:originalDesign,
+  onChange:next=>window.__invoiceBuilderProposedPreviewFixture.changes.push(
+    JSON.parse(JSON.stringify(next))
+  ),
   onSave:()=>{},
   onClose:()=>{}
 }));
-window.__invoiceBuilderProposedPreviewFixture={root};
 `;
   const fixtureHtml='<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Invoice proposed preview keyboard regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
   fs.writeFileSync(fixtureJsPath,fixtureJs,"utf8");
@@ -652,6 +659,56 @@ window.__invoiceBuilderProposedPreviewFixture={root};
       "closing the proposed invoice must restore focus to the Preview proposed invoice action");
     assert.equal(await actualPreview.locator("iframe").count(),1,
       "closing the nested proposal must leave the original invoice iframe intact");
+
+    const changesBeforeApply=await page.evaluate(
+      ()=>window.__invoiceBuilderProposedPreviewFixture.changes.length
+    );
+    assert.equal(changesBeforeApply,0,
+      "opening and dismissing the proposed invoice must not change or save the active design");
+
+    const applyFixesButton=actualPreview.locator(
+      ".invoice-builder-coordinated-review .invoice-builder-layout-plan-actions button.btn-primary"
+    );
+    await applyFixesButton.waitFor({state:"visible"});
+    await applyFixesButton.click();
+    await actualPreview.waitFor({state:"hidden"});
+    const savedLayout=await page.evaluate(()=>{
+      const fixture=window.__invoiceBuilderProposedPreviewFixture;
+      const latest=fixture.changes[fixture.changes.length-1];
+      const original=fixture.originalDesign;
+      const templateId=original.activeTemplateId;
+      const savedTemplate=latest?.templates?.find(template=>template.id===templateId);
+      const originalTemplate=original.templates.find(template=>template.id===templateId);
+      const normalizeContent=blocks=>blocks.map(block=>{
+        const {
+          x,y,w,h,fontSize,autoFitText,
+          columns,tableColumns,
+          ...content
+        }=block;
+        return {
+          ...content,
+          columns:Array.isArray(columns)?columns.map(({width,...column})=>column):columns,
+          tableColumns:Array.isArray(tableColumns)?tableColumns.map(({width,...column})=>column):tableColumns
+        };
+      });
+      return {
+        changeCount:fixture.changes.length,
+        originalTemplate,
+        savedTemplate,
+        contentBefore:normalizeContent(originalTemplate.blocks),
+        contentAfter:savedTemplate?normalizeContent(savedTemplate.blocks):null
+      };
+    });
+    assert.equal(savedLayout.changeCount,1,
+      "the active design should update only after the user explicitly applies the reviewed fixes");
+    assert.ok(savedLayout.savedTemplate);
+    assert.deepEqual(savedLayout.contentAfter,savedLayout.contentBefore,
+      "applying the layout repair must preserve all invoice text, fields, item values and financial content");
+    const originalNotice=savedLayout.originalTemplate.blocks.find(block=>block.id==="invoice-copy-type");
+    const savedNotice=savedLayout.savedTemplate.blocks.find(block=>block.id==="invoice-copy-type");
+    assert.equal(originalNotice.x,110);
+    assert.equal(savedNotice.x,70,
+      "the explicitly applied safe correction should bring the original-invoice notice back inside the page");
 
     await actualPreview.locator(".invoice-builder-print-preview-mobile-nav")
       .getByRole("button",{name:"Invoice",exact:true}).click();

@@ -1047,15 +1047,29 @@ export function applyInvoiceLayoutOptimizationPlan(blocks=[],suggestions=[],defa
  * Build a read-only, combined preview of the safe layout suggestions.
  * The snapshot lets the UI reject the preview if the design changes before Apply.
  */
+function cloneInvoiceLayoutValue(value) {
+ if(Array.isArray(value))return value.map(cloneInvoiceLayoutValue);
+ if(value&&typeof value==="object"){
+  return Object.fromEntries(Object.keys(value).map(key=>[
+   key,cloneInvoiceLayoutValue(value[key])
+  ]));
+ }
+ return value;
+}
+
 export function buildInvoiceLayoutOptimizationPlanPreview(blocks=[],suggestions=[],defaultColumns=[]) {
  const source=Array.isArray(blocks)?blocks:[];
  const requested=Array.isArray(suggestions)?suggestions:[];
  if(!requested.length)return null;
 
- let next=source;
+ // The proposed layout must own every nested object so preview-only changes
+ // can never leak into the active, saved design.
+ const working=cloneInvoiceLayoutValue(source);
+ const layoutDefaults=cloneInvoiceLayoutValue(Array.isArray(defaultColumns)?defaultColumns:[]);
+ let next=working;
  const appliedSuggestions=[];
  requested.forEach(suggestion=>{
-  const result=applyInvoiceLayoutOptimizationSuggestion(next,suggestion,defaultColumns);
+  const result=applyInvoiceLayoutOptimizationSuggestion(next,suggestion,layoutDefaults);
   if(result.changed){
    next=result.blocks;
    appliedSuggestions.push(suggestion);
@@ -1064,7 +1078,7 @@ export function buildInvoiceLayoutOptimizationPlanPreview(blocks=[],suggestions=
  if(!appliedSuggestions.length)return {
   baseSnapshot:JSON.stringify(source),
   suggestionsSnapshot:JSON.stringify(requested),
-  blocks:source,
+  blocks:working,
   changes:[],
   appliedCount:0,
   skippedCount:requested.length
@@ -1097,8 +1111,8 @@ export function buildInvoiceLayoutOptimizationPlanPreview(blocks=[],suggestions=
    const anchors=Array.isArray(suggestion.anchorLabels)?suggestion.anchorLabels:[];
    summary="Move "+labelFor(before)+" from "+Number(before.y).toFixed(1)+"% to "+Number(after.y).toFixed(1)+"% (+"+Number(suggestion.shiftYPercent).toFixed(1)+"%) below "+(anchors.join(" and ")||"the overlapping closing details")+".";
   }else if(before&&after&&["normalize-item-columns","optimize-item-column"].includes(suggestion.action)){
-   const beforeColumns=Array.isArray(before.columns)&&before.columns.length?before.columns:defaultColumns;
-   const afterColumns=Array.isArray(after.columns)&&after.columns.length?after.columns:defaultColumns;
+   const beforeColumns=Array.isArray(before.columns)&&before.columns.length?before.columns:layoutDefaults;
+   const afterColumns=Array.isArray(after.columns)&&after.columns.length?after.columns:layoutDefaults;
    const changed=afterColumns.map((column,index)=>{
     const original=beforeColumns[index];
     if(!column||!original||column.visible===false||original.visible===false||

@@ -538,6 +538,23 @@ function normalizeRect(rect,pageRect,pageWidth=PAGE_WIDTH,pageHeight=PAGE_HEIGHT
   return {x,y,w:right-x,h:bottom-y};
 }
 
+function normalizeImportedFontFamily(value=""){
+  const familyStack=String(value||"").toLowerCase();
+  const supportedFamilies=[
+    ["noto sans gujarati","Noto Sans Gujarati"],
+    ["noto sans devanagari","Noto Sans Devanagari"],
+    ["nirmala ui","Nirmala UI"],
+    ["shruti","Shruti"],
+    ["noto sans","Noto Sans"],
+    ["georgia","Georgia"],
+    ["times","Times New Roman"],
+    ["verdana","Verdana"],
+    ["tahoma","Tahoma"],
+    ["helvetica","Helvetica"]
+  ];
+  return supportedFamilies.find(([name])=>familyStack.includes(name))?.[1]||"Arial";
+}
+
 function makeBlock(id,type,fieldKey,label,rect,style={},extra={}){
   const box=rect;
   if(!box)return null;
@@ -554,7 +571,7 @@ function makeBlock(id,type,fieldKey,label,rect,style={},extra={}){
     borderWidth:Math.max(0,Math.min(6,Number.parseFloat(style.borderWidth)||0)),
     borderRadius:Math.max(0,Math.min(24,Number.parseFloat(style.borderRadius)||0)),
     padding:Math.max(0,Math.min(16,Number.parseFloat(style.padding)||0)),
-    fontFamily:/georgia/i.test(style.fontFamily||"")?"Georgia":/times/i.test(style.fontFamily||"")?"Times New Roman":/verdana/i.test(style.fontFamily||"")?"Verdana":/tahoma/i.test(style.fontFamily||"")?"Tahoma":/helvetica/i.test(style.fontFamily||"")?"Helvetica":"Arial",
+    fontFamily:normalizeImportedFontFamily(style.fontFamily),
     opacity:Math.max(0.1,Math.min(1,Number(style.opacity)||1)),
     visible:true,showLabel:false,...extra
   };

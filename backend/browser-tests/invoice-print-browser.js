@@ -684,6 +684,49 @@ root.render(React.createElement(InvoicePrintBuilder,{
       assert.ok(geometry.close?.height>=38&&geometry.close.left>=-1&&geometry.close.right<=size.width+1,
         "the proposed preview close control must remain tappable and in view at "+size.width+"px");
     }
+    await page.setViewportSize({width:740,height:360});
+    await page.waitForTimeout(50);
+    const proposedContent=proposedPreview.locator(".invoice-builder-proposed-preview-content");
+    const landscapeScroll=await proposedContent.evaluate(element=>({
+      clientHeight:element.clientHeight,
+      scrollHeight:element.scrollHeight,
+      scrollTop:element.scrollTop,
+      iframeHeight:element.querySelector("iframe")?.getBoundingClientRect().height||0,
+      auditHeight:element.querySelector(".invoice-builder-proposed-preview-audit")?.getBoundingClientRect().height||0
+    }));
+    assert.ok(landscapeScroll.scrollHeight>landscapeScroll.clientHeight,
+      "the short landscape preview should expose a vertical scroll area for the invoice and audit: "+JSON.stringify(landscapeScroll));
+    const landscapeAuditNote=proposedPreview.locator(".invoice-builder-proposed-preview-note");
+    await landscapeAuditNote.evaluate(element=>element.scrollIntoView({block:"end",inline:"nearest"}));
+    await page.waitForTimeout(40);
+    const landscapeAuditVisibility=await proposedPreview.evaluate(dialog=>{
+      const content=dialog.querySelector(".invoice-builder-proposed-preview-content");
+      const note=dialog.querySelector(".invoice-builder-proposed-preview-note");
+      const audit=dialog.querySelector(".invoice-builder-proposed-preview-audit");
+      const footer=dialog.querySelector(".invoice-builder-print-preview-footer");
+      const rect=element=>{
+        const box=element?.getBoundingClientRect();
+        return box?{top:box.top,bottom:box.bottom,height:box.height}:null;
+      };
+      const contentRect=content?.getBoundingClientRect();
+      const noteRect=note?.getBoundingClientRect();
+      const footerRect=footer?.getBoundingClientRect();
+      return {
+        scrollTop:content?.scrollTop||0,
+        scrollHeight:content?.scrollHeight||0,
+        clientHeight:content?.clientHeight||0,
+        content:rect(content),audit:rect(audit),note:rect(note),footer:rect(footer),
+        noteVisible:Boolean(contentRect&&noteRect&&noteRect.top>=contentRect.top-1&&noteRect.bottom<=contentRect.bottom+1),
+        footerVisible:Boolean(footerRect&&footerRect.top>=-1&&footerRect.bottom<=innerHeight+1)
+      };
+    });
+    assert.ok(landscapeAuditVisibility.scrollTop>0,
+      "the proposed audit must be reachable by scrolling its own content area: "+JSON.stringify(landscapeAuditVisibility));
+    assert.equal(landscapeAuditVisibility.noteVisible,true,
+      "the last proposed-preview explanation must be fully visible after scrolling: "+JSON.stringify(landscapeAuditVisibility));
+    assert.equal(landscapeAuditVisibility.footerVisible,true,
+      "the preview footer must remain visible while the inner preview is scrolled: "+JSON.stringify(landscapeAuditVisibility));
+
     await page.setViewportSize({width:390,height:844});
     await page.waitForTimeout(50);
     await page.frameLocator(".invoice-builder-coordinated-print-preview iframe")

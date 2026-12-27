@@ -189,6 +189,18 @@ test("preview readiness accepts documents without image or font APIs", async () 
   );
 });
 
+test("explicit required print-asset markers block on failed invoice images",async()=>{
+  const image={
+    loading:"eager",complete:true,naturalWidth:0,
+    getAttribute:name=>name==="data-invoice-print-required"?"true":null
+  };
+  const result=await waitForInvoicePreviewAssets({images:[image]},{timeoutMs:50});
+  const warnings=buildInvoicePreviewAssetWarnings(result);
+  assert.equal(result.failedImageCount,1);
+  assert.equal(result.failedRequiredImageCount,1);
+  assert.equal(warnings.find(issue=>issue.id==="required-image-assets-failed")?.severity,"error");
+});
+
 test("preview readiness clamps excessive timeouts", async () => {
   const result = await waitForInvoicePreviewAssets({}, { timeoutMs: 60000 });
   assert.equal(result.timeoutMs, 10000);

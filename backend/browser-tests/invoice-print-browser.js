@@ -2684,7 +2684,8 @@ test("browser-measured page balancing improves the whole invoice without changin
         import("/src/utils/invoicePaginationHints.js")
       ]);
       // Create a controlled, print-safe height difference in the first page.
-      // This simulates browser-only spacing variance while keeping all text visible.
+      // Increase two complete row boxes by 9 mm each; both remain below the
+      // measured table capacity, so the audit still validates the whole invoice.
       const firstSheet=document.querySelector('.design-sheet[data-page-number="1"]');
       const firstPageRows=Array.from(firstSheet?.querySelectorAll(
         ".design-items tbody tr[data-item-number]"
@@ -2692,14 +2693,9 @@ test("browser-measured page balancing improves the whole invoice without changin
       if(firstPageRows.length<4){
         return {reason:"the first item page does not contain four rows for the measured spacing fixture"};
       }
-      firstPageRows.slice(0,4).forEach(row=>{
-        Array.from(row.querySelectorAll("td")).forEach(cell=>{
-          const style=getComputedStyle(cell);
-          const top=Number.parseFloat(style.paddingTop)||0;
-          const bottom=Number.parseFloat(style.paddingBottom)||0;
-          cell.style.paddingTop=(top+10)+"px";
-          cell.style.paddingBottom=(bottom+10)+"px";
-        });
+      firstPageRows.slice(0,2).forEach(row=>{
+        const currentHeight=row.getBoundingClientRect().height;
+        row.style.height=(currentHeight+34)+"px";
       });
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       Array.from(document.querySelectorAll(".design-sheet")).forEach(sheet=>{

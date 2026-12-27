@@ -7,7 +7,8 @@ import {
   buildSafeInvoicePageMarginFixPlan,
   applySafeInvoicePageMarginFix,
   buildSafeInvoiceItemRowKeepTogetherFixPlan,
-  applySafeInvoiceItemRowKeepTogetherFix
+  applySafeInvoiceItemRowKeepTogetherFix,
+  isInvoiceItemRowKeepTogetherIssue
 } from "./invoicePrintStyles.js";
 import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument} from "./invoiceRenderedPrintCheck.js";
 
@@ -743,6 +744,21 @@ function makeKeepTogetherMeasurements(rows, pageOverrides = {}) {
     }]
   };
 }
+
+test("keep-together action recognizes both missing and split item-row findings",()=>{
+  assert.equal(isInvoiceItemRowKeepTogetherIssue({
+    id:"item-row-break-2-items-4"
+  }),true);
+  assert.equal(isInvoiceItemRowKeepTogetherIssue({
+    id:"item-row-split-2-items-4"
+  }),true);
+  assert.equal(isInvoiceItemRowKeepTogetherIssue({
+    id:"item-row-table-overflow-2-items-4"
+  }),false);
+  assert.equal(isInvoiceItemRowKeepTogetherIssue({
+    id:"rendered-text-overflow-2-notes"
+  }),false);
+});
 
 test("safe item-row keep-together plan includes only fully measured, non-overflowing rows that fit a page", () => {
   const measurements = makeKeepTogetherMeasurements([

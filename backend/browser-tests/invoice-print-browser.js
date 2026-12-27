@@ -572,6 +572,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         type:"text/html"
       }));
       const gujaratiCopy="આભાર! આપનો વ્યવહાર અમારા માટે ખૂબ મહત્વનો છે. કૃપા કરીને ઇન્વૉઇસની વિગતો અને ચુકવણીની માહિતી ધ્યાનથી તપાસો. કોઈ પ્રશ્ન હોય તો અમારી ટીમનો સંપર્ક કરો. અમે આપના વિશ્વાસ માટે હૃદયપૂર્વક આભારી છીએ.";
+      const devanagariCopy="हम आपके व्यवसाय के लिए आभारी हैं। कृपया चालान की जानकारी और भुगतान विवरण ध्यान से जाँचें। यदि कोई प्रश्न हो तो हमारी टीम से संपर्क करें। हम आपके विश्वास की सराहना करते हैं।";
       let realBreak=null,realBreakError=null;
       try{
         realBreak=await importHtml(
@@ -593,6 +594,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
           '<h2>Continued</h2><p>Invoice item details</p>'+
           '<p>We appreciate your continued support.</p>'+
           '<p style="width:220px;font-family:\'Noto Sans Gujarati\',sans-serif;font-size:13px;line-height:1.5">'+gujaratiCopy+'</p>'+
+          '<p style="width:220px;font-family:\'Noto Sans Devanagari\',\'Nirmala UI\',sans-serif;font-size:13px;line-height:1.5">'+devanagariCopy+'</p>'+
           '<table><thead><tr><th>Description</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead>'+
           '<tbody><tr><td>Sample product A</td><td>2</td><td>100</td><td>200</td></tr>'+
           '<tr><td>Sample product B</td><td>1</td><td>150</td><td>150</td></tr></tbody></table></section>'+
@@ -607,6 +609,9 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       }
       const gujaratiTextBlock=realBreak?.blocks?.find(block=>
         block.type==="text"&&block.text===gujaratiCopy
+      )||null;
+      const devanagariTextBlock=realBreak?.blocks?.find(block=>
+        block.type==="text"&&block.text===devanagariCopy
       )||null;
       const imagePayloads=Array.from({length:3},(_,seedIndex)=>{
         const canvas=document.createElement("canvas");
@@ -723,6 +728,12 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
           w:gujaratiTextBlock.w,h:gujaratiTextBlock.h,
           fontFamily:gujaratiTextBlock.fontFamily||gujaratiTextBlock.style?.fontFamily||""
         }:null,
+        devanagariTextBlock:devanagariTextBlock?{
+          text:devanagariTextBlock.text,
+          x:devanagariTextBlock.x,y:devanagariTextBlock.y,
+          w:devanagariTextBlock.w,h:devanagariTextBlock.h,
+          fontFamily:devanagariTextBlock.fontFamily||devanagariTextBlock.style?.fontFamily||""
+        }:null,
         realBreakExternalResourceWarnings:{
           stylesheet:realBreak?.warning?.includes("External CSS files were skipped for safety")||false,
           imports:realBreak?.warning?.includes("External CSS imports were skipped for safety")||false,
@@ -754,6 +765,12 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       "the imported Gujarati paragraph must retain a multi-line measured text height");
     assert.match(result.gujaratiTextBlock.fontFamily,/Noto Sans Gujarati/u,
       "the imported Gujarati block must preserve its chosen script-capable font stack");
+    assert.ok(result.devanagariTextBlock,
+      "Devanagari invoice wording must survive HTML import as an editable text block");
+    assert.ok(result.devanagariTextBlock.h>2,
+      "the imported Devanagari paragraph must retain a multi-line measured text height");
+    assert.match(result.devanagariTextBlock.fontFamily,/Noto Sans Devanagari/u,
+      "the imported Devanagari block must preserve its script-capable font stack");
     assert.equal(result.realBreakPageSize,"A4");
     assert.match(result.realBreakWarning,/contains page-break rules/u,
       "the HTML import summary must explain that only the first page was converted");

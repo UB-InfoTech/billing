@@ -458,6 +458,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const canvasScrollRef=useRef(null);
   const printPreviewFrameRef=useRef(null);
   const printPreviewAuditRequestRef=useRef(0);
+  const pageRebalanceTransactionRef=useRef(0);
   const coordinatedPrintPreviewFrameRef=useRef(null);
   const coordinatedPrintPreviewRequestRef=useRef(0);
   const closeActualPrintPreviewRef=useRef(null);
@@ -555,6 +556,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
 
   const openActualPrintPreview=async()=>{
     printPreviewOpenerRef.current=typeof document!=="undefined"?document.activeElement:null;
+    pageRebalanceTransactionRef.current+=1;
     const requestId=++printPreviewAuditRequestRef.current;
     const useSampleInvoice=!previewRecordId;
     setPrintPreviewLoading(true);
@@ -716,6 +718,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   };
 
   const closeActualPrintPreview=()=>{
+    pageRebalanceTransactionRef.current+=1;
     printPreviewAuditRequestRef.current+=1;
     coordinatedPrintPreviewRequestRef.current+=1;
     setCoordinatedPrintPreviewOpen(false);
@@ -744,6 +747,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     const previewDocument=frame.contentDocument;
     const documentHtml=previewDocument?.documentElement?.innerHTML||"";
     if(!previewDocument||!documentHtml.trim())return;
+    // A new preview audit supersedes any balance operation using older
+    // measurements on this document.
+    pageRebalanceTransactionRef.current+=1;
+    setPageRebalanceBusy(false);
     const requestId=++printPreviewAuditRequestRef.current;
     const isCurrentCheck=()=>isCurrentInvoicePreviewCheck(
       requestId,printPreviewAuditRequestRef.current,frame,previewDocument
@@ -816,6 +823,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     if(pageRebalanceBusy||!printPreviewReady||printPreviewAudit?.hasErrors||
       !previewFrame||!previewDocument||!previewWindow||!plan?.moves?.length||!isCurrentCheck())return;
 
+    const transactionId=++pageRebalanceTransactionRef.current;
     setPageRebalanceBusy(true);
     setPageRebalanceMessage("");
     setPrintPreviewReady(false);
@@ -946,10 +954,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         setPrintPreviewError("The page-balance check could not be completed. Close and reopen Actual print before printing.");
       }
     }finally{
-      // Always release the busy state, even when this preview request became
-      // stale or the user closed the dialog while the browser was remeasuring.
-      setPageRebalanceBusy(false);
-      if(isCurrentCheck())setPrintPreviewReady(refreshedSuccessfully);
+      // An older operation must never clear the busy state of a newer preview.
+      if(transactionId===pageRebalanceTransactionRef.current){
+        setPageRebalanceBusy(false);
+        if(isCurrentCheck())setPrintPreviewReady(refreshedSuccessfully);
+      }
     }
   };
 

@@ -155,6 +155,34 @@ export function hasMeasuredInvoicePageBalanceImproved(beforePages = [], afterPag
   return spread(beforeUtilization)-spread(afterUtilization)>=minimumImprovement;
 }
 
+/**
+ * Restores a preview-only page-rebalance transaction in reverse move order.
+ * The next-sibling anchor is used when it still belongs to the original body;
+ * otherwise the row is appended, which preserves the original order for the
+ * planner's boundary-row moves when the later moves are restored first.
+ */
+export function rollbackMeasuredPageRebalanceMoves(appliedMoves = []) {
+  const moves=Array.isArray(appliedMoves)?appliedMoves:[];
+  let restoredCount=0;
+  for(let index=moves.length-1;index>=0;index-=1){
+    const move=moves[index];
+    const row=move?.row;
+    const sourceBody=move?.sourceBody;
+    if(!row||typeof sourceBody?.insertBefore!=="function"){
+      return {complete:false,restoredCount};
+    }
+    const anchor=move.originalNextSibling?.parentNode===sourceBody
+      ?move.originalNextSibling:null;
+    try{
+      sourceBody.insertBefore(row,anchor);
+      restoredCount+=1;
+    }catch(error){
+      return {complete:false,restoredCount,error};
+    }
+  }
+  return {complete:true,restoredCount};
+}
+
 export function buildMeasuredPageRebalancePlan(pages = [], options = {}) {
   const source = Array.isArray(pages) ? pages : [];
   const safetyGapMm = Math.max(1, Number(options.safetyGapMm) || 1.5);

@@ -608,6 +608,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         '@import url("https://example.invalid/remote.css");'+
         '/* @import url("https://example.invalid/commented.css"); */'+
         '.note::after { content:"@import remains a literal string"; }'+
+        '.comment-literal::after { content:"/* @import is not a CSS comment here */"; }'+
         '@font-face { font-family:Remote; src:url("https://example.invalid/font.woff"); }'+
         '.unsafe { background-image:url("https://example.invalid/pixel.png"); color:#123456; width:expression(alert(1)); behavior:url("javascript:alert(1)"); }'+
         '</style></head><body>'+
@@ -636,6 +637,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         externalStylesheetCount:sanitized.externalStylesheetCount,
         externalCssImportCount:sanitized.externalCssImportCount,
         preservedCssContent:sanitized.styles.includes('content:"@import remains a literal string"'),
+        preservedCommentLikeText:sanitized.styles.includes('content:"/* @import is not a CSS comment here */"'),
         hasScript:Boolean(sanitizedDoc.querySelector("script")),
         hasIframe:Boolean(sanitizedDoc.querySelector("iframe")),
         hasForm:Boolean(sanitizedDoc.querySelector("form")),
@@ -685,6 +687,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       "only actual CSS @import rules count; comments and quoted strings do not");
     assert.equal(result.sanitizerSafety.preservedCssContent,true,
       "quoted CSS content must survive sanitizer rule removal");
+    assert.equal(result.sanitizerSafety.preservedCommentLikeText,true,
+      "comment-looking text inside quoted CSS content must remain literal");
     assert.equal(result.sanitizerSafety.hasScript,false);
     assert.equal(result.sanitizerSafety.hasIframe,false);
     assert.equal(result.sanitizerSafety.hasForm,false);

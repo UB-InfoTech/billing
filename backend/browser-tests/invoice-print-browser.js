@@ -845,8 +845,12 @@ window.__invoiceBuilderMobileFixture={root};
         "Back and Print controls must remain tappable from Print check at "+size.width+"px");
       await previewNav.getByRole("button",{name:"Invoice",exact:true}).click();
     }
-    await actualPreview.getByRole("button",{name:"Close print preview"}).click();
+    await page.keyboard.press("Escape");
     await actualPreview.waitFor({state:"hidden"});
+    const focusReturnedToOpener=await page.locator(".invoice-builder-preview-select button")
+      .evaluate(button=>button===document.activeElement);
+    assert.equal(focusReturnedToOpener,true,
+      "closing Actual print with Escape must return keyboard focus to the Print check control that opened it");
     await page.close();
   }finally{
     await browser.close();

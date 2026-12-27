@@ -26,7 +26,31 @@ function getHtmlImportPageOverflow({clientWidth=0,clientHeight=0,scrollWidth=0,s
 }
 
 function hasHtmlImportPageBreaks(source=""){
-  return /(?:page-break-(?:before|after)|break-(?:before|after))\s*:\s*(?:always|page|left|right)\b/i.test(String(source||""));
+  const input=String(source||"");
+  const isHtml=/<[a-z][\\w:-]*(?:\\s|\\/?\\s*>)/iu.test(input)||/<!doctype\\b/iu.test(input);
+  const cssParts=[];
+  if(isHtml){
+    const markup=input.replace(/<!--[\\s\\S]*?-->/gu," ");
+    const styleSections=[...markup.matchAll(/<style\\b[^>]*>([\\s\\S]*?)<\\/style\\s*>/giu)];
+    styleSections.forEach(match=>cssParts.push(match[1]||""));
+    const inlineStyles=/\\bstyle\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/giu;
+    let match;
+    while((match=inlineStyles.exec(markup))){
+      cssParts.push(match[1]??match[2]??match[3]??"");
+    }
+  }else{
+    // The exported helper also accepts a CSS-only string for tests and tools.
+    cssParts.push(input);
+  }
+
+  const modernPageBreak=/\\bbreak-(?:before|after)\\s*:\\s*(?:page|left|right|recto|verso|all)\\b/iu;
+  const legacyPageBreak=/\\bpage-break-(?:before|after)\\s*:\\s*(?:always|left|right)\\b/iu;
+  return cssParts.some(part=>{
+    const css=String(part||"")
+      .replace(/\\/\\*[\\s\\S]*?\\*\\//gu," ")
+      .replace(/"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'/gu," ");
+    return modernPageBreak.test(css)||legacyPageBreak.test(css);
+  });
 }
 
 const PAGE_PRESETS={

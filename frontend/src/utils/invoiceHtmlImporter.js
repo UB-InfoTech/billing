@@ -422,6 +422,13 @@ function countCssImports(css=""){
   return (source.match(/@import\b/giu)||[]).length;
 }
 
+function countCssFontFaces(css=""){
+  const source=String(css||"")
+    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu," ")
+    .replace(/\/\*[\s\S]*?\*\//gu," ");
+  return (source.match(/@font-face\b/giu)||[]).length;
+}
+
 function sanitizeCss(css){
   const preservedStrings=[];
   let output=String(css||"").replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu,value=>{
@@ -500,9 +507,15 @@ function sanitizeInvoiceHtmlSource(source){
   const externalCssImportCount=styleElements.reduce(
     (total,style)=>total+countCssImports(style.textContent),0
   );
+  const removedFontFaceCount=styleElements.reduce(
+    (total,style)=>total+countCssFontFaces(style.textContent),0
+  );
   const styles=styleElements.map(style=>sanitizeCss(style.textContent)).filter(Boolean).join("\n");
   parsed.querySelectorAll("style").forEach(style=>style.remove());
-  return {body:parsed.body.innerHTML,styles,removedScripts,externalStylesheetCount,externalCssImportCount};
+  return {
+    body:parsed.body.innerHTML,styles,removedScripts,
+    externalStylesheetCount,externalCssImportCount,removedFontFaceCount
+  };
 }
 
 function colorToHex(value,fallback="#172335"){
@@ -832,6 +845,7 @@ async function convertInvoiceHtml(file){
     if(pageGeometry.warning)warnings.push(pageGeometry.warning);
     if(safeDocument.externalStylesheetCount)warnings.push("External CSS files were skipped for safety. Embed the design styles inside a style section before importing.");
     if(safeDocument.externalCssImportCount)warnings.push("External CSS imports were skipped for safety. Some source styling may be missing; embed required styles directly in the HTML file before importing.");
+    if(safeDocument.removedFontFaceCount)warnings.push("Custom font definitions were skipped for safety. Text may look different; choose a built-in font after import or use a PDF/image reference to preserve the original appearance.");
     if(safeDocument.removedScripts)warnings.push("Scripts were removed; only the static HTML design was converted.");
     return {
       blocks,

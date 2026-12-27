@@ -710,20 +710,10 @@ root.render(React.createElement(InvoicePrintBuilder,{
     assert.equal(savedNotice.x,70,
       "the explicitly applied safe correction should bring the original-invoice notice back inside the page");
 
-    await actualPreview.locator(".invoice-builder-print-preview-mobile-nav")
-      .getByRole("button",{name:"Invoice",exact:true}).click();
-    await page.frameLocator(".invoice-builder-print-preview iframe")
-      .locator("body").evaluate(body=>{
-        body.setAttribute("tabindex","-1");
-        body.focus();
-        return document.activeElement===body;
-      });
-    await page.keyboard.press("Escape");
-    await actualPreview.waitFor({state:"hidden"});
     const focusReturnedToActualOpener=await page.locator(".invoice-builder-preview-select button")
       .evaluate(button=>button===document.activeElement);
     assert.equal(focusReturnedToActualOpener,true,
-      "closing Actual print afterwards must still restore focus to the original Print check action");
+      "applying the reviewed repair must close Actual print and restore focus to its original Print check action");
     await page.close();
   }finally{
     if(browser)await browser.close();

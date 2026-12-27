@@ -395,6 +395,61 @@ test("continuation headings are audited even when page numbers cannot be measure
     "unavailable page-number measurements should not create a false missing-label warning");
 });
 
+test("a measured split item row is a print-blocking error even when keep-together CSS is declared",()=>{
+ const result=audit([page(1,[1],{
+  width:794,height:1123,
+  blocks:[{
+   id:"items-1",type:"items_table",
+   bounds:{left:20,top:80,right:760,bottom:1040,width:740,height:960},
+   rows:[{
+    itemNumber:1,label:"Long embroidered item",visible:true,geometryAvailable:true,
+    top:180,bottom:300,left:20,right:760,height:120,
+    renderedFragmentCount:2,
+    renderedFragments:[
+     {left:20,top:180,right:760,bottom:235,width:740,height:55},
+     {left:20,top:245,right:760,bottom:300,width:740,height:55}
+    ],
+    cellOverflowAxes:[],breakInside:"avoid",pageBreakInside:"avoid"
+   }]
+  }]
+ })]);
+ const split=warning(result,"item-row-split-1-items-1-1");
+ assert.ok(split,"the real rendered split must remain visible even when CSS declares keep-together");
+ assert.equal(split.severity,"error");
+ assert.equal(split.renderedFragmentCount,2);
+ assert.equal(split.renderedFragments.length,2);
+ assert.equal(warning(result,"item-row-break-1-items-1-1"),undefined,
+  "the separate missing-rule warning is redundant when the browser has already proven a row split");
+ assert.equal(result.hasErrors,true);
+});
+
+test("hidden or unmeasured split item rows do not create false print-blocking errors",()=>{
+ const hidden=audit([page(1,[1],{
+  blocks:[{
+   id:"items-1",type:"items_table",
+   bounds:{left:20,top:80,right:760,bottom:1040},
+   rows:[{
+    itemNumber:1,visible:false,geometryAvailable:false,renderedFragmentCount:3,
+    renderedFragments:[{left:20,top:100,right:760,bottom:160,width:740,height:60}]
+   }]
+  }]
+ })]);
+ const unavailable=audit([page(1,[1],{
+  blocks:[{
+   id:"items-1",type:"items_table",
+   bounds:{left:20,top:80,right:760,bottom:1040},
+   rows:[{
+    itemNumber:1,visible:true,geometryAvailable:false,renderedFragmentCount:3,
+    renderedFragments:[{left:20,top:100,right:760,bottom:160,width:740,height:60}]
+   }]
+  }]
+ })]);
+ assert.equal(warning(hidden,"item-row-split-1-items-1-1"),undefined);
+ assert.equal(warning(unavailable,"item-row-split-1-items-1-1"),undefined);
+ assert.equal(hidden.hasErrors,false);
+ assert.equal(unavailable.hasErrors,false);
+});
+
 test("item rows without an explicit page keep-together rule are warned before printing",()=>{
  const result=audit([page(1,[1],{width:794,height:1123})]);
  const issue=warning(result,"item-row-break-1-items-1-1");

@@ -230,7 +230,7 @@ test("paper size and non-zero browser margins block an unsafe print stylesheet",
   assert.ok(warnings.some(issue => issue.id === "invoice-print-page-margin-mismatch" && issue.severity === "error"));
 });
 
-test("each invoice sheet needs a page break and the final sheet must cancel it", () => {
+test("missing page separation is reported without requiring an irrelevant final-page reset", () => {
   const css = validPrintCss
     .replace("break-after: page; page-break-after: always;", "margin: 0;")
     .replace("break-after: auto; page-break-after: auto;", "margin: 0;");
@@ -239,19 +239,34 @@ test("each invoice sheet needs a page break and the final sheet must cancel it",
     orientation: "portrait"
   });
   assert.ok(warnings.some(issue => issue.id === "invoice-print-page-break-missing"));
-  assert.ok(warnings.some(issue => issue.id === "invoice-print-final-page-break-missing"));
+  assert.equal(warnings.some(issue => issue.id === "invoice-print-final-page-break-missing"),false,
+    "a missing separator is already reported; do not add a second warning about cancelling a break that is not used");
 });
 
-
-test("break-before page rules are accepted as a valid way to separate invoice sheets", () => {
-  const css = validPrintCss
-    .replace("break-after: page; page-break-after: always;", "break-before: page; break-after: page;")
-    .replace("break-after: auto; page-break-after: auto;", "break-before: page; break-after: auto;");
-  const warnings = analyzeInvoicePrintStyles({ available: true, cssText: css }, {
-    pageSize: "A4",
-    orientation: "portrait"
+test("forced break-after requires an explicit final-page reset",()=>{
+  const css=validPrintCss.replace(
+    ".design-sheet.is-last-page { break-after: auto; page-break-after: auto; }",
+    ".design-sheet.is-last-page { margin: 0; }"
+  );
+  const warnings=analyzeInvoicePrintStyles({available:true,cssText:css},{
+    pageSize:"A4",orientation:"portrait"
   });
-  assert.equal(warnings.some(issue => issue.id === "invoice-print-page-break-missing"), false);
+  assert.equal(warnings.some(issue=>issue.id==="invoice-print-page-break-missing"),false);
+  assert.ok(warnings.some(issue=>issue.id==="invoice-print-final-page-break-missing"));
+});
+
+test("pure break-before page rules separate sheets without requiring a trailing break reset",()=>{
+  const css=validPrintCss
+    .replace(".design-sheet { margin: 0; break-after: page; page-break-after: always; }",
+      ".design-sheet { margin: 0; }\n    .design-sheet + .design-sheet { break-before: page; }")
+    .replace(".design-sheet.is-last-page { break-after: auto; page-break-after: auto; }",
+      ".design-sheet.is-last-page { margin: 0; }");
+  const warnings=analyzeInvoicePrintStyles({available:true,cssText:css},{
+    pageSize:"A4",orientation:"portrait"
+  });
+  assert.equal(warnings.some(issue=>issue.id==="invoice-print-page-break-missing"),false);
+  assert.equal(warnings.some(issue=>issue.id==="invoice-print-final-page-break-missing"),false,
+    "break-before separates subsequent sheets and cannot create a trailing blank page");
 });
 
 test("legacy page-break-before is accepted when it separates invoice sheets", () => {

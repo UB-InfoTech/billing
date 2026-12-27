@@ -374,19 +374,31 @@ export function buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements = {}) {
         const fragments = row.renderedFragments;
         if (!Array.isArray(fragments) ||
           fragments.length !== Number(row.renderedFragmentCount)) return;
-        const fragmentsAreContained = fragments.every(fragment => {
-          const edges = ["left", "top", "right", "bottom"].map(key =>
-            Number(fragment?.[key])
-          );
+        const fragmentBoxes = fragments.map(fragment => ({
+          left: Number(fragment?.left),
+          top: Number(fragment?.top),
+          right: Number(fragment?.right),
+          bottom: Number(fragment?.bottom)
+        }));
+        const fragmentsAreContained = fragmentBoxes.every(fragment => {
+          const edges = [fragment.left,fragment.top,fragment.right,fragment.bottom];
           if (!edges.every(Number.isFinite)) return false;
-          const [fragmentLeft, fragmentTop, fragmentRight, fragmentBottom] = edges;
-          return fragmentRight > fragmentLeft && fragmentBottom > fragmentTop &&
-            fragmentLeft >= Math.max(left, tableLeft) - 2 &&
-            fragmentTop >= Math.max(top, tableTop) - 2 &&
-            fragmentRight <= Math.min(right, tableRight) + 2 &&
-            fragmentBottom <= Math.min(bottom, tableBottom) + 2;
+          return fragment.right > fragment.left && fragment.bottom > fragment.top &&
+            fragment.left >= Math.max(left, tableLeft) - 2 &&
+            fragment.top >= Math.max(top, tableTop) - 2 &&
+            fragment.right <= Math.min(right, tableRight) + 2 &&
+            fragment.bottom <= Math.min(bottom, tableBottom) + 2;
         });
-        if (!fragmentsAreContained) return;
+        const fragmentsDoNotOverlap = fragmentBoxes.every((fragment,index) =>
+          fragmentBoxes.slice(0,index).every(previous => {
+            const overlapWidth=Math.min(fragment.right,previous.right)-
+              Math.max(fragment.left,previous.left);
+            const overlapHeight=Math.min(fragment.bottom,previous.bottom)-
+              Math.max(fragment.top,previous.top);
+            return overlapWidth<=2||overlapHeight<=2;
+          })
+        );
+        if (!fragmentsAreContained || !fragmentsDoNotOverlap) return;
 
         const duplicateItemNumber = block.rows.filter(item =>
           Number(item?.itemNumber) === itemNumber

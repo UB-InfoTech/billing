@@ -161,6 +161,79 @@ export function hasMeasuredInvoicePageBalanceImproved(beforePages = [], afterPag
  * otherwise the row is appended, which preserves the original order for the
  * planner's boundary-row moves when the later moves are restored first.
  */
+/**
+ * Apply a measured row-move plan to the exact invoice preview document.
+ * The caller owns the post-move audit and can roll back every recorded move
+ * if print validation or the whole-invoice balance check does not pass.
+ */
+export function applyMeasuredPageRebalanceMoves(documentRef,moves=[]) {
+  const plannedMoves=Array.isArray(moves)?moves:null;
+  const appliedMoves=[];
+  const changedSheets=new Set();
+  if(!documentRef||typeof documentRef.querySelectorAll!=="function"||!plannedMoves){
+    return {
+      complete:false,appliedMoves,changedSheets:[],
+      error:new Error("The invoice preview or page-move plan is unavailable.")
+    };
+  }
+  const sheets=Array.from(documentRef.querySelectorAll(".design-sheet"));
+  const sheetByNumber=new Map(sheets.map((sheet,index)=>[
+    Number(sheet.getAttribute("data-page-number"))||index+1,sheet
+  ]));
+  const getItemBody=sheet=>sheet?.querySelector(
+    '.design-block[data-block-type="items_table"] .design-items tbody'
+  );
+  for(const move of plannedMoves){
+    const fromPageNumber=Number(move?.fromPageNumber);
+    const toPageNumber=Number(move?.toPageNumber);
+    const sourceSheet=sheetByNumber.get(fromPageNumber);
+    const targetSheet=sheetByNumber.get(toPageNumber);
+    const sourceBody=getItemBody(sourceSheet);
+    const targetBody=getItemBody(targetSheet);
+    const row=Array.from(sourceBody?.querySelectorAll("tr[data-item-number]")||[])
+      .find(candidate=>Number(candidate.getAttribute("data-item-number"))===Number(move?.itemNumber));
+    if(!Number.isInteger(fromPageNumber)||!Number.isInteger(toPageNumber)||
+      fromPageNumber<1||toPageNumber<1||fromPageNumber===toPageNumber||
+      !sourceBody||!targetBody||sourceBody===targetBody||!row||!targetBody.firstElementChild){
+      return {
+        complete:false,
+        appliedMoves,
+        changedSheets:Array.from(changedSheets),
+        error:new Error("A page changed while the balance was being prepared.")
+      };
+    }
+    const recordedMove={
+      row,
+      sourceBody,
+      originalNextSibling:row.nextSibling
+    };
+    appliedMoves.push(recordedMove);
+    changedSheets.add(sourceSheet);
+    changedSheets.add(targetSheet);
+    try{
+      if(move.targetPosition==="end"){
+        if(typeof targetBody.appendChild!=="function")throw new Error("The destination page cannot accept an item row.");
+        targetBody.appendChild(row);
+      }else{
+        if(typeof targetBody.insertBefore!=="function")throw new Error("The destination page cannot accept an item row.");
+        targetBody.insertBefore(row,targetBody.firstElementChild);
+      }
+    }catch(error){
+      return {
+        complete:false,
+        appliedMoves,
+        changedSheets:Array.from(changedSheets),
+        error
+      };
+    }
+  }
+  return {
+    complete:true,
+    appliedMoves,
+    changedSheets:Array.from(changedSheets)
+  };
+}
+
 export function rollbackMeasuredPageRebalanceMoves(appliedMoves = []) {
   const moves=Array.isArray(appliedMoves)?appliedMoves:[];
   let restoredCount=0;

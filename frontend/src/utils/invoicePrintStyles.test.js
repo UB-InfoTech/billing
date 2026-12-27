@@ -713,6 +713,10 @@ function makeKeepTogetherRow(itemNumber, overrides = {}) {
     right: 760,
     bottom: top + height,
     height,
+    renderedFragments: [{
+      left: 20, top, right: 760, bottom: top + height,
+      width: 740, height
+    }],
     renderedFragmentCount: 1,
     cellOverflowAxes: [],
     breakInside: "auto",
@@ -748,26 +752,56 @@ test("safe item-row keep-together plan includes only fully measured, non-overflo
     makeKeepTogetherRow(4, { top: 105, bottom: 1115, height: 1010 }),
     makeKeepTogetherRow(5, { layoutGeometryAvailable: false }),
     makeKeepTogetherRow(6, { breakInside: "avoid-column" }),
-    makeKeepTogetherRow(7, { renderedFragmentCount: 2 })
+    makeKeepTogetherRow(7, {
+      height: 70,
+      bottom: 100 + 7 * 45 + 70,
+      renderedFragmentCount: 2,
+      renderedFragments: [
+        { left: 20, top: 415, right: 760, bottom: 445, width: 740, height: 30 },
+        { left: 20, top: 455, right: 760, bottom: 485, width: 740, height: 30 }
+      ]
+    })
   ]);
   const plan = buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements);
   assert.equal(plan.safe, true);
   assert.equal(plan.rowCount, 2);
   assert.deepEqual(plan.rows, [
     { pageNumber: 1, blockId: "items", itemNumber: 1 },
-    { pageNumber: 1, blockId: "items", itemNumber: 6 }
+    { pageNumber: 1, blockId: "items", itemNumber: 6 },
+    { pageNumber: 1, blockId: "items", itemNumber: 7 }
   ]);
 });
 
-test("safe item-row keep-together plan excludes rows already split into multiple rendered fragments",()=>{
-  const measurements=makeKeepTogetherMeasurements([
-    makeKeepTogetherRow(1,{renderedFragmentCount:2}),
-    makeKeepTogetherRow(2,{renderedFragmentCount:3})
+test("safe keep-together plan accepts split rows only when every measured fragment is contained",()=>{
+  const valid=makeKeepTogetherRow(1,{
+    height:70,bottom:215,
+    renderedFragmentCount:2,
+    renderedFragments:[
+      {left:20,top:145,right:760,bottom:175,width:740,height:30},
+      {left:20,top:185,right:760,bottom:215,width:740,height:30}
+    ]
+  });
+  const outside=makeKeepTogetherRow(2,{
+    renderedFragmentCount:2,
+    renderedFragments:[
+      {left:20,top:190,right:760,bottom:220,width:740,height:30},
+      {left:20,top:1080,right:760,bottom:1125,width:740,height:45}
+    ]
+  });
+  const incomplete=makeKeepTogetherRow(3,{renderedFragmentCount:2});
+  const mismatched=makeKeepTogetherRow(4,{
+    renderedFragmentCount:2,
+    renderedFragments:[{
+      left:20,top:280,right:760,bottom:310,width:740,height:30
+    }]
+  });
+  const plan=buildSafeInvoiceItemRowKeepTogetherFixPlan(
+    makeKeepTogetherMeasurements([valid,outside,incomplete,mismatched])
+  );
+  assert.equal(plan.safe,true);
+  assert.deepEqual(plan.rows,[
+    {pageNumber:1,blockId:"items",itemNumber:1}
   ]);
-  const plan=buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements);
-  assert.equal(plan.safe,false,
-    "a row already split into multiple rendered fragments has ambiguous geometry and must not be auto-modified");
-  assert.equal(plan.reason,"no-verified-safe-item-rows");
 });
 
 test("item-row keep-together plan refuses ambiguous page labels and duplicate row numbers", () => {

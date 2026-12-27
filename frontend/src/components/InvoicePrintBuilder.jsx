@@ -14,7 +14,7 @@ import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeom
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
 import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix,buildSafeInvoiceItemRowKeepTogetherFixPlan,applySafeInvoiceItemRowKeepTogetherFix,isInvoiceItemRowKeepTogetherIssue,findFirstVerifiedInvoiceItemRowIssue} from "../utils/invoicePrintStyles.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck,buildInvoicePreviewAssetWarnings} from "../utils/invoicePreviewReadiness.js";
-import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved,rollbackMeasuredPageRebalanceMoves} from "../utils/invoicePaginationHints.js";
+import {analyzeInvoicePagination,applyMeasuredPageRebalanceMoves,buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved,rollbackMeasuredPageRebalanceMoves} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
 import {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate,createBlankInvoiceDesignTemplate,shouldOpenInvoiceTemplateLibrary,getInvoiceTemplatePrimaryEditableBlockId,getInvoiceTemplatePaletteChoices,getInvoiceTemplateActivePaletteKey,applyInvoiceTemplateColorPalette} from "../utils/invoiceTemplateLibrary.js";
 import {getInvoiceTemplatePreviewData} from "../utils/invoiceTemplatePreviewData.js";
@@ -821,10 +821,6 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     setPrintPreviewReady(false);
     const appliedMoves=[];
     const changedSheets=new Set();
-    const sheets=Array.from(previewDocument.querySelectorAll(".design-sheet"));
-    const sheetByNumber=new Map(sheets.map((sheet,index)=>[
-      Number(sheet.getAttribute("data-page-number"))||index+1,sheet
-    ]));
     const getItemBody=sheet=>sheet?.querySelector(
       '.design-block[data-block-type="items_table"] .design-items tbody'
     );
@@ -868,21 +864,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
 
     let refreshedSuccessfully=false;
     try{
-      for(const move of plan.moves){
-        const sourceSheet=sheetByNumber.get(Number(move.fromPageNumber));
-        const targetSheet=sheetByNumber.get(Number(move.toPageNumber));
-        const sourceBody=getItemBody(sourceSheet);
-        const targetBody=getItemBody(targetSheet);
-        const row=Array.from(sourceBody?.querySelectorAll("tr[data-item-number]")||[])
-          .find(candidate=>Number(candidate.getAttribute("data-item-number"))===Number(move.itemNumber));
-        if(!sourceBody||!targetBody||!row||!targetBody.firstElementChild){
-          throw new Error("A page changed while the balance was being prepared.");
-        }
-        appliedMoves.push({row,sourceBody,originalNextSibling:row.nextSibling});
-        if(move.targetPosition==="end")targetBody.appendChild(row);
-        else targetBody.insertBefore(row,targetBody.firstElementChild);
-        changedSheets.add(sourceSheet);
-        changedSheets.add(targetSheet);
+      const moveResult=applyMeasuredPageRebalanceMoves(previewDocument,plan.moves);
+      appliedMoves.push(...moveResult.appliedMoves);
+      moveResult.changedSheets.forEach(sheet=>changedSheets.add(sheet));
+      if(!moveResult.complete){
+        throw moveResult.error||new Error("The measured page moves could not be applied.");
       }
 
       changedSheets.forEach(updateSheetItemMetadata);

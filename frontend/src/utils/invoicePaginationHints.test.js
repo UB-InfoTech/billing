@@ -288,6 +288,78 @@ test("measured page application moves a backward boundary row to the page end an
   assert.deepEqual(nextBody.children.map(row=>row.itemNumber),[3,4]);
 });
 
+test("measured page application rejects non-adjacent and mismatched row moves",()=>{
+  const makeDocument=pageItems=>{
+    const makeRow=itemNumber=>({
+      itemNumber,parentNode:null,
+      getAttribute:name=>name==="data-item-number"?String(itemNumber):null,
+      get nextSibling(){
+        const siblings=this.parentNode?.children||[];
+        const index=siblings.indexOf(this);
+        return index>=0?siblings[index+1]||null:null;
+      }
+    });
+    const sheets=pageItems.map((items,index)=>{
+      const body={children:[]};
+      Object.defineProperty(body,"firstElementChild",{get:()=>body.children[0]||null});
+      body.querySelectorAll=selector=>selector==="tr[data-item-number]"?body.children.slice():[];
+      body.insertBefore=(row,reference)=>{
+        if(reference&&reference.parentNode!==body)throw new Error("Invalid sibling reference");
+        if(row.parentNode){
+          const previous=row.parentNode.children.indexOf(row);
+          if(previous>=0)row.parentNode.children.splice(previous,1);
+        }
+        const targetIndex=reference?body.children.indexOf(reference):body.children.length;
+        body.children.splice(targetIndex,0,row);
+        row.parentNode=body;
+        return row;
+      };
+      body.appendChild=row=>body.insertBefore(row,null);
+      items.forEach(itemNumber=>body.appendChild(makeRow(itemNumber)));
+      return {
+        body,
+        sheet:{
+          getAttribute:name=>name==="data-page-number"?String(index+1):null,
+          querySelector:selector=>selector==='.design-block[data-block-type="items_table"] .design-items tbody'
+            ?body:null
+        }
+      };
+    });
+    return {
+      documentRef:{querySelectorAll:selector=>selector===".design-sheet"
+        ?sheets.map(item=>item.sheet):[]},
+      bodies:sheets.map(item=>item.body)
+    };
+  };
+
+  const nonAdjacent=makeDocument([[1,2],[3,4],[5,6]]);
+  const nonAdjacentResult=applyMeasuredPageRebalanceMoves(nonAdjacent.documentRef,[
+    {fromPageNumber:1,toPageNumber:3,itemNumber:2}
+  ]);
+  assert.equal(nonAdjacentResult.complete,false);
+  assert.equal(nonAdjacentResult.appliedMoves.length,0);
+  assert.deepEqual(nonAdjacent.bodies.map(body=>body.children.map(row=>row.itemNumber)),
+    [[1,2],[3,4],[5,6]]);
+
+  const wrongNeighbor=makeDocument([[1,2],[4,5]]);
+  const wrongNeighborResult=applyMeasuredPageRebalanceMoves(wrongNeighbor.documentRef,[
+    {fromPageNumber:1,toPageNumber:2,itemNumber:2}
+  ]);
+  assert.equal(wrongNeighborResult.complete,false);
+  assert.equal(wrongNeighborResult.appliedMoves.length,0);
+  assert.deepEqual(wrongNeighbor.bodies.map(body=>body.children.map(row=>row.itemNumber)),
+    [[1,2],[4,5]]);
+
+  const wrongDirection=makeDocument([[1,2],[3,4]]);
+  const wrongDirectionResult=applyMeasuredPageRebalanceMoves(wrongDirection.documentRef,[
+    {fromPageNumber:2,toPageNumber:1,itemNumber:3,targetPosition:"start"}
+  ]);
+  assert.equal(wrongDirectionResult.complete,false);
+  assert.equal(wrongDirectionResult.appliedMoves.length,0);
+  assert.deepEqual(wrongDirection.bodies.map(body=>body.children.map(row=>row.itemNumber)),
+    [[1,2],[3,4]]);
+});
+
 test("page-balance rollback restores multiple forward moves in original row order",()=>{
   const makeRow=id=>({
     id,parentNode:null,

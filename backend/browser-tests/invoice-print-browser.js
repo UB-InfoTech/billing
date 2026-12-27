@@ -631,7 +631,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         remoteImageBackground:remoteImage?.getAttribute("background")||"",
         embeddedImageSrc:embeddedImage?.getAttribute("src")||"",
         inlineStyle:styledElement?.getAttribute("style")||"",
-        unsafeStyleRetained:/@import|@font-face|url\\s*\\(|expression|behavior\\s*:/iu.test(sanitized.styles)
+        unsafeStyleRetained:["@import","@font-face","url(","expression","behavior:"].some(pattern=>String(sanitized.styles||"").toLowerCase().includes(pattern))
       };
       const plainTextMentionsPageBreak=hasHtmlImportPageBreaks(
         '<!doctype html><html><body><p>For printing, page-break-before: always is sometimes mentioned in a guide.</p></body></html>'

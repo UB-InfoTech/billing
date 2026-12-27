@@ -107,10 +107,14 @@ test("the template gallery restores its opener, traps keyboard focus and closes 
 });
 
 test("actual print preview relays Escape from its iframe and removes the listener when closed",()=>{
-  const normalizedBuilder=builder.replace(/\\s+/gu," ");
-  assert.ok(normalizedBuilder.includes(
-    "attachInvoiceDialogFrameEscapeHandler( frame,printPreviewDialogRef.current,()=>closeActualPrintPreviewRef.current?.() )"
-  ));
+  const bindingStart=builder.indexOf(
+    "printPreviewFrameEscapeCleanupRef.current=attachInvoiceDialogFrameEscapeHandler("
+  );
+  const bindingEnd=builder.indexOf(");",bindingStart);
+  const binding=builder.slice(bindingStart,bindingEnd);
+  assert.ok(bindingStart>=0&&bindingEnd>bindingStart);
+  assert.ok(binding.includes("frame,printPreviewDialogRef.current"));
+  assert.ok(binding.includes("closeActualPrintPreviewRef.current?.()"));
   const closeStart=builder.indexOf("const closeActualPrintPreview=()=>{");
   const closeEnd=builder.indexOf("closeActualPrintPreviewRef.current=closeActualPrintPreview;",closeStart);
   const closeHandler=builder.slice(closeStart,closeEnd);

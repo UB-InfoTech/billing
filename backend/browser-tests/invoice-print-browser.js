@@ -2932,6 +2932,10 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
     const backgroundSvg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600"><rect width="1200" height="600" fill="#f7fafc"/><path d="M0 0H1200V90H0Z" fill="#dce8f2"/></svg>';
     const backgroundUrl="data:image/svg+xml;base64,"+Buffer.from(backgroundSvg).toString("base64");
     template.background={type:"image",url:backgroundUrl,visible:true};
+    template.blocks.push({
+      id:"required-image",type:"image",x:70,y:90,w:15,h:5,fontSize:8,
+      label:"Required invoice artwork",imageUrl:backgroundUrl,visible:true
+    });
     const items=makeItems(1);
     const pages=buildInvoiceDesignPages(template,items,{
       itemColumns:baseConfig.itemColumns,
@@ -2960,9 +2964,13 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
       const sheet=document.querySelector(".design-sheet");
       const logo=sheet.querySelector('.design-block[data-block-type="logo"] img');
       const background=sheet.querySelector(".design-background");
+      const requiredImage=sheet.querySelector('.design-block[data-block-id="required-image"] img');
       return {
         logoComplete:logo.complete,
         logoNaturalWidth:logo.naturalWidth,
+        logoRequired:logo.getAttribute("data-invoice-print-required")==="true",
+        backgroundRequired:background.getAttribute("data-invoice-background-required")==="true",
+        importedImageRequired:requiredImage?.getAttribute("data-invoice-print-required")==="true",
         backgroundComplete:background.complete,
         backgroundNaturalWidth:background.naturalWidth,
         backgroundNaturalHeight:background.naturalHeight,
@@ -2977,6 +2985,9 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
     });
     assert.equal(assets.logoComplete,true,"a failed optional logo request should settle before print");
     assert.equal(assets.logoNaturalWidth,0,"the deliberately broken logo must be detectable as a broken image");
+    assert.equal(assets.logoRequired,false,"the business logo remains optional and should produce a warning rather than a print-blocking error");
+    assert.equal(assets.backgroundRequired,true,"the legacy imported page background marker remains supported");
+    assert.equal(assets.importedImageRequired,true,"a deliberately placed invoice image must be marked as required in the real EJS output");
     assert.equal(assets.backgroundComplete,true,"the background image should finish loading");
     assert.ok(assets.backgroundNaturalWidth>0&&assets.backgroundNaturalHeight>0,
       "the background should expose real decoded image dimensions");

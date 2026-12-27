@@ -394,6 +394,16 @@ export function buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements = {}) {
             fragment.right <= Math.min(right, tableRight) + 2 &&
             fragment.bottom <= Math.min(bottom, tableBottom) + 2;
         });
+        const orderedFragments=fragmentBoxes.slice().sort((a,b)=>a.top-b.top);
+        const fragmentsCoverRow=orderedFragments.length>0&&
+          orderedFragments[0].top>=top-2&&orderedFragments[0].top<=top+2&&
+          orderedFragments[orderedFragments.length-1].bottom>=bottom-2&&
+          orderedFragments[orderedFragments.length-1].bottom<=bottom+2&&
+          orderedFragments.every((fragment,index)=>{
+            if(fragment.left>left+2||fragment.right<right-2)return false;
+            if(index===0)return true;
+            return Math.abs(fragment.top-orderedFragments[index-1].bottom)<=2;
+          });
         const fragmentsDoNotOverlap = fragmentBoxes.every((fragment,index) =>
           fragmentBoxes.slice(0,index).every(previous => {
             const overlapWidth=Math.min(fragment.right,previous.right)-
@@ -403,7 +413,7 @@ export function buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements = {}) {
             return overlapWidth<=2||overlapHeight<=2;
           })
         );
-        if (!fragmentsAreContained || !fragmentsDoNotOverlap) return;
+        if (!fragmentsAreContained || !fragmentsCoverRow || !fragmentsDoNotOverlap) return;
 
         const duplicateItemNumber = block.rows.filter(item =>
           Number(item?.itemNumber) === itemNumber

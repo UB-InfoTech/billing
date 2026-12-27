@@ -360,7 +360,7 @@ export function buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements = {}) {
           !Number.isFinite(rowHeight) || rowHeight <= 0 ||
           rowHeight >= availableHeight - 24 ||
           !Number.isInteger(Number(row.renderedFragmentCount)) ||
-          Number(row.renderedFragmentCount) !== 1 ||
+          Number(row.renderedFragmentCount) < 1 ||
           !Array.isArray(row.cellOverflowAxes) || row.cellOverflowAxes.length ||
           hasInvoiceKeepTogetherRule(row) ||
           !rowEdges.every(Number.isFinite)) return;
@@ -370,6 +370,23 @@ export function buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements = {}) {
         if (left < tableLeft - 2 || top < tableTop - 2 ||
           right > tableRight + 2 || bottom > tableBottom + 2 ||
           bottom - top > rowHeight + 2) return;
+
+        const fragments = row.renderedFragments;
+        if (!Array.isArray(fragments) ||
+          fragments.length !== Number(row.renderedFragmentCount)) return;
+        const fragmentsAreContained = fragments.every(fragment => {
+          const edges = ["left", "top", "right", "bottom"].map(key =>
+            Number(fragment?.[key])
+          );
+          if (!edges.every(Number.isFinite)) return false;
+          const [fragmentLeft, fragmentTop, fragmentRight, fragmentBottom] = edges;
+          return fragmentRight > fragmentLeft && fragmentBottom > fragmentTop &&
+            fragmentLeft >= Math.max(left, tableLeft) - 2 &&
+            fragmentTop >= Math.max(top, tableTop) - 2 &&
+            fragmentRight <= Math.min(right, tableRight) + 2 &&
+            fragmentBottom <= Math.min(bottom, tableBottom) + 2;
+        });
+        if (!fragmentsAreContained) return;
 
         const duplicateItemNumber = block.rows.filter(item =>
           Number(item?.itemNumber) === itemNumber

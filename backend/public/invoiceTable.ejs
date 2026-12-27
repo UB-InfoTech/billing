@@ -225,7 +225,7 @@
     <% page.blocks.forEach(block=>{ %>
       <div class="design-block" data-block-id="<%= block.id %>" data-block-type="<%= block.type %>" data-field-key="<%= block.type==="field"?(block.fieldKey||""):"" %>" data-block-label="<%= block.label||"" %>" style="left:<%= block.x %>%;top:<%= block.y %>%;width:<%= block.w %>%;height:<%= block.h %>%;overflow:<%= block.type==="items_table"||block.type==="totals"?"visible":"hidden" %>;font-size:<%= block.fontSize %>px;font-weight:<%= block.bold?700:400 %>;font-style:<%= block.italic?"italic":"normal" %>;font-family:<%= block.fontFamily||"Arial" %>,"Noto Sans Gujarati","Noto Sans Oriya","Noto Sans Devanagari","Nirmala UI","Shruti","Kalinga","Noto Sans",sans-serif;text-align:<%= block.align %>;line-height:<%= Number(block.lineHeight||1.25) %>;letter-spacing:<%= Number(block.letterSpacing||0) %>px;text-decoration:<%= block.textDecoration||"none" %>;text-transform:<%= block.textTransform||"none" %>;color:<%= block.color %>;background-color:<%= block.backgroundColor||"transparent" %>;border:<%= Number(block.borderWidth||0) %>px solid <%= block.borderColor||"#d8e0e9" %>;border-radius:<%= Number(block.borderRadius||0) %>px;padding:<%= Number(block.padding||0) %>px;opacity:<%= Number(block.opacity||1) %>">
         <% if(block.type==="shape"){ %>
-        <% }else if(block.type==="image"){ %><img src="<%= block.imageUrl %>" alt="<%= block.label||"Imported image" %>" style="display:block;width:100%;height:100%;object-fit:<%= block.imageFit||"contain" %>">
+        <% }else if(block.type==="image"){ %><img data-invoice-print-required="true" src="<%= block.imageUrl %>" alt="<%= block.label||"Imported image" %>" style="display:block;width:100%;height:100%;object-fit:<%= block.imageFit||"contain" %>">
         <% }else if(block.type==="text"){ %>
           <% if(block.id==="items-caption"&&Number(page.totalPages)>1){ %>
             <div class="design-custom-text design-item-caption">
@@ -237,7 +237,7 @@
           <% } %>
         <% }else if(block.type==="divider"){ %><div style="width:100%;border-top:1px solid currentColor;margin-top:3px"></div>
         <% }else if(block.type==="logo"){ %>
-          <% if(profileLogoUrl){ %><img src="<%= profileLogoUrl %>" alt="Business logo" style="width:100%;height:100%;object-fit:contain"><% } %>
+          <% if(profileLogoUrl){ %><img data-invoice-print-required="true" src="<%= profileLogoUrl %>" alt="Business logo" style="width:100%;height:100%;object-fit:contain"><% } %>
         <% }else if(block.type==="field"){ %>
           <% const displayValue=designValues[block.fieldKey]??""; %>
           <% const hasDisplayValue=displayValue!==undefined&&displayValue!==null&&String(displayValue).trim()!==""; %>
@@ -318,7 +318,7 @@
 <div class="invoice">
 
   <div class="header">
-    <% if(profileLogoUrl) { %><img class="organization-logo" src="<%= profileLogoUrl %>" alt="Organization logo"><% } %>
+    <% if(profileLogoUrl) { %><img class="organization-logo" data-invoice-print-required="true" src="<%= profileLogoUrl %>" alt="Organization logo"><% } %>
     <% if(invoiceConfig.header.showHeaderTitle){ %><div class="header-title"><%- renderInvoiceScriptText(profileHeaderTitle) %></div><% } %>
     <% if(invoiceConfig.header.showCompanyName){ %><div class="company-name"><%- renderInvoiceScriptText(profileCompanyName) %></div><% } %>
     <% if(invoiceConfig.header.showGST){ %><div class="gst">GSTIN: <%= profileGstNumber %></div><% } %>

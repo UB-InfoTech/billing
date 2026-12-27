@@ -122,6 +122,25 @@ test("the template gallery restores its opener, traps keyboard focus and closes 
   assert.ok(builder.includes("restoreInvoiceDialogFocus(templateDialogOpenerRef.current,backButtonRef?.current);"));
 });
 
+test("proposed print preview relays Escape from its iframe and removes its listener",()=>{
+  const loadStart=builder.indexOf("const handleCoordinatedPrintPreviewLoad=");
+  const loadEnd=builder.indexOf("const closeActualPrintPreview=",loadStart);
+  const loadHandler=builder.slice(loadStart,loadEnd);
+  assert.ok(loadHandler.includes("coordinatedPrintPreviewFrameEscapeCleanupRef.current?.()"));
+  assert.ok(loadHandler.includes("attachInvoiceDialogFrameEscapeHandler("));
+  assert.ok(loadHandler.includes("coordinatedPrintPreviewDialogRef.current"));
+  assert.ok(loadHandler.includes("closeCoordinatedPrintPreviewRef.current?.()"));
+  const closeStart=builder.indexOf("const closeCoordinatedPrintPreview=()=>{");
+  const closeEnd=builder.indexOf("closeCoordinatedPrintPreviewRef.current=closeCoordinatedPrintPreview;",closeStart);
+  const closeHandler=builder.slice(closeStart,closeEnd);
+  assert.ok(closeHandler.includes("coordinatedPrintPreviewFrameEscapeCleanupRef.current?.()"));
+  const parentCloseStart=builder.indexOf("const closeActualPrintPreview=()=>{");
+  const parentCloseEnd=builder.indexOf("closeActualPrintPreviewRef.current=closeActualPrintPreview;",parentCloseStart);
+  const parentClose=builder.slice(parentCloseStart,parentCloseEnd);
+  assert.ok(parentClose.includes("coordinatedPrintPreviewFrameEscapeCleanupRef.current?.()"),
+    "closing the parent preview must also release the proposed preview's iframe listener");
+});
+
 test("actual print preview relays Escape from its iframe and removes the listener when closed",()=>{
   const bindingStart=builder.indexOf(
     "printPreviewFrameEscapeCleanupRef.current=attachInvoiceDialogFrameEscapeHandler("

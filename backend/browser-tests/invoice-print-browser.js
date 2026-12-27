@@ -747,7 +747,8 @@ window.__invoiceBuilderMobileFixture={root};
       {width:320,height:740},
       {width:360,height:800},
       {width:390,height:844},
-      {width:430,height:932}
+      {width:430,height:932},
+      {width:740,height:360}
     ];
     for(const size of previewSizes){
       await page.setViewportSize(size);
@@ -764,19 +765,20 @@ window.__invoiceBuilderMobileFixture={root};
           const box=element.getBoundingClientRect();
           return style.display!=="none"&&style.visibility!=="hidden"&&box.width>0&&box.height>0;
         };
+        const dialogPanel=dialog.querySelector(".invoice-builder-print-preview-dialog");
         const nav=dialog.querySelector(".invoice-builder-print-preview-mobile-nav");
         const content=dialog.querySelector(".invoice-builder-print-preview-content");
         const iframe=dialog.querySelector("iframe");
         const footer=dialog.querySelector(".invoice-builder-print-preview-footer");
         const footerButtons=Array.from(footer?.querySelectorAll("button")||[]);
-        const inViewport=[dialog,nav,content,footer,...footerButtons]
+        const inViewport=[dialog,dialogPanel,nav,content,footer,...footerButtons]
           .filter(visible).map(element=>({className:String(element.className||element.tagName),...measure(element)}))
           .filter(box=>box.left<-.75||box.right>innerWidth+.75);
         return {
           viewport:{width:innerWidth,height:innerHeight},
           documentWidth:document.documentElement.scrollWidth,
           bodyWidth:document.body.scrollWidth,
-          dialog:measure(dialog),nav:measure(nav),content:measure(content),
+          dialog:measure(dialog),dialogPanel:measure(dialogPanel),nav:measure(nav),content:measure(content),
           iframeVisible:visible(iframe),footer:measure(footer),
           footerButtons:footerButtons.map(button=>({text:button.innerText,...measure(button)})),
           inViewport
@@ -788,6 +790,10 @@ window.__invoiceBuilderMobileFixture={root};
         "Actual invoice view must not create body horizontal overflow at "+size.width+"px: "+JSON.stringify(invoiceView));
       assert.ok(invoiceView.dialog&&Math.abs(invoiceView.dialog.width-size.width)<1.5,
         "Actual print preview must fill the phone width at "+size.width+"px: "+JSON.stringify(invoiceView.dialog));
+      assert.ok(invoiceView.dialogPanel&&
+        Math.abs(invoiceView.dialogPanel.width-size.width)<1.5&&
+        Math.abs(invoiceView.dialogPanel.height-size.height)<1.5,
+        "The inner invoice dialog must fill the dynamic phone viewport at "+size.width+"×"+size.height+": "+JSON.stringify(invoiceView.dialogPanel));
       assert.equal(invoiceView.iframeVisible,true,
         "Invoice view must show the real rendered invoice at "+size.width+"px");
       assert.deepEqual(invoiceView.inViewport,[],

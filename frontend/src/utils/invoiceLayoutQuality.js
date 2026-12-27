@@ -766,6 +766,65 @@ export function buildInvoiceRenderedLayoutOptimizationSuggestions(blocks=[],rend
  * This prevents stale suggestions from overwriting newer user edits.
  */
 
+const sameLayoutColumnContent=(beforeColumns,afterColumns)=>{
+ if(!Array.isArray(beforeColumns)||!Array.isArray(afterColumns)||
+  beforeColumns.length!==afterColumns.length)return false;
+ return beforeColumns.every((before,index)=>{
+  const after=afterColumns[index];
+  if(!before||!after)return JSON.stringify(before)===JSON.stringify(after);
+  const {width:beforeWidth,...beforeContent}=before;
+  const {width:afterWidth,...afterContent}=after;
+  if(JSON.stringify(beforeContent)!==JSON.stringify(afterContent))return false;
+  if(before.visible===false){
+   return Object.is(beforeWidth,afterWidth)||
+    (Number.isFinite(Number(beforeWidth))&&Number.isFinite(Number(afterWidth))&&
+     Math.abs(Number(beforeWidth)-Number(afterWidth))<0.001);
+  }
+  return true;
+ });
+};
+
+/**
+ * Final allow-list guard for coordinated layout changes. A suggestion may
+ * adjust geometry, font size, item-table auto-fit, or visible column widths;
+ * every other persisted block field and every column's identity/content must
+ * remain byte-for-byte equivalent.
+ */
+function isInvoiceLayoutOnlyBlockChange(before,after,defaultColumns=[]) {
+ if(!before||!after||before.type!==after.type||before.id!==after.id)return false;
+ const allowed=new Set(["x","y","w","h","fontSize"]);
+ if(before.type==="items_table"){
+  allowed.add("autoFitText");
+  allowed.add("columns");
+ }else if(before.type==="blank_table"){
+  allowed.add("tableColumns");
+ }
+ const signature=block=>{
+  const content={};
+  Object.keys(block).sort().forEach(key=>{
+   if(!allowed.has(key))content[key]=block[key];
+  });
+  return JSON.stringify(content);
+ };
+ if(signature(before)!==signature(after))return false;
+
+ if(before.type==="items_table"){
+  const fallback=Array.isArray(defaultColumns)?defaultColumns:[];
+  const beforeColumns=Array.isArray(before.columns)&&before.columns.length?before.columns:fallback;
+  const afterColumns=Array.isArray(after.columns)&&after.columns.length?after.columns:fallback;
+  if(!sameLayoutColumnContent(beforeColumns,afterColumns))return false;
+ }else if(JSON.stringify(before.columns)!==JSON.stringify(after.columns)){
+  return false;
+ }
+
+ if(before.type==="blank_table"){
+  if(!sameLayoutColumnContent(before.tableColumns||[],after.tableColumns||[]))return false;
+ }else if(JSON.stringify(before.tableColumns)!==JSON.stringify(after.tableColumns)){
+  return false;
+ }
+ return true;
+}
+
 export function applyInvoiceLayoutOptimizationSuggestion(blocks=[],suggestion,defaultColumns=[]) {
  const source=Array.isArray(blocks)?blocks:[];
  if(!suggestion?.blockId)return {blocks:source,changed:false,reason:"Suggestion is incomplete."};
@@ -961,8 +1020,16 @@ export function applyInvoiceLayoutOptimizationSuggestion(blocks=[],suggestion,de
   return {blocks:source,changed:false,reason:"This suggestion type is not supported."};
  }
 
+ const candidate={...current,...patch};
+ if(!isInvoiceLayoutOnlyBlockChange(current,candidate,defaultColumns)){
+  return {
+   blocks:source,
+   changed:false,
+   reason:"This suggestion would change invoice content. Only layout and typography changes are allowed."
+  };
+ }
  const next=source.slice();
- next[index]={...current,...patch};
+ next[index]=candidate;
  return {blocks:next,changed:true,reason:"Suggestion applied."};
 }
 

@@ -232,7 +232,8 @@ test("measured page rebalance refuses rows outside any item-table edge",()=>{
     row(2,25,{left:-5}),
     row(2,25,{top:-5,bottom:px(25)-5+100}),
     row(2,25,{right:710}),
-    row(2,25,{bottom:920,top:920-px(25)})
+    row(2,25,{bottom:920,top:920-px(25)}),
+    row(2,25,{height:px(25)+12})
   ];
   for(const invalidRow of invalidRows){
     const plan=buildMeasuredPageRebalancePlan([

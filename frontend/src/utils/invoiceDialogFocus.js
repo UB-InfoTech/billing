@@ -47,8 +47,13 @@ export function focusInvoiceDialog(dialog,preferredSelector){
  * The returned disposer must be called when the preview closes or reloads.
  */
 export function attachInvoiceDialogFrameEscapeHandler(frame,dialog,onClose){
-  const frameDocument=frame?.contentDocument;
-  if(!frameDocument?.addEventListener)return ()=>false;
+  let frameDocument=null;
+  try{
+    frameDocument=frame?.contentDocument||null;
+  }catch{
+    return ()=>false;
+  }
+  if(!frameDocument?.addEventListener||typeof frameDocument.removeEventListener!=="function")return ()=>false;
   const handleFrameKeyDown=event=>{
     if(event?.key!=="Escape")return false;
     return handleInvoiceDialogKeyDown(event,dialog,onClose);

@@ -794,7 +794,7 @@ test("safe keep-together plan accepts split rows only when fragments are complet
     renderedFragmentCount:2,
     renderedFragments:[
       {left:20,top:145,right:760,bottom:175,width:740,height:30},
-      {left:20,top:185,right:760,bottom:215,width:740,height:30}
+      {left:20,top:175,right:760,bottom:215,width:740,height:40}
     ]
   });
   const outside=makeKeepTogetherRow(2,{
@@ -819,8 +819,32 @@ test("safe keep-together plan accepts split rows only when fragments are complet
       {left:20,top:360,right:760,bottom:390,width:740,height:30}
     ]
   });
+  const partial=makeKeepTogetherRow(6,{
+    height:70,bottom:440,
+    renderedFragmentCount:2,
+    renderedFragments:[
+      {left:20,top:375,right:760,bottom:415,width:740,height:40},
+      {left:20,top:415,right:760,bottom:435,width:740,height:20}
+    ]
+  });
+  const gap=makeKeepTogetherRow(7,{
+    height:70,bottom:485,
+    renderedFragmentCount:2,
+    renderedFragments:[
+      {left:20,top:415,right:760,bottom:445,width:740,height:30},
+      {left:20,top:455,right:760,bottom:485,width:740,height:30}
+    ]
+  });
+  const narrow=makeKeepTogetherRow(8,{
+    height:70,bottom:530,
+    renderedFragmentCount:2,
+    renderedFragments:[
+      {left:30,top:460,right:750,bottom:495,width:720,height:35},
+      {left:30,top:495,right:750,bottom:530,width:720,height:35}
+    ]
+  });
   const plan=buildSafeInvoiceItemRowKeepTogetherFixPlan(
-    makeKeepTogetherMeasurements([valid,outside,incomplete,mismatched,overlapping])
+    makeKeepTogetherMeasurements([valid,outside,incomplete,mismatched,overlapping,partial,gap,narrow])
   );
   assert.equal(plan.safe,true);
   assert.deepEqual(plan.rows,[

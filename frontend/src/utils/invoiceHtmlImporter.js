@@ -774,14 +774,21 @@ async function convertInvoiceHtml(file){
       };
       const frameRect=measured.frame.getBoundingClientRect();
       const bodyRect=doc.body.getBoundingClientRect();
+      const pageStyle=view.getComputedStyle(page);
       const diagnosticError=new Error(
         "No visible invoice content could be converted. Try saving this design as PDF or image instead."
       );
       diagnosticError.diagnostics={
         pageSize:pageGeometry.pageSize,
+        sourceHtmlLength:String(source||"").length,
+        sanitizedBodyLength:String(safeDocument.body||"").length,
+        sanitizedBodyStart:String(safeDocument.body||"").slice(0,400),
+        sanitizedStylesLength:String(safeDocument.styles||"").length,
         frameRect:{width:frameRect.width,height:frameRect.height},
         bodyRect:{width:bodyRect.width,height:bodyRect.height,scrollWidth:doc.body.scrollWidth,scrollHeight:doc.body.scrollHeight},
         pageRect:{width:pageRect.width,height:pageRect.height},
+        pageStyle:{display:pageStyle.display,position:pageStyle.position,width:pageStyle.width,height:pageStyle.height,visibility:pageStyle.visibility},
+        styleSheets:doc.styleSheets.length,
         pageChildren:page.children.length,
         textElements:[...page.querySelectorAll("h1,h2,h3,h4,h5,h6,p,div,span,strong,b,em,i,small,label,td,th,li")]
           .slice(0,16).map(describeElement),

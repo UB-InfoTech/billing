@@ -2653,6 +2653,8 @@ test("browser-measured page balancing improves the whole invoice without changin
     const itemTable=template.blocks.find(block=>block.id==="items");
     itemTable.h=52;
     itemTable.autoFitText=false;
+    const totalsBlock=template.blocks.find(block=>block.id==="totals");
+    totalsBlock.h=18;
     const items=Array.from({length:16},(_,index)=>({
       orderName:"Product "+String(index+1).padStart(2,"0"),
       designNumber:"RB-"+String(index+1).padStart(3,"0"),

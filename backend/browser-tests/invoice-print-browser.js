@@ -596,6 +596,7 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         '<p>For printing, page-break-before: always is sometimes mentioned in a guide.</p>'+
         '</body></html>'
       );
+      const oversizedImageData="data:image/png;base64,"+"A".repeat(200001);
       const sanitized=sanitizeInvoiceHtmlSource(
         '<!doctype html><html><head>'+
         '<link rel="stylesheet" href="https://example.invalid/invoice.css">'+
@@ -609,12 +610,16 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         '<form action="https://example.invalid/submit"><input name="customer"></form>'+
         '<a id="external-link" href="https://example.invalid/invoice" onclick="alert(1)">External link</a>'+
         '<img id="remote-image" src="https://example.invalid/photo.png" srcset="https://example.invalid/photo-2x.png 2x" background="https://example.invalid/bg.png">'+
+        '<img id="oversized-image" src="'+oversizedImageData+'">'+
+        '<img id="svg-image" src="data:image/svg+xml;base64,PHN2Zy8+">'+
         '<img id="embedded-image" src="data:image/png;base64,AAAA">'+
         '<div id="styled" style="color:#123456;position:absolute;break-before:page;background-image:url(https://example.invalid/bg.png)" onclick="alert(1)">Safe text</div>'+
         '</body></html>'
       );
       const sanitizedDoc=new DOMParser().parseFromString(sanitized.body,"text/html");
       const remoteImage=sanitizedDoc.getElementById("remote-image");
+      const oversizedImage=sanitizedDoc.getElementById("oversized-image");
+      const svgImage=sanitizedDoc.getElementById("svg-image");
       const embeddedImage=sanitizedDoc.getElementById("embedded-image");
       const externalLink=sanitizedDoc.getElementById("external-link");
       const styledElement=sanitizedDoc.getElementById("styled");
@@ -629,6 +634,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         remoteImageSrc:remoteImage?.getAttribute("src")||"",
         remoteImageSrcset:remoteImage?.getAttribute("srcset")||"",
         remoteImageBackground:remoteImage?.getAttribute("background")||"",
+        oversizedImageSrc:oversizedImage?.getAttribute("src")||"",
+        svgImageSrc:svgImage?.getAttribute("src")||"",
         embeddedImageSrc:embeddedImage?.getAttribute("src")||"",
         inlineStyle:styledElement?.getAttribute("style")||"",
         unsafeStyleRetained:["@import","@font-face","url(","expression","behavior:"].some(pattern=>String(sanitized.styles||"").toLowerCase().includes(pattern))
@@ -670,6 +677,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
     assert.equal(result.sanitizerSafety.remoteImageSrc,"");
     assert.equal(result.sanitizerSafety.remoteImageSrcset,"");
     assert.equal(result.sanitizerSafety.remoteImageBackground,"");
+    assert.equal(result.sanitizerSafety.oversizedImageSrc,"");
+    assert.equal(result.sanitizerSafety.svgImageSrc,"");
     assert.equal(result.sanitizerSafety.embeddedImageSrc,"data:image/png;base64,AAAA");
     assert.equal(result.sanitizerSafety.inlineStyle,"color:#123456;position:absolute");
     assert.equal(result.sanitizerSafety.unsafeStyleRetained,false);

@@ -99,7 +99,7 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
   const after=[
     {pageNumber:1,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40},
     {pageNumber:2,itemCount:2,itemCapacityMm:100,renderedItemHeightMm:40},
-    {pageNumber:3,itemCount:0,itemCapacityMm:null,renderedItemHeightMm:null,closingOnly:true},
+    {pageNumber:3,itemCount:0,itemCapacityMm:0,renderedItemHeightMm:0,closingOnly:true,firstItemNumber:0,lastItemNumber:0},
     {pageNumber:4,itemCount:1,itemCapacityMm:120,renderedItemHeightMm:100,expandedTableForItem:true,firstItemNumber:7,lastItemNumber:7}
   ];
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,after),true);

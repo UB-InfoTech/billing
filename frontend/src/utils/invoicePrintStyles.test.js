@@ -774,7 +774,7 @@ test("safe item-row keep-together plan includes only fully measured, non-overflo
       renderedFragmentCount: 2,
       renderedFragments: [
         { left: 20, top: 415, right: 760, bottom: 445, width: 740, height: 30 },
-        { left: 20, top: 455, right: 760, bottom: 485, width: 740, height: 30 }
+        { left: 20, top: 445, right: 760, bottom: 485, width: 740, height: 40 }
       ]
     })
   ]);

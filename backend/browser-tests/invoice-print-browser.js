@@ -2682,7 +2682,7 @@ test("browser-measured page balancing improves the whole invoice without changin
     const result=await page.evaluate(async()=>{
       const [
         {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics},
-        {buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved},
+        {buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved,rollbackMeasuredPageRebalanceMoves},
         {analyzeInvoicePagination}
       ]=await Promise.all([
         import("/src/utils/invoiceRenderedPrintCheck.js"),
@@ -2729,6 +2729,35 @@ test("browser-measured page balancing improves the whole invoice without changin
       const getBody=sheet=>sheet?.querySelector(
         '.design-block[data-block-type="items_table"] .design-items tbody'
       );
+      const getItemNumbers=body=>Array.from(body?.querySelectorAll("tr[data-item-number]")||[])
+        .map(row=>Number(row.getAttribute("data-item-number")));
+      const firstBody=getBody(pageByNumber.get(1));
+      const secondBody=getBody(pageByNumber.get(2));
+      const initialFirstItems=getItemNumbers(firstBody);
+      const initialSecondItems=getItemNumbers(secondBody);
+      const exerciseNativeRollback=(direction)=>{
+        const sourceBody=direction==="forward"?firstBody:secondBody;
+        const targetBody=direction==="forward"?secondBody:firstBody;
+        const row=direction==="forward"?sourceBody?.lastElementChild:sourceBody?.firstElementChild;
+        if(!row||!targetBody?.firstElementChild)return {complete:false,reason:"fixture row missing"};
+        const originalNextSibling=row.nextSibling;
+        if(direction==="forward")targetBody.insertBefore(row,targetBody.firstElementChild);
+        else targetBody.appendChild(row);
+        const rollback=rollbackMeasuredPageRebalanceMoves([{
+          row,sourceBody,originalNextSibling
+        }]);
+        return {
+          ...rollback,
+          sourceItems:getItemNumbers(sourceBody),
+          targetItems:getItemNumbers(targetBody)
+        };
+      };
+      const forwardRollback=exerciseNativeRollback("forward");
+      const backwardRollback=exerciseNativeRollback("backward");
+      const nativeRollbackPreservedRows=
+        forwardRollback.complete&&backwardRollback.complete&&
+        JSON.stringify(getItemNumbers(firstBody))===JSON.stringify(initialFirstItems)&&
+        JSON.stringify(getItemNumbers(secondBody))===JSON.stringify(initialSecondItems);
       const specialPageState=pages=>pages.map(page=>({
         pageNumber:page.pageNumber,
         closingOnly:page.closingOnly,
@@ -2830,6 +2859,7 @@ test("browser-measured page balancing improves the whole invoice without changin
         afterPageCount:afterMeasurements.pages.length,
         beforeRows,afterRows,
         plan,moveResults,
+        nativeRollbackPreservedRows,forwardRollback,backwardRollback,
         beforeAuditHasErrors:beforeAudit.hasErrors,
         beforeAuditErrors:beforeAudit.warnings.filter(issue=>issue.severity==="error")
           .map(issue=>({id:issue.id,title:issue.title,pageNumber:issue.pageNumber,blockId:issue.blockId,detail:issue.detail})),
@@ -2846,6 +2876,10 @@ test("browser-measured page balancing improves the whole invoice without changin
 
     assert.equal(result.beforeAuditHasErrors,false,
       "the real preview must be valid before considering page balancing: "+JSON.stringify(result.beforeAuditErrors));
+    assert.equal(result.nativeRollbackPreservedRows,true,
+      "native DOM rollback must restore both forward and backward row moves in the original positions");
+    assert.equal(result.forwardRollback.complete,true);
+    assert.equal(result.backwardRollback.complete,true);
     assert.ok(result.plan.moves.length>0,
       "the measured uneven-page fixture must offer at least one complete boundary-row move: "+JSON.stringify(result.plan));
     assert.equal(result.moveResults.length,result.plan.moves.length,

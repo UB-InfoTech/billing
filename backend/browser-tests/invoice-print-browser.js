@@ -746,7 +746,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       "an HTML document within the 1 MB source limit should still import");
     assert.ok(result.imageBudget);
     assert.ok(result.imageBudget.imageSourceLengths.every(length=>length<200000),
-      "each test image must remain below the individual 200 KB limit");
+      "each test image must remain below the individual 200 KB limit: "+
+      JSON.stringify(result.imageBudget.imageSourceLengths));
     assert.ok(result.imageBudget.totalImageSourceLength>500000,
       "the three valid images must exceed the 500 KB combined budget");
     assert.equal(result.imageBudget.imageCount,2,

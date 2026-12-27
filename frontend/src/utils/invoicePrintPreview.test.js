@@ -122,6 +122,23 @@ test("the template gallery restores its opener, traps keyboard focus and closes 
   assert.ok(builder.includes("restoreInvoiceDialogFocus(templateDialogOpenerRef.current,backButtonRef?.current);"));
 });
 
+test("layout proposals are invalidated when template page geometry or background changes",()=>{
+  assert.ok(builder.includes("const renderedLayoutPlanContextSnapshot=JSON.stringify(renderedLayoutPlanContext);"));
+  assert.ok(builder.includes("templateId:activeTemplate.id"));
+  assert.ok(builder.includes("pageSize:activeTemplate.pageSize"));
+  assert.ok(builder.includes("orientation:activeTemplate.orientation"));
+  assert.ok(builder.includes("printMargins:activeTemplate.printMargins||{}"));
+  assert.ok(builder.includes("background:activeTemplate.background||{}"));
+  assert.ok(builder.includes("defaultColumns:previewColumns"));
+  assert.ok(builder.includes("buildInvoiceLayoutOptimizationPlanPreview(activeTemplate.blocks,layoutOptimizationSuggestions,previewColumns,renderedLayoutPlanContext)"));
+  assert.ok(builder.includes("buildInvoiceLayoutOptimizationPlanPreview(activeTemplate.blocks,renderedLayoutOptimizationSuggestions,previewColumns,renderedLayoutPlanContext)"));
+  assert.equal(
+    builder.split("contextSnapshot!==renderedLayoutPlanContextSnapshot").length-1,
+    5,
+    "both simple and measured proposals must reject stale context in their invalidation effects and before every apply or rendered preview"
+  );
+});
+
 test("proposed print preview relays Escape from its iframe and removes its listener",()=>{
   const loadStart=builder.indexOf("const handleCoordinatedPrintPreviewLoad=");
   const loadEnd=builder.indexOf("const closeActualPrintPreview=",loadStart);

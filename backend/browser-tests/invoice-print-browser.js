@@ -640,6 +640,52 @@ root.render(React.createElement(InvoicePrintBuilder,{
     const proposedPreview=page.getByRole("dialog",{name:"Proposed invoice print preview"});
     await proposedPreview.waitFor({state:"visible"});
     await proposedPreview.locator("iframe").waitFor({state:"attached"});
+    const proposedViewportSizes=[
+      {width:320,height:740},
+      {width:390,height:844},
+      {width:740,height:360}
+    ];
+    for(const size of proposedViewportSizes){
+      await page.setViewportSize(size);
+      await page.waitForTimeout(50);
+      const geometry=await proposedPreview.evaluate(dialog=>{
+        const box=element=>{
+          if(!element)return null;
+          const rect=element.getBoundingClientRect();
+          return {left:rect.left,right:rect.right,width:rect.width,top:rect.top,bottom:rect.bottom,height:rect.height};
+        };
+        const panel=dialog.querySelector(".invoice-builder-print-preview-dialog");
+        const content=dialog.querySelector(".invoice-builder-proposed-preview-content");
+        const frame=content?.querySelector("iframe");
+        const audit=content?.querySelector(".invoice-builder-proposed-preview-audit");
+        const close=dialog.querySelector("[data-invoice-coordinated-preview-initial-focus]");
+        return {
+          viewport:{width:innerWidth,height:innerHeight},
+          documentWidth:document.documentElement.scrollWidth,
+          bodyWidth:document.body.scrollWidth,
+          dialog:box(dialog),panel:box(panel),content:box(content),
+          contentClientWidth:content?.clientWidth||0,
+          contentScrollWidth:content?.scrollWidth||0,
+          iframe:box(frame),audit:box(audit),close:box(close)
+        };
+      });
+      assert.ok(geometry.dialog&&Math.abs(geometry.dialog.width-size.width)<1.5,
+        "the proposed preview must fill the phone width at "+size.width+"px: "+JSON.stringify(geometry));
+      assert.ok(geometry.panel&&Math.abs(geometry.panel.width-size.width)<1.5&&
+        Math.abs(geometry.panel.height-size.height)<1.5,
+        "the proposed preview panel must fill the dynamic viewport: "+JSON.stringify(geometry));
+      assert.ok(geometry.documentWidth<=size.width+1&&geometry.bodyWidth<=size.width+1&&
+        geometry.contentScrollWidth<=geometry.contentClientWidth+1,
+        "the proposed preview must not introduce horizontal overflow at "+size.width+"px: "+JSON.stringify(geometry));
+      assert.ok(geometry.iframe?.width>0&&geometry.iframe.width<=size.width+1,
+        "the proposed invoice iframe must remain visible and contained at "+size.width+"px");
+      assert.ok(geometry.audit?.width>0&&geometry.audit.width<=size.width+1,
+        "the proposed layout audit must remain readable and contained at "+size.width+"px");
+      assert.ok(geometry.close?.height>=38&&geometry.close.left>=-1&&geometry.close.right<=size.width+1,
+        "the proposed preview close control must remain tappable and in view at "+size.width+"px");
+    }
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForTimeout(50);
     await page.frameLocator(".invoice-builder-coordinated-print-preview iframe")
       .locator("body").evaluate(body=>{
         body.setAttribute("tabindex","-1");

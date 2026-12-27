@@ -415,16 +415,33 @@ function buildInvoiceHtmlBaseStyle(pageWidth=PAGE_WIDTH,pageHeight=PAGE_HEIGHT){
 }
 const CSP="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'\">";
 
+function countCssImports(css=""){
+  const source=String(css||"")
+    .replace(/\/\*[\s\S]*?\*\//gu," ")
+    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu," ");
+  return (source.match(/@import\b/giu)||[]).length;
+}
+
 function sanitizeCss(css){
-  return String(css||"")
-    .replace(/@import\b[^;]*;?/gi,"")
-    .replace(/@font-face\s*\{[^}]*\}/gi,"")
-    .replace(/url\s*\([^)]*\)/gi,"none")
-    .replace(/expression\s*\([^)]*\)/gi,"")
-    .replace(/behavior\s*:[^;]+;?/gi,"")
-    .replace(/-moz-binding\s*:[^;]+;?/gi,"")
-    .replace(/javascript\s*:/gi,"")
-    .slice(0,80000);
+  const preservedStrings=[];
+  let output=String(css||"").replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu,value=>{
+    const marker="__INVOICE_CSS_LITERAL_"+preservedStrings.length+"__";
+    preservedStrings.push({marker,value});
+    return marker;
+  });
+  output=output
+    .replace(/\/\*[\s\S]*?\*\//gu,"")
+    .replace(/@import\b[^;]*;?/giu,"")
+    .replace(/@font-face\s*\{[^}]*\}/giu,"")
+    .replace(/url\s*\([^)]*\)/giu,"none")
+    .replace(/expression\s*\([^)]*\)/giu,"")
+    .replace(/behavior\s*:[^;]+;?/giu,"")
+    .replace(/-moz-binding\s*:[^;]+;?/giu,"")
+    .replace(/javascript\s*:/giu,"");
+  preservedStrings.forEach(({marker,value})=>{
+    output=output.split(marker).join(value);
+  });
+  return output.slice(0,80000);
 }
 
 function safeStyleAttribute(value){
@@ -479,9 +496,13 @@ function sanitizeInvoiceHtmlSource(source){
       }
     });
   });
-  const styles=[...parsed.querySelectorAll("style")].map(style=>sanitizeCss(style.textContent)).filter(Boolean).join("\n");
+  const styleElements=[...parsed.querySelectorAll("style")];
+  const externalCssImportCount=styleElements.reduce(
+    (total,style)=>total+countCssImports(style.textContent),0
+  );
+  const styles=styleElements.map(style=>sanitizeCss(style.textContent)).filter(Boolean).join("\n");
   parsed.querySelectorAll("style").forEach(style=>style.remove());
-  return {body:parsed.body.innerHTML,styles,removedScripts,externalStylesheetCount};
+  return {body:parsed.body.innerHTML,styles,removedScripts,externalStylesheetCount,externalCssImportCount};
 }
 
 function colorToHex(value,fallback="#172335"){
@@ -810,6 +831,7 @@ async function convertInvoiceHtml(file){
     if(omittedImages)warnings.push(omittedImages+" external or oversized image(s) were skipped. Use embedded images or import a PDF/image reference to preserve them.");
     if(pageGeometry.warning)warnings.push(pageGeometry.warning);
     if(safeDocument.externalStylesheetCount)warnings.push("External CSS files were skipped for safety. Embed the design styles inside a style section before importing.");
+    if(safeDocument.externalCssImportCount)warnings.push("External CSS imports were skipped for safety. Some source styling may be missing; embed required styles directly in the HTML file before importing.");
     if(safeDocument.removedScripts)warnings.push("Scripts were removed; only the static HTML design was converted.");
     return {
       blocks,

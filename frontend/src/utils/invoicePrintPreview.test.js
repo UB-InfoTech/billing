@@ -46,6 +46,22 @@ test("mobile invoice and diagnostics views use the full available content area i
   assert.ok(styles.includes(".invoice-builder-print-preview-content.is-mobile-check>iframe{display:none}"));
 });
 
+test("phone print preview uses an edge-to-edge dynamic viewport and preserves safe areas",()=>{
+  const phoneRuleStart=styles.indexOf("@media(max-width:760px){\n  .invoice-builder-print-preview{");
+  const phoneRuleEnd=styles.indexOf("\n}",phoneRuleStart);
+  const phoneRule=styles.slice(phoneRuleStart,phoneRuleEnd+2);
+  assert.ok(phoneRuleStart>=0);
+  assert.ok(phoneRule.includes("padding:0"));
+  assert.ok(phoneRule.includes("align-items:stretch"));
+  assert.ok(phoneRule.includes("height:100dvh"));
+  assert.ok(phoneRule.includes(".invoice-builder-print-preview-dialog"));
+  assert.ok(phoneRule.includes("width:100%"));
+  assert.ok(phoneRule.includes("max-height:100dvh"));
+  assert.ok(phoneRule.includes("min-height:0"));
+  assert.ok(phoneRule.includes("env(safe-area-inset-top"));
+  assert.ok(phoneRule.includes("env(safe-area-inset-bottom"));
+});
+
 test("mobile print preview actions fit into a full-width two-column button row",()=>{
   assert.ok(styles.includes(".invoice-builder-print-preview-footer>div{"));
   assert.ok(styles.includes("grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px;"));

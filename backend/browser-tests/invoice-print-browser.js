@@ -2628,6 +2628,218 @@ test("Print-media audit uses only visible invoice rows and visible repeating hea
 });
 
 
+test("browser-measured page balancing improves the whole invoice without changing rows or closing details",{
+  timeout:180000
+},async()=>{
+  const port=4185;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const vite=spawn(process.execPath,[
+    path.join(frontendDirectory,"node_modules","vite","bin","vite.js"),
+    "--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  let browser=null;
+  try{
+    await waitForHttp(baseUrl,vite);
+    browser=await launchPrintBrowser();
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+
+    const template=makeTemplate("A4","portrait");
+    const itemTable=template.blocks.find(block=>block.id==="items");
+    itemTable.h=32;
+    itemTable.autoFitText=false;
+    const items=Array.from({length:22},(_,index)=>({
+      orderName:"Product "+String(index+1).padStart(2,"0"),
+      designNumber:"RB-"+String(index+1).padStart(3,"0"),
+      hsnCode:"5208",
+      quantity:1,
+      qtyUnit:"PCS",
+      unitPrice:100+(index*5),
+      shortPcs:0
+    }));
+    const {html,pages}=await renderInvoice(template,items);
+    assert.ok(pages.length>=3,
+      "the uneven short-row fixture must exercise at least three item pages");
+    await page.setContent(html,{waitUntil:"load"});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
+      .every(image=>image.complete&&image.naturalWidth>0));
+    await page.emulateMedia({media:"print"});
+
+    const result=await page.evaluate(async()=>{
+      const [
+        {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics},
+        {buildMeasuredPageRebalancePlan,hasMeasuredInvoicePageBalanceImproved},
+        {analyzeInvoicePagination}
+      ]=await Promise.all([
+        import("/src/utils/invoiceRenderedPrintCheck.js"),
+        import("/src/utils/invoicePaginationHints.js"),
+        import("/src/utils/invoicePaginationHints.js")
+      ]);
+      const beforeMeasurements=measureRenderedInvoiceDocument(document);
+      const beforeAudit=analyzeRenderedInvoiceMetrics(beforeMeasurements,{
+        pageSize:"A4",orientation:"portrait"
+      });
+      const plan=buildMeasuredPageRebalancePlan(beforeMeasurements.pages);
+      const beforeRows=beforeMeasurements.pages.flatMap(page=>page.blocks
+        .filter(block=>block.type==="items_table")
+        .flatMap(block=>block.rows.filter(row=>row.visible).map(row=>row.itemNumber)));
+      const sheets=Array.from(document.querySelectorAll(".design-sheet"));
+      const pageByNumber=new Map(sheets.map((sheet,index)=>[
+        Number(sheet.getAttribute("data-page-number"))||index+1,sheet
+      ]));
+      const getBody=sheet=>sheet?.querySelector(
+        '.design-block[data-block-type="items_table"] .design-items tbody'
+      );
+      const specialPageState=pages=>pages.map(page=>({
+        pageNumber:page.pageNumber,
+        closingOnly:page.closingOnly,
+        expandedTableForItem:page.expandedTableForItem,
+        itemCount:page.itemCount,
+        firstItemNumber:page.firstItemNumber??null,
+        lastItemNumber:page.lastItemNumber??null
+      })).filter(page=>page.closingOnly||page.expandedTableForItem);
+      const specialBefore=specialPageState(beforeAudit.pageLayouts);
+      const moveResults=[];
+      for(const move of plan.moves){
+        const sourceSheet=pageByNumber.get(Number(move.fromPageNumber));
+        const targetSheet=pageByNumber.get(Number(move.toPageNumber));
+        const sourceBody=getBody(sourceSheet);
+        const targetBody=getBody(targetSheet);
+        const row=Array.from(sourceBody?.querySelectorAll("tr[data-item-number]")||[])
+          .find(candidate=>Number(candidate.getAttribute("data-item-number"))===Number(move.itemNumber));
+        if(!sourceBody||!targetBody||!row||!targetBody.firstElementChild){
+          return {plan,beforeAudit,reason:"a measured boundary row no longer matched its preview DOM"};
+        }
+        if(move.targetPosition==="end")targetBody.appendChild(row);
+        else targetBody.insertBefore(row,targetBody.firstElementChild);
+        moveResults.push({
+          itemNumber:Number(move.itemNumber),
+          fromPageNumber:Number(move.fromPageNumber),
+          toPageNumber:Number(move.toPageNumber)
+        });
+      }
+      const updateSheetMetadata=sheet=>{
+        const body=getBody(sheet);
+        if(!body)return;
+        const rows=Array.from(body.querySelectorAll("tr[data-item-number]"));
+        const itemNumbers=rows.map(row=>Number(row.getAttribute("data-item-number")))
+          .filter(Number.isFinite);
+        const estimatedHeight=rows.reduce((sum,row)=>{
+          const height=Number(row.getAttribute("data-estimated-height-mm"));
+          return sum+(Number.isFinite(height)?Math.max(0,height):0);
+        },0);
+        sheet.setAttribute("data-page-item-count",String(rows.length));
+        sheet.setAttribute("data-page-first-item",String(itemNumbers[0]||0));
+        sheet.setAttribute("data-page-last-item",String(itemNumbers[itemNumbers.length-1]||0));
+        sheet.setAttribute("data-page-row-height-estimate-mm",estimatedHeight.toFixed(2));
+      };
+      if(moveResults.length){
+        const changedPageNumbers=new Set(moveResults.flatMap(move=>[
+          move.fromPageNumber,move.toPageNumber
+        ]));
+        for(const pageNumber of changedPageNumbers){
+          updateSheetMetadata(pageByNumber.get(pageNumber));
+        }
+      }
+      await new Promise(resolve=>requestAnimationFrame(
+        ()=>requestAnimationFrame(resolve)
+      ));
+      const afterMeasurements=measureRenderedInvoiceDocument(document);
+      const afterAudit=analyzeRenderedInvoiceMetrics(afterMeasurements,{
+        pageSize:"A4",orientation:"portrait"
+      });
+      const afterWarnings=[
+        ...afterAudit.warnings,
+        ...analyzeInvoicePagination(afterMeasurements.pages)
+      ];
+      const afterRows=afterMeasurements.pages.flatMap(page=>page.blocks
+        .filter(block=>block.type==="items_table")
+        .flatMap(block=>block.rows.filter(row=>row.visible).map(row=>row.itemNumber)));
+      const itemOrderPreserved=JSON.stringify(afterRows)===
+        JSON.stringify(Array.from({length:22},(_,index)=>index+1));
+      const balanceImproved=hasMeasuredInvoicePageBalanceImproved(
+        beforeAudit.pageLayouts,afterAudit.pageLayouts
+      );
+      const closingBefore=specialBefore;
+      const closingAfter=specialPageState(afterAudit.pageLayouts);
+      const totalsPages=Array.from(document.querySelectorAll(".design-sheet"))
+        .map((sheet,index)=>({
+          pageNumber:Number(sheet.getAttribute("data-page-number"))||index+1,
+          hasTotals:Boolean(sheet.querySelector(".design-totals .grand"))
+        })).filter(page=>page.hasTotals);
+      return {
+        plannedPageCount:pages.length,
+        beforePageCount:beforeMeasurements.pages.length,
+        afterPageCount:afterMeasurements.pages.length,
+        beforeRows,afterRows,
+        plan,moveResults,
+        beforeAuditHasErrors:beforeAudit.hasErrors,
+        afterHasErrors:afterWarnings.some(issue=>issue.severity==="error"),
+        itemOrderPreserved,
+        balanceImproved,
+        closingBefore,closingAfter,
+        totalsPages,
+        beforePageLayouts:beforeAudit.pageLayouts,
+        afterPageLayouts:afterAudit.pageLayouts
+      };
+    });
+
+    assert.equal(result.beforeAuditHasErrors,false,
+      "the real preview must be valid before considering page balancing: "+JSON.stringify(result.beforeAuditHasErrors));
+    assert.ok(result.plan.moves.length>0,
+      "the measured uneven-page fixture must offer at least one complete boundary-row move: "+JSON.stringify(result.plan));
+    assert.equal(result.moveResults.length,result.plan.moves.length,
+      "every planned row must be found and moved exactly once");
+    assert.equal(result.afterPageCount,result.beforePageCount,
+      "page balancing must preserve the measured physical page count");
+    assert.equal(result.plannedPageCount,result.afterPageCount,
+      "the browser page count must remain consistent with the page model");
+    assert.equal(result.itemOrderPreserved,true,
+      "the browser DOM must retain every invoice item once and in its original sequence");
+    assert.deepEqual(result.afterRows,Array.from({length:22},(_,index)=>index+1));
+    assert.equal(result.afterHasErrors,false,
+      "the rebalanced print preview must not introduce measured page, row, text or image errors");
+    assert.equal(result.balanceImproved,true,
+      "the real browser measurements must confirm a meaningful whole-invoice balance improvement");
+    assert.deepEqual(result.closingAfter,result.closingBefore,
+      "closing-only and expanded tall-item page placement must remain unchanged");
+    assert.deepEqual(result.totalsPages,
+      [{pageNumber:result.afterPageCount,hasTotals:true}],
+      "invoice totals must remain on the same final physical page");
+
+    const pdf=await page.pdf({
+      preferCSSPageSize:true,
+      printBackground:true,
+      displayHeaderFooter:false
+    });
+    assert.equal(countPdfPages(pdf),result.plannedPageCount,
+      "the rebalanced browser PDF must retain the planned physical page count");
+    const boxes=readAllMediaBoxes(pdf);
+    assert.ok(boxes.length===1||boxes.length===result.plannedPageCount,
+      "the rebalanced PDF must retain consistent physical page boxes");
+    assert.ok(boxes.every(box=>
+      Math.abs(box.widthPt-(210/25.4*72))<2&&
+      Math.abs(box.heightPt-(297/25.4*72))<2
+    ),"the rebalanced PDF must remain A4 portrait");
+    await page.close();
+  }finally{
+    if(browser)await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+  }
+});
+
 test("Chromium applies the safe item-row keep-together fix in the real print preview without changing PDF pagination",{
   timeout:180000
 },async()=>{

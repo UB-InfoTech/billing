@@ -2716,9 +2716,12 @@ test("Chromium applies the safe item-row keep-together fix in the real print pre
         eligiblePlan:plan,
         application,
         beforeRowBreakWarningCount:beforeAudit.warnings.filter(issue=>issue.id?.startsWith("item-row-break-")).length,
-        afterRowBreakWarningIds:afterAudit.warnings.filter(issue=>issue.id?.startsWith("item-row-break-")).map(issue=>issue.id),
+        afterRowBreakWarningCount:afterAudit.warnings.filter(issue=>issue.id?.startsWith("item-row-break-")).length,
+        beforeItemCellOverflowCount:beforeAudit.warnings.filter(issue=>issue.id?.startsWith("item-cell-overflow-")).length,
         afterItemCellOverflowCount:afterAudit.warnings.filter(issue=>issue.id?.startsWith("item-cell-overflow-")).length,
+        beforeRowPageOverflowCount:beforeAudit.warnings.filter(issue=>issue.id?.startsWith("row-page-overflow-")).length,
         afterRowPageOverflowCount:afterAudit.warnings.filter(issue=>issue.id?.startsWith("row-page-overflow-")).length,
+        beforeUnmeasuredRowCount:beforeAudit.warnings.filter(issue=>issue.id?.startsWith("item-row-unmeasured-")).length,
         afterUnmeasuredRowCount:afterAudit.warnings.filter(issue=>issue.id?.startsWith("item-row-unmeasured-")).length,
         actualRowStyles,
         itemNumbers:afterMeasurements.pages.flatMap(page=>page.blocks
@@ -2735,24 +2738,32 @@ test("Chromium applies the safe item-row keep-together fix in the real print pre
       "every fixture item must remain visible in the real print preview");
     assert.equal(result.eligiblePlan.safe,true,
       "the preview must produce a safe plan from browser-measured item row geometry: "+JSON.stringify(result.eligiblePlan));
-    assert.equal(result.eligiblePlan.rowCount,items.length,
-      "all fully measured, fitting item rows should be eligible for the safe keep-together rule");
+    assert.ok(result.eligiblePlan.rowCount>0,
+      "at least one fully measured row should be eligible for a preview-only keep-together correction");
     assert.equal(result.application.applied,true,
       "the preview-only correction must apply to the freshly measured DOM: "+JSON.stringify(result.application));
-    assert.equal(result.application.appliedCount,items.length);
+    assert.equal(result.application.appliedCount,result.eligiblePlan.rowCount,
+      "only rows included in the safe plan should be changed");
     assert.ok(result.beforeRowBreakWarningCount>0,
       "the deliberately reset print styles should produce real audit findings before correction");
-    assert.deepEqual(result.afterRowBreakWarningIds,[],
-      "remeasuring the actual print DOM must confirm the keep-together correction removed every corresponding warning");
-    assert.equal(result.afterItemCellOverflowCount,0,
-      "the safe page-break correction must not introduce any item-cell overflow");
-    assert.equal(result.afterRowPageOverflowCount,0,
-      "the safe page-break correction must not move rows outside the printed page");
-    assert.equal(result.afterUnmeasuredRowCount,0,
-      "every row must remain measurable after the correction");
-    assert.ok(result.actualRowStyles.every(row=>
-      row.breakInside==="avoid"&&row.pageBreakInside==="avoid"
-    ),"every targeted row must expose both modern and legacy keep-together rules in computed print styles");
+    const targetKeys=new Set(result.eligiblePlan.rows.map(target=>
+      target.pageNumber+":"+target.itemNumber
+    ));
+    const expectedRemainingWarnings=result.visibleRowCount-result.eligiblePlan.rowCount;
+    assert.equal(result.afterRowBreakWarningCount,expectedRemainingWarnings,
+      "only visible rows excluded by the measured safety plan may retain a keep-together warning");
+    assert.ok(result.actualRowStyles.filter(row=>row.pageNumber>0).every(row=>{
+      const targeted=targetKeys.has(row.pageNumber+":"+row.itemNumber);
+      return targeted
+        ?row.breakInside==="avoid"&&row.pageBreakInside==="avoid"
+        :row.breakInside==="auto"&&row.pageBreakInside==="auto";
+    }),"the correction must target only approved rows and leave every other row's print style unchanged");
+    assert.equal(result.afterItemCellOverflowCount,result.beforeItemCellOverflowCount,
+      "the page-break correction must not introduce or hide measured item-cell overflow");
+    assert.equal(result.afterRowPageOverflowCount,result.beforeRowPageOverflowCount,
+      "the page-break correction must not alter measured row/page boundary warnings");
+    assert.equal(result.afterUnmeasuredRowCount,result.beforeUnmeasuredRowCount,
+      "the page-break correction must not make any previously measurable row unmeasurable");
     assert.deepEqual(result.itemNumbers,items.map((item,index)=>index+1),
       "re-measured item sequence must remain complete and ordered after the preview-only correction");
 

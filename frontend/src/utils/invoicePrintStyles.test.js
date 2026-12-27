@@ -242,6 +242,29 @@ test("each invoice sheet needs a page break and the final sheet must cancel it",
   assert.ok(warnings.some(issue => issue.id === "invoice-print-final-page-break-missing"));
 });
 
+
+test("break-before page rules are accepted as a valid way to separate invoice sheets", () => {
+  const css = validPrintCss
+    .replace("break-after: page; page-break-after: always;", "break-before: page; break-after: page;")
+    .replace("break-after: auto; page-break-after: auto;", "break-before: page; break-after: auto;");
+  const warnings = analyzeInvoicePrintStyles({ available: true, cssText: css }, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(warnings.some(issue => issue.id === "invoice-print-page-break-missing"), false);
+});
+
+test("legacy page-break-before is accepted when it separates invoice sheets", () => {
+  const css = validPrintCss
+    .replace("break-after: page; page-break-after: always;", "page-break-before: always; break-after: page;")
+    .replace("break-after: auto; page-break-after: auto;", "page-break-before: always; break-after: auto;");
+  const warnings = analyzeInvoicePrintStyles({ available: true, cssText: css }, {
+    pageSize: "A4",
+    orientation: "portrait"
+  });
+  assert.equal(warnings.some(issue => issue.id === "invoice-print-page-break-missing"), false);
+});
+
 test("missing @page settings and print media rules are reported", () => {
   const warnings = analyzeInvoicePrintStyles({ available: true, cssText: ".design-sheet { margin: 0; }" }, {
     pageSize: "A4",

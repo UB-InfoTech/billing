@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  attachInvoiceDialogFrameEscapeHandler,
   focusInvoiceDialog,
   getInvoiceDialogFocusableElements,
   handleInvoiceDialogKeyDown,
@@ -103,6 +104,41 @@ test("Escape closes the dialog and stops the key from reaching the underlying ed
   assert.equal(closed,1);
   assert.equal(event.defaultPrevented,true);
   assert.equal(event.propagationStopped,true);
+});
+
+test("Escape inside a same-origin preview iframe closes its owning dialog and can be disposed",()=>{
+  const first=makeControl();
+  const dialog=makeDialog([first]);
+  const listeners=new Map();
+  const frameDocument={
+    addEventListener(type,handler){listeners.set(type,handler);},
+    removeEventListener(type,handler){
+      if(listeners.get(type)===handler)listeners.delete(type);
+    }
+  };
+  const frame={contentDocument:frameDocument};
+  let closed=0;
+  const dispose=attachInvoiceDialogFrameEscapeHandler(frame,dialog,()=>{closed+=1;});
+  assert.equal(listeners.has("keydown"),true);
+  const handler=listeners.get("keydown");
+  const unrelated=keyboardEvent("Tab");
+  assert.equal(handler(unrelated),false);
+  assert.equal(unrelated.defaultPrevented,false);
+  const escape=keyboardEvent("Escape");
+  assert.equal(handler(escape),true);
+  assert.equal(closed,1);
+  assert.equal(escape.defaultPrevented,true);
+  assert.equal(escape.propagationStopped,true);
+  assert.equal(dispose(),true);
+  assert.equal(listeners.has("keydown"),false);
+  assert.equal(dispose(),false);
+});
+
+test("iframe Escape binding safely handles an unavailable or cross-origin document",()=>{
+  const dialog=makeDialog([]);
+  const dispose=attachInvoiceDialogFrameEscapeHandler({},dialog,()=>{});
+  assert.equal(dispose(),false);
+  assert.equal(attachInvoiceDialogFrameEscapeHandler({contentDocument:null},dialog,()=>{})(),false);
 });
 
 test("closing a dialog restores focus to its visible opener or a visible fallback",()=>{

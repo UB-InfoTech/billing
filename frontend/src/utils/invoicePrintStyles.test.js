@@ -8,7 +8,8 @@ import {
   applySafeInvoicePageMarginFix,
   buildSafeInvoiceItemRowKeepTogetherFixPlan,
   applySafeInvoiceItemRowKeepTogetherFix,
-  isInvoiceItemRowKeepTogetherIssue
+  isInvoiceItemRowKeepTogetherIssue,
+  findFirstVerifiedInvoiceItemRowIssue
 } from "./invoicePrintStyles.js";
 import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument} from "./invoiceRenderedPrintCheck.js";
 
@@ -758,6 +759,32 @@ test("keep-together action recognizes both missing and split item-row findings",
   assert.equal(isInvoiceItemRowKeepTogetherIssue({
     id:"rendered-text-overflow-2-notes"
   }),false);
+});
+
+test("first verified keep-together repair finding respects the visible page filter",()=>{
+  const plan={rows:[
+    {pageNumber:1,blockId:"items",itemNumber:2},
+    {pageNumber:2,blockId:"items",itemNumber:3}
+  ]};
+  const pageOne={
+    id:"item-row-break-1-items-2",pageNumber:1,blockId:"items",itemNumber:2
+  };
+  const pageTwo={
+    id:"item-row-split-2-items-3",pageNumber:2,blockId:"items",itemNumber:3
+  };
+  const unrelatedPageTwo={
+    id:"item-row-split-2-items-4",pageNumber:2,blockId:"items",itemNumber:4
+  };
+  assert.equal(
+    findFirstVerifiedInvoiceItemRowIssue([pageTwo,unrelatedPageTwo],plan),
+    pageTwo,
+    "a selected page should expose its first verified repair even when another page has an earlier finding"
+  );
+  assert.equal(
+    findFirstVerifiedInvoiceItemRowIssue([unrelatedPageTwo],plan),
+    undefined,
+    "an unverified visible row must not expose the automatic repair"
+  );
 });
 
 test("safe item-row keep-together plan includes only fully measured, non-overflowing rows that fit a page", () => {

@@ -58,6 +58,10 @@ const page = (pageNumber, capacityMm, itemRows) => {
       id:"items-"+pageNumber,
       type:"items_table",
       bounds:{left:0,top:0,right:700,bottom:2200},
+      tableBounds:{left:0,top:0,right:700,bottom:2200},
+      headerPresent:true,
+      headerVisible:true,
+      headerHeightPx:50,
       rows
     }]
   };
@@ -287,6 +291,32 @@ test("measured page rebalance refuses visually overlapping or out-of-order rows"
     page(2,100,[row(3,20),row(4,30)])
   ]);
   assert.deepEqual(outOfOrder.moves,[]);
+});
+
+test("measured page rebalance requires the actual table rectangle and keeps rows below the header",()=>{
+  const missingTableBounds=[
+    page(1,100,[row(1,30),row(2,25)]),
+    page(2,100,[row(3,20),row(4,30)])
+  ];
+  delete missingTableBounds[0].blocks[0].tableBounds;
+  assert.deepEqual(buildMeasuredPageRebalancePlan(missingTableBounds).moves,[]);
+
+  const inHeader=(itemNumber,top)=>{
+    const measured=row(itemNumber,2);
+    measured.top=top;
+    measured.bottom=top+measured.height;
+    measured.renderedFragments=[{
+      left:measured.left,top:measured.top,right:measured.right,bottom:measured.bottom,
+      width:measured.right-measured.left,height:measured.bottom-measured.top
+    }];
+    return measured;
+  };
+  const rowsInHeader=[
+    page(1,100,[inHeader(1,0),inHeader(2,10)]),
+    page(2,100,[row(3,20),row(4,30)])
+  ];
+  assert.deepEqual(buildMeasuredPageRebalancePlan(rowsInHeader).moves,[],
+    "rows rendered within the header's measured vertical range must not be moved automatically");
 });
 
 test("measured page rebalance refuses rows outside any item-table edge",()=>{

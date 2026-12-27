@@ -722,6 +722,127 @@ window.__invoiceBuilderMobileFixture={root};
           "the mobile-only tabs should give way to the desktop layout on tablets wider than 760px");
       }
     }
+    // Exercise the real full-screen Actual print preview on narrow screens.
+    // The API response is a real rendered invoice document, not a static UI mock.
+    const mobilePrintTemplate=makeTemplate("A4","portrait");
+    const mobilePrintInvoice=await renderInvoice(mobilePrintTemplate,makeItems(6));
+    await page.route("**/api/order/sample-invoice-preview",route=>route.fulfill({
+      status:200,
+      contentType:"text/html; charset=utf-8",
+      body:mobilePrintInvoice.html
+    }));
+    await page.setViewportSize({width:390,height:844});
+    await page.getByRole("button",{name:"Print check",exact:true}).click();
+    const actualPreview=page.getByRole("dialog",{name:"Sample invoice print preview"});
+    await actualPreview.waitFor({state:"visible"});
+    const previewNav=actualPreview.locator(".invoice-builder-print-preview-mobile-nav");
+    await previewNav.waitFor({state:"visible"});
+    await actualPreview.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:20000});
+
+    const previewSizes=[
+      {width:320,height:740},
+      {width:360,height:800},
+      {width:390,height:844},
+      {width:430,height:932}
+    ];
+    for(const size of previewSizes){
+      await page.setViewportSize(size);
+      await page.waitForTimeout(80);
+      const invoiceView=await actualPreview.evaluate(dialog=>{
+        const measure=element=>{
+          if(!element)return null;
+          const box=element.getBoundingClientRect();
+          return {left:box.left,right:box.right,width:box.width,top:box.top,bottom:box.bottom,height:box.height};
+        };
+        const visible=element=>{
+          if(!element)return false;
+          const style=getComputedStyle(element);
+          const box=element.getBoundingClientRect();
+          return style.display!=="none"&&style.visibility!=="hidden"&&box.width>0&&box.height>0;
+        };
+        const nav=dialog.querySelector(".invoice-builder-print-preview-mobile-nav");
+        const content=dialog.querySelector(".invoice-builder-print-preview-content");
+        const iframe=dialog.querySelector("iframe");
+        const footer=dialog.querySelector(".invoice-builder-print-preview-footer");
+        const footerButtons=Array.from(footer?.querySelectorAll("button")||[]);
+        const inViewport=[dialog,nav,content,footer,...footerButtons]
+          .filter(visible).map(element=>({className:String(element.className||element.tagName),...measure(element)}))
+          .filter(box=>box.left<-.75||box.right>innerWidth+.75);
+        return {
+          viewport:{width:innerWidth,height:innerHeight},
+          documentWidth:document.documentElement.scrollWidth,
+          bodyWidth:document.body.scrollWidth,
+          dialog:measure(dialog),nav:measure(nav),content:measure(content),
+          iframeVisible:visible(iframe),footer:measure(footer),
+          footerButtons:footerButtons.map(button=>({text:button.innerText,...measure(button)})),
+          inViewport
+        };
+      });
+      assert.ok(invoiceView.documentWidth<=size.width+1,
+        "Actual invoice view must not create document horizontal overflow at "+size.width+"px: "+JSON.stringify(invoiceView));
+      assert.ok(invoiceView.bodyWidth<=size.width+1,
+        "Actual invoice view must not create body horizontal overflow at "+size.width+"px: "+JSON.stringify(invoiceView));
+      assert.ok(invoiceView.dialog&&Math.abs(invoiceView.dialog.width-size.width)<1.5,
+        "Actual print preview must fill the phone width at "+size.width+"px: "+JSON.stringify(invoiceView.dialog));
+      assert.equal(invoiceView.iframeVisible,true,
+        "Invoice view must show the real rendered invoice at "+size.width+"px");
+      assert.deepEqual(invoiceView.inViewport,[],
+        "Invoice view navigation and footer controls must stay inside the viewport at "+size.width+"px");
+      assert.ok(invoiceView.footerButtons.length===2&&
+        invoiceView.footerButtons.every(button=>button.width>0&&button.height>=40),
+        "Back and Print controls must remain tappable at "+size.width+"px");
+
+      await previewNav.getByRole("button",{name:/Print check/}).click();
+      await page.waitForTimeout(50);
+      const checkView=await actualPreview.evaluate(dialog=>{
+        const measure=element=>{
+          if(!element)return null;
+          const box=element.getBoundingClientRect();
+          return {left:box.left,right:box.right,width:box.width,top:box.top,bottom:box.bottom,height:box.height};
+        };
+        const visible=element=>{
+          if(!element)return false;
+          const style=getComputedStyle(element);
+          const box=element.getBoundingClientRect();
+          return style.display!=="none"&&style.visibility!=="hidden"&&box.width>0&&box.height>0;
+        };
+        const nav=dialog.querySelector(".invoice-builder-print-preview-mobile-nav");
+        const content=dialog.querySelector(".invoice-builder-print-preview-content");
+        const audit=dialog.querySelector(".invoice-builder-rendered-audit");
+        const footer=dialog.querySelector(".invoice-builder-print-preview-footer");
+        const footerButtons=Array.from(footer?.querySelectorAll("button")||[]);
+        const inViewport=[dialog,nav,content,audit,footer,...footerButtons]
+          .filter(visible).map(element=>({className:String(element.className||element.tagName),...measure(element)}))
+          .filter(box=>box.left<-.75||box.right>innerWidth+.75);
+        return {
+          viewport:{width:innerWidth,height:innerHeight},
+          documentWidth:document.documentElement.scrollWidth,
+          bodyWidth:document.body.scrollWidth,
+          dialog:measure(dialog),nav:measure(nav),content:measure(content),
+          auditVisible:visible(audit),
+          audit:{width:audit?.scrollWidth,clientWidth:audit?.clientWidth,height:audit?.scrollHeight,clientHeight:audit?.clientHeight},
+          footer:measure(footer),
+          footerButtons:footerButtons.map(button=>({text:button.innerText,disabled:button.disabled,...measure(button)})),
+          inViewport
+        };
+      });
+      assert.ok(checkView.documentWidth<=size.width+1,
+        "Print check must not create document horizontal overflow at "+size.width+"px: "+JSON.stringify(checkView));
+      assert.ok(checkView.bodyWidth<=size.width+1,
+        "Print check must not create body horizontal overflow at "+size.width+"px: "+JSON.stringify(checkView));
+      assert.ok(checkView.auditVisible,
+        "Print check diagnostics must be visible at "+size.width+"px");
+      assert.ok(checkView.audit.clientWidth>0&&checkView.audit.width<=checkView.audit.clientWidth+1,
+        "Print check content must not clip horizontally at "+size.width+"px: "+JSON.stringify(checkView.audit));
+      assert.deepEqual(checkView.inViewport,[],
+        "Print check diagnostics and footer actions must remain inside the viewport at "+size.width+"px");
+      assert.ok(checkView.footerButtons.length===2&&
+        checkView.footerButtons.every(button=>button.width>0&&button.height>=40),
+        "Back and Print controls must remain tappable from Print check at "+size.width+"px");
+      await previewNav.getByRole("button",{name:"Invoice",exact:true}).click();
+    }
+    await actualPreview.getByRole("button",{name:"Close print preview"}).click();
+    await actualPreview.waitFor({state:"hidden"});
     await page.close();
   }finally{
     await browser.close();

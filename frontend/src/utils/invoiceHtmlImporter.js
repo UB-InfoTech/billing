@@ -27,25 +27,25 @@ function getHtmlImportPageOverflow({clientWidth=0,clientHeight=0,scrollWidth=0,s
 
 function extractHtmlInlineStyleValues(markup=""){
   const source=String(markup||"")
-    .replace(/<!--[\\s\\S]*?-->/gu," ")
-    .replace(/<(script|style|textarea|title|noscript)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/giu," ");
-  const tags=source.match(/<[a-z][\\w:-]*(?:\\s+(?:[^"'<>]|"[^"]*"|'[^']*')*)?\\s*\\/?>/giu)||[];
+    .replace(/<!--[\s\S]*?-->/gu," ")
+    .replace(/<(script|style|textarea|title|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/giu," ");
+  const tags=source.match(/<[a-z][\w:-]*(?:\s+(?:[^"'<>]|"[^"]*"|'[^']*')*)?\s*\/?>/giu)||[];
   const styleValues=[];
   for(const tag of tags){
     let index=1;
     while(index<tag.length){
-      while(index<tag.length&&/\\s/u.test(tag[index]))index+=1;
+      while(index<tag.length&&/\s/u.test(tag[index]))index+=1;
       if(index>=tag.length||tag[index]===">"||
         (tag[index]==="/"&&tag[index+1]===">"))break;
       const attributeStart=index;
-      while(index<tag.length&&!/[\\s=/>]/u.test(tag[index]))index+=1;
+      while(index<tag.length&&!/[\s=/>]/u.test(tag[index]))index+=1;
       if(index===attributeStart){index+=1;continue;}
       const name=tag.slice(attributeStart,index).toLowerCase();
-      while(index<tag.length&&/\\s/u.test(tag[index]))index+=1;
+      while(index<tag.length&&/\s/u.test(tag[index]))index+=1;
       let value="";
       if(tag[index]==="="){
         index+=1;
-        while(index<tag.length&&/\\s/u.test(tag[index]))index+=1;
+        while(index<tag.length&&/\s/u.test(tag[index]))index+=1;
         const quote=tag[index]==='"'||tag[index]==="'"?tag[index]:"";
         if(quote){
           index+=1;
@@ -55,8 +55,8 @@ function extractHtmlInlineStyleValues(markup=""){
           if(index<tag.length)index+=1;
         }else{
           const valueStart=index;
-          while(index<tag.length&&!/[\\s>]/u.test(tag[index]))index+=1;
-          value=tag.slice(valueStart,index).replace(/\\/$/u,"");
+          while(index<tag.length&&!/[\s>]/u.test(tag[index]))index+=1;
+          value=tag.slice(valueStart,index).replace(/\/$/u,"");
         }
       }
       if(name==="style"&&value)styleValues.push(value);

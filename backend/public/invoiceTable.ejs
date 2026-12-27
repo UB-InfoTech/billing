@@ -237,7 +237,7 @@
           <% } %>
         <% }else if(block.type==="divider"){ %><div style="width:100%;border-top:1px solid currentColor;margin-top:3px"></div>
         <% }else if(block.type==="logo"){ %>
-          <% if(profileLogoUrl){ %><img data-invoice-print-required="true" src="<%= profileLogoUrl %>" alt="Business logo" style="width:100%;height:100%;object-fit:contain"><% } %>
+          <% if(profileLogoUrl){ %><img src="<%= profileLogoUrl %>" alt="Business logo" style="width:100%;height:100%;object-fit:contain"><% } %>
         <% }else if(block.type==="field"){ %>
           <% const displayValue=designValues[block.fieldKey]??""; %>
           <% const hasDisplayValue=displayValue!==undefined&&displayValue!==null&&String(displayValue).trim()!==""; %>
@@ -318,7 +318,7 @@
 <div class="invoice">
 
   <div class="header">
-    <% if(profileLogoUrl) { %><img class="organization-logo" data-invoice-print-required="true" src="<%= profileLogoUrl %>" alt="Organization logo"><% } %>
+    <% if(profileLogoUrl) { %><img class="organization-logo" src="<%= profileLogoUrl %>" alt="Organization logo"><% } %>
     <% if(invoiceConfig.header.showHeaderTitle){ %><div class="header-title"><%- renderInvoiceScriptText(profileHeaderTitle) %></div><% } %>
     <% if(invoiceConfig.header.showCompanyName){ %><div class="company-name"><%- renderInvoiceScriptText(profileCompanyName) %></div><% } %>
     <% if(invoiceConfig.header.showGST){ %><div class="gst">GSTIN: <%= profileGstNumber %></div><% } %>

@@ -561,6 +561,11 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
     browser=await launchPrintBrowser();
     const page=await browser.newPage({viewport:{width:1200,height:900}});
     await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+    const externalResourceRequests=[];
+    await page.route("https://example.invalid/**",async route=>{
+      externalResourceRequests.push(route.request().url());
+      await route.abort();
+    });
     const result=await page.evaluate(async()=>{
       const {convertInvoiceHtml,hasHtmlImportPageBreaks,sanitizeInvoiceHtmlSource}=await import("/src/utils/invoiceHtmlImporter.js");
       const importHtml=(html,name)=>convertInvoiceHtml(new File([html],name,{
@@ -569,11 +574,15 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       let realBreak=null,realBreakError=null;
       try{
         realBreak=await importHtml(
-          '<!doctype html><html><head><style>'+
+          '<!doctype html><html><head>'+
+          '<link rel="stylesheet" href="https://example.invalid/remote-invoice.css">'+
+          '<style>'+
           '@import url("https://example.invalid/invoice.css");'+
           '/* @import url("https://example.invalid/commented.css"); */'+
           '.note::after { content:"@import is literal text here"; }'+
+          '.unsafe { background-image:url("https://example.invalid/asset.png"); }'+
           '</style></head><body>'+
+          '<img src="https://example.invalid/remote-image.png" srcset="https://example.invalid/remote-image-2x.png 2x" background="https://example.invalid/legacy-bg.png">'+
           '<section class="invoice-page"><h1>Tax Invoice</h1>'+
           '<p>Shree Sample Textiles</p></section>'+
           '<section class="invoice-page" style="break-before: page">'+
@@ -662,6 +671,11 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         realBreakStaticTextCount:realBreak?.staticTextCount||0,
         realBreakItemTableCount:realBreak?.itemTableCount||0,
         realBreakPageSize:realBreak?.pageSize||"",
+        realBreakExternalResourceWarnings:{
+          stylesheet:realBreak?.warning?.includes("External CSS files were skipped for safety")||false,
+          imports:realBreak?.warning?.includes("External CSS imports were skipped for safety")||false,
+          images:realBreak?.warning?.includes("external or oversized image(s) were skipped")||false
+        },
         noFalsePositive,
         sanitizerSafety,
         plainTextMentionsPageBreak
@@ -679,6 +693,12 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       "the HTML import summary must explain that only the first page was converted");
     assert.match(result.realBreakWarning,/External CSS imports were skipped for safety/u,
       "the HTML import summary must disclose when external CSS imports are removed");
+    assert.equal(result.realBreakExternalResourceWarnings.stylesheet,true);
+    assert.equal(result.realBreakExternalResourceWarnings.imports,true);
+    assert.equal(result.realBreakExternalResourceWarnings.images,true);
+    await page.waitForTimeout(100);
+    assert.deepEqual(externalResourceRequests,[],
+      "HTML import must strip external images/stylesheets and never request them");
     assert.equal(result.noFalsePositive,false,
       "CSS comments and quoted content strings must not trigger a false multi-page warning");
     assert.equal(result.sanitizerSafety.removedScripts,1);

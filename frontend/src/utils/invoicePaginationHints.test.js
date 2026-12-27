@@ -270,6 +270,13 @@ test("page-balance rollback reports incomplete restoration instead of claiming s
   assert.equal(insertionFailure.complete,false);
   assert.equal(insertionFailure.restoredCount,0);
   assert.match(insertionFailure.error?.message||"",/simulated restore failure/u);
+  const missingAnchor=rollbackMeasuredPageRebalanceMoves([{
+    row:{id:"missing-anchor-row"},
+    sourceBody:{insertBefore(){throw new Error("must not invent an original position");}}
+  }]);
+  assert.equal(missingAnchor.complete,false);
+  assert.equal(missingAnchor.restoredCount,0);
+  assert.match(missingAnchor.error?.message||"",/was not recorded/u);
   const removedAnchor={parentNode:null};
   const staleAnchor=rollbackMeasuredPageRebalanceMoves([{
     row:{id:"stale-anchor-row"},

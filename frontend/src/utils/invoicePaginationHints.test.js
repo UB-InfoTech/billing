@@ -93,7 +93,7 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
   const before=[
     {pageNumber:1,itemCount:3,itemCapacityMm:100,renderedItemHeightMm:60},
     {pageNumber:2,itemCount:1,itemCapacityMm:100,renderedItemHeightMm:20},
-    {pageNumber:3,itemCount:0,itemCapacityMm:null,renderedItemHeightMm:null,closingOnly:true},
+    {pageNumber:3,itemCount:0,itemCapacityMm:0,renderedItemHeightMm:0,closingOnly:true,firstItemNumber:0,lastItemNumber:0},
     {pageNumber:4,itemCount:1,itemCapacityMm:120,renderedItemHeightMm:100,expandedTableForItem:true,firstItemNumber:7,lastItemNumber:7}
   ];
   const after=[
@@ -126,6 +126,9 @@ test("actual page balance ignores closing-only pages and rejects incomplete or m
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
     after[0],after[1],{...after[2],closingOnly:false},after[3]
   ]),false,"changing the closing-only page role must invalidate the comparison");
+  assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
+    after[0],after[1],{...after[2],firstItemNumber:1,lastItemNumber:1},after[3]
+  ]),false,"adding an item range to a no-item closing page must invalidate the comparison");
   assert.equal(hasMeasuredInvoicePageBalanceImproved(before,[
     after[0],after[1],after[2],{...after[3],firstItemNumber:8,lastItemNumber:8}
   ]),false,"changing the actual item assigned to an expanded page must invalidate the comparison");

@@ -681,9 +681,19 @@ export function measureInvoicePrintSheetGeometry(styles) {
   return {available:true,hasPrintRules:printBodies.length>0,base,lastPage};
 }
 
+function hasForcedPageBreak(value) {
+  // break-before and break-after are both valid ways to separate normal-flow
+  // invoice sheets. Recognize parity and legacy forced values as well as page.
+  return String(value || "").toLowerCase().split(/\s+/).some(token =>
+    ["page", "left", "right", "recto", "verso", "all", "always"].includes(token)
+  );
+}
+
 function hasPageBreak(declarations) {
-  return String(declarations["break-after"] || "").toLowerCase().split(/\s+/).includes("page") ||
-    String(declarations["page-break-after"] || "").toLowerCase() === "always";
+  return hasForcedPageBreak(declarations["break-after"]) ||
+    hasForcedPageBreak(declarations["break-before"]) ||
+    String(declarations["page-break-after"] || "").toLowerCase() === "always" ||
+    String(declarations["page-break-before"] || "").toLowerCase() === "always";
 }
 
 function hasAutomaticPageBreak(declarations) {
@@ -864,7 +874,7 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
       add(
         "invoice-print-page-break-missing",
         "Invoice pages may run together when printed",
-        "The print stylesheet does not force each invoice sheet to start a separate printed page. Add break-after: page (or page-break-after: always) to .design-sheet."
+        "The print stylesheet does not force each invoice sheet to start a separate printed page. Add break-before: page or break-after: page (or the legacy page-break equivalent) to .design-sheet."
       );
     }
     if (!sheetRules.some(rule => arePageMarginsZero(rule.declarations))) {

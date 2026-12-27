@@ -2795,8 +2795,7 @@ test("Chromium applies the safe item-row keep-together fix in the real print pre
       assert.ok(physicalPages.every(value=>value.length>0),
         "the correction must not create blank physical PDF pages");
       const normalizePdfText=value=>String(value||"").normalize("NFC")
-        .replace(/[\\u200b-\\u200f\\ufeff]/gu,"")
-        .replace(/\\s+/gu," ").trim();
+        .replace(/\s+/gu," ").trim();
       const combinedText=normalizePdfText(physicalPages.join("\n"));
       for(let index=0;index<items.length;index+=1){
         assert.ok(combinedText.includes(normalizePdfText(items[index].orderName)),

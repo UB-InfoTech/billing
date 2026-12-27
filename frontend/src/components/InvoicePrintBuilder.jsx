@@ -12,7 +12,7 @@ import {planInvoiceOcrBatchPlacement} from "../utils/invoiceOcrBatchPlacement.js
 import {analyzeInvoiceLayout,buildInvoiceLayoutOptimizationSuggestions,buildInvoiceRenderedLayoutOptimizationSuggestions,buildInvoiceLayoutOptimizationPlanPreview,buildInvoiceColumnOptimizationPreview,buildInvoiceBlankTableColumnOptimizationPreview,applyInvoiceLayoutOptimizationSuggestion,reduceInvoiceBlockFontSize} from "../utils/invoiceLayoutQuality.js";
 import {estimateInvoiceTextOverflow,getInvoiceMarginWarnings,getInvoicePrintGeometry,getInvoicePrintableAreaInset,isInvoiceBlockWithinPrintableArea} from "../utils/invoicePrintFit.js";
 import {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan} from "../utils/invoiceRenderedPrintCheck.js";
-import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix,buildSafeInvoiceItemRowKeepTogetherFixPlan,applySafeInvoiceItemRowKeepTogetherFix} from "../utils/invoicePrintStyles.js";
+import {buildSafeInvoicePageMarginFixPlan,applySafeInvoicePageMarginFix,buildSafeInvoiceItemRowKeepTogetherFixPlan,applySafeInvoiceItemRowKeepTogetherFix,isInvoiceItemRowKeepTogetherIssue} from "../utils/invoicePrintStyles.js";
 import {waitForInvoicePreviewAssets,isCurrentInvoicePreviewCheck,buildInvoicePreviewAssetWarnings} from "../utils/invoicePreviewReadiness.js";
 import {analyzeInvoicePagination,buildMeasuredPageRebalancePlan} from "../utils/invoicePaginationHints.js";
 import {buildInvoicePageNavigation,filterInvoicePreviewWarnings,INVOICE_PAGE_NAVIGATION_HIGHLIGHT_CSS} from "../utils/invoicePreviewNavigation.js";
@@ -4468,7 +4468,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                           },{pageSize:activeTemplate.pageSize,orientation:activeTemplate.orientation})
                           :null;
                         const canFixPageMargins=Boolean(pageMarginFixPlan?.safe);
-                        const itemRowKeepTogetherPlan=issue.id?.startsWith("item-row-break-")
+                        const itemRowKeepTogetherPlan=isInvoiceItemRowKeepTogetherIssue(issue)
                           ?buildSafeInvoiceItemRowKeepTogetherFixPlan(printPreviewAudit.measurementPages||[])
                           :null;
                         const isVerifiedItemRowTarget=Boolean(itemRowKeepTogetherPlan?.rows?.some(target=>
@@ -4477,7 +4477,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                           target.itemNumber===Number(issue.itemNumber)
                         ));
                         const firstVerifiedItemRowIssue=printPreviewAudit.warnings.find(warning=>
-                          warning.id?.startsWith("item-row-break-")&&
+                          isInvoiceItemRowKeepTogetherIssue(warning)&&
                           itemRowKeepTogetherPlan?.rows?.some(target=>
                             target.pageNumber===Number(warning.pageNumber)&&
                             target.blockId===warning.blockId&&

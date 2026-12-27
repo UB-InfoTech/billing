@@ -41,6 +41,28 @@ export function focusInvoiceDialog(dialog,preferredSelector){
   return dialog;
 }
 
+/**
+ * Relay Escape from a same-origin preview iframe to its owning dialog.
+ * Keyboard events inside an iframe do not bubble to the parent window.
+ * The returned disposer must be called when the preview closes or reloads.
+ */
+export function attachInvoiceDialogFrameEscapeHandler(frame,dialog,onClose){
+  const frameDocument=frame?.contentDocument;
+  if(!frameDocument?.addEventListener)return ()=>false;
+  const handleFrameKeyDown=event=>{
+    if(event?.key!=="Escape")return false;
+    return handleInvoiceDialogKeyDown(event,dialog,onClose);
+  };
+  frameDocument.addEventListener("keydown",handleFrameKeyDown);
+  let attached=true;
+  return ()=>{
+    if(!attached)return false;
+    attached=false;
+    frameDocument.removeEventListener?.("keydown",handleFrameKeyDown);
+    return true;
+  };
+}
+
 export function restoreInvoiceDialogFocus(target,fallback){
   const destination=isVisibleInvoiceDialogControl(target)
     ?target

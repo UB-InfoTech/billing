@@ -2738,6 +2738,21 @@ test("browser-measured page balancing improves the whole invoice without changin
         lastItemNumber:page.lastItemNumber??null
       })).filter(page=>page.closingOnly||page.expandedTableForItem);
       const specialBefore=specialPageState(beforeAudit.pageLayouts);
+      const readFinancialContent=()=>({
+        rows:Array.from(document.querySelectorAll(
+          ".design-sheet .design-items tbody tr[data-item-number]"
+        )).map(row=>({
+          itemNumber:Number(row.getAttribute("data-item-number")),
+          text:row.textContent.replace(/\\s+/gu," ").trim()
+        })),
+        totals:Array.from(document.querySelectorAll(".design-sheet"))
+          .map((sheet,index)=>({
+            pageNumber:Number(sheet.getAttribute("data-page-number"))||index+1,
+            text:sheet.querySelector(".design-totals")?.textContent
+              ?.replace(/\\s+/gu," ").trim()||""
+          })).filter(page=>page.text)
+      });
+      const financialContentBefore=readFinancialContent();
       const moveResults=[];
       for(const move of plan.moves){
         const sourceSheet=pageByNumber.get(Number(move.fromPageNumber));
@@ -2801,6 +2816,9 @@ test("browser-measured page balancing improves the whole invoice without changin
       );
       const closingBefore=specialBefore;
       const closingAfter=specialPageState(afterAudit.pageLayouts);
+      const financialContentAfter=readFinancialContent();
+      const financialContentUnchanged=JSON.stringify(financialContentBefore)===
+        JSON.stringify(financialContentAfter);
       const totalsPages=Array.from(document.querySelectorAll(".design-sheet"))
         .map((sheet,index)=>({
           pageNumber:Number(sheet.getAttribute("data-page-number"))||index+1,
@@ -2819,6 +2837,7 @@ test("browser-measured page balancing improves the whole invoice without changin
         itemOrderPreserved,
         balanceImproved,
         closingBefore,closingAfter,
+        financialContentBefore,financialContentAfter,financialContentUnchanged,
         totalsPages,
         beforePageLayouts:beforeAudit.pageLayouts,
         afterPageLayouts:afterAudit.pageLayouts
@@ -2844,6 +2863,9 @@ test("browser-measured page balancing improves the whole invoice without changin
       "the real browser measurements must confirm a meaningful whole-invoice balance improvement");
     assert.deepEqual(result.closingAfter,result.closingBefore,
       "closing-only and expanded tall-item page placement must remain unchanged");
+    assert.equal(result.financialContentUnchanged,true,
+      "all item quantities, rates, line amounts, totals, taxes, paid and due values must remain unchanged");
+    assert.deepEqual(result.financialContentAfter,result.financialContentBefore);
     assert.deepEqual(result.totalsPages,
       [{pageNumber:result.afterPageCount,hasTotals:true}],
       "invoice totals must remain on the same final physical page");

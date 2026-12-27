@@ -213,15 +213,24 @@ test("partial measured page moves retain enough information to restore every ear
   const secondSheet=makeSheet(2,targetBody);
   const documentRef={querySelectorAll:selector=>selector===".design-sheet"
     ?[firstSheet,secondSheet]:[]};
+  const nonBoundary=applyMeasuredPageRebalanceMoves(documentRef,[
+    {fromPageNumber:1,toPageNumber:2,itemNumber:1}
+  ]);
+  assert.equal(nonBoundary.complete,false,
+    "a row that is no longer at the measured source boundary must not move");
+  assert.equal(nonBoundary.appliedMoves.length,0);
+  assert.deepEqual(sourceBody.children.map(row=>row.itemNumber),[1,2]);
+  assert.deepEqual(targetBody.children.map(row=>row.itemNumber),[3]);
+
   const result=applyMeasuredPageRebalanceMoves(documentRef,[
-    {fromPageNumber:1,toPageNumber:2,itemNumber:1},
+    {fromPageNumber:1,toPageNumber:2,itemNumber:2},
     {fromPageNumber:1,toPageNumber:2,itemNumber:99}
   ]);
   assert.equal(result.complete,false);
   assert.equal(result.appliedMoves.length,1);
   assert.equal(result.changedSheets.length,2);
-  assert.deepEqual(sourceBody.children.map(row=>row.itemNumber),[2]);
-  assert.deepEqual(targetBody.children.map(row=>row.itemNumber),[1,3]);
+  assert.deepEqual(sourceBody.children.map(row=>row.itemNumber),[1]);
+  assert.deepEqual(targetBody.children.map(row=>row.itemNumber),[2,3]);
   const rollback=rollbackMeasuredPageRebalanceMoves(result.appliedMoves);
   assert.deepEqual(rollback,{complete:true,restoredCount:1});
   assert.deepEqual(sourceBody.children.map(row=>row.itemNumber),[1,2]);

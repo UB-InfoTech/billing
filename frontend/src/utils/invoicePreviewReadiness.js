@@ -19,6 +19,11 @@ function normalizeTimeout(value) {
   return Math.max(0, Math.min(MAX_ASSET_WAIT_TIMEOUT_MS, requested));
 }
 
+function isRequiredInvoicePreviewAsset(element) {
+  return element?.getAttribute?.("data-invoice-print-required") === "true" ||
+    element?.getAttribute?.("data-invoice-background-required") === "true";
+}
+
 function isInvoicePreviewImageVisible(documentRef, image) {
   if (!image) return false;
   let current = image;
@@ -131,7 +136,7 @@ function collectVisibleInvoiceCssBackgroundImages(documentRef) {
           } catch {
             // Keep the source unchanged; the document-scoped Image constructor can resolve it.
           }
-          const required = element?.getAttribute?.("data-invoice-background-required") === "true";
+          const required = isRequiredInvoicePreviewAsset(element);
           const existing = assets.get(source);
           if (existing) existing.required = existing.required || required;
           else assets.set(source, { source, required });
@@ -294,7 +299,7 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
     status: typeof ImageConstructor === "function" ? "pending" : "unverified"
   }));
   const imageStates = visibleImages.map(image => ({
-    required: image?.getAttribute?.("data-invoice-background-required") === "true",
+    required: isRequiredInvoicePreviewAsset(image),
     status: "pending"
   }));
   let pendingImageCount = imageStates.length;

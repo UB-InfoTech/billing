@@ -601,8 +601,10 @@ async function createMeasurementFrame(safeDocument,pageGeometry){
     frame.addEventListener("load",resolve,{once:true});
     frame.addEventListener("error",()=>reject(new Error("The HTML design could not be opened safely.")),{once:true});
   });
-  document.body.appendChild(frame);
+  // Set srcdoc before attaching the iframe so the one-time load listener
+  // cannot resolve on the initial about:blank document.
   frame.srcdoc=html;
+  document.body.appendChild(frame);
   await loaded;
   const doc=frame.contentDocument;
   if(!doc?.body)throw new Error("The HTML design could not be measured.");

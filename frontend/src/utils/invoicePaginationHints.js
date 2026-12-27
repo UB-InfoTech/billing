@@ -48,34 +48,84 @@ export function hasMeasuredInvoicePageBalanceImproved(beforePages = [], afterPag
   const minimumImprovement=Math.max(0.001,Number(options?.minimumImprovement)||MINIMUM_PAGE_BALANCE_IMPROVEMENT);
   const collect=pages=>{
     if(!Array.isArray(pages)||!pages.length)return null;
+    const allPages=new Map();
     const comparable=new Map();
     for(const page of pages){
-      if(page?.closingOnly===true||page?.expandedTableForItem===true)continue;
       const pageNumber=Number(page?.pageNumber);
       const itemCount=Number(page?.itemCount);
-      const capacity=Number(page?.itemCapacityMm);
-      const height=Number(page?.renderedItemHeightMm);
-      if(!Number.isInteger(pageNumber)||pageNumber<1||comparable.has(pageNumber)||
-        !Number.isInteger(itemCount)||itemCount<1||
-        !Number.isFinite(capacity)||capacity<=0||
-        !Number.isFinite(height)||height<0||
-        height>capacity+0.5)return null;
+      const closingOnly=page?.closingOnly===true;
+      const expanded=page?.expandedTableForItem===true;
+      const capacityValue=page?.itemCapacityMm;
+      const capacity=capacityValue===null||capacityValue===undefined
+        ?null:Number(capacityValue);
+      const renderedHeightValue=page?.renderedItemHeightMm;
+      const renderedHeight=renderedHeightValue===null||renderedHeightValue===undefined
+        ?null:Number(renderedHeightValue);
+      const firstItemValue=page?.firstItemNumber;
+      const lastItemValue=page?.lastItemNumber;
+      const firstItemNumber=firstItemValue===null||firstItemValue===undefined
+        ?null:Number(firstItemValue);
+      const lastItemNumber=lastItemValue===null||lastItemValue===undefined
+        ?null:Number(lastItemValue);
+      const reservedClosingSpace=Number(page?.reservedClosingSpaceMm)||0;
+      if(!Number.isInteger(pageNumber)||pageNumber<1||allPages.has(pageNumber)||
+        !Number.isInteger(itemCount)||itemCount<0||
+        (capacity!==null&&(!Number.isFinite(capacity)||capacity<0))||
+        (renderedHeight!==null&&(!Number.isFinite(renderedHeight)||renderedHeight<0))||
+        (firstItemNumber!==null&&(!Number.isInteger(firstItemNumber)||firstItemNumber<1))||
+        (lastItemNumber!==null&&(!Number.isInteger(lastItemNumber)||lastItemNumber<1))||
+        !Number.isFinite(reservedClosingSpace)||reservedClosingSpace<0)return null;
+
+      const pageRecord={
+        role:closingOnly&&expanded?"closing-expanded":closingOnly?"closing-only":expanded?"expanded-tall-item":"item",
+        itemCount,capacity,renderedHeight,firstItemNumber,lastItemNumber,
+        reservedClosingSpace
+      };
+      allPages.set(pageNumber,pageRecord);
+      if(closingOnly||expanded)continue;
+
+      const height=renderedHeight;
+      if(itemCount<1||!Number.isFinite(capacity)||capacity<=0||
+        !Number.isFinite(height)||height>capacity+0.5)return null;
       comparable.set(pageNumber,{itemCount,capacity,utilization:height/capacity});
     }
-    return comparable.size>=2?comparable:null;
+    return comparable.size>=2?{allPages,comparable}:null;
   };
   const before=collect(beforePages);
   const after=collect(afterPages);
-  if(!before||!after||before.size!==after.size)return false;
-  const pageNumbers=[...before.keys()].sort((a,b)=>a-b);
-  const afterPageNumbers=[...after.keys()].sort((a,b)=>a-b);
+  if(!before||!after||before.allPages.size!==after.allPages.size||
+    before.comparable.size!==after.comparable.size)return false;
+
+  const allPageNumbers=[...before.allPages.keys()].sort((a,b)=>a-b);
+  const afterAllPageNumbers=[...after.allPages.keys()].sort((a,b)=>a-b);
+  if(allPageNumbers.some((number,index)=>number!==afterAllPageNumbers[index]))return false;
+  for(const pageNumber of allPageNumbers){
+    const previous=before.allPages.get(pageNumber);
+    const next=after.allPages.get(pageNumber);
+    if(previous.role!==next.role)return false;
+    if(previous.role!=="item"){
+      if(previous.itemCount!==next.itemCount||
+        previous.firstItemNumber!==next.firstItemNumber||
+        previous.lastItemNumber!==next.lastItemNumber||
+        Math.abs(previous.reservedClosingSpace-next.reservedClosingSpace)>0.1||
+        (previous.capacity===null)!==(next.capacity===null)||
+        (previous.capacity!==null&&Math.abs(previous.capacity-next.capacity)>0.1)||
+        (previous.renderedHeight===null)!==(next.renderedHeight===null)||
+        (previous.renderedHeight!==null&&Math.abs(previous.renderedHeight-next.renderedHeight)>0.1)){
+        return false;
+      }
+    }
+  }
+
+  const pageNumbers=[...before.comparable.keys()].sort((a,b)=>a-b);
+  const afterPageNumbers=[...after.comparable.keys()].sort((a,b)=>a-b);
   if(pageNumbers.some((number,index)=>number!==afterPageNumbers[index]))return false;
 
   let beforeItemCount=0,afterItemCount=0;
   const beforeUtilization=[],afterUtilization=[];
   for(const pageNumber of pageNumbers){
-    const previous=before.get(pageNumber);
-    const next=after.get(pageNumber);
+    const previous=before.comparable.get(pageNumber);
+    const next=after.comparable.get(pageNumber);
     if(Math.abs(previous.capacity-next.capacity)>0.1)return false;
     beforeItemCount+=previous.itemCount;
     afterItemCount+=next.itemCount;

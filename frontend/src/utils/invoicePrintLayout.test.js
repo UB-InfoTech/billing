@@ -532,6 +532,10 @@ const makeMeasuredItemPage = (pageNumber, itemCapacityMm, rows, overrides = {}) 
     id: "items-" + pageNumber,
     type: "items_table",
     bounds: { left: 0, top: 0, right: 800, bottom: 1200 },
+    tableBounds: { left: 0, top: 0, right: 800, bottom: 1200 },
+    headerPresent: true,
+    headerVisible: true,
+    headerHeightPx: 50,
     rows
   }] : [],
   ...overrides

@@ -579,7 +579,10 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
           '<style>'+
           '@import url("https://example.invalid/invoice.css");'+
           '/* @import url("https://example.invalid/commented.css"); */'+
+          '@font-face { font-family:RemoteInvoice; src:url("https://example.invalid/invoice.woff2"); }'+
+          '/* @font-face { font-family:Commented; } */'+
           '.note::after { content:"@import is literal text here"; }'+
+          '.font-note::after { content:"@font-face is literal text here"; }'+
           '.unsafe { background-image:url("https://example.invalid/asset.png"); }'+
           '</style></head><body>'+
           '<img src="https://example.invalid/remote-image.png" srcset="https://example.invalid/remote-image-2x.png 2x" background="https://example.invalid/legacy-bg.png">'+
@@ -650,9 +653,10 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         '<link rel="stylesheet" href="https://example.invalid/invoice.css">'+
         '<style>'+
         '@import url("https://example.invalid/remote.css");'+
-        '/* @import url("https://example.invalid/commented.css"); */'+
+        '/* @import url("https://example.invalid/commented.css"); @font-face { font-family:Commented; } */'+
         '.note::after { content:"@import remains a literal string"; }'+
         '.comment-literal::after { content:"/* @import is not a CSS comment here */"; }'+
+        '.font-note::after { content:"@font-face is literal text"; }'+
         '@font-face { font-family:Remote; src:url("https://example.invalid/font.woff"); }'+
         '.unsafe { background-image:url("https://example.invalid/pixel.png"); color:#123456; width:expression(alert(1)); behavior:url("javascript:alert(1)"); }'+
         '</style></head><body>'+
@@ -680,7 +684,9 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
         removedScripts:sanitized.removedScripts,
         externalStylesheetCount:sanitized.externalStylesheetCount,
         externalCssImportCount:sanitized.externalCssImportCount,
+        removedFontFaceCount:sanitized.removedFontFaceCount,
         preservedCssContent:sanitized.styles.includes('content:"@import remains a literal string"'),
+        preservedFontFaceText:sanitized.styles.includes('content:"@font-face is literal text"'),
         preservedCommentLikeText:sanitized.styles.includes('content:"/* @import is not a CSS comment here */"'),
         hasScript:Boolean(sanitizedDoc.querySelector("script")),
         hasIframe:Boolean(sanitizedDoc.querySelector("iframe")),
@@ -736,6 +742,8 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
       "the HTML import summary must explain that only the first page was converted");
     assert.match(result.realBreakWarning,/External CSS imports were skipped for safety/u,
       "the HTML import summary must disclose when external CSS imports are removed");
+    assert.match(result.realBreakWarning,/Custom font definitions were skipped for safety/u,
+      "the HTML import summary must tell users when imported fonts will change");
     assert.equal(result.realBreakExternalResourceWarnings.stylesheet,true);
     assert.equal(result.realBreakExternalResourceWarnings.imports,true);
     assert.equal(result.realBreakExternalResourceWarnings.images,true);
@@ -761,6 +769,10 @@ test("HTML import warns for real CSS page breaks but ignores text and comment me
     assert.equal(result.sanitizerSafety.externalStylesheetCount,1);
     assert.equal(result.sanitizerSafety.externalCssImportCount,1,
       "only actual CSS @import rules count; comments and quoted strings do not");
+    assert.equal(result.sanitizerSafety.removedFontFaceCount,1,
+      "only actual @font-face rules count; comments and quoted strings do not");
+    assert.equal(result.sanitizerSafety.preservedFontFaceText,true,
+      "quoted @font-face text must remain literal");
     assert.equal(result.sanitizerSafety.preservedCssContent,true,
       "quoted CSS content must survive sanitizer rule removal");
     assert.equal(result.sanitizerSafety.preservedCommentLikeText,true,

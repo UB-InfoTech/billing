@@ -306,6 +306,164 @@ export function applySafeInvoicePageMarginFix(documentRef, measurements = {}, ex
   return { ...plan, applied: true };
 }
 
+
+function hasInvoiceKeepTogetherRule(row) {
+  return [row?.breakInside, row?.pageBreakInside].some(value =>
+    ["avoid", "avoid-page"].includes(String(value || "").trim().toLowerCase())
+  );
+}
+
+export function buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements = {}) {
+  const pages = Array.isArray(measurements.pages) ? measurements.pages : [];
+  if (!pages.length) return { safe: false, reason: "missing-page-measurements" };
+
+  const pageNumbers = pages.map((page, index) =>
+    Number(page?.pageNumber) || index + 1
+  );
+  if (pageNumbers.some(number => !Number.isInteger(number) || number < 1) ||
+    new Set(pageNumbers).size !== pageNumbers.length) {
+    return { safe: false, reason: "page-labels-are-not-unique" };
+  }
+
+  const rows = [];
+  const seen = new Set();
+  pages.forEach((page, pageIndex) => {
+    const pageNumber = pageNumbers[pageIndex];
+    const contentHeight = Number(page?.contentAreaHeightPx);
+    const pageHeight = Number(page?.height);
+    const availableHeight = Number.isFinite(contentHeight) && contentHeight > 0
+      ? contentHeight
+      : pageHeight;
+    if (!Number.isFinite(availableHeight) || availableHeight <= 24) return;
+
+    (Array.isArray(page?.blocks) ? page.blocks : []).forEach(block => {
+      if (block?.type !== "items_table" || block.visible !== true ||
+        block.tablePresent !== true || !String(block.id || "").trim() ||
+        !Array.isArray(block.rows)) return;
+
+      const tableBounds = block.tableBounds || {};
+      const tableEdges = ["left", "top", "right", "bottom"].map(key =>
+        Number(tableBounds[key])
+      );
+      if (!tableEdges.every(Number.isFinite) ||
+        tableEdges[2] <= tableEdges[0] || tableEdges[3] <= tableEdges[1]) return;
+
+      block.rows.forEach(row => {
+        const itemNumber = Number(row?.itemNumber);
+        const rowHeight = Number(row?.height);
+        const rowEdges = ["left", "top", "right", "bottom"].map(key =>
+          Number(row?.[key])
+        );
+        if (!Number.isInteger(itemNumber) || itemNumber < 1 ||
+          row.visible !== true || row.geometryAvailable !== true ||
+          row.layoutGeometryAvailable !== true ||
+          !Number.isFinite(rowHeight) || rowHeight <= 0 ||
+          rowHeight >= availableHeight - 24 ||
+          !Number.isInteger(Number(row.renderedFragmentCount)) ||
+          Number(row.renderedFragmentCount) < 1 ||
+          !Array.isArray(row.cellOverflowAxes) || row.cellOverflowAxes.length ||
+          hasInvoiceKeepTogetherRule(row) ||
+          !rowEdges.every(Number.isFinite)) return;
+
+        const [left, top, right, bottom] = rowEdges;
+        const [tableLeft, tableTop, tableRight, tableBottom] = tableEdges;
+        if (left < tableLeft - 2 || top < tableTop - 2 ||
+          right > tableRight + 2 || bottom > tableBottom + 2 ||
+          bottom - top > rowHeight + 2) return;
+
+        const duplicateItemNumber = block.rows.filter(item =>
+          Number(item?.itemNumber) === itemNumber
+        ).length !== 1;
+        if (duplicateItemNumber) return;
+
+        const key = pageNumber + ":" + block.id + ":" + itemNumber;
+        if (seen.has(key)) return;
+        seen.add(key);
+        rows.push({ pageNumber, blockId: String(block.id), itemNumber });
+      });
+    });
+  });
+
+  if (!rows.length) {
+    return { safe: false, reason: "no-verified-safe-item-rows" };
+  }
+  return { safe: true, pageCount: pages.length, rowCount: rows.length, rows };
+}
+
+function findMeasuredInvoiceItemRow(documentRef, target) {
+  const sheets = Array.from(documentRef?.querySelectorAll?.(".design-sheet") || []);
+  const matchingSheets = sheets.filter((sheet, index) => {
+    const raw = sheet.getAttribute?.("data-page-number");
+    const declared = raw === null || raw === undefined || String(raw).trim() === ""
+      ? null
+      : Number(raw);
+    const pageNumber = Number.isInteger(declared) && declared > 0 ? declared : index + 1;
+    return pageNumber === target.pageNumber;
+  });
+  if (matchingSheets.length !== 1) return null;
+
+  const blocks = Array.from(matchingSheets[0].querySelectorAll?.(
+    '.design-block[data-block-type="items_table"]'
+  ) || []).filter(block =>
+    String(block.getAttribute?.("data-block-id") || "") === target.blockId
+  );
+  if (blocks.length !== 1) return null;
+
+  const rows = Array.from(blocks[0].querySelectorAll?.(
+    ".design-items tbody tr[data-item-number]"
+  ) || []).filter(row =>
+    Number(row.getAttribute?.("data-item-number")) === target.itemNumber
+  );
+  return rows.length === 1 ? rows[0] : null;
+}
+
+export function applySafeInvoiceItemRowKeepTogetherFix(documentRef, measurements = {}) {
+  const plan = buildSafeInvoiceItemRowKeepTogetherFixPlan(measurements);
+  if (!plan.safe) return { ...plan, applied: false };
+  if (typeof documentRef?.querySelectorAll !== "function") {
+    return { safe: false, applied: false, reason: "preview-document-unavailable" };
+  }
+
+  const elements = plan.rows.map(target => findMeasuredInvoiceItemRow(documentRef, target));
+  if (elements.some(element => !element || typeof element.style?.setProperty !== "function")) {
+    return { safe: false, applied: false, reason: "measured-row-no-longer-matches-preview" };
+  }
+
+  const previousStyles = elements.map(element => ({
+    breakInside: element.style.getPropertyValue?.("break-inside") || "",
+    breakInsidePriority: element.style.getPropertyPriority?.("break-inside") || "",
+    pageBreakInside: element.style.getPropertyValue?.("page-break-inside") || "",
+    pageBreakInsidePriority: element.style.getPropertyPriority?.("page-break-inside") || ""
+  }));
+  try {
+    elements.forEach(element => {
+      element.style.setProperty("break-inside", "avoid", "important");
+      element.style.setProperty("page-break-inside", "avoid", "important");
+    });
+  } catch {
+    elements.forEach((element, index) => {
+      const previous = previousStyles[index];
+      try {
+        if (previous.breakInside) {
+          element.style.setProperty("break-inside", previous.breakInside, previous.breakInsidePriority);
+        } else {
+          element.style.removeProperty?.("break-inside");
+        }
+        if (previous.pageBreakInside) {
+          element.style.setProperty("page-break-inside", previous.pageBreakInside, previous.pageBreakInsidePriority);
+        } else {
+          element.style.removeProperty?.("page-break-inside");
+        }
+      } catch {
+        // The preview will be reloaded if a browser refuses a rollback.
+      }
+    });
+    return { safe: false, applied: false, reason: "preview-row-style-could-not-be-updated" };
+  }
+
+  return { ...plan, applied: true, appliedCount: elements.length };
+}
+
 function toMillimetres(value, unit) {
   const number = Number(value);
   const factors = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: 25.4 / 96 };

@@ -11,7 +11,7 @@ const VALUE_WIDTHS={
   customer_name:30,company_name:30,customer_address:42,company_address:42,
   customer_phone:20,company_phone:20,customer_gstin:24,company_gstin:24,
   subtotal:20,discount:20,taxable_value:20,cgst:18,sgst:18,igst:18,
-  grand_total:22,amount_paid:20,balance_due:20,bank_details:40,terms:44,signature:30
+  grand_total:22,amount_paid:20,credit_note_adjustment:26,wallet_credit_applied:26,balance_due:20,bank_details:40,terms:44,signature:30
 };
 
 function getHtmlImportPageOverflow({clientWidth=0,clientHeight=0,scrollWidth=0,scrollHeight=0}={}){

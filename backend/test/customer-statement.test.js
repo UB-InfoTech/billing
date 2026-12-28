@@ -116,12 +116,12 @@ test("tracks Credit Note refunds separately from invoice receivables and custome
       {
         eventType:"posted",status:"Posted",
         effectiveAt:date("2026-01-02T10:00:00.000Z"),
-        adjustmentAmount:0,customerCreditAmount:0,refundAmount:10
+        adjustmentAmount:0,customerCreditAmount:0,refundAmount:10,refundMethod:"UPI"
       },
       {
         eventType:"edited",status:"Posted",
         effectiveAt:date("2026-01-03T10:00:00.000Z"),
-        adjustmentAmount:0,customerCreditAmount:0,refundAmount:5
+        adjustmentAmount:0,customerCreditAmount:0,refundAmount:5,refundMethod:"Bank Transfer"
       },
       {
         eventType:"cancelled",status:"Cancelled",
@@ -149,6 +149,7 @@ test("tracks Credit Note refunds separately from invoice receivables and custome
   assert.equal(statement.refunds.closingBalance,0);
   assert.equal(statement.refunds.currentNetRecorded,0);
   assert.deepEqual(statement.refunds.transactions.map(row=>row.balanceAfter),[10,5,0]);
+  assert.deepEqual(statement.refunds.transactions.map(row=>row.refundMethod),["UPI","Bank Transfer","Bank Transfer"]);
   assert.equal(statement.totals.creditNoteRefunds,10);
   assert.equal(statement.totals.creditNoteRefundReversals,10);
 });

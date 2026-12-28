@@ -56,6 +56,14 @@ function getCreditNoteErrorStatus(error, fallback = 400) {
 function buildCreditNoteFailurePayload(error, action, rollbackFailures, recoveryIssue) {
   const message = error?.message || `Unable to ${action} Credit Note.`;
   if (!Array.isArray(rollbackFailures) || rollbackFailures.length === 0) {
+    if (error?.recoveryActionRequired) {
+      return {
+        message,
+        recoveryActionRequired: true,
+        recoveryLogged: Boolean(error.recoveryLogged),
+        ...(error.recoveryIssueId ? { recoveryIssueId: String(error.recoveryIssueId) } : {})
+      };
+    }
     return { message };
   }
 

@@ -323,5 +323,7 @@ test("customer statement shows Credit Note refunds separately from wallet credit
  assert.ok(customersPage.includes("Current net recorded refunds"));
  assert.ok(customersPage.includes("This is a settlement history, not confirmation of a bank transfer."));
  assert.ok(customersPage.includes("Refund recorded"));
+ assert.ok(customersPage.includes("<th>Method</th>"));
+ assert.ok(customersPage.includes("row.refundMethod||\"Method not recorded\""));
  assert.ok(customersPage.includes("Net recorded"));
 });

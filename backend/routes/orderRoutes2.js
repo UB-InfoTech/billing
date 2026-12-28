@@ -771,7 +771,7 @@ router.post("/orders/:id/pay",auth,async(req,res)=>{
       amount,
       expectedDueAmount:Number(order.dueAmount||0),
       payment:paymentData,
-      paymentDate,
+      existingPayments:order.payments||[],
       paymentHistoryEvent
     });
     const paymentUpdate=Order.findOneAndUpdate(
@@ -959,8 +959,6 @@ router.put("/orders/:orderId/payments/:paymentId",auth,async(req,res)=>{
       before:paymentAuditSnapshot(currentPayment),
       after:paymentAuditSnapshot(nextPayment)
     };
-    const wasLastRecordedPayment=paymentIndex===currentPayments.length-1;
-    const lastPaymentDate=wasLastRecordedPayment?paymentDate:(order.lastPaymentDate||null);
     const operation=buildPaymentArrayMutationOperation({
       orderId:order._id,
       createdBy:uid,
@@ -968,7 +966,6 @@ router.put("/orders/:orderId/payments/:paymentId",auth,async(req,res)=>{
       expectedPayments:order.payments,
       expectedUpdatedAt:order.updatedAt,
       nextPayments,
-      lastPaymentDate,
       paymentHistoryEvent
     });
     const updateQuery=Order.findOneAndUpdate(operation.filter,operation.update,operation.options);
@@ -1038,12 +1035,6 @@ router.delete("/orders/:orderId/payments/:paymentId",auth,async(req,res)=>{
       actor:uid,
       before:paymentAuditSnapshot(currentPayment)
     };
-    const wasLastRecordedPayment=paymentIndex===currentPayments.length-1;
-    const remainingLastPayment=nextPayments[nextPayments.length-1];
-    const lastPaymentDate=wasLastRecordedPayment
-      ?(remainingLastPayment?.paymentDate||remainingLastPayment?.createdAt||null)
-      :(order.lastPaymentDate||null);
-
     const operation=buildPaymentArrayMutationOperation({
       orderId:order._id,
       createdBy:uid,
@@ -1051,7 +1042,6 @@ router.delete("/orders/:orderId/payments/:paymentId",auth,async(req,res)=>{
       expectedPayments:order.payments,
       expectedUpdatedAt:order.updatedAt,
       nextPayments,
-      lastPaymentDate,
       paymentHistoryEvent
     });
     const updateQuery=Order.findOneAndUpdate(operation.filter,operation.update,operation.options);
@@ -1211,7 +1201,7 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
         amount:item.appliedAmount,
         expectedDueAmount:Number(item.order.dueAmount||0),
         payment:paymentData,
-        paymentDate:parsedDate,
+        existingPayments:item.order.payments||[],
         paymentHistoryEvent
       });
       const paymentWrite=Order.findOneAndUpdate(

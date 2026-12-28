@@ -2607,6 +2607,14 @@
   background:#fff7f7;color:#914141;font-size:12px;line-height:1.45;
 }
 .invoice-builder-print-preview-error>span{min-width:0;overflow-wrap:anywhere}
+.invoice-builder-print-preview-error-actions{
+  display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px
+}
+.invoice-builder-print-preview-error-actions .btn{min-height:32px;white-space:nowrap}
+@media(max-width:760px){
+  .invoice-builder-print-preview-error{align-items:flex-start;flex-direction:column}
+  .invoice-builder-print-preview-error-actions{width:100%;justify-content:flex-start}
+}
 .invoice-builder-print-preview-check-loading{
   display:flex;align-items:center;justify-content:center;gap:10px;min-height:150px;
   padding:18px;border:1px dashed #d6e1eb;border-radius:10px;background:#fff;

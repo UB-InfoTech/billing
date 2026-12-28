@@ -15,6 +15,7 @@ import {useFormConfiguration,applyFormulas,hydrateConfiguredValues,applyAutoFill
 import {useNoCodeDataSources} from "../hooks/useNoCodeDataSources";
 import {fetchAllProducts} from "../services/productService";
 import {formatDateInput,getDateRangeBoundary} from "../utils/dateInput";
+import {readPendingCustomerWalletRequest,savePendingCustomerWalletRequest,clearPendingCustomerWalletRequest} from "../utils/customerWalletIdempotency";
 import {applyInvoiceProductDefaults} from "../utils/invoiceProductDefaults";
 import * as XLSX from 'xlsx';
 import Report from '../components/Report';
@@ -1084,7 +1085,24 @@ function Order2() {
     const submitCustomerWalletCredit=async action=>{
         const invoiceId=String(viewingOrder?._id||"");
         if(!invoiceId||!viewingClientId||customerWalletSubmittingRef.current)return;
-        const amount=Math.round((Number(customerWalletAmount)+Number.EPSILON)*100)/100;
+        const storage=typeof window!=="undefined"?window.localStorage:null;
+        const persistedRequest=readPendingCustomerWalletRequest(storage,invoiceId);
+        const memoryRequest=customerWalletIdempotencyKeysRef.current.get(invoiceId)||null;
+        const pendingRequest=persistedRequest||memoryRequest;
+        let amount=Math.round((Number(customerWalletAmount)+Number.EPSILON)*100)/100;
+        if(pendingRequest){
+            if(pendingRequest.action!==action){
+                setCustomerWalletFeedback({type:"warning",message:"A previous wallet update is awaiting confirmation. Retry the same action and amount before starting a different wallet update."});
+                return;
+            }
+            if(!customerWalletAmount.trim()){
+                amount=Number(pendingRequest.amount);
+                setCustomerWalletAmount(amount.toFixed(2));
+            }else if(Math.abs(amount-Number(pendingRequest.amount))>0.000001){
+                setCustomerWalletFeedback({type:"warning",message:"A previous wallet update is awaiting confirmation. Retry its original amount to safely confirm the result."});
+                return;
+            }
+        }
         if(!Number.isFinite(amount)||amount<=0){
             setCustomerWalletFeedback({type:"warning",message:"Enter an amount greater than zero."});
             return;
@@ -1106,13 +1124,15 @@ function Order2() {
             return;
         }
 
-        const operationFingerprint=[invoiceId,action,amount.toFixed(2)].join(":");
-        let walletRequestId=customerWalletIdempotencyKeysRef.current.get(operationFingerprint);
-        if(!walletRequestId){
-            walletRequestId=globalThis.crypto?.randomUUID?.()
-                ||("wallet-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12));
-            customerWalletIdempotencyKeysRef.current.set(operationFingerprint,walletRequestId);
-        }
+        const walletRequest=pendingRequest||{
+            action,
+            amount,
+            requestId:globalThis.crypto?.randomUUID?.()
+                ||("wallet-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12))
+        };
+        customerWalletIdempotencyKeysRef.current.set(invoiceId,walletRequest);
+        savePendingCustomerWalletRequest(storage,invoiceId,walletRequest);
+        const walletRequestId=walletRequest.requestId;
         const requestId=++customerWalletRequestRef.current;
         customerWalletSubmittingRef.current=true;
         setCustomerWalletSubmitting(true);
@@ -1132,9 +1152,10 @@ function Order2() {
             );
             const updatedOrder=response.data?.order;
             if(!updatedOrder)throw new Error("The invoice response was incomplete. Refresh the invoice and check its balance.");
-            if(customerWalletIdempotencyKeysRef.current.get(operationFingerprint)===walletRequestId){
-                customerWalletIdempotencyKeysRef.current.delete(operationFingerprint);
+            if(customerWalletIdempotencyKeysRef.current.get(invoiceId)?.requestId===walletRequestId){
+                customerWalletIdempotencyKeysRef.current.delete(invoiceId);
             }
+            clearPendingCustomerWalletRequest(storage,invoiceId,walletRequestId);
             if(requestId!==customerWalletRequestRef.current||String(viewingOrder?._id||"")!==invoiceId)return;
             setViewingOrder(updatedOrder);
             setOrders(previous=>previous.map(order=>
@@ -1153,10 +1174,17 @@ function Order2() {
                 loadInvoiceLedger(invoiceId)
             ]);
         }catch(error){
+            const status=Number(error.response?.status||0);
+            if(status>=400&&status<500&&status!==409){
+                if(customerWalletIdempotencyKeysRef.current.get(invoiceId)?.requestId===walletRequestId){
+                    customerWalletIdempotencyKeysRef.current.delete(invoiceId);
+                }
+                clearPendingCustomerWalletRequest(storage,invoiceId,walletRequestId);
+            }
             if(requestId===customerWalletRequestRef.current&&String(viewingOrder?._id||"")===invoiceId){
                 setCustomerWalletFeedback({
                     type:"danger",
-                    message:error.response?.data?.message||error.message||"Customer wallet credit could not be updated."
+                    message:error.response?.data?.message||error.message||"Customer wallet credit could not be updated. Retry the same action and amount if the result is uncertain."
                 });
             }
         }finally{

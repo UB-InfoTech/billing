@@ -1494,6 +1494,79 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(afterReactivationStatement.payload.statement.receivables.transactions.at(-1).description,
       "Invoice reactivated; outstanding balance restored");
 
+    // lastPaymentDate must reflect the greatest effective payment date, not
+    // the array position or the order in which backdated payments were saved.
+    const lastPaymentDateClient = await request("/clients", {
+      method:"POST",
+      body:{
+        name:"Payment Date Customer " + suffix,
+        companyName:"Payment Date Business " + suffix,
+        phone:"9999999994"
+      }
+    });
+    assert.equal(lastPaymentDateClient.response.status,201,JSON.stringify(lastPaymentDateClient.payload));
+    const lastPaymentDateInvoice = await request("/order/orders/create",{
+      method:"POST",
+      body:{
+        clientId:lastPaymentDateClient.payload._id,
+        orderDate:"2026-10-14T09:00:00.000Z",
+        paymentTerms:"30",
+        taxPercentage:0,
+        discountRate:0,
+        subOrders:[{orderName:"Payment date item",qtyUnit:"PCS",quantity:1,unitPrice:100}]
+      }
+    });
+    assert.equal(lastPaymentDateInvoice.response.status,201,JSON.stringify(lastPaymentDateInvoice.payload));
+    const lastPaymentDateInvoiceId=lastPaymentDateInvoice.payload.order._id;
+    const newestPaymentDate="2026-10-20T10:00:00.000Z";
+    const newestPayment=await request("/order/orders/"+lastPaymentDateInvoiceId+"/pay",{
+      method:"POST",
+      body:{amount:40,method:"UPI",amountReference:"ITLASTDATE1-"+suffix,paymentDate:newestPaymentDate}
+    });
+    assert.equal(newestPayment.response.status,200,JSON.stringify(newestPayment.payload));
+    assert.equal(new Date(newestPayment.payload.order.lastPaymentDate).toISOString(),newestPaymentDate);
+    const backdatedPayment=await request("/order/orders/"+lastPaymentDateInvoiceId+"/pay",{
+      method:"POST",
+      body:{amount:20,method:"UPI",amountReference:"ITLASTDATE2-"+suffix,paymentDate:"2026-10-10T10:00:00.000Z"}
+    });
+    assert.equal(backdatedPayment.response.status,200,JSON.stringify(backdatedPayment.payload));
+    const firstPaymentId=String(newestPayment.payload.order.payments[0]._id);
+    const backdatedPaymentId=String(newestPayment.payload.order.payments[1]._id);
+    assert.equal(new Date(backdatedPayment.payload.order.lastPaymentDate).toISOString(),newestPaymentDate,
+      "Adding an older effective payment must not move the latest payment date backwards.");
+
+    const movePaymentForward=await request(
+      "/order/orders/"+lastPaymentDateInvoiceId+"/payments/"+backdatedPaymentId,
+      {method:"PUT",body:{amount:20,method:"UPI",amountReference:"ITLASTDATE2-"+suffix,paymentDate:"2026-10-25T10:00:00.000Z"}}
+    );
+    assert.equal(movePaymentForward.response.status,200,JSON.stringify(movePaymentForward.payload));
+    assert.equal(new Date(movePaymentForward.payload.order.lastPaymentDate).toISOString(),"2026-10-25T10:00:00.000Z",
+      "Editing any payment to a newer date must update the invoice latest-payment date.");
+
+    const movePaymentBack=await request(
+      "/order/orders/"+lastPaymentDateInvoiceId+"/payments/"+backdatedPaymentId,
+      {method:"PUT",body:{amount:20,method:"UPI",amountReference:"ITLASTDATE2-"+suffix,paymentDate:"2026-10-05T10:00:00.000Z"}}
+    );
+    assert.equal(movePaymentBack.response.status,200,JSON.stringify(movePaymentBack.payload));
+    assert.equal(new Date(movePaymentBack.payload.order.lastPaymentDate).toISOString(),newestPaymentDate,
+      "Editing the newest payment to an earlier date must fall back to the next latest payment.");
+
+    const deleteNewestDatedPayment=await request(
+      "/order/orders/"+lastPaymentDateInvoiceId+"/payments/"+firstPaymentId,
+      {method:"DELETE"}
+    );
+    assert.equal(deleteNewestDatedPayment.response.status,200,JSON.stringify(deleteNewestDatedPayment.payload));
+    assert.equal(new Date(deleteNewestDatedPayment.payload.order.lastPaymentDate).toISOString(),"2026-10-05T10:00:00.000Z",
+      "Deleting a non-last array entry that had the newest effective date must recalculate the date.");
+
+    const deleteRemainingPayment=await request(
+      "/order/orders/"+lastPaymentDateInvoiceId+"/payments/"+backdatedPaymentId,
+      {method:"DELETE"}
+    );
+    assert.equal(deleteRemainingPayment.response.status,200,JSON.stringify(deleteRemainingPayment.payload));
+    assert.equal(deleteRemainingPayment.payload.order.lastPaymentDate,null,
+      "Deleting the final payment must clear the invoice latest-payment date.");
+
     const stockProduct = await Product.create({
       productName: `Rollback Product ${suffix}`,
       productCode: `ITROLLBACK-${suffix}`,

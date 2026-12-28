@@ -762,6 +762,8 @@ router.post("/orders/:id/pay",auth,async(req,res)=>{
       effectiveAt:paymentDate,
       recordedAt:paymentRecordedAt,
       actor:uid,
+      invoiceDueBefore:round2(Number(order.dueAmount||0)),
+      invoiceDueAfter:Math.max(0,round2(Number(order.dueAmount||0)-amount)),
       after:paymentAuditSnapshot(paymentData)
     };
     const paymentOperation=buildPaymentAppendOperation({
@@ -1192,6 +1194,8 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
         effectiveAt:parsedDate,
         recordedAt:paymentRecordedAt,
         actor:userId(req),
+        invoiceDueBefore:round2(Number(item.order.dueAmount||0)),
+        invoiceDueAfter:Math.max(0,round2(Number(item.order.dueAmount||0)-item.appliedAmount)),
         after:paymentAuditSnapshot(paymentData)
       };
       const operation=buildPaymentAppendOperation({
@@ -1584,10 +1588,18 @@ router.get("/:orderId/payments/:paymentId/invoice",auth,async(req,res)=>{
     const paymentAmount=Math.max(0,round2(Number(originalPaymentEvent.amount??originalPaymentEvent.credit??currentPaymentAmount)));
     const paymentMethod=String(originalPaymentEvent.method||payment.method||"");
     const paymentReference=String(originalPaymentEvent.reference||payment.amountReference||"");
-    const previousDue=Math.max(0,round2(
-      Number(originalPaymentEvent.balanceAfter||0)+Number(originalPaymentEvent.credit||0)
-    ));
-    const balanceAfter=Math.max(0,round2(previousDue-paymentAmount));
+    const hasRecordedDueSnapshot=originalPaymentEvent.invoiceDueBefore!==null
+      && originalPaymentEvent.invoiceDueBefore!==undefined
+      && originalPaymentEvent.invoiceDueAfter!==null
+      && originalPaymentEvent.invoiceDueAfter!==undefined;
+    const previousDue=hasRecordedDueSnapshot
+      ?Math.max(0,round2(originalPaymentEvent.invoiceDueBefore))
+      :Math.max(0,round2(
+        Number(originalPaymentEvent.balanceAfter||0)+Number(originalPaymentEvent.credit||0)
+      ));
+    const balanceAfter=hasRecordedDueSnapshot
+      ?Math.max(0,round2(originalPaymentEvent.invoiceDueAfter))
+      :Math.max(0,round2(previousDue-paymentAmount));
     const invoiceRowsAtPayment=historicalLedger.transactions.filter(row=>
       (row.type==="Invoice"||row.type==="Invoice adjustment")
       && new Date(row.date).getTime()<=paymentDate.getTime()

@@ -1500,7 +1500,11 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
 
     // Verify the standalone deployment compensation path. The first write
     // deducts wallet credit, then the invoice compare-and-set is forced to
-    // fail. The customer wallet must be restored with no invoice audit row.
+    // fail. It must not add a new invoice audit row or change the existing
+    // wallet apply/reversal history from the acknowledgement tests above.
+    const invoiceHistoryBeforeCompensation=(await Order.findOne({
+      _id:walletApplicationInvoiceId,createdBy:ownerId
+    }).select("customerCreditHistory").lean()).customerCreditHistory.length;
     const originalOrderFindOneAndUpdate=Order.findOneAndUpdate;
     let failWalletInvoiceWrite=true;
     Order.findOneAndUpdate=function(filter,update,options){
@@ -1531,7 +1535,11 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(walletAfterCompensation.creditBalance),100);
     assert.equal(round2(walletAfterCompensation.creditBalanceApplied),0);
     assert.equal(round2(invoiceAfterCompensation.customerCreditAppliedAmount),0);
-    assert.equal(invoiceAfterCompensation.customerCreditHistory.length,0);
+    assert.equal(
+      invoiceAfterCompensation.customerCreditHistory.length,
+      invoiceHistoryBeforeCompensation,
+      "Failed wallet compensation must not append a new invoice event."
+    );
 
     // If the invoice allocation commits but its acknowledgement is lost, the
     // invoice operation marker must prevent the route from refunding the wallet.

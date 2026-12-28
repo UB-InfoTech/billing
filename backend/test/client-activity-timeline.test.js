@@ -82,7 +82,7 @@ test("serves large customer activity windows without an artificial 500-event cei
   occurredAt:new Date(Date.UTC(2026,0,1,0,index))
  }));
  const result=buildClientActivityTimeline({
-  client:{_id:"client-1",createdAt:date("2026-01-01T00:00:00.000Z")},
+  client:{_id:"client-1",createdAt:new Date("2026-01-01T00:00:00.000Z")},
   manualActivities,
   limit:750
  });

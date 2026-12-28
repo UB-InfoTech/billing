@@ -120,7 +120,8 @@ test("manual adjustment uses the stored adjustment component when it is availabl
   const result = applyManualCreditAdjustment(25, [], -5, 12);
   assert.deepEqual(result, {
     creditBalance: 20,
-    creditBalanceAdjustment: 7
+    creditBalanceAdjustment: 7,
+    creditBalanceApplied: 0
   });
 });
 

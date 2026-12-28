@@ -1343,6 +1343,8 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
   const rollbackFailures=[];
   let rollbackIncomplete=false;
   let reservedReferenceId=null;
+  const paymentLogId=new mongoose.Types.ObjectId();
+  let paymentLogSaveAttempted=false;
 
   try{
     const {method="Cash",amountReference="",splitType="proportional",updates,paymentDate}=req.body||{};
@@ -1502,6 +1504,7 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
     }
 
     const log=new PaymentLog({
+      _id:paymentLogId,
       reference,
       method,
       totalAmount:amount,
@@ -1519,6 +1522,7 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
       status:skipped.length?"partially_completed":"completed",
       customFields:configuredPayment.customFields
     });
+    paymentLogSaveAttempted=true;
     await log.save(session?{session}:undefined);
 
     if(session)await session.commitTransaction();
@@ -1595,6 +1599,22 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
           rollbackFailures.push({step:"remove-invoice-payment",entityType:"invoice",entityId:String(item.orderId||""),message:String(rollbackError?.message||rollbackError)});
           console.error("Bulk payment rollback failed:",rollbackError);
         }
+      }
+    }
+    if(!session&&paymentLogSaveAttempted){
+      try{
+        // A batch-log insert may commit even when its acknowledgement is lost.
+        // Remove that exact preallocated log ID while compensating the invoices.
+        await PaymentLog.deleteOne({_id:paymentLogId,userId:userId(req)});
+      }catch(rollbackError){
+        rollbackIncomplete=true;
+        rollbackFailures.push({
+          step:"remove-bulk-payment-log",
+          entityType:"paymentLog",
+          entityId:String(paymentLogId),
+          message:String(rollbackError?.message||rollbackError)
+        });
+        console.error("Bulk payment log rollback failed:",rollbackError);
       }
     }
     if(!session&&reservedReferenceId&&!rollbackIncomplete){

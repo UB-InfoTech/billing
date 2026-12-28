@@ -2620,6 +2620,53 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(releasedAmbiguousReference, null, "Release the reserved payment reference only after successful compensation.");
     assert.equal(lingeringAmbiguousPayment, null, "Do not leave an unlogged invoice allocation behind.");
 
+    // Simulate a bulk PaymentLog insert that commits but loses its acknowledgement.
+    const ambiguousLogReference = "ITBULKLOGACK-" + suffix;
+    const ambiguousLogBefore = await Order.findOne({ _id: fallbackInvoiceTwoId, createdBy: ownerId }).lean();
+    const originalPaymentLogSaveForAmbiguousAck = PaymentLog.prototype.save;
+    let ambiguousLogAcknowledgementLost = false;
+    PaymentLog.prototype.save = function (...args) {
+      if (!ambiguousLogAcknowledgementLost && this.reference === ambiguousLogReference) {
+        ambiguousLogAcknowledgementLost = true;
+        return originalPaymentLogSaveForAmbiguousAck.apply(this, args).then(() => {
+          throw new Error("Injected bulk PaymentLog insert acknowledgement loss.");
+        });
+      }
+      return originalPaymentLogSaveForAmbiguousAck.apply(this, args);
+    };
+
+    let ambiguousLogResponse;
+    try {
+      ambiguousLogResponse = await withStandaloneFallback(() => request("/order/orders/payments/bulk", {
+        method: "PUT",
+        body: {
+          method: "UPI",
+          amount: 1,
+          amountReference: ambiguousLogReference,
+          splitType: "custom",
+          paymentDate: "2026-10-08T18:30:00.000Z",
+          updates: [{ orderId: fallbackInvoiceTwoId, amount: 1 }]
+        }
+      }));
+    } finally {
+      PaymentLog.prototype.save = originalPaymentLogSaveForAmbiguousAck;
+    }
+
+    assert.equal(ambiguousLogAcknowledgementLost, true, "The batch log must commit before its acknowledgement is lost.");
+    assert.equal(ambiguousLogResponse.response.status, 400, JSON.stringify(ambiguousLogResponse.payload));
+    const [ambiguousLogOrderAfter, ambiguousLogAfter, ambiguousLogReferenceAfter, ambiguousLogPaymentAfter] = await Promise.all([
+      Order.findOne({ _id: fallbackInvoiceTwoId, createdBy: ownerId }).lean(),
+      PaymentLog.findOne({ userId: ownerId, reference: ambiguousLogReference }).lean(),
+      PaymentReference.findOne({ createdBy: ownerId, reference: ambiguousLogReference }).lean(),
+      Order.exists({ _id: fallbackInvoiceTwoId, createdBy: ownerId, "payments.amountReference": ambiguousLogReference })
+    ]);
+    assert.equal(ambiguousLogOrderAfter.payments.length, ambiguousLogBefore.payments.length);
+    assert.equal(round2(ambiguousLogOrderAfter.paidAmount), round2(ambiguousLogBefore.paidAmount));
+    assert.equal(round2(ambiguousLogOrderAfter.dueAmount), round2(ambiguousLogBefore.dueAmount));
+    assert.equal(ambiguousLogAfter, null, "An ambiguous failed batch must not leave a completed PaymentLog.");
+    assert.equal(ambiguousLogReferenceAfter, null, "The reserved reference can be released after the orphan log is removed.");
+    assert.equal(ambiguousLogPaymentAfter, null, "The invoice allocation must be removed with its orphan batch log.");
+
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     if (mongoose.connection.readyState === 1 && ownerId) {

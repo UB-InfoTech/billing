@@ -1663,6 +1663,9 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(walletAfterMismatchedRetries.creditBalance),100,
       "A compensated request ID must not be reused with a different amount or reason.");
     assert.equal(round2(walletAfterMismatchedRetries.creditBalanceApplied),0);
+    const walletBeforeCrossCustomerRequestReuse=await Client.findOne({
+      _id:clientId,createdBy:ownerId
+    }).lean();
     await assert.rejects(() => applyCustomerCreditChange({
       clientId,
       userId: ownerId,
@@ -1683,8 +1686,8 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     const walletAfterCrossCustomerRequestReuse=await Client.findOne({
       _id:clientId,createdBy:ownerId
     }).lean();
-    assert.equal(round2(walletAfterCrossCustomerRequestReuse.creditBalance),0,
-      "A wallet request ID must not be transferred to another customer's account.");
+    assert.equal(round2(walletAfterCrossCustomerRequestReuse.creditBalance),round2(walletBeforeCrossCustomerRequestReuse.creditBalance),
+      "A wallet request ID must not move a different customer's opening balance.");
 
     const retrySameWalletRequest=await request(
       "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",

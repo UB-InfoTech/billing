@@ -4520,7 +4520,6 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                         const canReplaceImage=issueBlock?.type==="image"&&
                           /^(missing-image-source|broken-image|low-resolution-image)-/.test(String(issue.id||""));
                         const canRecheckAssets=issue.id==="invoice-fonts-still-loading"||
-                          issue.id==="required-pdf-background-unprepared"||
                           (String(issue.id||"").includes("assets")&&
                             /(required|unverified|failed|still-loading)/.test(String(issue.id||"")))||
                           issue.id==="invoice-preview-images-still-loading";
@@ -4562,6 +4561,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                           )
                           :null;
                         const canExpandTextBox=Boolean(textBoxExpansionPlan?.safe);
+                        const canChooseAnotherReference=issue.blockId==="page-background"&&
+                          !visiblePrintWarnings.slice(0,index).some(previousIssue=>
+                            previousIssue.blockId==="page-background"
+                          );
                         return <li key={issue.id||index} className={issue.severity==="error"?"is-error":"is-warning"}>
                           <div className="invoice-builder-rendered-finding-meta">
                             <span className={issue.severity==="error"?"is-error":"is-warning"}>{issue.severity==="error"?"Critical":"Warning"}</span>
@@ -4570,7 +4573,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                           <div className="invoice-builder-rendered-finding-copy"><strong>{issue.title}</strong><p>{issue.detail}</p></div>
                           <div className="invoice-builder-rendered-finding-actions">
                             {Number(issue.pageNumber)>0&&<button type="button" className="btn btn-light border" onClick={()=>{setSelectedPrintIssuePage(Number(issue.pageNumber));showInvoicePreviewPage(issue.pageNumber);}}><i className="bi bi-file-earmark-text me-1"/>View page {issue.pageNumber}</button>}
-                            {issue.blockId==="page-background"&&<button type="button" className="btn btn-light border" onClick={()=>{closeActualPrintPreview();importRef.current?.click();}}><i className="bi bi-image me-1"/>Choose another reference</button>}
+                            {canChooseAnotherReference&&<button type="button" className="btn btn-light border" onClick={()=>{closeActualPrintPreview();importRef.current?.click();}}><i className="bi bi-image me-1"/>Choose another reference</button>}
                             {issue.blockId&&activeTemplate.blocks.some(block=>block.id===issue.blockId)&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.blockId);closeActualPrintPreview();}}><i className="bi bi-pencil me-1"/>Edit element</button>}
                             {canReplaceImage&&<button type="button" className="btn btn-outline-primary" onClick={()=>{imageReplacementTargetRef.current=issue.blockId;selectSingleBlock(issue.blockId);closeActualPrintPreview();elementImageRef.current?.click();}} disabled={!printPreviewReady||elementImageLoading}><i className="bi bi-arrow-repeat me-1"/>Replace image</button>}
                             {issue.overlappingBlockId&&<button type="button" className="btn btn-light border" onClick={()=>{selectSingleBlock(issue.overlappingBlockId);closeActualPrintPreview();}}><i className="bi bi-layers me-1"/>Edit overlapping element</button>}

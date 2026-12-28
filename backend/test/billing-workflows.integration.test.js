@@ -1491,7 +1491,8 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
 
     const walletCustomerStatement=await request("/clients/"+walletApplicationClientId+"/statement?from=2026-10-01&to="+new Date().toISOString().slice(0,10));
     assert.equal(walletCustomerStatement.response.status,200,JSON.stringify(walletCustomerStatement.payload));
-    assert.equal(round2(walletCustomerStatement.payload.statement.receivables.closingBalance),40);
+    // The second invoice adds its own ₹100 outstanding balance to the customer statement.
+    assert.equal(round2(walletCustomerStatement.payload.statement.receivables.closingBalance),140);
     assert.equal(walletCustomerStatement.payload.statement.receivables.reconcilesWithCustomerSummary,true);
     assert.equal(round2(walletCustomerStatement.payload.statement.customerCredit.currentBalance),40);
     assert.equal(round2(walletCustomerStatement.payload.statement.customerCredit.closingBalance),40);

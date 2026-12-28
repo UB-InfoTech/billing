@@ -1384,6 +1384,40 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(applyWalletCredit.payload.order.dueAmount),40);
     assert.equal(round2(applyWalletCredit.payload.customerCreditBalance),40);
 
+    const secondWalletInvoiceResponse=await request("/order/orders/create",{
+      method:"POST",
+      body:{
+        clientId:walletApplicationClientId,
+        orderDate:"2026-10-15T09:00:00.000Z",
+        paymentTerms:"30",
+        taxPercentage:0,
+        discountRate:0,
+        subOrders:[{orderName:"Second wallet invoice",qtyUnit:"PCS",quantity:1,unitPrice:100}]
+      }
+    });
+    assert.equal(secondWalletInvoiceResponse.response.status,201,JSON.stringify(secondWalletInvoiceResponse.payload));
+    const secondWalletInvoiceId=secondWalletInvoiceResponse.payload.order._id;
+    const crossInvoiceWalletReplay=await request("/order/orders/"+secondWalletInvoiceId+"/customer-credit",{
+      method:"POST",
+      body:{action:"apply",amount:60,reason:"Use customer advance credit",requestId:walletApplyRequestId}
+    });
+    assert.equal(crossInvoiceWalletReplay.response.status,409,JSON.stringify(crossInvoiceWalletReplay.payload));
+    assert.match(crossInvoiceWalletReplay.payload.message,/another invoice/i);
+    const blockedCrossInvoiceRecoveryReplay=await request("/order/orders/"+secondWalletInvoiceId+"/customer-credit",{
+      method:"POST",
+      body:{action:"apply",amount:5,reason:"Retry unresolved recovery",requestId:blockedRecoveryRequestId}
+    });
+    assert.equal(blockedCrossInvoiceRecoveryReplay.response.status,409,JSON.stringify(blockedCrossInvoiceRecoveryReplay.payload));
+    assert.match(blockedCrossInvoiceRecoveryReplay.payload.message,/financial recovery item/i);
+    const [walletAfterCrossInvoiceReplay,secondInvoiceAfterReplay]=await Promise.all([
+      Client.findOne({_id:walletApplicationClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:secondWalletInvoiceId,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(round2(walletAfterCrossInvoiceReplay.creditBalance),40);
+    assert.equal(round2(walletAfterCrossInvoiceReplay.creditBalanceApplied),60);
+    assert.equal(round2(secondInvoiceAfterReplay.customerCreditAppliedAmount),0);
+    assert.equal(secondInvoiceAfterReplay.customerCreditHistory.length,0);
+
     const otherWalletCustomerResponse=await request("/clients",{
       method:"POST",
       body:{name:"Different wallet owner "+suffix,companyName:"Different wallet owner business "+suffix,phone:"9999999994"}

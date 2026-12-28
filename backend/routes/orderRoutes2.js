@@ -935,11 +935,23 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
           customerCreditBalance:round2(currentClient?.creditBalance??existingEvent.walletBalanceAfter??0)
         });
       }
+      const duplicateRequestQuery=Order.findOne({
+        _id:{$ne:order._id},
+        createdBy:uid,
+        "customerCreditHistory.requestId":requestId
+      }).select("_id").lean();
+      if(session)duplicateRequestQuery.session(session);
+      if(await duplicateRequestQuery){
+        const conflict=new Error("This wallet request ID already belongs to another invoice.");
+        conflict.status=409;
+        throw conflict;
+      }
+
       const recoveryQuery=FinancialRecoveryIssue.findOne({
         createdBy:uid,
         operation:"customer-wallet-application",
         requestId,
-        invoiceIds:order._id
+        status:"Open"
       }).select("_id").lean();
       if(session)recoveryQuery.session(session);
       if(await recoveryQuery){

@@ -1,7 +1,7 @@
 import BusinessPageHeader from "../components/BusinessPageHeader";
 import React,{useEffect,useMemo,useState,useCallback,useRef} from "react";
 import axios from "axios";
-import {useSearchParams} from "react-router-dom";
+import {useNavigate,useSearchParams} from "react-router-dom";
 import { createProduct, fetchProducts, updateProduct, deleteProduct, searchProductByBarcode } from "../services/productService";
 import { Html5QrcodeScanner } from "html5-qrcode";
 import FormConfigurator from "../components/FormConfigurator";
@@ -35,6 +35,7 @@ const emptyBase={
 };
 
 export default function ProductPage(){
+  const navigate=useNavigate();
   const [searchParams,setSearchParams]=useSearchParams();
   const productFormConfig=useFormConfiguration("products.form",PRODUCT_FORM_FIELDS);
   const linkedProductSources=useMemo(()=>Array.from(new Set(productFormConfig.fields.map(field=>field.dataSource?.resource).filter(Boolean))),[productFormConfig.fields]);
@@ -50,6 +51,7 @@ export default function ProductPage(){
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
+  const [recoveryIssueId,setRecoveryIssueId]=useState("");
   const [successMessage,setSuccessMessage]=useState("");
   const [search,setSearch]=useState("");
   const [searchInput,setSearchInput]=useState("");
@@ -237,6 +239,7 @@ export default function ProductPage(){
   const handleSubmit=async event=>{
     event.preventDefault();
     setError("");
+    setRecoveryIssueId("");
 
     const values={...applyFormulas(configuredFields,syncConfiguredCustomFields(form,configuredFields))};
     // Conditional rules may make optional-by-default fields required.
@@ -267,14 +270,32 @@ export default function ProductPage(){
       images.forEach(image=>data.append("images",image));
 
       const wasEditing=Boolean(editingProduct?._id);
-      if(wasEditing)await updateProduct(editingProduct._id,data);
-      else await createProduct(data);
+      const response=wasEditing
+        ?await updateProduct(editingProduct._id,data)
+        :await createProduct(data);
+
+      if(!wasEditing&&response.data?.openingStockRecorded===false){
+        resetProduct(false);
+        setError(response.data.message||"The product was created, but opening stock was not recorded.");
+        if(response.data.product)setStockHistoryProduct(response.data.product);
+        await loadProducts();
+        return;
+      }
 
       resetProduct(false);
       setSuccessMessage(wasEditing?"Product updated successfully.":"Product added successfully.");
       await loadProducts();
     }catch(saveError){
-      setError(saveError.response?.data?.message||saveError.message||"Unable to save product.");
+      const responseData=saveError.response?.data||{};
+      if(responseData.productCreated){
+        resetProduct(false);
+        setError(responseData.message||"The product was created, but opening stock needs attention.");
+        setRecoveryIssueId(responseData.recoveryIssueId?String(responseData.recoveryIssueId):"");
+        if(responseData.product)setStockHistoryProduct(responseData.product);
+        await loadProducts();
+      }else{
+        setError(responseData.message||saveError.message||"Unable to save product.");
+      }
     }finally{setSaving(false);}
   };
 
@@ -352,7 +373,16 @@ export default function ProductPage(){
         <button type="button" className="btn btn-primary" onClick={resetProduct} disabled={productFormConfig.loading}><i className="bi bi-plus-lg me-1"></i>Add product</button>
       </BusinessPageHeader>
 
-      {error&&<div className="alert alert-danger" role="alert">{error}</div>}
+      {error&&(
+        <div className="alert alert-danger d-flex flex-wrap align-items-center gap-2" role="alert">
+          <div className="flex-grow-1">{error}</div>
+          {recoveryIssueId&&(
+            <button type="button" className="btn btn-outline-danger btn-sm" onClick={()=>navigate("/financial-recovery")}>
+              Open Financial Recovery
+            </button>
+          )}
+        </div>
+      )}
       {successMessage&&<div className="alert alert-success d-flex align-items-center gap-2" role="status"><i className="bi bi-check-circle-fill"></i><span>{successMessage}</span><button type="button" className="btn-close ms-auto" aria-label="Dismiss message" onClick={()=>setSuccessMessage("")}></button></div>}
 
       {showForm&&(

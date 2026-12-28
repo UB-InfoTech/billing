@@ -644,7 +644,7 @@ router.get("/:id/activities",auth,async(req,res)=>{
   const client=await Client.findOne({_id:req.params.id,createdBy:owner(req)}).select("_id name companyName createdAt creditBalanceHistory creditBalanceMutationHistory").lean();
   if(!client)return res.status(404).json({message:"Client not found."});
   const rawLimit=Number(req.query.limit||150);
-  const limit=Number.isFinite(rawLimit)?Math.min(500,Math.max(1,Math.floor(rawLimit))):150;
+  const limit=Number.isFinite(rawLimit)?Math.min(5000,Math.max(1,Math.floor(rawLimit))):150;
   const sourceLimit=1000;
   const [manualActivities,orders,expenses,calendarEvents,deals,walletMutations]=await Promise.all([
    ClientActivity.find({clientId:client._id,createdBy:owner(req)}).sort({occurredAt:-1}).limit(sourceLimit).lean(),

@@ -307,7 +307,7 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
   });
  });
  entries.sort((a,b)=>new Date(b.occurredAt)-new Date(a.occurredAt));
- const safeLimit=Math.min(500,Math.max(1,Number(limit)||150));
+ const safeLimit=Math.min(5000,Math.max(1,Number(limit)||150));
  return {activities:entries.slice(0,safeLimit),total:entries.length,hasMore:sourceTruncated||entries.length>safeLimit};
 }
 module.exports={buildClientActivityTimeline};

@@ -388,8 +388,8 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
     )}
 
     {!loading&&hasMore&&(
-     <button type="button" className="client-activity-load-more" onClick={()=>setLimit(current=>Math.min(500,current+100))} disabled={limit>=500}>
-      {limit>=500?"Showing the latest 500 activities":"Load older activity"}
+     <button type="button" className="client-activity-load-more" onClick={()=>setLimit(current=>Math.min(5000,current+500))} disabled={limit>=5000}>
+      {limit>=5000?"Showing the latest 5,000 activities":"Load older activity"}
      </button>
     )}
    </div>

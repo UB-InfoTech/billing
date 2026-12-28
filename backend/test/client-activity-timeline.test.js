@@ -74,6 +74,23 @@ test("an unresolvable linked invoice does not expose stale invoice details",()=>
  assert.equal(activity.linkedInvoice,null);
 });
 
+test("serves large customer activity windows without an artificial 500-event ceiling",()=>{
+ const manualActivities=Array.from({length:800},(_,index)=>({
+  _id:"large-history-"+index,
+  type:"note",
+  subject:"History note "+index,
+  occurredAt:new Date(Date.UTC(2026,0,1,0,index))
+ }));
+ const result=buildClientActivityTimeline({
+  client:{_id:"client-1",createdAt:date("2026-01-01T00:00:00.000Z")},
+  manualActivities,
+  limit:750
+ });
+ assert.equal(result.activities.length,750);
+ assert.equal(result.total,801);
+ assert.equal(result.hasMore,true);
+});
+
 test("respects activity feed limits and reports more history",()=>{
  const result=buildClientActivityTimeline({
   client:{_id:"c1",createdAt:"2026-01-01"},

@@ -48,6 +48,7 @@ const settlementHistorySchema = new mongoose.Schema({
   adjustmentAmount: { type: Number, default: 0, min: 0 },
   customerCreditAmount: { type: Number, default: 0, min: 0 },
   refundAmount: { type: Number, default: 0, min: 0 },
+  refundMethod: { type: String, enum: ["Cash", "Bank Transfer", "UPI", "Cheque", null], default: null },
   reconstructed: { type: Boolean, default: false }
 }, { _id: false });
 

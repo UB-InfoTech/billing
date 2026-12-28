@@ -1085,7 +1085,7 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
         });
         walletUpdated=false;
       }catch(compensationError){
-        await recordFinancialRecoveryIssue({
+        const recoveryIssue=await recordFinancialRecoveryIssue({
           createdBy:uid,
           operation:"customer-wallet-application",
           requestId,
@@ -1101,9 +1101,14 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
           }]
         });
         console.error("Customer wallet allocation compensation failed:",compensationError);
+        const recoveryLogged=Boolean(recoveryIssue?._id);
         return res.status(503).json({
           success:false,
-          message:"The invoice and customer wallet could not be synchronized automatically. A financial recovery item has been recorded for review."
+          recoveryLogged,
+          recoveryIssueId:recoveryIssue?._id?String(recoveryIssue._id):undefined,
+          message:recoveryLogged
+            ?"The invoice and customer wallet could not be synchronized automatically. A financial recovery item has been recorded for review."
+            :"The invoice and customer wallet could not be synchronized automatically, and the recovery alert could not be saved. Do not retry this wallet action. Contact support with invoice reference "+String(orderSnapshot._id)+"."
         });
       }
     }

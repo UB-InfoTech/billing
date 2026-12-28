@@ -16,6 +16,7 @@ const PaymentReference = require("../models/PaymentReference");
 const PaymentLog = require("../models/PaymentLog2");
 const CreditNoteCounter = require("../models/CreditNoteCounter");
 const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
+const {recordFinancialRecoveryIssue} = require("../utils/financialRecovery");
 const {syncClientData}=require("../utils/syncClientData");
 
 const mongoUri = process.env.MONGO_URI;
@@ -100,6 +101,42 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
         mongoose.connection.getClient = originalGetClient;
       }
     }
+
+    // A Mongoose-level save failure must still leave a durable recovery item
+    // through the raw collection fallback, using the same preallocated ID.
+    const originalRecoverySave = FinancialRecoveryIssue.prototype.save;
+    let primaryRecoveryWriteFailed = false;
+    let fallbackRecoveryIssue;
+    FinancialRecoveryIssue.prototype.save = function () {
+      primaryRecoveryWriteFailed = true;
+      return Promise.reject(new Error("Injected Mongoose recovery issue save failure."));
+    };
+    try {
+      fallbackRecoveryIssue = await recordFinancialRecoveryIssue({
+        createdBy: ownerId,
+        operation: "bulk-payment",
+        summary: "Verify durable fallback recovery logging.",
+        originalError: "Injected primary write failure.",
+        invoiceIds: [],
+        recoveryFailures: [{
+          step: "remove-invoice-payment",
+          entityType: "invoice",
+          entityId: "000000000000000000000001",
+          message: "Fallback persistence test."
+        }]
+      });
+    } finally {
+      FinancialRecoveryIssue.prototype.save = originalRecoverySave;
+    }
+    assert.equal(primaryRecoveryWriteFailed, true);
+    assert.ok(fallbackRecoveryIssue?._id, "The fallback writer must return the durable recovery issue.");
+    const persistedFallbackRecoveryIssue = await FinancialRecoveryIssue.findOne({
+      _id: fallbackRecoveryIssue._id,
+      createdBy: ownerId
+    }).lean();
+    assert.ok(persistedFallbackRecoveryIssue, "The fallback issue must be readable from MongoDB.");
+    assert.equal(persistedFallbackRecoveryIssue.status, "Open");
+    assert.equal(persistedFallbackRecoveryIssue.recoveryFailures[0].step, "remove-invoice-payment");
 
     const suffix = crypto.randomBytes(5).toString("hex").toUpperCase();
     paymentReference = `ITPAY-${suffix}`;

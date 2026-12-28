@@ -25,7 +25,10 @@ async function recordFinancialRecoveryIssue(input = {}) {
   const operation = String(input.operation || "");
   const summary = String(input.summary || "Automatic financial recovery was incomplete.").slice(0, 500);
   const originalError = safeMessage(input.originalError);
+  const issueId = new mongoose.Types.ObjectId();
+  const now = new Date();
 
+  let record;
   try {
     if (!mongoose.isValidObjectId(createdBy)) {
       throw new TypeError("A valid business owner is required to record a financial recovery issue.");
@@ -40,7 +43,8 @@ async function recordFinancialRecoveryIssue(input = {}) {
         message: safeMessage(failure?.message)
       }));
 
-    return await FinancialRecoveryIssue.create({
+    const document = new FinancialRecoveryIssue({
+      _id: issueId,
       createdBy,
       operation,
       requestId: String(input.requestId || "").trim().slice(0, 100) || undefined,
@@ -51,18 +55,73 @@ async function recordFinancialRecoveryIssue(input = {}) {
       clientIds: validIds(input.clientIds),
       productIds: validIds(input.productIds),
       recoveryFailures: failures,
-      status: "Open"
+      status: "Open",
+      createdAt: now,
+      updatedAt: now
     });
-  } catch (loggingError) {
-    console.error("[FINANCIAL_RECOVERY_RECORD_WRITE_FAILED]", JSON.stringify({
+    await document.validate();
+    record = document.toObject({ depopulate: true });
+    record.createdAt = now;
+    record.updatedAt = now;
+  } catch (validationError) {
+    console.error("[FINANCIAL_RECOVERY_RECORD_VALIDATION_FAILED]", JSON.stringify({
       operation,
       createdBy: String(createdBy || ""),
       summary,
       originalError,
-      recoveryFailureCount: Array.isArray(input.recoveryFailures) ? input.recoveryFailures.length : 0,
-      loggingError: safeMessage(loggingError)
+      loggingError: safeMessage(validationError)
     }));
     return null;
+  }
+
+  try {
+    return await FinancialRecoveryIssue.create(record);
+  } catch (primaryWriteError) {
+    // Reuse the same _id so an acknowledgement lost after a successful write
+    // can be safely recognized instead of creating a second recovery issue.
+    try {
+      await FinancialRecoveryIssue.collection.insertOne(record);
+      console.error("[FINANCIAL_RECOVERY_PRIMARY_WRITE_FAILED_FALLBACK_SUCCEEDED]", JSON.stringify({
+        operation,
+        issueId: String(issueId),
+        createdBy: String(createdBy),
+        primaryWriteError: safeMessage(primaryWriteError)
+      }));
+      return FinancialRecoveryIssue.hydrate(record);
+    } catch (fallbackWriteError) {
+      // A duplicate _id can mean the first write committed but its acknowledgement
+      // was lost. Confirm that exact record before reporting failure.
+      try {
+        const existing = await FinancialRecoveryIssue.collection.findOne({ _id: issueId, createdBy });
+        if (existing) {
+          console.error("[FINANCIAL_RECOVERY_PRIMARY_WRITE_ACKNOWLEDGEMENT_RECOVERED]", JSON.stringify({
+            operation,
+            issueId: String(issueId),
+            createdBy: String(createdBy)
+          }));
+          return FinancialRecoveryIssue.hydrate(existing);
+        }
+      } catch (verificationError) {
+        console.error("[FINANCIAL_RECOVERY_FALLBACK_VERIFICATION_FAILED]", JSON.stringify({
+          operation,
+          issueId: String(issueId),
+          createdBy: String(createdBy),
+          verificationError: safeMessage(verificationError)
+        }));
+      }
+
+      console.error("[FINANCIAL_RECOVERY_RECORD_WRITE_FAILED]", JSON.stringify({
+        operation,
+        issueId: String(issueId),
+        createdBy: String(createdBy),
+        summary,
+        originalError,
+        recoveryFailureCount: Array.isArray(input.recoveryFailures) ? input.recoveryFailures.length : 0,
+        primaryWriteError: safeMessage(primaryWriteError),
+        fallbackWriteError: safeMessage(fallbackWriteError)
+      }));
+      return null;
+    }
   }
 }
 

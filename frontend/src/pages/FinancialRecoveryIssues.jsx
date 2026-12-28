@@ -9,7 +9,8 @@ const OPERATION_LABELS = {
   "credit-note-edit": "Credit Note edit",
   "credit-note-cancel": "Credit Note cancellation",
   "bulk-payment": "Bulk payment",
-  "customer-summary-sync": "Customer totals refresh"
+  "customer-summary-sync": "Customer totals refresh",
+  "customer-wallet-application": "Customer wallet allocation"
 };
 
 const STEP_LABELS = {
@@ -21,7 +22,8 @@ const STEP_LABELS = {
   "restore-stock": "Restore product stock",
   "remove-invoice-payment": "Remove the incomplete invoice payment",
   "release-payment-reference": "Release the payment reference",
-  "refresh-customer-financial-summary": "Refresh customer financial totals"
+  "refresh-customer-financial-summary": "Refresh customer financial totals",
+  "restore-customer-wallet-balance": "Restore customer wallet balance"
 };
 
 const RECORD_LABELS = {
@@ -313,7 +315,7 @@ export default function FinancialRecoveryIssues() {
                     </div>
                   )}
 
-                  {recordGroups.length > 0 && (
+                  {(recordGroups.length > 0 || issue.requestId) && (
                     <details className="financial-recovery-records">
                       <summary>Affected record references</summary>
                       <div className="financial-recovery-record-grid">
@@ -325,6 +327,12 @@ export default function FinancialRecoveryIssues() {
                             ))}
                           </div>
                         ))}
+                        {issue.requestId && (
+                          <div>
+                            <span className="financial-recovery-detail-label">Wallet request ID</span>
+                            <code title={String(issue.requestId)}>{String(issue.requestId)}</code>
+                          </div>
+                        )}
                       </div>
                     </details>
                   )}

@@ -67,6 +67,8 @@ test("OCR text matcher suggests common invoice field mappings without forcing a 
   assert.equal(suggestInvoiceField("Customer Phone").fieldKey,"customer_phone");
   assert.equal(suggestInvoiceField("GSTIN",{top:35}).fieldKey,"customer_gstin");
   assert.equal(suggestInvoiceField("Amount paid").fieldKey,"amount_paid");
+  assert.equal(suggestInvoiceField("Credit Note adjustments applied").fieldKey,"credit_note_adjustment");
+  assert.equal(suggestInvoiceField("Customer wallet credit applied").fieldKey,"wallet_credit_applied");
   assert.equal(suggestInvoiceField("random words"),null);
   const lines=extractOcrLines({
     blocks:[{paragraphs:[{lines:[{

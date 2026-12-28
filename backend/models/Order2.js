@@ -47,6 +47,7 @@ function calculateFinancials(data){
     roundOffFinalRevenue:rounded,
     dueAmount,
     paidAmount,
+    creditAppliedAmount,
     customerCreditAppliedAmount,
     paymentStatus,
     totalAmount:rounded,

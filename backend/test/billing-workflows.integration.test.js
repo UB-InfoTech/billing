@@ -2482,6 +2482,10 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(recoveryPaymentLogFailureInjected, true, "The bulk batch log must fail after invoice allocations.");
     assert.equal(bulkCompensationFailureInjected, true, "One invoice allocation's compensation must fail.");
     assert.equal(failedBulkRecovery.response.status, 500, JSON.stringify(failedBulkRecovery.payload));
+    assert.equal(failedBulkRecovery.payload.recoveryActionRequired, true);
+    assert.equal(failedBulkRecovery.payload.recoveryLogged, true);
+    assert.match(failedBulkRecovery.payload.message, /do not repeat this payment/i);
+    assert.ok(failedBulkRecovery.payload.recoveryIssueId);
 
     const [bulkRecoveryOrderOne, bulkRecoveryOrderTwo, missingBulkLog, reservedRecoveryReference] = await Promise.all([
       Order.findOne({ _id: fallbackInvoiceOneId, createdBy: ownerId }).lean(),
@@ -2505,6 +2509,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       && (issue.invoiceIds || []).some(id => String(id) === String(fallbackInvoiceOneId))
     );
     assert.ok(bulkRecoveryIssue, "An incomplete bulk rollback must produce an open recovery issue.");
+    assert.equal(String(bulkRecoveryIssue._id), failedBulkRecovery.payload.recoveryIssueId);
     assert.ok((bulkRecoveryIssue.recoveryFailures || []).some(failure =>
       failure.step === "remove-invoice-payment"
       && String(failure.entityId) === String(fallbackInvoiceOneId)

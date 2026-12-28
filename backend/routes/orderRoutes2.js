@@ -1604,7 +1604,7 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
     }
     console.error("Bulk payment error:",error);
     if(rollbackIncomplete){
-      await recordFinancialRecoveryIssue({
+      const recoveryIssue = await recordFinancialRecoveryIssue({
         createdBy:userId(req),
         operation:"bulk-payment",
         summary:"Bulk payment failed and one or more compensation steps did not complete.",
@@ -1612,9 +1612,15 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
         invoiceIds:savedAllocations.map(item=>item.orderId),
         recoveryFailures:rollbackFailures
       });
+      const recoveryLogged = Boolean(recoveryIssue?._id);
       return res.status(500).json({
         success:false,
-        message:"Bulk payment failed and automatic rollback could not be completed. Review the affected invoice payment histories before trying again."
+        recoveryActionRequired:true,
+        recoveryLogged,
+        ...(recoveryIssue?._id ? { recoveryIssueId:String(recoveryIssue._id) } : {}),
+        message:recoveryLogged
+          ? "Bulk payment failed and automatic rollback could not be completed. A recovery item has been recorded. Do not repeat this payment; review Financial Recovery."
+          : "Bulk payment failed and automatic rollback could not be completed. The recovery alert could not be saved. Do not repeat this payment; contact support for manual reconciliation."
       });
     }
     return res.status(error.status||400).json({success:false,message:error.message||"Unable to process bulk payment."});

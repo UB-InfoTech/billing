@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import {useSearchParams} from "react-router-dom";
+import {useNavigate,useSearchParams} from "react-router-dom";
 import axios from "axios";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -226,6 +226,7 @@ const PaymentForm = React.memo(({
   totalDue,
   totalAllocated,
   submitting,
+  blocked,
   onToggleModal,
   showModal,
   validationErrors,
@@ -365,10 +366,10 @@ const PaymentForm = React.memo(({
         <button
           type="submit"
           className="btn btn-outline-success w-100"
-          disabled={submitting}
+          disabled={submitting || blocked}
           aria-label="Submit bulk payment"
         >
-          {submitting ? "Processing..." : "Submit Payment"}
+          {submitting ? "Processing..." : blocked ? "Reconciliation required" : "Submit Payment"}
         </button>
       </div>
 
@@ -638,6 +639,7 @@ class ErrorBoundary extends React.Component {
 
 // Main BulkPayment Component
 export default function BulkPayment() {
+  const navigate=useNavigate();
   const [searchParams]=useSearchParams();
   // State management
   const [orders, setOrders] = useState([]);
@@ -645,6 +647,7 @@ export default function BulkPayment() {
   const [loading, setLoading] = useState(true);
   const [ordersLoadError, setOrdersLoadError] = useState("");
   const [ordersReloadKey, setOrdersReloadKey] = useState(0);
+  const [recoveryNotice, setRecoveryNotice] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const submissionLockRef = useRef(false);
   const [showModal, setShowModal] = useState(false);
@@ -889,6 +892,10 @@ export default function BulkPayment() {
   const handleSubmit = useCallback(async (e) => {
     e.preventDefault();
     if (submissionLockRef.current) return;
+    if (recoveryNotice) {
+      toast.error("This payment needs reconciliation. Do not submit it again.");
+      return;
+    }
     submissionLockRef.current = true;
 
     const controller = new AbortController();
@@ -983,13 +990,21 @@ export default function BulkPayment() {
 
     } catch (error) {
       if (!controller.signal.aborted) {
-        toast.error(error.response?.data?.message || "Payment failed ❌");
+        const responseData = error.response?.data || {};
+        if (responseData.recoveryActionRequired) {
+          setRecoveryNotice({
+            message: responseData.message || "This payment needs manual reconciliation. Do not submit it again.",
+            recoveryLogged: Boolean(responseData.recoveryLogged),
+            recoveryIssueId: responseData.recoveryIssueId ? String(responseData.recoveryIssueId) : ""
+          });
+        }
+        toast.error(responseData.message || "Payment failed ❌");
       }
     } finally {
       submissionLockRef.current = false;
       setSubmitting(false);
     }
-  }, [form,selectedOrders,customSplits,paymentFormConfig.fields,emptyPaymentForm,validateForm]);
+  }, [form,selectedOrders,customSplits,paymentFormConfig.fields,emptyPaymentForm,validateForm,recoveryNotice]);
 
   const toggleModal = useCallback(() => {
     setShowModal(prev => !prev);
@@ -1023,6 +1038,23 @@ export default function BulkPayment() {
 
         <h3 className="mb-3">💰 Bulk Payment Distribution</h3>
 
+        {recoveryNotice && (
+          <div className="alert alert-danger d-flex flex-wrap align-items-center gap-3" role="alert">
+            <div className="flex-grow-1">
+              <div className="fw-semibold">This bulk payment needs reconciliation.</div>
+              <div className="small">{recoveryNotice.message}</div>
+              {recoveryNotice.recoveryIssueId && (
+                <div className="small mt-1">Recovery reference: <code>{recoveryNotice.recoveryIssueId}</code></div>
+              )}
+            </div>
+            {recoveryNotice.recoveryLogged && (
+              <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => navigate("/financial-recovery")}>
+                Open Financial Recovery
+              </button>
+            )}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} noValidate>
           <PaymentForm
             form={form}
@@ -1030,6 +1062,7 @@ export default function BulkPayment() {
             totalDue={totalDue}
             totalAllocated={totalAllocated}
             submitting={submitting}
+            blocked={Boolean(recoveryNotice)}
             onToggleModal={toggleModal}
             showModal={showModal}
             validationErrors={validationErrors}

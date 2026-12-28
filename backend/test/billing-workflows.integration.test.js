@@ -3375,10 +3375,58 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(manualBulkResolveBeforeRetry.response.status,409);
     assert.match(manualBulkResolveBeforeRetry.payload.message,/Retry bulk payment cleanup/i);
 
-    const bulkPaymentRetry=await request(
-      `/financial-recovery-issues/${bulkRecoveryIssue._id}/retry-bulk-payment`,
-      {method:"POST"}
-    );
+    const originalOrderUpdateForBulkRetryAck=Order.findOneAndUpdate;
+    const originalPaymentLogDeleteForBulkRetryAck=PaymentLog.deleteOne;
+    const originalPaymentReferenceDeleteForBulkRetryAck=PaymentReference.deleteOne;
+    let bulkRetryInvoiceAcknowledgementLost=false;
+    let bulkRetryLogAcknowledgementLost=false;
+    let bulkRetryReferenceAcknowledgementLost=false;
+    Order.findOneAndUpdate=function(filter,update,options){
+      if(
+        !bulkRetryInvoiceAcknowledgementLost
+        && filter?.payments?.$elemMatch?.amountReference===bulkRecoveryReference
+        && update?.$pull?.payments
+      ){
+        bulkRetryInvoiceAcknowledgementLost=true;
+        return originalOrderUpdateForBulkRetryAck.apply(this,arguments).then(()=>{
+          throw new Error("Injected bulk retry invoice cleanup acknowledgement loss.");
+        });
+      }
+      return originalOrderUpdateForBulkRetryAck.apply(this,arguments);
+    };
+    PaymentLog.deleteOne=function(filter,...args){
+      if(!bulkRetryLogAcknowledgementLost&&String(filter?._id||"")===String(bulkRecoveryIssue.paymentLogId)){
+        bulkRetryLogAcknowledgementLost=true;
+        return originalPaymentLogDeleteForBulkRetryAck.apply(this,[filter,...args]).then(()=>{
+          throw new Error("Injected bulk retry log deletion acknowledgement loss.");
+        });
+      }
+      return originalPaymentLogDeleteForBulkRetryAck.apply(this,[filter,...args]);
+    };
+    PaymentReference.deleteOne=function(filter,...args){
+      if(!bulkRetryReferenceAcknowledgementLost&&String(filter?._id||"")===String(bulkRecoveryIssue.paymentReferenceId)){
+        bulkRetryReferenceAcknowledgementLost=true;
+        return originalPaymentReferenceDeleteForBulkRetryAck.apply(this,[filter,...args]).then(()=>{
+          throw new Error("Injected bulk retry reference deletion acknowledgement loss.");
+        });
+      }
+      return originalPaymentReferenceDeleteForBulkRetryAck.apply(this,[filter,...args]);
+    };
+
+    let bulkPaymentRetry;
+    try{
+      bulkPaymentRetry=await request(
+        `/financial-recovery-issues/${bulkRecoveryIssue._id}/retry-bulk-payment`,
+        {method:"POST"}
+      );
+    }finally{
+      Order.findOneAndUpdate=originalOrderUpdateForBulkRetryAck;
+      PaymentLog.deleteOne=originalPaymentLogDeleteForBulkRetryAck;
+      PaymentReference.deleteOne=originalPaymentReferenceDeleteForBulkRetryAck;
+    }
+    assert.equal(bulkRetryInvoiceAcknowledgementLost,true,"The exact invoice payment must be removed before its acknowledgement is lost.");
+    assert.equal(bulkRetryLogAcknowledgementLost,true,"The batch log must be removed before its acknowledgement is lost.");
+    assert.equal(bulkRetryReferenceAcknowledgementLost,true,"The reference reservation must be removed before its acknowledgement is lost.");
     assert.equal(bulkPaymentRetry.response.status,200,JSON.stringify(bulkPaymentRetry.payload));
     assert.match(bulkPaymentRetry.payload.message,/No new payment was processed/i);
     const [bulkOrderOneAfterRetry,bulkOrderTwoAfterRetry,bulkLogAfterRetry,bulkReferenceAfterRetry,bulkIssueAfterRetry]=await Promise.all([

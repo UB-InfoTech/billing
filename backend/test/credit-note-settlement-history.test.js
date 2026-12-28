@@ -75,3 +75,17 @@ test("legacy Credit Notes that may have been edited are marked as estimates", ()
   assert.equal(result.amount, 25);
   assert.equal(result.reliable, false);
 });
+
+
+test("stores the refund method with each dated Credit Note settlement snapshot",()=>{
+ const posted=createSettlementHistoryEvent({
+  eventType:"posted",effectiveAt:"2026-10-10T09:00:00.000Z",status:"Posted",
+  settlement:{refundAmount:25,refundMethod:"UPI"}
+ });
+ assert.equal(posted.refundMethod,"UPI");
+ const edited=appendSettlementHistoryEvent({settlementHistory:[posted]},{
+  eventType:"edited",effectiveAt:"2026-10-11T09:00:00.000Z",status:"Posted",
+  settlement:{refundAmount:20,refundMethod:"Bank Transfer"}
+ });
+ assert.deepEqual(edited.map(row=>row.refundMethod),["UPI","Bank Transfer"]);
+});

@@ -2228,6 +2228,20 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
 
     // Inject a cancellation write failure after the stock, customer credit, and invoice writes.
     let cancellationFailureInjected = false;
+    let customerCreditCompensationFailureInjected = false;
+    const originalClientFindOneAndUpdateForCancellation = Client.findOneAndUpdate;
+    Client.findOneAndUpdate = function (filter, update, options) {
+      if (
+        cancellationFailureInjected
+        && String(filter?._id || "") === String(clientId)
+        && Number(update?.$inc?.creditBalance) > 0
+      ) {
+        customerCreditCompensationFailureInjected = true;
+        return Promise.resolve(null);
+      }
+      return originalClientFindOneAndUpdateForCancellation.apply(this, arguments);
+    };
+
     CreditNote.findOneAndUpdate = function (filter, update, options) {
       if (
         !cancellationFailureInjected &&
@@ -2248,9 +2262,14 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       }));
     } finally {
       CreditNote.findOneAndUpdate = originalCreditNoteFindOneAndUpdate;
+      Client.findOneAndUpdate = originalClientFindOneAndUpdateForCancellation;
     }
 
     assert.equal(cancellationFailureInjected, true, "The cancellation must fail after earlier financial writes.");
+    assert.equal(customerCreditCompensationFailureInjected, true, "A missing customer-credit restoration must be detected after the cancellation fails.");
+    assert.equal(failedCreditNoteCancellation.payload.recoveryActionRequired, true);
+    assert.equal(failedCreditNoteCancellation.payload.recoveryLogged, true);
+    assert.ok(failedCreditNoteCancellation.payload.recoveryIssueId);
     assert.equal(failedCreditNoteCancellation.response.status, 409, JSON.stringify(failedCreditNoteCancellation.payload));
     const [noteAfterCancelFailure, orderAfterCancelFailure, productAfterCancelFailure, clientAfterCancelFailure] = await Promise.all([
       CreditNote.findOne({ _id: standalonePostedId, createdBy: ownerId }).lean(),
@@ -2264,8 +2283,20 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(orderAfterCancelFailure.creditAppliedAmount || 0), 0);
     assert.equal(round2(orderAfterCancelFailure.dueAmount), 20);
     assert.equal(productAfterCancelFailure.quantity, 21);
-    assert.equal(round2(clientAfterCancelFailure.creditBalance), 20);
+    assert.equal(round2(clientAfterCancelFailure.creditBalance), 10, "The deliberately failed compensation must leave the known customer-credit discrepancy.");
     assert.equal(round2(clientAfterCancelFailure.creditBalanceAdjustment), 10);
+
+    const cancellationRecoveryIssues = await request("/financial-recovery-issues?status=Open");
+    assert.equal(cancellationRecoveryIssues.response.status, 200, JSON.stringify(cancellationRecoveryIssues.payload));
+    const cancellationRecoveryIssue = cancellationRecoveryIssues.payload.issues.find(issue =>
+      issue.operation === "credit-note-cancel"
+      && String(issue.creditNoteId) === String(standalonePostedId)
+    );
+    assert.ok(cancellationRecoveryIssue, "A null customer-credit compensation result must create a recovery issue.");
+    assert.equal(String(cancellationRecoveryIssue._id), failedCreditNoteCancellation.payload.recoveryIssueId);
+    assert.ok((cancellationRecoveryIssue.recoveryFailures || []).some(failure =>
+      failure.step === "restore-customer-credit" && String(failure.entityId) === String(clientId)
+    ));
 
     const availableCredit = await request(`/credit-notes/available/${orderId}`);
     assert.equal(availableCredit.response.status, 200, JSON.stringify(availableCredit.payload));

@@ -1229,11 +1229,19 @@ router.post("/", auth, async (req, res) => {
       if (customerCreditAdded > 0 && customerCreditClientId) {
         try {
           const Client = require("../models/Client");
-          await Client.findOneAndUpdate(
+          const restoredClient = await Client.findOneAndUpdate(
             { _id: customerCreditClientId, createdBy: userId },
             { $inc: { creditBalance: -customerCreditAdded, financialSummaryVersion: 1 } },
             { new: true }
           );
+          if (!restoredClient) {
+            rollbackFailures.push({
+              step: "restore-customer-credit",
+              entityType: "client",
+              entityId: String(customerCreditClientId || ""),
+              message: "Customer was not found or its credit balance could not be restored."
+            });
+          }
         } catch (rollbackError) {
           rollbackFailures.push({ step: "restore-customer-credit", entityType: "client", entityId: String(customerCreditClientId || ""), message: String(rollbackError?.message || rollbackError) });
           console.error("Credit note rollback could not restore customer credit:", rollbackError);
@@ -1815,11 +1823,19 @@ router.put("/:id", auth, async (req, res) => {
       }
       for (const change of changedCustomerCredit.reverse()) {
         try {
-          await require("../models/Client").findOneAndUpdate(
+          const restoredClient = await require("../models/Client").findOneAndUpdate(
             { _id: change.clientId, createdBy: userId },
             { $inc: { creditBalance: -Number(change.delta || 0), financialSummaryVersion: 1 } },
             { new: true }
           );
+          if (!restoredClient) {
+            rollbackFailures.push({
+              step: "restore-customer-credit",
+              entityType: "client",
+              entityId: String(change.clientId || ""),
+              message: "Customer was not found or its credit balance could not be restored."
+            });
+          }
         } catch (rollbackError) {
           rollbackFailures.push({ step: "restore-customer-credit", entityType: "client", entityId: String(change.clientId || ""), message: String(rollbackError?.message || rollbackError) });
           console.error("Credit Note edit rollback could not restore customer credit:", rollbackError);
@@ -2079,11 +2095,19 @@ async function cancelCreditNote(req, res) {
       }
       for (const change of changedCustomerCredit.reverse()) {
         try {
-          await require("../models/Client").findOneAndUpdate(
+          const restoredClient = await require("../models/Client").findOneAndUpdate(
             { _id: change.clientId, createdBy: userId },
             { $inc: { creditBalance: -Number(change.delta || 0), financialSummaryVersion: 1 } },
             { new: true }
           );
+          if (!restoredClient) {
+            rollbackFailures.push({
+              step: "restore-customer-credit",
+              entityType: "client",
+              entityId: String(change.clientId || ""),
+              message: "Customer was not found or its credit balance could not be restored."
+            });
+          }
         } catch (rollbackError) {
           rollbackFailures.push({ step: "restore-customer-credit", entityType: "client", entityId: String(change.clientId || ""), message: String(rollbackError?.message || rollbackError) });
           console.error("Credit Note cancellation rollback could not restore customer credit:", rollbackError);

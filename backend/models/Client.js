@@ -7,6 +7,20 @@ const creditBalanceHistorySchema = new mongoose.Schema({
   reason: { type: String, trim: true, maxlength: 160, default: "Manual adjustment" }
 }, { _id: false });
 
+const creditBalanceMutationHistorySchema = new mongoose.Schema({
+  operationId: { type: String, required: true, trim: true, maxlength: 64 },
+  requestId: { type: String, required: true, trim: true, maxlength: 100 },
+  invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: "Order2", required: true },
+  action: { type: String, enum: ["apply", "reverse", "compensate"], required: true },
+  amount: { type: Number, required: true, min: 0.01 },
+  walletDelta: { type: Number, required: true },
+  appliedDelta: { type: Number, required: true },
+  reason: { type: String, trim: true, maxlength: 160, default: "" },
+  actor: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+  compensatesOperationId: { type: String, trim: true, maxlength: 64, default: "" },
+  effectiveAt: { type: Date, required: true, default: Date.now }
+}, { _id: false });
+
 const ClientSchema = new mongoose.Schema({
   name:{type:String,trim:true,default:""},
   email:{type:String,trim:true,lowercase:true,default:""},
@@ -34,6 +48,9 @@ const ClientSchema = new mongoose.Schema({
   creditBalanceAdjustment:{type:Number,default:0},
   // Dated manual changes to the separate customer-credit wallet.
   creditBalanceHistory:{type:[creditBalanceHistorySchema],default:[]},
+  // Request-scoped markers let standalone MongoDB workflows verify a wallet
+  // mutation after an ambiguous write acknowledgement without guessing from balance values.
+  creditBalanceMutationHistory:{type:[creditBalanceMutationHistorySchema],default:[]},
   // Optimistic concurrency token for derived customer summaries.
   financialSummaryVersion:{type:Number,default:0,min:0,select:false},
   paymentTerms:{type:String,enum:["30","60","90","Advance"],default:"30"},
@@ -52,5 +69,13 @@ ClientSchema.index({createdBy:1,companyName:1});
 ClientSchema.index({createdBy:1,gstNumber:1});
 ClientSchema.index({createdBy:1,accountStatus:1});
 ClientSchema.index({createdBy:1,createdAt:-1});
+ClientSchema.index(
+  {createdBy:1,"creditBalanceMutationHistory.operationId":1},
+  {
+    unique:true,
+    name:"unique_customer_wallet_operation_per_business",
+    partialFilterExpression:{"creditBalanceMutationHistory.operationId":{$type:"string"}}
+  }
+);
 
 module.exports=mongoose.model("Client",ClientSchema);

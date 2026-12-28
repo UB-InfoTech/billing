@@ -65,4 +65,25 @@ function buildPaymentArrayMutationOperation({
   };
 }
 
-module.exports = { buildPaymentArrayMutationOperation };
+function round2(value) {
+  const amount = Number(value || 0);
+  return Math.round((amount + Number.EPSILON) * 100) / 100;
+}
+
+function paymentAuditSnapshot(payment = {}) {
+  const customFields = payment.customFields instanceof Map
+    ? Object.fromEntries(payment.customFields.entries())
+    : payment.customFields && typeof payment.customFields === "object" && !Array.isArray(payment.customFields)
+      ? { ...payment.customFields }
+      : {};
+  return {
+    amount: round2(payment.amount),
+    paymentDate: payment.paymentDate ? new Date(payment.paymentDate) : null,
+    method: payment.method || "Cash",
+    amountReference: String(payment.amountReference || ""),
+    processedBy: payment.processedBy || null,
+    ...(Object.keys(customFields).length ? { customFields } : {})
+  };
+}
+
+module.exports = { buildPaymentArrayMutationOperation, paymentAuditSnapshot };

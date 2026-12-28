@@ -1472,11 +1472,12 @@ import InvoicePrintBuilder from "./components/InvoicePrintBuilder.jsx";
 import {createInvoiceDesignTemplate} from "./utils/invoiceTemplateLibrary.js";
 const template=createInvoiceDesignTemplate("print-readiness-fixture","modern-business");
 const root=createRoot(document.getElementById("root"));
+let latestDesign=null;
 root.render(React.createElement(InvoicePrintBuilder,{
   design:{enabled:true,activeTemplateId:template.id,templates:[template]},
-  onChange:()=>{},onSave:()=>{},onClose:()=>{}
+  onChange:next=>{latestDesign=next;},onSave:()=>{},onClose:()=>{}
 }));
-window.__invoiceBuilderPrintReadinessFixture={root};
+window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDesign};
 `;
   const fixtureHtml='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice print readiness regression</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/'+fixtureJsName+'"></script></body></html>';
   const template=makeTemplate("A4","portrait");
@@ -1560,6 +1561,7 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     const pendingAssetUrl=assetServerUrl+"/invoice-readiness-pending.png";
     const missingPdfUrl=assetServerUrl+"/invoice-readiness-missing.pdf";
     const recoverableRasterUrl=assetServerUrl+"/invoice-readiness-recoverable.png";
+    const repairedRasterUrl=assetServerUrl+"/invoice-readiness-repaired.png";
     const pdfFallbackTemplate={
       ...template,
       background:{
@@ -1572,6 +1574,19 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     };
     const {html:unpreparedPdfHtml}=await renderInvoice(
       pdfFallbackTemplate,makeItems(1,{multilingual:true})
+    );
+    const repairedImageTemplate={
+      ...template,
+      background:{
+        type:"image",
+        url:repairedRasterUrl,
+        pageNumber:1,
+        visible:true,
+        locked:true
+      }
+    };
+    const {html:repairedImageHtml}=await renderInvoice(
+      repairedImageTemplate,makeItems(1,{multilingual:true})
     );
     assert.match(unpreparedPdfHtml,/data-invoice-background-unprepared="true"/u,
       "the production EJS template must mark a PDF viewer fallback that has no printable raster companion");
@@ -1610,6 +1625,14 @@ window.__invoiceBuilderPrintReadinessFixture={root};
           status:200,
           headers:{"content-type":"text/html; charset=utf-8"},
           body:activePreviewHtml
+        });
+        return;
+      }
+      if(request.method()==="POST"&&pathname.endsWith("/api/invoice-config/background")){
+        await route.fulfill({
+          status:200,
+          contentType:"application/json",
+          body:JSON.stringify({url:repairedRasterUrl,type:"image"})
         });
         return;
       }
@@ -1800,6 +1823,54 @@ window.__invoiceBuilderPrintReadinessFixture={root};
       "a fresh preview audit must remain printable after the repaired background is verified");
     assert.equal(samplePreviewRequests,4,
       "reopening the repaired preview must request a fresh rendered invoice document");
+
+    // Exercise the actual "Choose another reference" workflow with a real
+    // browser file chooser and the builder's existing image-import handler.
+    await reopenedPreview.getByRole("button",{name:"Back to designer"}).click();
+    activePreviewHtml=unpreparedPdfHtml;
+    await page.getByRole("button",{name:"Print check"}).click();
+    const replaceReferencePreview=page.getByRole("dialog",{name:"Sample invoice print preview"});
+    await replaceReferencePreview.waitFor({state:"visible"});
+    await replaceReferencePreview.locator(".invoice-builder-rendered-finding-copy")
+      .filter({hasText:"An imported PDF background is not ready to print"})
+      .waitFor({state:"visible"});
+    const replacementFileChooserPromise=page.waitForEvent("filechooser");
+    await replaceReferencePreview.getByRole("button",{name:"Choose another reference"}).first().click();
+    const replacementFileChooser=await replacementFileChooserPromise;
+    await replacementFileChooser.setFiles({
+      name:"repaired-invoice-reference.png",
+      mimeType:"image/png",
+      buffer:pendingAssetPng
+    });
+    await page.waitForFunction(expectedUrl=>{
+      const design=window.__invoiceBuilderPrintReadinessFixture?.getLatestDesign?.();
+      return Boolean(design?.templates?.some(item=>
+        item.background?.type==="image"&&item.background?.url===expectedUrl
+      ));
+    },repairedRasterUrl,{timeout:20000});
+    activePreviewHtml=repairedImageHtml;
+    await page.getByRole("button",{name:"Print check"}).click();
+    const replacedReferencePreview=page.getByRole("dialog",{name:"Sample invoice print preview"});
+    await replacedReferencePreview.waitFor({state:"visible"});
+    await replacedReferencePreview.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:20000});
+    await page.waitForFunction(()=>{
+      const button=document.querySelector(".invoice-builder-print-preview-dialog footer .btn-primary");
+      return Boolean(button&&!button.disabled&&/Print sample/i.test(button.innerText));
+    },null,{timeout:15000});
+    const replacedBackground=await page.locator('iframe[title="Rendered invoice print preview"]').evaluate(frame=>{
+      const image=frame.contentDocument?.querySelector(".design-background");
+      return {
+        loaded:Boolean(image?.complete&&image?.naturalWidth===640&&image?.naturalHeight===480),
+        source:image?.currentSrc||image?.src||""
+      };
+    });
+    assert.equal(replacedBackground.loaded,true,
+      "the reference selected through the real file picker must load in the replacement invoice preview");
+    assert.match(replacedBackground.source,/invoice-readiness-repaired\.png/u);
+    assert.equal(await replacedReferencePreview.locator("footer .btn-primary").isDisabled(),false,
+      "replacing the broken background with a valid image must restore actual print readiness");
+    assert.equal(samplePreviewRequests,6,
+      "the real replacement workflow must render a fresh sample invoice after the upload completes");
 
     await page.close();
   }finally{

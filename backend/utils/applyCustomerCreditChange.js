@@ -68,7 +68,10 @@ async function applyCustomerCreditChange({
       String(event.requestId || "") === requestId
     );
     const previousMutation = previousMutations.at(-1);
-    if (previousMutation && previousMutation.status !== "compensated") {
+    const compensatedOperationIds = client.creditBalanceCompensatedOperationIds || [];
+    const previousMutationWasCompensated = Boolean(previousMutation)
+      && compensatedOperationIds.includes(String(previousMutation.operationId || ""));
+    if (previousMutation && !previousMutationWasCompensated) {
       const conflict = new Error("This wallet request ID has already been recorded. Review its invoice history before retrying.");
       conflict.status = 409;
       throw conflict;
@@ -78,27 +81,18 @@ async function applyCustomerCreditChange({
       const originalMutation = (client.creditBalanceMutationHistory || []).find(event =>
         String(event.operationId || "") === originalOperationId
       );
-      if (!originalMutation || originalMutation.status !== "applied") {
+      if (!originalMutation || compensatedOperationIds.includes(originalOperationId)) {
         const conflict = new Error("The original wallet operation is not available for compensation.");
         conflict.status = 409;
         throw conflict;
       }
-      update.$set = {
-        ...(update.$set || {}),
-        "creditBalanceMutationHistory.$[original].status": "compensated"
+      filter.creditBalanceCompensatedOperationIds = { $ne: originalOperationId };
+      update.$addToSet = {
+        ...(update.$addToSet || {}),
+        creditBalanceCompensatedOperationIds: originalOperationId
       };
     } else if (previousMutation) {
-      const clauses = Array.isArray(filter.$and) ? [...filter.$and] : [];
-      clauses.push({
-        creditBalanceMutationHistory: {
-          $elemMatch: {
-            requestId,
-            operationId: String(previousMutation.operationId || ""),
-            status: "compensated"
-          }
-        }
-      });
-      filter.$and = clauses;
+      filter.creditBalanceCompensatedOperationIds = String(previousMutation.operationId || "");
     } else {
       filter["creditBalanceMutationHistory.requestId"] = { $ne: requestId };
     }
@@ -116,11 +110,6 @@ async function applyCustomerCreditChange({
   }
 
   const options = { new: true, runValidators: true };
-  if (mutationEvent?.action === "compensate") {
-    options.arrayFilters = [{
-      "original.operationId": String(mutationEvent.compensatesOperationId || "")
-    }];
-  }
   if (session) options.session = session;
   const updated = await Client.findOneAndUpdate(filter, update, options);
   if (!updated) {

@@ -49,6 +49,9 @@ const TYPE_LABELS={
  credit_note_wallet_added:"Credit Note wallet credit added",
  credit_note_wallet_reduced:"Credit Note wallet credit reduced",
  credit_note_wallet_compensated:"Credit Note wallet movement restored",
+ customer_wallet_mutation_added:"Customer wallet balance increased",
+ customer_wallet_mutation_reduced:"Customer wallet balance reduced",
+ customer_wallet_mutation_compensated:"Customer wallet movement restored",
  customer_credit_applied:"Wallet credit applied",customer_credit_reversed:"Wallet credit returned",
  credit_adjustment:"Customer credit",expense_linked:"Expense",note:"Note",call:"Call",
  email:"Email",meeting:"Meeting",whatsapp:"WhatsApp",follow_up:"Follow-up",task:"Task",other:"Activity"
@@ -64,6 +67,8 @@ const ICONS={
  credit_note_created:"bi-file-earmark-minus",
  credit_note_wallet_added:"bi-wallet2",credit_note_wallet_reduced:"bi-wallet",
  credit_note_wallet_compensated:"bi-arrow-counterclockwise",
+ customer_wallet_mutation_added:"bi-wallet2",customer_wallet_mutation_reduced:"bi-wallet",
+ customer_wallet_mutation_compensated:"bi-arrow-counterclockwise",
  customer_credit_applied:"bi-wallet2",customer_credit_reversed:"bi-wallet",
  credit_adjustment:"bi-wallet2",expense_linked:"bi-wallet",
  note:"bi-sticky",call:"bi-telephone",email:"bi-envelope",meeting:"bi-calendar-event",

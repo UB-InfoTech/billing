@@ -187,6 +187,55 @@ test("wallet allocation history stays with the customer whose credit was applied
  assert.equal(result.activities.some(item=>item.source==="customer_wallet"),false);
 });
 
+test("shows failed invoice-wallet writes in the customer timeline without duplicating successful invoice allocations",()=>{
+ const result=buildClientActivityTimeline({
+  client:{
+   ...client,
+   creditBalanceMutationHistory:[
+    {
+     operationId:"failed-wallet-apply",requestId:"failed-wallet-request",
+     invoiceId:"wallet-invoice-1",action:"apply",amount:10,walletDelta:-10,appliedDelta:10,
+     reason:"Verify wallet acknowledgement recovery",effectiveAt:"2026-03-05T09:00:00.000Z",
+     balanceBefore:100,balanceAfter:90,status:"applied"
+    },
+    {
+     operationId:"failed-wallet-compensation",requestId:"failed-wallet-compensation",
+     invoiceId:"wallet-invoice-1",action:"compensate",amount:10,walletDelta:10,appliedDelta:-10,
+     reason:"Compensation for Verify wallet acknowledgement recovery",
+     compensatesOperationId:"failed-wallet-apply",
+     effectiveAt:"2026-03-05T09:01:00.000Z",balanceBefore:90,balanceAfter:100,status:"compensated"
+    },
+    {
+     operationId:"successful-wallet-apply",requestId:"successful-wallet-request",
+     invoiceId:"wallet-invoice-1",action:"apply",amount:20,walletDelta:-20,appliedDelta:20,
+     reason:"Use customer credit",effectiveAt:"2026-03-05T09:02:00.000Z",
+     balanceBefore:100,balanceAfter:80,status:"applied"
+    }
+   ]
+  },
+  orders:[{
+   _id:"wallet-invoice-1",clientId:"client-1",orderNumber:"INV-WALLET-01",
+   orderDate:"2026-03-01T09:00:00.000Z",status:"Pending",paymentStatus:"Partial",
+   dueAmount:80,
+   customerCreditHistory:[{
+    operationId:"successful-wallet-apply",action:"applied",amount:20,
+    effectiveAt:"2026-03-05T09:02:00.000Z",recordedAt:"2026-03-05T09:02:00.000Z",
+    clientId:"client-1",reason:"Use customer credit"
+   }]
+  }]
+ });
+ const walletRows=result.activities.filter(item=>item.source==="customer_wallet");
+ assert.equal(walletRows.length,2);
+ assert.deepEqual(walletRows.map(item=>item.type),[
+  "customer_wallet_mutation_compensated",
+  "customer_wallet_mutation_reduced"
+ ]);
+ assert.deepEqual(walletRows.map(item=>item.amount),[10,10]);
+ assert.ok(walletRows.every(item=>item.reference==="INV-WALLET-01"));
+ assert.ok(walletRows.every(item=>item.relatedOrderId==="wallet-invoice-1"));
+ assert.ok(walletRows.every(item=>item.linkedInvoice?.orderNumber==="INV-WALLET-01"));
+});
+
 test("shows Credit Note wallet credits, reductions and compensations as distinct customer finance activities",()=>{
  const result=buildClientActivityTimeline({
   client:{

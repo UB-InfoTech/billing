@@ -15,6 +15,9 @@ test("customer activity timeline gives wallet applications and returns clear fin
  assert.ok(panel.includes('credit_note_wallet_added:"bi-wallet2"'));
  assert.ok(panel.includes('credit_note_wallet_reduced:"bi-wallet"'));
  assert.ok(panel.includes('credit_note_wallet_compensated:"bi-arrow-counterclockwise"'));
+ assert.ok(panel.includes('customer_wallet_mutation_added:"Customer wallet balance increased"'));
+ assert.ok(panel.includes('customer_wallet_mutation_reduced:"Customer wallet balance reduced"'));
+ assert.ok(panel.includes('customer_wallet_mutation_compensated:"Customer wallet movement restored"'));
  assert.ok(panel.includes('{value:"finance",label:"Financial activity"}'));
  assert.ok(panel.includes("Math.min(5000,current+500)"));
  assert.ok(panel.includes("Showing the latest 5,000 activities"));

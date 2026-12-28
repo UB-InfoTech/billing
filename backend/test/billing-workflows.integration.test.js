@@ -1624,6 +1624,18 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(walletAfterLostAcknowledgement.creditBalanceApplied),0);
     assert.equal(round2(invoiceAfterLostWalletAcknowledgement.customerCreditAppliedAmount),0);
     assert.equal(invoiceAfterLostWalletAcknowledgement.customerCreditHistory.length,0);
+    const failedWalletTimeline=await request("/clients/"+walletApplicationClientId+"/activities?limit=500");
+    assert.equal(failedWalletTimeline.response.status,200,JSON.stringify(failedWalletTimeline.payload));
+    const failedWalletTimelineRows=failedWalletTimeline.payload.activities.filter(activity=>
+      activity.source==="customer_wallet"
+      && activity.relatedOrderId===walletApplicationInvoiceId
+      && ["customer_wallet_mutation_reduced","customer_wallet_mutation_compensated"].includes(activity.type)
+    );
+    assert.deepEqual(failedWalletTimelineRows.map(activity=>activity.type),[
+      "customer_wallet_mutation_compensated",
+      "customer_wallet_mutation_reduced"
+    ],"A failed invoice-wallet allocation must remain visible in customer activity even when its invoice-side event was never written.");
+    assert.deepEqual(failedWalletTimelineRows.map(activity=>round2(activity.amount)),[10,10]);
     assert.ok(walletAfterLostAcknowledgement.creditBalanceMutationHistory.some(event=>
       event.requestId===walletAckRequestId&&event.action==="apply"
     ),"Keep the original wallet operation marker for auditability.");

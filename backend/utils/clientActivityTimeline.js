@@ -230,37 +230,66 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
   });
  }
  const creditNoteById=new Map(creditNotes.map(note=>[String(note._id),note]));
+ const invoiceWalletOperationIds=new Set();
+ for(const order of orders){
+  for(const event of Array.isArray(order?.customerCreditHistory)?order.customerCreditHistory:[]){
+   const operationId=String(event?.operationId||"").trim();
+   if(operationId)invoiceWalletOperationIds.add(operationId);
+  }
+ }
  const walletMutationByOperation=new Map();
  for(const walletMutation of [...walletMutations,...(Array.isArray(client?.creditBalanceMutationHistory)?client.creditBalanceMutationHistory:[])]){
   const operationId=String(walletMutation?.operationId||"").trim();
   if(operationId&&!walletMutationByOperation.has(operationId))walletMutationByOperation.set(operationId,walletMutation);
  }
  for(const walletMutation of walletMutationByOperation.values()){
-  if(!walletMutation?.creditNoteId)continue;
-  const creditNote=creditNoteById.get(String(walletMutation.creditNoteId));
   const operation=String(walletMutation.action||"");
   const walletDelta=round2(walletMutation.walletDelta);
+  const operationId=String(walletMutation.operationId||"");
   if(!["apply","reverse","compensate"].includes(operation)||Math.abs(walletDelta)<0.005)continue;
+  // Successful invoice allocations already appear in the invoice event history.
+  // Keep only wallet movements that have no matching invoice-side event, such
+  // as a failed allocation that was safely compensated before the invoice write.
+  if(!walletMutation.creditNoteId&&invoiceWalletOperationIds.has(operationId))continue;
+
+  const creditNote=walletMutation.creditNoteId
+   ?creditNoteById.get(String(walletMutation.creditNoteId))
+   :null;
+  const invoice=walletMutation.invoiceId?orderById.get(String(walletMutation.invoiceId)):null;
+  const isCreditNote=Boolean(walletMutation.creditNoteId);
+  const isCompensation=operation==="compensate";
   const reasonText=String(walletMutation.reason||"");
   const referenceMarker=reasonText.lastIndexOf("Credit Note ");
   const referenceFromReason=referenceMarker>=0
    ?reasonText.slice(referenceMarker+12).split(/[ ·]/)[0]
    :"";
-  const reference=String(creditNote?.creditNoteNumber||walletMutation.creditNoteNumber||referenceFromReason||"Credit Note");
-  const invoice=walletMutation.invoiceId?orderById.get(String(walletMutation.invoiceId)):null;
-  const isCompensation=operation==="compensate";
-  const title=isCompensation
-   ?"Credit Note wallet movement restored"
-   :walletDelta>0
-    ?"Credit Note customer credit added"
-    :"Credit Note customer credit reduced";
-  const type=isCompensation
-   ?"credit_note_wallet_compensated"
-   :walletDelta>0
-    ?"credit_note_wallet_added"
-    :"credit_note_wallet_reduced";
+  const reference=isCreditNote
+   ?String(creditNote?.creditNoteNumber||walletMutation.creditNoteNumber||referenceFromReason||"Credit Note")
+   :String(invoice?.orderNumber||"Invoice");
+  const title=isCreditNote
+   ?isCompensation
+    ?"Credit Note wallet movement restored"
+    :walletDelta>0
+     ?"Credit Note customer credit added"
+     :"Credit Note customer credit reduced"
+   :isCompensation
+    ?"Customer wallet movement restored"
+    :walletDelta>0
+     ?"Customer wallet balance increased"
+     :"Customer wallet balance reduced";
+  const type=isCreditNote
+   ?isCompensation
+    ?"credit_note_wallet_compensated"
+    :walletDelta>0
+     ?"credit_note_wallet_added"
+     :"credit_note_wallet_reduced"
+   :isCompensation
+    ?"customer_wallet_mutation_compensated"
+    :walletDelta>0
+     ?"customer_wallet_mutation_added"
+     :"customer_wallet_mutation_reduced";
   add({
-   id:"credit-note-wallet-"+String(walletMutation.operationId||walletMutation._id||entries.length),
+   id:"customer-wallet-"+String(walletMutation.operationId||walletMutation._id||entries.length),
    source:"customer_wallet",
    sourceId:walletMutation.invoiceId||walletMutation.creditNoteId,
    type,

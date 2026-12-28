@@ -4,6 +4,7 @@ const auth = require("../middleware/auth");
 const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
 const Client = require("../models/Client");
 const Product = require("../models/Product");
+const StockMovement = require("../models/StockMovement");
 const { syncClientData } = require("../utils/syncClientData");
 const { reconcilePendingStockMovements } = require("../utils/stockMovement");
 
@@ -214,8 +215,43 @@ router.post("/:id/retry-stock-movement", auth, async (req, res) => {
       if (currentIssue?.status === "Resolved") {
         return res.json({ message: "The stock movement has already been restored and this issue is resolved.", issue: currentIssue });
       }
+
+      // The ledger insert and pending-marker cleanup are separate writes. If
+      // the process stopped after saving the movement but before resolving
+      // the issue, verify the exact operation ID before changing only the alert.
+      const savedMovement = await StockMovement.findOne({
+        createdBy,
+        productId: { $in: productIds },
+        operationId
+      }).lean();
+      if (savedMovement) {
+        const resolvedIssue = await FinancialRecoveryIssue.findOneAndUpdate(
+          {
+            _id: issue._id,
+            createdBy,
+            status: "Open",
+            operation: "stock-movement",
+            requestId: operationId
+          },
+          {
+            $set: {
+              status: "Resolved",
+              resolutionNote: "The matching stock movement was already saved. The recovery issue was closed without changing product quantity.",
+              resolvedAt: new Date(),
+              resolvedBy: createdBy
+            }
+          },
+          { new: true, runValidators: true }
+        ).lean();
+        if (resolvedIssue) {
+          return res.json({
+            message: "The matching stock history was already saved. Product quantity was not changed again.",
+            issue: resolvedIssue
+          });
+        }
+      }
       return res.status(409).json({
-        message: "The exact pending stock operation was not found. No stock quantity was changed; keep this issue open for manual review."
+        message: "The exact pending stock operation and its matching ledger entry were not found. No stock quantity was changed; keep this issue open for manual review."
       });
     }
 

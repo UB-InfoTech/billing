@@ -236,6 +236,7 @@ async function recordStockMovement({
 
  const movement=new StockMovement({
   _id:movementId,
+  operationId:entry.operationId,
   productId:updated._id,
   productName:entry.productName,
   productCode:entry.productCode,
@@ -366,6 +367,7 @@ async function reconcilePendingStockMovements({
      }else{
       const record={
        _id:entry.movementId,
+       operationId:entry.operationId,
        productId:product._id,
        productName:String(entry.productName||product.productName||""),
        productCode:String(entry.productCode||product.productCode||""),

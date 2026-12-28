@@ -2845,6 +2845,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(failedStockRecoveryProductAfterRetry.pendingStockMutations.length,0);
     assert.equal(failedStockRecoveryLedgerAfterRetry.length,1);
     assert.equal(failedStockRecoveryLedgerAfterRetry[0].reference,failedStockRecoveryReference);
+    assert.equal(failedStockRecoveryLedgerAfterRetry[0].operationId,failedStockRecoveryIssue.requestId);
     assert.equal(failedStockRecoveryIssueAfterRetry.status,"Resolved");
 
     // A process may stop after the product quantity update but before writing
@@ -2984,6 +2985,27 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(secondRebuiltStockMovement.quantityAfter,14);
     assert.equal(interruptedStockAfterSecondRetry.quantity,14);
     assert.equal(interruptedStockAfterSecondRetry.pendingStockMutations.length,0);
+    const ledgerSavedButIssueOpen = await FinancialRecoveryIssue.create({
+      createdBy:ownerId,
+      operation:"stock-movement",
+      requestId:interruptedStockOperationId,
+      summary:"A ledger entry exists but the recovery issue was not closed.",
+      productIds:[interruptedStockProduct._id],
+      recoveryFailures:[{
+        step:"reconcile-pending-stock-movement",
+        entityType:"product",
+        entityId:String(interruptedStockProduct._id),
+        message:"The process stopped before the issue status update."
+      }]
+    });
+    const finishLedgerAcknowledgement=await request(
+      `/financial-recovery-issues/${ledgerSavedButIssueOpen._id}/retry-stock-movement`,
+      {method:"POST"}
+    );
+    assert.equal(finishLedgerAcknowledgement.response.status,200,JSON.stringify(finishLedgerAcknowledgement.payload));
+    assert.match(finishLedgerAcknowledgement.payload.message,/already saved/i);
+    assert.equal((await FinancialRecoveryIssue.findOne({_id:ledgerSavedButIssueOpen._id}).lean()).status,"Resolved");
+
     const otherOwnerStockRetry=await request(
       `/financial-recovery-issues/${interruptedStockRecoveryIssue._id}/retry-stock-movement`,
       {method:"POST",token:otherOwnerToken}
@@ -2996,6 +3018,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(resolvedStockRecoveryIssue.status,"Resolved");
     assert.equal(resolvedSecondStockRecoveryIssue.status,"Resolved");
     assert.match(resolvedStockRecoveryIssue.resolutionNote,/movement history was restored/i);
+    assert.equal((await StockMovement.findOne({_id:secondInterruptedStockMovementId,createdBy:ownerId}).lean()).operationId,secondInterruptedStockOperationId);
     assert.match(resolvedSecondStockRecoveryIssue.resolutionNote,/movement history was restored/i);
 
     const otherOwnerRecoveryIssues = await request("/financial-recovery-issues?status=All", { token: otherOwnerToken });

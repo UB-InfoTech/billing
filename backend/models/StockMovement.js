@@ -1,6 +1,7 @@
 const mongoose=require("mongoose");
 
 const stockMovementSchema=new mongoose.Schema({
+  operationId:{type:String,trim:true,default:undefined,maxlength:64},
   productId:{type:mongoose.Schema.Types.ObjectId,ref:"Product",required:true,index:true},
   productName:{type:String,trim:true,default:""},
   productCode:{type:String,trim:true,default:""},
@@ -21,6 +22,14 @@ const stockMovementSchema=new mongoose.Schema({
 },{timestamps:true});
 
 stockMovementSchema.index({createdBy:1,productId:1,createdAt:-1});
+stockMovementSchema.index(
+  {createdBy:1,operationId:1},
+  {
+    unique:true,
+    name:"unique_stock_movement_operation_per_business",
+    partialFilterExpression:{operationId:{$type:"string",$gt:""}}
+  }
+);
 stockMovementSchema.index({createdBy:1,sourceType:1,sourceId:1});
 stockMovementSchema.index({createdBy:1,movementType:1,createdAt:-1});
 

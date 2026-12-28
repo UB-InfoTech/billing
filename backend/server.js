@@ -159,6 +159,7 @@ async function start(){
     {"pendingStockMutations.operationId":1},
     {name:"pending_stock_mutation_recovery"}
   );
+  await require("./models/StockMovement").createIndexes();
   try{
     const stockRecovery=await require("./utils/stockMovement").reconcilePendingStockMovements();
     if(stockRecovery.pendingMovementsChecked){

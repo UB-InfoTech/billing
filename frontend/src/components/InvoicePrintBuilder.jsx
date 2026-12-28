@@ -827,9 +827,67 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
 
   const recheckActualPrintPreview=()=>{
     const frame=printPreviewFrameRef.current;
-    if(!frame||!printPreviewReady)return;
+    const previewDocument=frame?.contentDocument;
+    if(!frame||!previewDocument?.documentElement?.innerHTML?.trim())return;
+    setPrintPreviewAudit(null);
+    setPrintPreviewReady(false);
+    setPrintPreviewError("");
     void handleActualPreviewLoad({currentTarget:frame},10000);
   };
+
+  useEffect(()=>{
+    if(!printPreviewOpen||!printPreviewHtml||printPreviewReady||printPreviewAudit||printPreviewError||
+      typeof window==="undefined")return undefined;
+    const requestId=printPreviewAuditRequestRef.current;
+    const timeoutId=window.setTimeout(()=>{
+      if(requestId!==printPreviewAuditRequestRef.current||!printPreviewOpen||
+        printPreviewReady||printPreviewAudit||printPreviewError)return;
+      const previewDocument=printPreviewFrameRef.current?.contentDocument;
+      if(!previewDocument?.documentElement?.innerHTML?.trim()){
+        setPrintPreviewError(
+          "Critical: The invoice preview did not finish loading within 10 seconds. Printing is paused. Wait and recheck or close the preview and try again."
+        );
+        setPrintPreviewReady(false);
+        return;
+      }
+      const isRequired=element=>
+        element?.getAttribute?.("data-invoice-background-required")==="true"||
+        element?.getAttribute?.("data-invoice-print-required")==="true";
+      const hasUnpreparedPdfBackground=Boolean(previewDocument.querySelector(
+        'iframe[data-invoice-background-unprepared="true"]'
+      ));
+      const requiredImages=Array.from(previewDocument.images||[]).filter(isRequired);
+      const hasFailedRequiredImage=requiredImages.some(image=>
+        image.complete===true&&Number(image.naturalWidth)<=0
+      );
+      const hasPendingRequiredImage=requiredImages.some(image=>
+        image.complete!==true
+      );
+      const hasRequiredCssBackground=Array.from(
+        previewDocument.querySelectorAll(".design-sheet, .design-sheet *")||[]
+      ).some(element=>{
+        if(!isRequired(element))return false;
+        try{
+          const backgroundImage=String(
+            previewDocument.defaultView?.getComputedStyle?.(element)?.backgroundImage||""
+          );
+          return backgroundImage!=="none"&&/url\(/i.test(backgroundImage);
+        }catch{
+          return false;
+        }
+      });
+      const message=hasUnpreparedPdfBackground
+        ?"Critical: An imported PDF background is missing its print-ready page image. Printing is paused. Re-import the PDF or choose another reference."
+        :hasFailedRequiredImage
+          ?"Critical: A required invoice background image could not be loaded. Printing is paused. Choose another reference or restore the missing image."
+          :hasPendingRequiredImage||hasRequiredCssBackground
+            ?"Critical: A required invoice design image is still loading. Printing is paused. Wait and recheck after it finishes, or choose another reference if it remains unavailable."
+            :"Critical: The actual invoice preview did not finish loading within 10 seconds. Printing is paused. Wait and recheck or choose another reference if the problem continues.";
+      setPrintPreviewError(message);
+      setPrintPreviewReady(false);
+    },10000);
+    return ()=>window.clearTimeout(timeoutId);
+  },[printPreviewOpen,printPreviewHtml,printPreviewReady,printPreviewAudit,printPreviewError]);
 
   const applyMeasuredPageRebalance=async()=>{
     const plan=measuredPageRebalancePlan;
@@ -4287,11 +4345,15 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                 onClick={()=>setMobilePrintPreviewPanel("check")}
                 aria-pressed={mobilePrintPreviewPanel==="check"}
                 aria-controls="invoice-print-preview-content"
-              ><i className="bi bi-clipboard2-check me-1" aria-hidden="true"/>Print check <span>{printPreviewReady?(printPreviewAudit?.warnings?.length?printPreviewAudit.warnings.length+" findings":"Ready"):"Checking…"}</span></button>
+              ><i className="bi bi-clipboard2-check me-1" aria-hidden="true"/>Print check <span>{printPreviewError?"Needs attention":printPreviewReady?(printPreviewAudit?.warnings?.length?printPreviewAudit.warnings.length+" findings":"Ready"):"Checking…"}</span></button>
             </nav>
             {printPreviewError&&<div className="invoice-builder-print-preview-error" role="alert">
               <span>{printPreviewError}</span>
-              <button type="button" className="btn btn-sm btn-light border" onClick={()=>setPrintPreviewError("")}>Dismiss</button>
+              <div className="invoice-builder-print-preview-error-actions">
+                <button type="button" className="btn btn-sm btn-light border" onClick={recheckActualPrintPreview}>Wait and recheck</button>
+                <button type="button" className="btn btn-sm btn-light border" onClick={()=>{closeActualPrintPreview();importRef.current?.click();}}>Choose another reference</button>
+                <button type="button" className="btn btn-sm btn-light border" onClick={()=>setPrintPreviewError("")}>Dismiss</button>
+              </div>
             </div>}
             <div id="invoice-print-preview-content" className={"invoice-builder-print-preview-content is-mobile-"+mobilePrintPreviewPanel}>
               {mobilePrintPreviewPanel==="check"&&!printPreviewReady&&!printPreviewAudit&&!printPreviewError&&<div className="invoice-builder-print-preview-check-loading" role="status">
@@ -4686,10 +4748,10 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
               </div>
             </div>
             <footer className="invoice-builder-print-preview-footer">
-              <span aria-live="polite">{!printPreviewReady?"Loading fonts, images and invoice layout…":!printPreviewAudit?.pageCount?"No printable pages were measured. Printing is paused.":printPreviewAudit.hasErrors?"Printing is paused until the critical layout issues above are corrected.":printPreviewIsSample?"Sample only · printing will not create or save an invoice.":printPreviewAudit.pageCount+" page(s) checked in this browser. Review any findings before printing."}</span>
+              <span aria-live="polite">{printPreviewError?"Printing is paused until the preview finishes loading or the missing reference is replaced.":!printPreviewReady?"Loading fonts, images and invoice layout…":!printPreviewAudit?.pageCount?"No printable pages were measured. Printing is paused.":printPreviewAudit.hasErrors?"Printing is paused until the critical layout issues above are corrected.":printPreviewIsSample?"Sample only · printing will not create or save an invoice.":printPreviewAudit.pageCount+" page(s) checked in this browser. Review any findings before printing."}</span>
               <div>
                 <button type="button" className="btn btn-light border" onClick={closeActualPrintPreview}>Back to designer</button>
-                <button type="button" className="btn btn-primary" onClick={printActualInvoice} disabled={!printPreviewReady||!printPreviewAudit?.pageCount||printPreviewAudit?.hasErrors} title={!printPreviewReady?"Wait for the browser layout check to finish":!printPreviewAudit?.pageCount?"The invoice page could not be measured":printPreviewAudit?.hasErrors?"Resolve critical layout issues before printing":printPreviewIsSample?"Print this sample only":"Print the measured invoice preview"}><i className="bi bi-printer me-1"/>{!printPreviewReady?"Checking print…":!printPreviewAudit?.pageCount?"Preview unavailable":printPreviewAudit?.hasErrors?"Resolve layout issues":printPreviewIsSample?"Print sample":"Print invoice"}</button>
+                <button type="button" className="btn btn-primary" onClick={printActualInvoice} disabled={!printPreviewReady||!printPreviewAudit?.pageCount||printPreviewAudit?.hasErrors} title={printPreviewError?printPreviewError:!printPreviewReady?"Wait for the browser layout check to finish":!printPreviewAudit?.pageCount?"The invoice page could not be measured":printPreviewAudit?.hasErrors?"Resolve critical layout issues before printing":printPreviewIsSample?"Print this sample only":"Print the measured invoice preview"}><i className="bi bi-printer me-1"/>{printPreviewError?"Preview unavailable":!printPreviewReady?"Checking print…":!printPreviewAudit?.pageCount?"Preview unavailable":printPreviewAudit?.hasErrors?"Resolve layout issues":printPreviewIsSample?"Print sample":"Print invoice"}</button>
               </div>
             </footer>
           </div>

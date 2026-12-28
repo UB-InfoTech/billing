@@ -1781,8 +1781,25 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     assert.match(repairedRasterState.source,/after-repair=1/u);
     assert.equal(await brokenRasterDialog.locator("footer .btn-primary").isDisabled(),false,
       "rechecking after asset repair must restore print readiness");
-    assert.equal(samplePreviewRequests,3,
-      "the two failure fixtures must be loaded through the same production sample-preview API");
+
+    // Closing and reopening must create a fresh audit, not preserve the
+    // previous required-background error from the broken image response.
+    await brokenRasterDialog.getByRole("button",{name:"Close print preview"}).click();
+    await page.getByRole("button",{name:"Print check"}).click();
+    const reopenedPreview=page.getByRole("dialog",{name:"Sample invoice print preview"});
+    await reopenedPreview.waitFor({state:"visible"});
+    await reopenedPreview.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:20000});
+    await page.waitForFunction(()=>{
+      const button=document.querySelector(".invoice-builder-print-preview-dialog footer .btn-primary");
+      return Boolean(button&&!button.disabled&&/Print sample/i.test(button.innerText));
+    },null,{timeout:15000});
+    assert.equal(await reopenedPreview.locator(".invoice-builder-rendered-finding-copy")
+      .filter({hasText:"The invoice reference background could not be loaded"}).count(),0,
+      "reopening a repaired preview must not retain the previous failed-background finding");
+    assert.equal(await reopenedPreview.locator("footer .btn-primary").isDisabled(),false,
+      "a fresh preview audit must remain printable after the repaired background is verified");
+    assert.equal(samplePreviewRequests,4,
+      "reopening the repaired preview must request a fresh rendered invoice document");
 
     await page.close();
   }finally{

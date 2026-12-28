@@ -221,7 +221,9 @@ async function compensateCreditNoteWalletMutation(change, userId, context) {
       amount: walletDelta,
       adjustmentDelta: 0,
       appliedDelta: 0,
-      minimumBalance: Math.abs(originalDelta),
+      // The shared helper applies the original balance checkpoint when this inverse
+      // would remove issued credit; a positive restoration must not require funds first.
+      minimumBalance: 0,
       insufficientBalanceMessage: "The Credit Note wallet movement can no longer be reversed without using other customer funds.",
       notFoundMessage: "Customer for this Credit Note could not be found during compensation.",
       missingBalanceMessage: "Client.creditBalance is required to restore this Credit Note settlement.",

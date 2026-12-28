@@ -30,6 +30,8 @@ const {getPublicOrganizationLogoUrl}=require("../utils/organizationLogo");
 const {appendStatusTransition}=require("../utils/statusHistory");
 const {hasInvoiceSensitiveChanges,wouldReduceTotalBelowApplied}=require("../utils/orderEditPolicy");
 const {buildInvoiceLedger}=require("../utils/customerStatement");
+const {applyCustomerCreditChange}=require("../utils/applyCustomerCreditChange");
+const {recordFinancialRecoveryIssue}=require("../utils/financialRecovery");
 const {getInvoiceTaxBreakdown}=require("../utils/invoiceTaxBreakdown");
 const {buildInvoiceLineFinancials}=require("../utils/orderLineFinancials");
 function buildInvoiceFinancialSnapshot(order={},invoiceTotal) {
@@ -61,7 +63,7 @@ const isReplicaSetAvailable=()=>{
 
 const round2=v=>Math.round((Number(v||0)+Number.EPSILON)*100)/100;
 
-const ORDER_SAVE_GUARD_FIELDS=["updatedAt","dueAmount","paidAmount","creditAppliedAmount","creditNoteCount"];
+const ORDER_SAVE_GUARD_FIELDS=["updatedAt","dueAmount","paidAmount","creditAppliedAmount","customerCreditAppliedAmount","creditNoteCount"];
 
 // Guard document saves with the financial snapshot observed before editing.
 // Payments and Credit Notes update these values atomically, so a stale form save
@@ -644,6 +646,11 @@ router.patch("/orders/:id/upd",auth,async(req,res)=>{
     if(order.status===req.body.status){
       return res.json({message:"Order status is already up to date.",order});
     }
+    if(req.body.status==="Cancelled"&&Number(order.customerCreditAppliedAmount||0)>0){
+      return res.status(409).json({
+        message:"Reverse the customer wallet credit applied to this invoice before cancelling it. The credit will then return to the customer's available balance."
+      });
+    }
     order.status=req.body.status;
     order.statusHistory=Array.isArray(order.statusHistory)?order.statusHistory:[];
     order.statusHistory.push({status:req.body.status,timestamp:new Date()});
@@ -675,8 +682,8 @@ router.delete("/orders/:id/delete",auth,async(req,res)=>{
     if((order.payments||[]).length>0||Number(order.paidAmount||0)>0){
       return res.status(409).json({success:false,message:"This invoice has payment history and cannot be permanently deleted. Keep it for your records and change its status instead."});
     }
-    if(Number(order.creditAppliedAmount||0)>0||Number(order.creditNoteCount||0)>0){
-      return res.status(409).json({success:false,message:"This invoice has credit history and cannot be permanently deleted. Cancel or reconcile its Credit Notes first."});
+    if(Number(order.creditAppliedAmount||0)>0||Number(order.customerCreditAppliedAmount||0)>0||Number(order.creditNoteCount||0)>0||(order.customerCreditHistory||[]).length>0){
+      return res.status(409).json({success:false,message:"This invoice has credit history and cannot be permanently deleted. Reverse or reconcile its Credit Note and customer wallet allocations first."});
     }
     const hasInventoryHistory=await StockMovement.exists({createdBy:userId(req),sourceType:"invoice",sourceId:order._id});
     if(hasInventoryHistory)return res.status(409).json({message:"This invoice has stock movement history. Keep it for audit purposes and use Cancelled status to reverse stock."});

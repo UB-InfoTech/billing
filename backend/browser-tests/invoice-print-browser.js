@@ -1772,7 +1772,31 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     // asset wait must be surfaced as critical and keep the real Print control disabled.
     await dialog.getByRole("button",{name:"Back to designer"}).click();
     activePreviewHtml=timeoutPreviewHtml;
-    const timeoutAssetRequest=page.waitForRequest(request=>request.url()===timeoutAssetUrl,{timeout:20000});
+    const timeoutAssetRequest=page.waitForRequest(
+      request=>request.url()===timeoutAssetUrl,
+      {timeout:20000}
+    ).catch(async waitError=>{
+      const diagnostics=await page.locator('iframe[title="Rendered invoice print preview"]').evaluate(frame=>{
+        const documentRef=frame.contentDocument;
+        const element=documentRef?.querySelector(".invoice-readiness-timeout-test-background");
+        const style=element&&documentRef?.defaultView?.getComputedStyle?.(element);
+        return {
+          documentReadyState:documentRef?.readyState||"",
+          sheetCount:documentRef?.querySelectorAll(".design-sheet").length||0,
+          elementExists:Boolean(element),
+          marker:element?.getAttribute("data-invoice-print-required")||"",
+          inlineBackground:element?.style?.backgroundImage||"",
+          computedBackground:style?.backgroundImage||"",
+          display:style?.display||"",
+          visibility:style?.visibility||"",
+          opacity:style?.opacity||""
+        };
+      }).catch(error=>({diagnosticError:String(error?.message||error)}));
+      throw new Error("The required CSS background request did not start. "+JSON.stringify({
+        diagnostics,
+        originalError:String(waitError?.message||waitError)
+      }));
+    });
     let timeoutAssetResponseCompleted=false;
     const timeoutAssetResponse=page.waitForResponse(response=>
       response.url()===timeoutAssetUrl&&response.status()===200,
@@ -1780,7 +1804,9 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     ).then(response=>{
       timeoutAssetResponseCompleted=true;
       return response;
-    });
+    }).catch(error=>({
+      responseError:String(error?.message||error)
+    }));
     await page.getByRole("button",{name:"Print check"}).click();
     const timeoutDialog=page.getByRole("dialog",{name:"Sample invoice print preview"});
     await timeoutDialog.waitFor({state:"visible"});
@@ -1824,7 +1850,11 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
       "a required image that exceeds the readiness timeout must keep Print disabled");
     assert.equal(await timeoutDialog.getByRole("button",{name:"Wait and recheck"}).count(),1,
       "a timed-out required background must offer one practical retry action");
-    await timeoutAssetResponse;
+    const timeoutResponseResult=await timeoutAssetResponse;
+    assert.equal(timeoutAssetResponseCompleted,true,
+      "the required CSS background should finish loading after the timed-out audit and before recheck");
+    assert.equal(Boolean(timeoutResponseResult?.responseError),false,
+      "the timeout fixture server should eventually return the prepared image");
     await timeoutDialog.getByRole("button",{name:"Wait and recheck"}).click();
     await page.waitForFunction(()=>{
       const button=document.querySelector(".invoice-builder-print-preview-dialog footer .btn-primary");

@@ -1,5 +1,22 @@
 const STORAGE_PREFIX="billing:customer-wallet-request:";
 
+export function getCustomerWalletStorage(windowObject){
+  try{
+    return windowObject?.localStorage||null;
+  }catch{
+    return null;
+  }
+}
+
+export function matchesPendingCustomerWalletRequest(request,action,amount){
+  const normalized=normalizeRequest(request);
+  const numericAmount=Number(amount);
+  if(!normalized||!Number.isFinite(numericAmount))return false;
+  const roundedAmount=Math.round((numericAmount+Number.EPSILON)*100)/100;
+  return normalized.action===String(action||"").toLowerCase()
+    &&Math.abs(normalized.amount-roundedAmount)<0.000001;
+}
+
 function storageKey(invoiceId){
   const id=String(invoiceId||"").trim();
   return id?STORAGE_PREFIX+id:"";

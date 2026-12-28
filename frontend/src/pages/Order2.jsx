@@ -15,7 +15,7 @@ import {useFormConfiguration,applyFormulas,hydrateConfiguredValues,applyAutoFill
 import {useNoCodeDataSources} from "../hooks/useNoCodeDataSources";
 import {fetchAllProducts} from "../services/productService";
 import {formatDateInput,getDateRangeBoundary} from "../utils/dateInput";
-import {readPendingCustomerWalletRequest,savePendingCustomerWalletRequest,clearPendingCustomerWalletRequest} from "../utils/customerWalletIdempotency";
+import {readPendingCustomerWalletRequest,savePendingCustomerWalletRequest,clearPendingCustomerWalletRequest,getCustomerWalletStorage,matchesPendingCustomerWalletRequest} from "../utils/customerWalletIdempotency";
 import {applyInvoiceProductDefaults} from "../utils/invoiceProductDefaults";
 import * as XLSX from 'xlsx';
 import Report from '../components/Report';
@@ -1085,7 +1085,7 @@ function Order2() {
     const submitCustomerWalletCredit=async action=>{
         const invoiceId=String(viewingOrder?._id||"");
         if(!invoiceId||!viewingClientId||customerWalletSubmittingRef.current)return;
-        const storage=typeof window!=="undefined"?window.localStorage:null;
+        const storage=getCustomerWalletStorage(typeof window!=="undefined"?window:null);
         const persistedRequest=readPendingCustomerWalletRequest(storage,invoiceId);
         const memoryRequest=customerWalletIdempotencyKeysRef.current.get(invoiceId)||null;
         const pendingRequest=persistedRequest||memoryRequest;
@@ -1107,10 +1107,11 @@ function Order2() {
             setCustomerWalletFeedback({type:"warning",message:"Enter an amount greater than zero."});
             return;
         }
+        const isPendingRetry=Boolean(pendingRequest&&matchesPendingCustomerWalletRequest(pendingRequest,action,amount));
         const availableCredit=Number(viewingClient?.creditBalance||0);
         const alreadyApplied=Number(viewingOrder?.customerCreditAppliedAmount||0);
         const maximum=action==="apply"?Math.min(availableCredit,viewingInvoiceDue):alreadyApplied;
-        if(amount>maximum+0.000001){
+        if(!isPendingRetry&&amount>maximum+0.000001){
             setCustomerWalletFeedback({
                 type:"warning",
                 message:action==="apply"

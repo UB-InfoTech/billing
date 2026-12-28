@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {
   readPendingCustomerWalletRequest,
   savePendingCustomerWalletRequest,
-  clearPendingCustomerWalletRequest
+  clearPendingCustomerWalletRequest,
+  getCustomerWalletStorage,
+  matchesPendingCustomerWalletRequest
 } from "./customerWalletIdempotency.js";
 
 function createStorage(){
@@ -47,4 +49,26 @@ test("invalid, malformed or inaccessible stored wallet requests are ignored safe
   const blockedStorage={getItem(){throw new Error("storage disabled");},setItem(){throw new Error("storage disabled");},removeItem(){throw new Error("storage disabled");}};
   assert.equal(readPendingCustomerWalletRequest(blockedStorage,"invoice-1"),null);
   assert.equal(savePendingCustomerWalletRequest(blockedStorage,"invoice-1",{action:"apply",amount:20,requestId:"wallet-unique-1234"}),false);
+});
+
+
+test("a persisted wallet request remains retryable when refreshed balances are already reduced",()=>{
+  const pending={action:"apply",amount:60,requestId:"wallet-unique-5678"};
+  assert.equal(matchesPendingCustomerWalletRequest(pending,"apply",60),true);
+  assert.equal(matchesPendingCustomerWalletRequest(pending,"apply",40),false);
+  assert.equal(matchesPendingCustomerWalletRequest(pending,"reverse",60),false);
+});
+
+test("blocked browser storage access falls back without throwing",()=>{
+  const blockedWindow={};
+  Object.defineProperty(blockedWindow,"localStorage",{
+    get(){throw new Error("storage blocked");}
+  });
+  assert.equal(getCustomerWalletStorage(blockedWindow),null);
+  assert.equal(getCustomerWalletStorage(null),null);
+});
+
+test("available browser storage can be accessed safely",()=>{
+  const storage=createStorage();
+  assert.equal(getCustomerWalletStorage({localStorage:storage}),storage);
 });

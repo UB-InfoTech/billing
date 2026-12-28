@@ -1536,6 +1536,16 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
         },6500);
         return;
       }
+      if(requestPath==="/invoice-readiness-corrupt.png"){
+        const invalidImageBytes=Buffer.from("This is not a valid PNG image.");
+        response.writeHead(200,{
+          "content-type":"image/png",
+          "cache-control":"no-store",
+          "content-length":String(invalidImageBytes.length)
+        });
+        response.end(invalidImageBytes);
+        return;
+      }
       if(requestPath==="/invoice-readiness-missing.pdf"){
         response.writeHead(404,{"content-type":"application/pdf","cache-control":"no-store"});
         response.end("Missing imported PDF reference");
@@ -1575,6 +1585,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     const pendingAssetUrl=assetServerUrl+"/invoice-readiness-pending.png";
     const timeoutAssetUrl=assetServerUrl+"/invoice-readiness-timeout.png";
     const missingPdfUrl=assetServerUrl+"/invoice-readiness-missing.pdf";
+    const corruptRasterUrl=assetServerUrl+"/invoice-readiness-corrupt.png";
     const recoverableRasterUrl=assetServerUrl+"/invoice-readiness-recoverable.png";
     const repairedRasterUrl=assetServerUrl+"/invoice-readiness-repaired.png";
     const pdfFallbackTemplate={
@@ -1589,6 +1600,16 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     };
     const {html:unpreparedPdfHtml}=await renderInvoice(
       pdfFallbackTemplate,makeItems(1,{multilingual:true})
+    );
+    const corruptRasterTemplate={
+      ...pdfFallbackTemplate,
+      background:{
+        ...pdfFallbackTemplate.background,
+        printImageUrl:corruptRasterUrl
+      }
+    };
+    const {html:corruptRasterHtml}=await renderInvoice(
+      corruptRasterTemplate,makeItems(1,{multilingual:true})
     );
     const repairedImageTemplate={
       ...template,
@@ -1800,8 +1821,32 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     assert.equal(await pdfFallbackDialog.getByRole("button",{name:"Wait and recheck"}).count(),0,
       "a missing PDF raster cannot be repaired by waiting; the user must replace or re-import the reference");
 
-    // A generated raster URL that returns HTTP 404 is also a blocking failure.
-    // Re-open to ensure the previous PDF fallback error does not leak into the new audit.
+    // HTTP 200 does not prove an image is valid. A corrupt PNG payload must
+    // fail decoding and keep the actual preview's Print control disabled.
+    assert.doesNotMatch(corruptRasterHtml,/data-invoice-background-unprepared="true"/u,
+      "a PDF background with a raster URL must use an image element for decode verification");
+    const corruptRasterResponse=page.waitForResponse(response=>
+      response.url()===corruptRasterUrl&&response.status()===200,
+      {timeout:20000}
+    );
+    await pdfFallbackDialog.getByRole("button",{name:"Back to designer"}).click();
+    activePreviewHtml=corruptRasterHtml;
+    await page.getByRole("button",{name:"Print check"}).click();
+    const corruptRasterDialog=page.getByRole("dialog",{name:"Sample invoice print preview"});
+    await corruptRasterDialog.waitFor({state:"visible"});
+    await corruptRasterResponse;
+    await corruptRasterDialog.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:20000});
+    const corruptRasterFinding=corruptRasterDialog.locator(".invoice-builder-rendered-finding-copy")
+      .filter({hasText:"The invoice reference background could not be loaded"});
+    await corruptRasterFinding.waitFor({state:"visible"});
+    assert.equal(await corruptRasterDialog.locator("footer .btn-primary").isDisabled(),true,
+      "an HTTP 200 response containing corrupt image bytes must still block printing");
+    assert.equal(await corruptRasterDialog.getByRole("button",{name:"Choose another reference"}).count(),1,
+      "a corrupt required background must expose one direct replacement action");
+    assert.equal(samplePreviewRequests,4,
+      "the corrupt-image failure must use the actual production preview API");
+
+    // An HTTP 404 for the prepared raster companion must also block printing.
     const brokenRasterTemplate={
       ...pdfFallbackTemplate,
       background:{
@@ -1818,7 +1863,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
       response.url().startsWith(recoverableRasterUrl)&&response.status()===404,
       {timeout:20000}
     );
-    await pdfFallbackDialog.getByRole("button",{name:"Back to designer"}).click();
+    await corruptRasterDialog.getByRole("button",{name:"Back to designer"}).click();
     activePreviewHtml=brokenRasterHtml;
     await page.getByRole("button",{name:"Print check"}).click();
     const brokenRasterDialog=page.getByRole("dialog",{name:"Sample invoice print preview"});
@@ -1878,7 +1923,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
       "reopening a repaired preview must not retain the previous failed-background finding");
     assert.equal(await reopenedPreview.locator("footer .btn-primary").isDisabled(),false,
       "a fresh preview audit must remain printable after the repaired background is verified");
-    assert.equal(samplePreviewRequests,5,
+    assert.equal(samplePreviewRequests,6,
       "reopening the repaired preview must request a fresh rendered invoice document");
 
     // Exercise the actual "Choose another reference" workflow with a real
@@ -1959,7 +2004,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     assert.match(replacedBackground.source,/invoice-readiness-repaired\.png/u);
     assert.equal(await replacedReferencePreview.locator("footer .btn-primary").isDisabled(),false,
       "replacing the broken background with a valid image must restore actual print readiness");
-    assert.equal(samplePreviewRequests,7,
+    assert.equal(samplePreviewRequests,8,
       "the real replacement workflow must render a fresh sample invoice after the upload completes");
 
     await page.close();

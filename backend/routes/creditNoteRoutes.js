@@ -929,6 +929,7 @@ router.post("/", auth, async (req, res) => {
   let customerCreditMutationAttempted = false;
   let customerCreditMutationOperationId = "";
   let customerCreditMutationRequestId = "";
+  let creditNoteNumberForRollback = "";
   let orderForRollback = null;
   let originalCreditApplied = 0;
   let originalCreditNoteCount = 0;
@@ -1203,6 +1204,7 @@ router.post("/", auth, async (req, res) => {
     const number = requestedNumber?.trim()
       ? requestedNumber.trim().toUpperCase()
       : await nextNumber(session,userId);
+    creditNoteNumberForRollback = number;
 
     const duplicate = await CreditNote.findOne({
       createdBy:userId,
@@ -1448,7 +1450,7 @@ router.post("/", auth, async (req, res) => {
       if (customerCreditAdded > 0 && customerCreditClientId) {
         const compensationOperationId = new mongoose.Types.ObjectId().toString();
         const compensationRequestId = "credit-note-create-compensate-" + compensationOperationId;
-        const compensationReason = "Compensation for Credit Note " + number + " customer credit settlement";
+        const compensationReason = "Compensation for Credit Note " + creditNoteNumberForRollback + " customer credit settlement";
         const compensationEvent = {
           operationId: compensationOperationId,
           requestId: compensationRequestId,

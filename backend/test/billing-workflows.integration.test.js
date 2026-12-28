@@ -1382,6 +1382,28 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     const timelineTransactions = await request("/clients/" + timelineClientId + "/transactions");
     assert.equal(timelineTransactions.response.status, 200);
 
+    const cancelledTimelineNote = timelineTransactions.payload.find(transaction =>
+      transaction.type === "Credit Note" && String(transaction.creditNoteId) === String(timelineCreditNoteId)
+    );
+    assert.ok(cancelledTimelineNote, "The customer feed must retain the cancelled Credit Note.");
+    assert.equal(cancelledTimelineNote.status, "Cancelled");
+    assert.equal(round2(cancelledTimelineNote.adjustmentAmount), 10);
+    assert.equal(round2(cancelledTimelineNote.refundAmount), 10);
+    assert.ok(cancelledTimelineNote.cancelledAt, "The customer feed must show the cancellation date.");
+    assert.equal(cancelledTimelineNote.settlementHistory.length, 3);
+    assert.equal(cancelledTimelineNote.settlementHistory[1].eventType, "edited");
+    assert.equal(cancelledTimelineNote.settlementHistory[2].eventType, "cancelled");
+
+    const timelineStatement = await request("/clients/" + timelineClientId + "/statement?from=2026-10-14&to="+statementEndDate);
+    assert.equal(timelineStatement.response.status, 200, JSON.stringify(timelineStatement.payload));
+    assert.equal(timelineStatement.payload.statement.receivables.openingBalance, 0);
+    assert.equal(timelineStatement.payload.statement.receivables.totalDebits, 120);
+    assert.equal(timelineStatement.payload.statement.receivables.totalCredits, 100);
+    assert.equal(timelineStatement.payload.statement.receivables.closingBalance, 20);
+    assert.equal(timelineStatement.payload.statement.receivables.currentOutstanding, 20);
+    assert.equal(timelineStatement.payload.statement.receivables.reconcilesWithCustomerSummary, true);
+    assert.equal(timelineStatement.payload.statement.customerCredit.currentBalance, 0);
+
     // Deleting an earlier payment later must not rewrite the receipt already
     // issued for the next payment. The ledger retains the deleted payment and
     // records its reversal at the deletion date.
@@ -1404,28 +1426,6 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       /Balance After Payment<\/span><strong>₹ 10\.00<\/strong>/,
       "The old receipt must retain the balance immediately after its payment."
     );
-
-    const cancelledTimelineNote = timelineTransactions.payload.find(transaction =>
-      transaction.type === "Credit Note" && String(transaction.creditNoteId) === String(timelineCreditNoteId)
-    );
-    assert.ok(cancelledTimelineNote, "The customer feed must retain the cancelled Credit Note.");
-    assert.equal(cancelledTimelineNote.status, "Cancelled");
-    assert.equal(round2(cancelledTimelineNote.adjustmentAmount), 10);
-    assert.equal(round2(cancelledTimelineNote.refundAmount), 10);
-    assert.ok(cancelledTimelineNote.cancelledAt, "The customer feed must show the cancellation date.");
-    assert.equal(cancelledTimelineNote.settlementHistory.length, 3);
-    assert.equal(cancelledTimelineNote.settlementHistory[1].eventType, "edited");
-    assert.equal(cancelledTimelineNote.settlementHistory[2].eventType, "cancelled");
-
-    const timelineStatement = await request("/clients/" + timelineClientId + "/statement?from=2026-10-14&to="+statementEndDate);
-    assert.equal(timelineStatement.response.status, 200, JSON.stringify(timelineStatement.payload));
-    assert.equal(timelineStatement.payload.statement.receivables.openingBalance, 0);
-    assert.equal(timelineStatement.payload.statement.receivables.totalDebits, 120);
-    assert.equal(timelineStatement.payload.statement.receivables.totalCredits, 100);
-    assert.equal(timelineStatement.payload.statement.receivables.closingBalance, 20);
-    assert.equal(timelineStatement.payload.statement.receivables.currentOutstanding, 20);
-    assert.equal(timelineStatement.payload.statement.receivables.reconcilesWithCustomerSummary, true);
-    assert.equal(timelineStatement.payload.statement.customerCredit.currentBalance, 0);
 
     // A cancelled invoice must remain visible in a statement whose period
     // ended before cancellation, while today's receivables correctly return

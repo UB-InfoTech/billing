@@ -2705,6 +2705,34 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(productStockLedgerAfterAck.length, 1);
     assert.equal(productStockLedgerAfterAck[0].reference, productStockReference);
 
+    // Creating a product with opening stock must create its first stock ledger
+    // entry instead of silently writing a positive quantity without history.
+    const openingStockReference="ITOPENING-"+suffix;
+    const createdWithOpeningStock=await request("/products",{
+      method:"POST",
+      body:{
+        productName:"Opening Stock Product "+suffix,
+        productCode:openingStockReference,
+        rate:25,
+        quantity:6,
+        stockUnit:"PCS",
+        purchasePrice:15,
+        minStock:1
+      }
+    });
+    assert.equal(createdWithOpeningStock.response.status,201,JSON.stringify(createdWithOpeningStock.payload));
+    assert.equal(createdWithOpeningStock.payload.product.quantity,6);
+    assert.equal(createdWithOpeningStock.payload.openingStockRecorded,true);
+    const openingStockLedger=await StockMovement.find({
+      createdBy:ownerId,
+      productId:createdWithOpeningStock.payload.product._id
+    }).lean();
+    assert.equal(openingStockLedger.length,1);
+    assert.equal(openingStockLedger[0].quantityChange,6);
+    assert.equal(openingStockLedger[0].quantityBefore,0);
+    assert.equal(openingStockLedger[0].quantityAfter,6);
+    assert.equal(openingStockLedger[0].reference,openingStockReference);
+
     // Even if inventory tracking was not toggled on, once a product has stock
     // ledger entries its quantity and unit must be changed through Stock history.
     const ledgerProtectedProduct=await Product.create({

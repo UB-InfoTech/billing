@@ -348,9 +348,48 @@ router.post("/",auth,receiveProductImages,async(req,res)=>{
       return res.status(400).json({message:"Stock and pricing values must be valid non-negative numbers."});
     }
 
+    const openingStockQuantity=Number(product.quantity||0);
+    product.quantity=0;
     await product.save();
     uploadedFilesPersisted=true;
-    res.status(201).json({message:"Product created successfully.",product});
+
+    let responseProduct=product;
+    if(openingStockQuantity>0){
+      try{
+        const openingStock=await recordStockMovement({
+          createdBy:owner(req),
+          productId:product._id,
+          quantityChange:openingStockQuantity,
+          unit:product.stockUnit||"PCS",
+          sourceType:"manual",
+          movementType:"manual_adjustment",
+          reference:String(product.productCode||"Opening stock").slice(0,120),
+          note:"Opening stock recorded when the product was created."
+        });
+        responseProduct=openingStock.product||product;
+      }catch(stockError){
+        const savedProduct=await Product.findOne({_id:product._id,createdBy:owner(req)}).lean();
+        const responseMessage=stockError?.recoveryActionRequired
+          ?`${stockError.message} Product ${product.productCode} was created; do not create it again.`
+          :"Product was created, but its opening stock entry could not be completed. The product is saved with zero stock. Use Stock history to record the opening quantity before using it.";
+        return res.status(stockError?.recoveryActionRequired?500:201).json({
+          success:!stockError?.recoveryActionRequired,
+          productCreated:true,
+          productId:String(product._id),
+          openingStockRecorded:false,
+          recoveryActionRequired:Boolean(stockError?.recoveryActionRequired),
+          recoveryLogged:Boolean(stockError?.recoveryLogged),
+          ...(stockError?.recoveryIssueId?{recoveryIssueId:String(stockError.recoveryIssueId)}:{}),
+          message:responseMessage,
+          product:savedProduct
+        });
+      }
+    }
+    res.status(201).json({
+      message:"Product created successfully.",
+      product:responseProduct,
+      openingStockRecorded:openingStockQuantity>0
+    });
   }catch(error){
     const writeError=normalizeProductWriteError(error);
     res.status(writeError.status||400).json({message:writeError.message});

@@ -4519,7 +4519,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                         )&&shrinkableWarnings.includes(issue.title)&&Number(issueBlock.fontSize||10)>6;
                         const canReplaceImage=issueBlock?.type==="image"&&
                           /^(missing-image-source|broken-image|low-resolution-image)-/.test(String(issue.id||""));
-                        const canRecheckFonts=issue.id==="invoice-fonts-still-loading";
+                        const canRecheckAssets=issue.id==="invoice-fonts-still-loading"||
+                          issue.id==="required-pdf-background-unprepared"||
+                          (String(issue.id||"").includes("assets")&&
+                            /(required|unverified|failed|still-loading)/.test(String(issue.id||"")))||
+                          issue.id==="invoice-preview-images-still-loading";
                         const printGeometryFixPlan=issue.id?.startsWith("print-preview-dimension-mismatch-")
                           ?buildSafeInvoicePrintGeometryFixPlan({
                             pages:printPreviewAudit.measurementPages,
@@ -4633,7 +4637,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                               setMessage("Added keep-together rules to "+result.appliedCount+" measured item rows in this preview only. Rechecking page breaks.");
                               void handleActualPreviewLoad({currentTarget:frame});
                             }} disabled={!printPreviewReady}><i className="bi bi-layout-text-sidebar-reverse me-1"/>Keep {itemRowKeepTogetherPlan.rowCount} measured item rows together</button>}
-                            {canRecheckFonts&&<button type="button" className="btn btn-outline-primary" onClick={recheckActualPrintPreview} disabled={!printPreviewReady}><i className="bi bi-arrow-repeat me-1"/>Wait and recheck</button>}
+                            {canRecheckAssets&&<button type="button" className="btn btn-outline-primary" onClick={recheckActualPrintPreview} disabled={!printPreviewReady}><i className="bi bi-arrow-repeat me-1"/>Wait and recheck</button>}
                           </div>
                         </li>;
                       })}</ul>

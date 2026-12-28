@@ -134,7 +134,7 @@ test("payment history mutation builder rejects invalid inputs", () => {
     /must be an array/
   );
   assert.throws(
-    () => buildPaymentArrayMutationOperation({ ...base, lastPaymentDate: "not-a-date" }),
-    /valid date or null/
+    () => buildPaymentArrayMutationOperation({ ...base, expectedDueAmount: -1 }),
+    /valid non-negative number/
   );
 });

@@ -182,7 +182,7 @@ test("retains original payment amount, date, method and reference after a later 
   );
   assert.equal(originalPayment.amount,40);
   assert.equal(originalPayment.credit,40);
-  assert.equal(originalPayment.date.toISOString(),originalDate.toISOString());
+  assert.equal(new Date(originalPayment.date).toISOString(),originalDate.toISOString());
   assert.equal(originalPayment.method,"UPI");
   assert.equal(originalPayment.reference,"REF-ORIGINAL");
   assert.equal(originalInvoice.invoiceTotal,100);

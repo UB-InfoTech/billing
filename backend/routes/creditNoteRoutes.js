@@ -1672,7 +1672,7 @@ router.put("/:id", auth, async (req, res) => {
         creditNoteMutationId: financialMutationId
       } },
       { new: true, runValidators: true, session }
-    ).select("+creditNoteMutationId");
+    );
     if (!updatedOrder) {
       const conflict = new Error(
         "This invoice changed while the Credit Note was being edited. Refresh the invoice and try again."
@@ -1751,7 +1751,7 @@ router.put("/:id", auth, async (req, res) => {
       },
       { $set: { ...noteUpdateFields, financialMutationId } },
       { new: true, runValidators: true, session }
-    ).select("+financialMutationId");
+    );
     if (!savedNote) {
       const conflict = new Error(
         "This Credit Note changed while it was being edited. Reload it and try again."
@@ -2042,7 +2042,7 @@ async function cancelCreditNote(req, res) {
         },
       },
       { new: true, runValidators: true, session }
-    ).select("+creditNoteMutationId");
+    );
     if (!updatedOrder) {
       const conflict = new Error(
         "This invoice changed while the Credit Note was being cancelled. Refresh the invoice and try again."
@@ -2086,7 +2086,7 @@ async function cancelCreditNote(req, res) {
         },
       },
       { new: true, runValidators: true, session }
-    ).select("+financialMutationId");
+    );
     if (!savedNote) {
       const conflict = new Error(
         "This Credit Note changed while it was being cancelled. Reload it and try again."

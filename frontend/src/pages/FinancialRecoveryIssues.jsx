@@ -414,6 +414,15 @@ export default function FinancialRecoveryIssues() {
                             {group.ids.map(id => (
                               <div className="d-flex flex-wrap align-items-center gap-2 mb-1" key={String(id)}>
                                 <code title={String(id)}>{String(id)}</code>
+                                {group.key === "clientIds" && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-link btn-sm p-0 text-decoration-none"
+                                    onClick={() => navigate(`/clients?openClient=${encodeURIComponent(String(id))}`)}
+                                  >
+                                    Open customer <i className="bi bi-arrow-up-right ms-1" aria-hidden="true"></i>
+                                  </button>
+                                )}
                                 {group.key === "creditNoteId" && (
                                   <button
                                     type="button"

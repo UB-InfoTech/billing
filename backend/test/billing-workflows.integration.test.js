@@ -1469,6 +1469,26 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.ok(walletAfterLostAcknowledgement.creditBalanceMutationHistory.some(event=>
       event.action==="compensate"&&event.compensatesOperationId
     ),"Record the compensating wallet operation explicitly.");
+    const retrySameWalletRequest=await request(
+      "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",
+      {method:"POST",body:{
+        action:"apply",amount:10,reason:"Verify wallet acknowledgement recovery",requestId:walletAckRequestId
+      }}
+    );
+    assert.equal(retrySameWalletRequest.response.status,200,JSON.stringify(retrySameWalletRequest.payload));
+    assert.equal(round2(retrySameWalletRequest.payload.customerCreditAppliedAmount),10);
+    assert.equal(round2(retrySameWalletRequest.payload.customerCreditBalance),90,
+      "The same request ID must be reusable after its earlier attempt was fully compensated.");
+    const reverseWalletAckRetry=await request(
+      "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",
+      {method:"POST",body:{
+        action:"reverse",amount:10,reason:"Restore the wallet acknowledgement test balance",
+        requestId:"wallet-marker-ack-reverse-"+suffix
+      }}
+    );
+    assert.equal(reverseWalletAckRetry.response.status,200,JSON.stringify(reverseWalletAckRetry.payload));
+    assert.equal(round2(reverseWalletAckRetry.payload.customerCreditAppliedAmount),0);
+    assert.equal(round2(reverseWalletAckRetry.payload.customerCreditBalance),100);
 
     // Verify the standalone deployment compensation path. The first write
     // deducts wallet credit, then the invoice compare-and-set is forced to

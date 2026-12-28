@@ -1130,19 +1130,20 @@ function Clients() {
                           </div>
                           <div className="table-responsive customer-statement-table-wrap">
                             <table className="table table-sm align-middle customer-statement-table">
-                              <thead><tr><th>Date</th><th>Details</th><th>Reference</th><th className="text-end">Refund recorded</th><th className="text-end">Reversed</th><th className="text-end">Net recorded</th></tr></thead>
+                              <thead><tr><th>Date</th><th>Details</th><th>Reference</th><th>Method</th><th className="text-end">Refund recorded</th><th className="text-end">Reversed</th><th className="text-end">Net recorded</th></tr></thead>
                               <tbody>
                                 {statementData.refunds.transactions.map((row,index)=>(
                                   <tr key={row.type+"-"+row.reference+"-"+index}>
                                     <td className="text-nowrap">{statementDate(row.date)}</td>
                                     <td>{row.description}</td>
                                     <td className="text-break">{row.reference||"—"}</td>
+                                    <td>{row.refundMethod||"Method not recorded"}</td>
                                     <td className="text-end text-nowrap">{Number(row.credit||0)>0?statementMoney(row.credit):"—"}</td>
                                     <td className="text-end text-nowrap">{Number(row.debit||0)>0?statementMoney(row.debit):"—"}</td>
                                     <td className="text-end text-nowrap fw-semibold">{statementMoney(row.balanceAfter)}</td>
                                   </tr>
                                 ))}
-                                {!statementData.refunds.transactions.length&&<tr><td colSpan="6" className="text-center text-secondary py-4">No Credit Note refunds recorded in this period.</td></tr>}
+                                {!statementData.refunds.transactions.length&&<tr><td colSpan="7" className="text-center text-secondary py-4">No Credit Note refunds recorded in this period.</td></tr>}
                               </tbody>
                             </table>
                           </div>
@@ -1151,7 +1152,7 @@ function Clients() {
                               <article className="customer-statement-mobile-card" key={row.type+"-"+row.reference+"-"+index}>
                                 <div className="customer-statement-mobile-card-heading">
                                   <strong>{row.description||"Credit Note refund"}</strong>
-                                  <span>{statementDate(row.date)}</span>
+                                  <span>{statementDate(row.date)} · {row.refundMethod||"Method not recorded"}</span>
                                 </div>
                                 <div className="customer-statement-mobile-reference">
                                   <span>Reference</span><strong>{row.reference||"—"}</strong>

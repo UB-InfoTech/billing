@@ -1166,8 +1166,10 @@ router.post("/", auth, async (req, res) => {
       createdBy: userId,
     });
 
+    // Record the preallocated ID before awaiting persistence so a committed
+    // insert with a lost acknowledgement can still be removed by compensation.
+    noteSavedId = creditNoteId;
     await noteDoc.save(session ? { session } : undefined);
-    noteSavedId = noteDoc._id;
 
     // Resolve the response before committing so a response-shaping query cannot
     // make a successfully committed credit note look like a failed operation.

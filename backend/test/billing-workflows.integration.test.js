@@ -2331,6 +2331,58 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     const recoveryInvoiceId = recoveryInvoiceResponse.payload.order._id;
     const recoverySubOrderId = recoveryInvoiceResponse.payload.order.subOrders[0]._id;
 
+    // Simulate a committed Credit Note insert followed by a lost write acknowledgement.
+    // Standalone compensation must remove the inserted note even though save() rejects.
+    const ambiguousCreditNoteNumber = "ITACKCN-" + suffix;
+    const ambiguousCreditNoteOrderBefore = await Order.findOne({ _id: recoveryInvoiceId, createdBy: ownerId }).lean();
+    const originalCreditNoteSaveForAmbiguousAck = CreditNote.prototype.save;
+    let ambiguousCreditNoteAcknowledgementLost = false;
+    CreditNote.prototype.save = function (...args) {
+      if (!ambiguousCreditNoteAcknowledgementLost && this.creditNoteNumber === ambiguousCreditNoteNumber) {
+        ambiguousCreditNoteAcknowledgementLost = true;
+        return originalCreditNoteSaveForAmbiguousAck.apply(this, args).then(() => {
+          throw new Error("Injected Credit Note insert acknowledgement loss.");
+        });
+      }
+      return originalCreditNoteSaveForAmbiguousAck.apply(this, args);
+    };
+
+    let ambiguousCreditNoteResponse;
+    try {
+      ambiguousCreditNoteResponse = await withStandaloneFallback(() => request("/credit-notes", {
+        method: "POST",
+        body: {
+          creditNoteNumber: ambiguousCreditNoteNumber,
+          creditNoteDate: "2026-10-08T16:15:00.000Z",
+          reason: "Sales Return",
+          creditMode: "ITEM",
+          originalOrderId: recoveryInvoiceId,
+          stockAffecting: false,
+          items: [{ sourceSubOrderId: recoverySubOrderId, quantity: 1 }],
+          settlement: {
+            adjustmentType: "Outstanding",
+            adjustmentAmount: 0,
+            refundAmount: 10,
+            refundMethod: "Cash",
+            customerCreditAmount: 0
+          }
+        }
+      }));
+    } finally {
+      CreditNote.prototype.save = originalCreditNoteSaveForAmbiguousAck;
+    }
+
+    assert.equal(ambiguousCreditNoteAcknowledgementLost, true, "The Credit Note insert must commit before its acknowledgement is lost.");
+    assert.equal(ambiguousCreditNoteResponse.response.status, 500, JSON.stringify(ambiguousCreditNoteResponse.payload));
+    const [ambiguousCreditNoteAfter, ambiguousCreditNoteOrderAfter] = await Promise.all([
+      CreditNote.findOne({ createdBy: ownerId, creditNoteNumber: ambiguousCreditNoteNumber }).lean(),
+      Order.findOne({ _id: recoveryInvoiceId, createdBy: ownerId }).lean()
+    ]);
+    assert.equal(ambiguousCreditNoteAfter, null, "The ambiguous insert must be removed by standalone compensation.");
+    assert.equal(ambiguousCreditNoteOrderAfter.creditNoteCount || 0, ambiguousCreditNoteOrderBefore.creditNoteCount || 0);
+    assert.equal(round2(ambiguousCreditNoteOrderAfter.creditAppliedAmount || 0), round2(ambiguousCreditNoteOrderBefore.creditAppliedAmount || 0));
+    assert.equal(round2(ambiguousCreditNoteOrderAfter.dueAmount), round2(ambiguousCreditNoteOrderBefore.dueAmount));
+
     const originalRecoveryProductUpdate = Product.findOneAndUpdate;
     let stockCompensationFailureInjected = false;
     Product.findOneAndUpdate = function (filter, update, options) {

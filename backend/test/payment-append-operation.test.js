@@ -33,6 +33,34 @@ test("payment append rechecks invoice ownership, status, and due balance atomica
   assert.deepEqual(operation.options, { new: true, runValidators: true });
 });
 
+test("a backdated payment does not move the invoice latest-payment date backwards",()=>{
+  const latestDate=new Date("2026-10-20T10:00:00.000Z");
+  const backdatedPayment={amount:20,paymentDate:new Date("2026-10-10T10:00:00.000Z")};
+  const operation=buildPaymentAppendOperation({
+    orderId:"invoice-1",createdBy:"business-1",amount:20,expectedDueAmount:100,
+    payment:backdatedPayment,
+    existingPayments:[{amount:40,paymentDate:latestDate}]
+  });
+  assert.equal(operation.update.$set.lastPaymentDate.getTime(),latestDate.getTime());
+});
+
+test("a genuinely newest appended payment advances the invoice latest-payment date",()=>{
+  const latestDate=new Date("2026-10-25T10:00:00.000Z");
+  const operation=buildPaymentAppendOperation({
+    orderId:"invoice-1",createdBy:"business-1",amount:20,expectedDueAmount:100,
+    payment:{amount:20,paymentDate:latestDate},
+    existingPayments:[{amount:40,paymentDate:new Date("2026-10-20T10:00:00.000Z")}]
+  });
+  assert.equal(operation.update.$set.lastPaymentDate.getTime(),latestDate.getTime());
+});
+
+test("payment append rejects a non-array existing payment history",()=>{
+  assert.throws(()=>buildPaymentAppendOperation({
+    orderId:"invoice-1",createdBy:"business-1",amount:10,expectedDueAmount:20,
+    payment:{amount:10},existingPayments:{}
+  }),/Existing payment history must be an array/);
+});
+
 test("payment append rejects invalid amounts and mismatched payment records", () => {
   const base = {
     orderId: "invoice-1",

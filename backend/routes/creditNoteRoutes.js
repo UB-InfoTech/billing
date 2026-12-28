@@ -1448,7 +1448,7 @@ router.post("/", auth, async (req, res) => {
       if (customerCreditAdded > 0 && customerCreditClientId) {
         const compensationOperationId = new mongoose.Types.ObjectId().toString();
         const compensationRequestId = "credit-note-create-compensate-" + compensationOperationId;
-        const compensationReason = "Compensation for Credit Note customer credit settlement";
+        const compensationReason = "Compensation for Credit Note " + number + " customer credit settlement";
         const compensationEvent = {
           operationId: compensationOperationId,
           requestId: compensationRequestId,

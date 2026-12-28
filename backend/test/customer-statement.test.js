@@ -124,6 +124,11 @@ test("tracks Credit Note refunds separately from invoice receivables and custome
         adjustmentAmount:0,customerCreditAmount:0,refundAmount:5,refundMethod:"Bank Transfer"
       },
       {
+        eventType:"edited",status:"Posted",
+        effectiveAt:date("2026-01-03T12:00:00.000Z"),
+        adjustmentAmount:0,customerCreditAmount:0,refundAmount:5,refundMethod:"Cheque"
+      },
+      {
         eventType:"cancelled",status:"Cancelled",
         effectiveAt:date("2026-01-04T10:00:00.000Z"),
         adjustmentAmount:0,customerCreditAmount:0,refundAmount:0
@@ -148,8 +153,11 @@ test("tracks Credit Note refunds separately from invoice receivables and custome
   assert.equal(statement.refunds.reversals,10);
   assert.equal(statement.refunds.closingBalance,0);
   assert.equal(statement.refunds.currentNetRecorded,0);
-  assert.deepEqual(statement.refunds.transactions.map(row=>row.balanceAfter),[10,5,0]);
-  assert.deepEqual(statement.refunds.transactions.map(row=>row.refundMethod),["UPI","Bank Transfer","Bank Transfer"]);
+  assert.deepEqual(statement.refunds.transactions.map(row=>row.balanceAfter),[10,5,5,0]);
+  assert.deepEqual(statement.refunds.transactions.map(row=>row.refundMethod),["UPI","Bank Transfer","Cheque","Cheque"]);
+  assert.equal(statement.refunds.transactions[2].description,"Credit Note refund method changed");
+  assert.equal(statement.refunds.transactions[2].credit,0);
+  assert.equal(statement.refunds.transactions[2].debit,0);
   assert.equal(statement.totals.creditNoteRefunds,10);
   assert.equal(statement.totals.creditNoteRefundReversals,10);
 });

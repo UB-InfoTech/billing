@@ -55,6 +55,7 @@ function sortTransactions(events) {
   const priority = {
     Invoice: 1, "Invoice adjustment": 2, "Credit Note": 3,
     Payment: 4, "Payment adjustment": 5, "Payment reversal": 6,
+    "Customer credit application": 7, "Customer credit applied to invoice": 7,
     "Manual credit adjustment": 1
   };
   return events.sort((a, b) =>
@@ -554,6 +555,25 @@ function buildInvoiceLedger({ order = {}, creditNotes = [] } = {}) {
   );
   const paymentLedger = getPaymentLedgerEvents(order, sequence);
   const events = [...invoiceLedger.events, ...paymentLedger.events];
+  for (const allocation of Array.isArray(order.customerCreditHistory) ? order.customerCreditHistory : []) {
+    const action = String(allocation?.action || "");
+    const amount = round2(allocation?.amount);
+    const date = validDate(allocation?.recordedAt) || validDate(allocation?.effectiveAt);
+    if (!date || amount < 0.005 || !["applied", "reversed"].includes(action)) continue;
+    events.push({
+      date,
+      type: "Customer credit application",
+      reference: String(order.orderNumber || "Invoice"),
+      description: action === "applied"
+        ? "Customer wallet credit applied to invoice"
+        : "Customer wallet credit returned from invoice",
+      debit: action === "reversed" ? amount : 0,
+      credit: action === "applied" ? amount : 0,
+      orderId: order._id,
+      customerCreditAction: action,
+      sequence: sequence.value++
+    });
+  }
   let reconstructedCreditNotes = 0;
 
   for (const note of Array.isArray(creditNotes) ? creditNotes : []) {
@@ -664,6 +684,7 @@ function buildInvoiceLedger({ order = {}, creditNotes = [] } = {}) {
   const invoiceTotal = round2(getInvoiceRevenue(order));
   const paidAmount = round2(order.paidAmount);
   const creditAppliedAmount = round2(order.creditAppliedAmount);
+  const customerCreditAppliedAmount = round2(order.customerCreditAppliedAmount);
   const savedDueAmount = round2(order.dueAmount);
   const balanceDifference = round2(ledgerBalance - savedDueAmount);
   const reconcilesWithSavedDue = Math.abs(balanceDifference) < 0.01;
@@ -681,6 +702,7 @@ function buildInvoiceLedger({ order = {}, creditNotes = [] } = {}) {
       invoiceTotal,
       paidAmount,
       creditAppliedAmount,
+      customerCreditAppliedAmount,
       savedDueAmount,
       ledgerBalance,
       balanceDifference,
@@ -689,7 +711,7 @@ function buildInvoiceLedger({ order = {}, creditNotes = [] } = {}) {
     transactions,
     warnings,
     limitations: [
-      "Payments and Credit Note adjustments change this invoice balance. Refunds and credit added to the customer's account are listed in the event details but do not reduce this invoice's outstanding amount.",
+      "Payments, Credit Note adjustments and customer wallet allocations change this invoice balance. Refunds and credit added to the customer's account remain separate unless explicitly applied to an invoice.",
       "Changes made before detailed audit history was introduced cannot be recovered unless an earlier saved value was preserved."
     ]
   };

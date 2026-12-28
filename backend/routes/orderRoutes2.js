@@ -922,7 +922,8 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
           conflict.status=409;
           throw conflict;
         }
-        const clientBalanceQuery=Client.findOne({_id:order.clientId,createdBy:uid}).select("creditBalance").lean();
+        const replayCustomerId=existingEvent.clientId||order.clientId;
+        const clientBalanceQuery=Client.findOne({_id:replayCustomerId,createdBy:uid}).select("creditBalance").lean();
         if(session)clientBalanceQuery.session(session);
         const currentClient=await clientBalanceQuery;
         if(session)await session.commitTransaction();

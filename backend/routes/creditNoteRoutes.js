@@ -1474,6 +1474,7 @@ router.put("/:id", auth, async (req, res) => {
   let noteWriteAttempted = false;
   let previousOrderFinancials = null;
   let previousOrderId = null;
+  let previousOrderMutationId = "";
   let previousNote = null;
   let orderSaved = false;
   let orderAfterWrite = null;
@@ -1510,6 +1511,7 @@ router.put("/:id", auth, async (req, res) => {
     if (!order) throw new Error("Original invoice no longer exists.");
     previousNote = note.toObject();
     previousOrderId = order._id;
+    previousOrderMutationId = order.creditNoteMutationId || "";
     previousOrderFinancials = {
       creditAppliedAmount: Number(order.creditAppliedAmount || 0),
       creditNoteCount: Number(order.creditNoteCount || 0),
@@ -1862,7 +1864,7 @@ router.put("/:id", auth, async (req, res) => {
             },
             { $set: {
               ...previousOrderFinancials,
-              creditNoteMutationId: order.creditNoteMutationId || ""
+              creditNoteMutationId: previousOrderMutationId
             } },
             { new: true, runValidators: true }
           );
@@ -1948,6 +1950,7 @@ async function cancelCreditNote(req, res) {
   let previousNote = null;
   let previousOrderFinancials = null;
   let previousOrderId = null;
+  let previousOrderMutationId = "";
   let orderUpdated = false;
   let orderAfterWrite = null;
   let noteAfterWrite = null;
@@ -1967,6 +1970,7 @@ async function cancelCreditNote(req, res) {
       .select("+creditNoteMutationId").session(session);
     if (!order) throw new Error("Original invoice no longer exists.");
     previousOrderId = order._id;
+    previousOrderMutationId = order.creditNoteMutationId || "";
     previousOrderFinancials = {
       creditAppliedAmount: Number(order.creditAppliedAmount || 0),
       creditNoteCount: Number(order.creditNoteCount || 0),
@@ -2192,7 +2196,7 @@ async function cancelCreditNote(req, res) {
             },
             { $set: {
               ...previousOrderFinancials,
-              creditNoteMutationId: order.creditNoteMutationId || ""
+              creditNoteMutationId: previousOrderMutationId
             } },
             { new: true, runValidators: true }
           );

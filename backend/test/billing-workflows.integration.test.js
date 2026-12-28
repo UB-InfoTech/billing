@@ -2226,6 +2226,145 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(clientAfterEditFailure.creditBalance), 20);
     assert.equal(round2(clientAfterEditFailure.creditBalanceAdjustment), 10);
 
+    // A Credit Note update may commit before its acknowledgement is lost.
+    const originalNoteUpdateForAmbiguousEdit = CreditNote.findOneAndUpdate;
+    let ambiguousEditAcknowledgementLost = false;
+    CreditNote.findOneAndUpdate = function (filter, update, options) {
+      if (
+        !ambiguousEditAcknowledgementLost
+        && String(filter?._id || "") === String(standalonePostedId)
+        && update?.$set?.note === "Lost edit acknowledgement"
+      ) {
+        ambiguousEditAcknowledgementLost = true;
+        return originalNoteUpdateForAmbiguousEdit.apply(this, arguments).then(() => {
+          throw new Error("Injected Credit Note edit acknowledgement loss.");
+        });
+      }
+      return originalNoteUpdateForAmbiguousEdit.apply(this, arguments);
+    };
+
+    let ambiguousEditResponse;
+    try {
+      ambiguousEditResponse = await withStandaloneFallback(() => request(`/credit-notes/${standalonePostedId}`, {
+        method: "PUT",
+        body: {
+          creditNoteNumber: standalonePostedNumber,
+          creditNoteDate: "2026-10-07T15:30:00.000Z",
+          reason: "Sales Return",
+          creditMode: "ITEM",
+          stockAffecting: true,
+          items: [{ sourceSubOrderId: stockSubOrderId, quantity: 1 }],
+          settlement: {
+            adjustmentType: "Outstanding",
+            adjustmentAmount: 0,
+            refundAmount: 0,
+            customerCreditAmount: 10
+          },
+          note: "Lost edit acknowledgement"
+        }
+      }));
+    } finally {
+      CreditNote.findOneAndUpdate = originalNoteUpdateForAmbiguousEdit;
+    }
+
+    assert.equal(ambiguousEditAcknowledgementLost, true, "The Credit Note edit must commit before its acknowledgement is lost.");
+    assert.equal(ambiguousEditResponse.response.status, 400, JSON.stringify(ambiguousEditResponse.payload));
+    const [noteAfterAmbiguousEdit, orderAfterAmbiguousEdit, productAfterAmbiguousEdit, clientAfterAmbiguousEdit] = await Promise.all([
+      CreditNote.findOne({ _id: standalonePostedId, createdBy: ownerId }).lean(),
+      Order.findOne({ _id: stockInvoiceId, createdBy: ownerId }).lean(),
+      Product.findOne({ _id: stockProduct._id, createdBy: ownerId }).lean(),
+      Client.findOne({ _id: clientId, createdBy: ownerId }).lean()
+    ]);
+    assert.equal(noteAfterAmbiguousEdit.status, "Posted");
+    assert.equal(noteAfterAmbiguousEdit.note, "Original note value", "The committed edit must be reversed after its acknowledgement is lost.");
+    assert.equal(orderAfterAmbiguousEdit.creditNoteCount, 1);
+    assert.equal(round2(orderAfterAmbiguousEdit.creditAppliedAmount || 0), 0);
+    assert.equal(round2(orderAfterAmbiguousEdit.dueAmount), 20);
+    assert.equal(productAfterAmbiguousEdit.quantity, 21);
+    assert.equal(round2(clientAfterAmbiguousEdit.creditBalance), 20);
+
+    // A cancellation invoice update can also commit before its acknowledgement is lost.
+    const originalOrderUpdateForCancelAck = Order.findOneAndUpdate;
+    let cancelInvoiceAcknowledgementLost = false;
+    Order.findOneAndUpdate = function (filter, update, options) {
+      if (
+        !cancelInvoiceAcknowledgementLost
+        && String(filter?._id || "") === String(stockInvoiceId)
+        && update?.$set?.creditNoteCount !== undefined
+      ) {
+        cancelInvoiceAcknowledgementLost = true;
+        return originalOrderUpdateForCancelAck.apply(this, arguments).then(() => {
+          throw new Error("Injected Credit Note cancellation invoice acknowledgement loss.");
+        });
+      }
+      return originalOrderUpdateForCancelAck.apply(this, arguments);
+    };
+
+    let cancelInvoiceAckResponse;
+    try {
+      cancelInvoiceAckResponse = await withStandaloneFallback(() => request(`/credit-notes/${standalonePostedId}/cancel`, {
+        method: "POST",
+        body: { reason: "Lost invoice acknowledgement" }
+      }));
+    } finally {
+      Order.findOneAndUpdate = originalOrderUpdateForCancelAck;
+    }
+
+    assert.equal(cancelInvoiceAcknowledgementLost, true, "The cancellation invoice update must commit before its acknowledgement is lost.");
+    assert.equal(cancelInvoiceAckResponse.response.status, 400, JSON.stringify(cancelInvoiceAckResponse.payload));
+    const [noteAfterCancelInvoiceAck, orderAfterCancelInvoiceAck, clientAfterCancelInvoiceAck] = await Promise.all([
+      CreditNote.findOne({ _id: standalonePostedId, createdBy: ownerId }).lean(),
+      Order.findOne({ _id: stockInvoiceId, createdBy: ownerId }).lean(),
+      Client.findOne({ _id: clientId, createdBy: ownerId }).lean()
+    ]);
+    assert.equal(noteAfterCancelInvoiceAck.status, "Posted");
+    assert.equal(orderAfterCancelInvoiceAck.creditNoteCount, 1);
+    assert.equal(round2(orderAfterCancelInvoiceAck.creditAppliedAmount || 0), 0);
+    assert.equal(round2(orderAfterCancelInvoiceAck.dueAmount), 20);
+    assert.equal(round2(clientAfterCancelInvoiceAck.creditBalance), 20);
+
+    // A cancellation status write may commit before its acknowledgement is lost.
+    const originalNoteUpdateForCancelAck = CreditNote.findOneAndUpdate;
+    let cancelNoteAcknowledgementLost = false;
+    CreditNote.findOneAndUpdate = function (filter, update, options) {
+      if (
+        !cancelNoteAcknowledgementLost
+        && String(filter?._id || "") === String(standalonePostedId)
+        && update?.$set?.status === "Cancelled"
+      ) {
+        cancelNoteAcknowledgementLost = true;
+        return originalNoteUpdateForCancelAck.apply(this, arguments).then(() => {
+          throw new Error("Injected Credit Note cancellation acknowledgement loss.");
+        });
+      }
+      return originalNoteUpdateForCancelAck.apply(this, arguments);
+    };
+
+    let cancelNoteAckResponse;
+    try {
+      cancelNoteAckResponse = await withStandaloneFallback(() => request(`/credit-notes/${standalonePostedId}/cancel`, {
+        method: "POST",
+        body: { reason: "Lost Credit Note acknowledgement" }
+      }));
+    } finally {
+      CreditNote.findOneAndUpdate = originalNoteUpdateForCancelAck;
+    }
+
+    assert.equal(cancelNoteAcknowledgementLost, true, "The cancellation status update must commit before its acknowledgement is lost.");
+    assert.equal(cancelNoteAckResponse.response.status, 400, JSON.stringify(cancelNoteAckResponse.payload));
+    const [noteAfterCancelNoteAck, orderAfterCancelNoteAck, productAfterCancelNoteAck, clientAfterCancelNoteAck] = await Promise.all([
+      CreditNote.findOne({ _id: standalonePostedId, createdBy: ownerId }).lean(),
+      Order.findOne({ _id: stockInvoiceId, createdBy: ownerId }).lean(),
+      Product.findOne({ _id: stockProduct._id, createdBy: ownerId }).lean(),
+      Client.findOne({ _id: clientId, createdBy: ownerId }).lean()
+    ]);
+    assert.equal(noteAfterCancelNoteAck.status, "Posted");
+    assert.equal(orderAfterCancelNoteAck.creditNoteCount, 1);
+    assert.equal(round2(orderAfterCancelNoteAck.creditAppliedAmount || 0), 0);
+    assert.equal(round2(orderAfterCancelNoteAck.dueAmount), 20);
+    assert.equal(productAfterCancelNoteAck.quantity, 21);
+    assert.equal(round2(clientAfterCancelNoteAck.creditBalance), 20);
+
     // Inject a cancellation write failure after the stock, customer credit, and invoice writes.
     let cancellationFailureInjected = false;
     let customerCreditCompensationFailureInjected = false;

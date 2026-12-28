@@ -2779,6 +2779,113 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(walletFloorClientAfterCleanup.creditBalance), 100,
       "The Credit Note reversal must leave the independent pre-existing wallet funds intact.");
 
+    // An edit/cancel wallet write whose acknowledgement is lost must be verified
+    // by its marker and allowed to complete exactly once.
+    const creditNoteAckClientResponse = await request("/clients", {
+      method: "POST", body: { name: "Credit Note acknowledgement " + suffix, phone: "ACK" + suffix }
+    });
+    assert.equal(creditNoteAckClientResponse.response.status, 201, JSON.stringify(creditNoteAckClientResponse.payload));
+    const creditNoteAckClientId = creditNoteAckClientResponse.payload._id;
+    const creditNoteAckInvoiceResponse = await request("/order/orders/create", {
+      method: "POST",
+      body: {
+        clientId: creditNoteAckClientId, orderDate: "2026-10-08T15:45:00.000Z",
+        paymentTerms: "30", taxPercentage: 0, discountRate: 0,
+        subOrders: [{ orderName: "Credit Note acknowledgement item", qtyUnit: "PCS", quantity: 1, unitPrice: 20 }]
+      }
+    });
+    assert.equal(creditNoteAckInvoiceResponse.response.status, 201, JSON.stringify(creditNoteAckInvoiceResponse.payload));
+    const creditNoteAckInvoiceId = creditNoteAckInvoiceResponse.payload.order._id;
+    const creditNoteAckNumber = "ITCNACK-" + suffix;
+    const creditNoteAckPosted = await request("/credit-notes", {
+      method: "POST",
+      body: {
+        creditNoteNumber: creditNoteAckNumber, creditNoteDate: "2026-10-08T15:46:00.000Z",
+        reason: "Other", creditMode: "AMOUNT", originalOrderId: creditNoteAckInvoiceId,
+        manualCredit: { taxableAmount: 10, taxRate: 0 },
+        settlement: { adjustmentType: "Outstanding", adjustmentAmount: 0, refundAmount: 0, customerCreditAmount: 10 }
+      }
+    });
+    assert.equal(creditNoteAckPosted.response.status, 201, JSON.stringify(creditNoteAckPosted.payload));
+    const creditNoteAckId = creditNoteAckPosted.payload.creditNote._id;
+
+    const originalClientUpdateForCreditNoteEditAck = Client.findOneAndUpdate;
+    let creditNoteEditWalletAcknowledgementLost = false;
+    Client.findOneAndUpdate = function (filter, update, options) {
+      const marker = update?.$push?.creditBalanceMutationHistory?.$each?.[0];
+      if (
+        !creditNoteEditWalletAcknowledgementLost
+        && String(filter?._id || "") === String(creditNoteAckClientId)
+        && String(marker?.requestId || "").startsWith("credit-note-edit-")
+        && marker?.action === "apply"
+      ) {
+        creditNoteEditWalletAcknowledgementLost = true;
+        return originalClientUpdateForCreditNoteEditAck.apply(this, arguments).then(() => {
+          throw new Error("Injected Credit Note edit wallet acknowledgement loss.");
+        });
+      }
+      return originalClientUpdateForCreditNoteEditAck.apply(this, arguments);
+    };
+
+    let creditNoteEditWalletAckResponse;
+    try {
+      creditNoteEditWalletAckResponse = await withStandaloneFallback(() => request("/credit-notes/" + creditNoteAckId, {
+        method: "PUT",
+        body: {
+          creditNoteNumber: creditNoteAckNumber, creditNoteDate: "2026-10-08T15:46:00.000Z",
+          reason: "Other", creditMode: "AMOUNT",
+          manualCredit: { taxableAmount: 12, taxRate: 0 },
+          settlement: { adjustmentType: "Outstanding", adjustmentAmount: 0, refundAmount: 0, customerCreditAmount: 12 }
+        }
+      }));
+    } finally {
+      Client.findOneAndUpdate = originalClientUpdateForCreditNoteEditAck;
+    }
+    assert.equal(creditNoteEditWalletAcknowledgementLost, true, "The Credit Note edit wallet update must commit before its acknowledgement is lost.");
+    assert.equal(creditNoteEditWalletAckResponse.response.status, 200, JSON.stringify(creditNoteEditWalletAckResponse.payload));
+    assert.equal(round2((await Client.findOne({ _id: creditNoteAckClientId, createdBy: ownerId }).lean()).creditBalance), 12);
+
+    const originalClientUpdateForCreditNoteCancelAck = Client.findOneAndUpdate;
+    let creditNoteCancelWalletAcknowledgementLost = false;
+    Client.findOneAndUpdate = function (filter, update, options) {
+      const marker = update?.$push?.creditBalanceMutationHistory?.$each?.[0];
+      if (
+        !creditNoteCancelWalletAcknowledgementLost
+        && String(filter?._id || "") === String(creditNoteAckClientId)
+        && String(marker?.requestId || "").startsWith("credit-note-cancel-")
+        && marker?.action === "reverse"
+      ) {
+        creditNoteCancelWalletAcknowledgementLost = true;
+        return originalClientUpdateForCreditNoteCancelAck.apply(this, arguments).then(() => {
+          throw new Error("Injected Credit Note cancel wallet acknowledgement loss.");
+        });
+      }
+      return originalClientUpdateForCreditNoteCancelAck.apply(this, arguments);
+    };
+
+    let creditNoteCancelWalletAckResponse;
+    try {
+      creditNoteCancelWalletAckResponse = await withStandaloneFallback(() => request("/credit-notes/" + creditNoteAckId + "/cancel", {
+        method: "POST", body: { reason: "Test verified Credit Note wallet cancellation" }
+      }));
+    } finally {
+      Client.findOneAndUpdate = originalClientUpdateForCreditNoteCancelAck;
+    }
+    assert.equal(creditNoteCancelWalletAcknowledgementLost, true, "The Credit Note cancellation wallet update must commit before its acknowledgement is lost.");
+    assert.equal(creditNoteCancelWalletAckResponse.response.status, 200, JSON.stringify(creditNoteCancelWalletAckResponse.payload));
+    const [creditNoteAckClientAfter, creditNoteAckNoteAfter] = await Promise.all([
+      Client.findOne({ _id: creditNoteAckClientId, createdBy: ownerId }).lean(),
+      CreditNote.findOne({ _id: creditNoteAckId, createdBy: ownerId }).lean()
+    ]);
+    assert.equal(round2(creditNoteAckClientAfter.creditBalance), 0);
+    assert.equal(creditNoteAckNoteAfter.status, "Cancelled");
+    assert.ok((creditNoteAckClientAfter.creditBalanceMutationHistory || []).some(event =>
+      event.action === "apply" && String(event.creditNoteId) === String(creditNoteAckId) && round2(event.amount) === 2
+    ), "A committed edit wallet movement must be present exactly once.");
+    assert.ok((creditNoteAckClientAfter.creditBalanceMutationHistory || []).some(event =>
+      event.action === "reverse" && String(event.creditNoteId) === String(creditNoteAckId) && round2(event.amount) === 12
+    ), "A committed cancellation wallet movement must be present exactly once.");
+
     const recoveryProduct = await Product.create({
       productName: "Recovery Product " + suffix,
       productCode: "ITREC-" + suffix,

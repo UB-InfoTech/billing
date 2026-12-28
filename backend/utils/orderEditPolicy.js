@@ -64,7 +64,7 @@ function hasInvoiceSensitiveChanges(before, after) {
 function getAppliedAmountCents(order = {}) {
   const payments = Array.isArray(order.payments) ? order.payments : [];
   const paymentCents = payments.reduce((sum, payment) => sum + cents(payment?.amount), 0);
-  return paymentCents + cents(order.creditAppliedAmount);
+  return paymentCents + cents(order.creditAppliedAmount) + cents(order.customerCreditAppliedAmount);
 }
 
 /**

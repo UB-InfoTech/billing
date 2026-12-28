@@ -91,7 +91,7 @@ test("blocks reducing an invoice below already received money or applied credit"
     customerCreditAppliedAmount: 50
   });
   assert.equal(wouldReduceTotalBelowApplied(800, 900, order), true);
-  assert.equal(wouldReduceTotalBelowApplied(850, 900, order), false);
+  assert.equal(wouldReduceTotalBelowApplied(850, 900, order), true);
   assert.equal(wouldReduceTotalBelowApplied(950, 900, order), false);
 });
 

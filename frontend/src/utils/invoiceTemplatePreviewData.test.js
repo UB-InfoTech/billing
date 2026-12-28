@@ -126,3 +126,13 @@ test("industry-specific presets expose useful reference columns and populated sa
       templateKey+" sample items must show realistic item references");
   }
 });
+
+
+test("template previews expose wallet and Credit Note amounts separately from paid and due",()=>{
+ const preview=getInvoiceTemplatePreviewData("modern-business");
+ assert.equal(preview.fields.credit_note_adjustment,"₹ 0.00");
+ assert.equal(preview.fields.wallet_credit_applied,"₹ 0.00");
+ assert.equal(preview.totals.credit_note_adjustment,"₹ 0.00");
+ assert.equal(preview.totals.wallet_credit_applied,"₹ 0.00");
+ assert.equal(amount(preview.totals.grand_total),amount(preview.totals.amount_paid)+amount(preview.totals.balance_due));
+});

@@ -2161,7 +2161,10 @@ router.put("/:id", auth, async (req, res) => {
         originalError: error?.message || error,
         invoiceIds: previousOrderId ? [previousOrderId] : [],
         creditNoteId: req.params.id,
-        clientIds: changedCustomerCredit.map(change => change.clientId),
+        clientIds: [...new Set([
+          ...changedCustomerCredit.map(change => String(change.clientId || "")),
+          String(error?.creditNoteWalletVerification?.clientId || "")
+        ].filter(Boolean))],
         productIds: changedStock.map(change => change.productId),
         recoveryFailures: rollbackFailures
       });
@@ -2497,7 +2500,10 @@ async function cancelCreditNote(req, res) {
         originalError: error?.message || error,
         invoiceIds: previousOrderId ? [previousOrderId] : [],
         creditNoteId: req.params.id,
-        clientIds: changedCustomerCredit.map(change => change.clientId),
+        clientIds: [...new Set([
+          ...changedCustomerCredit.map(change => String(change.clientId || "")),
+          String(error?.creditNoteWalletVerification?.clientId || "")
+        ].filter(Boolean))],
         productIds: changedStock.map(change => change.productId),
         recoveryFailures: rollbackFailures
       });

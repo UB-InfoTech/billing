@@ -1634,6 +1634,8 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
       '<div class="design-content-area">',
       stalledRequiredBackground+'<div class="design-content-area">'
     );
+    assert.notEqual(timeoutPreviewHtml,html,
+      "the timeout fixture must add a required CSS background inside the actual invoice sheet");
     let activePreviewHtml=previewHtml;
     assert.notEqual(previewHtml,html,"the fixture must include a required lazy image that the readiness checker has to load");
 
@@ -1785,7 +1787,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     await timeoutAssetRequest;
     await timeoutDialog.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:15000});
     const timeoutFinding=timeoutDialog.locator(".invoice-builder-rendered-finding-copy")
-      .filter({hasText:"The invoice reference background is still loading"});
+      .filter({hasText:"A required invoice design image is still loading"});
     await timeoutFinding.waitFor({state:"visible",timeout:15000}).catch(async waitError=>{
       const diagnostics=await timeoutDialog.evaluate(dialog=>{
         const frame=dialog.querySelector('iframe[title="Rendered invoice print preview"]');

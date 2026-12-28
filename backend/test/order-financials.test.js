@@ -121,3 +121,31 @@ test("allocates invoice discount cents across item rows without losing a paisa",
   assert.equal(result.totalCost,0.13);
   assert.equal(result.finalRevenue,0.13);
 });
+
+
+test("applies customer wallet credit as a separate invoice allocation alongside payments and Credit Notes",()=>{
+ const result=calculate({
+  subOrders:[{qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:100}],
+  discountRate:0,taxPercentage:0,
+  payments:[{amount:40}],
+  creditAppliedAmount:10,
+  customerCreditAppliedAmount:25
+ });
+ assert.equal(result.paidAmount,40);
+ assert.equal(result.creditAppliedAmount,10);
+ assert.equal(result.customerCreditAppliedAmount,25);
+ assert.equal(result.dueAmount,25);
+ assert.equal(result.paymentStatus,"Partial");
+});
+
+test("marks an invoice paid when payments and both credit sources exactly settle it",()=>{
+ const result=calculate({
+  subOrders:[{qtyUnit:"PCS",quantity:1,shortPcs:0,unitPrice:100}],
+  discountRate:0,taxPercentage:0,
+  payments:[{amount:40}],
+  creditAppliedAmount:10,
+  customerCreditAppliedAmount:50
+ });
+ assert.equal(result.dueAmount,0);
+ assert.equal(result.paymentStatus,"Paid");
+});

@@ -525,7 +525,7 @@ router.get("/:id/statement",auth,async(req,res)=>{
         {"financialHistory.next.clientId":client._id}
       ]
     })
-      .select("orderNumber orderDate createdAt updatedAt status statusHistory clientId roundOffFinalRevenue totalAmount finalRevenue payments paymentHistory financialHistory")
+      .select("orderNumber orderDate createdAt updatedAt status statusHistory clientId roundOffFinalRevenue totalAmount finalRevenue payments paymentHistory customerCreditAppliedAmount customerCreditHistory financialHistory")
       .sort({orderDate:1,createdAt:1})
       .lean();
     const orderIds=orders.map(order=>order._id);

@@ -90,22 +90,6 @@ function applyOrderSaveConcurrencyGuard(order,createdBy){
 const userId=req=>req.user.id;
 const idOrNull=v=>v&&mongoose.isValidObjectId(v)?v:null;
 
-function paymentAuditSnapshot(payment={}) {
-  const customFields=payment.customFields instanceof Map
-    ?Object.fromEntries(payment.customFields.entries())
-    :payment.customFields&&typeof payment.customFields==="object"&&!Array.isArray(payment.customFields)
-      ?{...payment.customFields}
-      :{};
-  return {
-    amount:round2(payment.amount),
-    paymentDate:payment.paymentDate?new Date(payment.paymentDate):null,
-    method:payment.method||"Cash",
-    amountReference:String(payment.amountReference||""),
-    processedBy:payment.processedBy||null,
-    ...(Object.keys(customFields).length?{customFields}:{})
-  };
-}
-
 async function validateProductReferences(items,createdBy,existingItems=[]){
   const productIds=[...new Set((Array.isArray(items)?items:[])
     .map(item=>String(item?.productId||"").trim())
@@ -148,7 +132,7 @@ const { buildOrderDateRange } = require("../utils/orderDateRange");
 const {escapeRegex}=require("../utils/escapeRegex");
 const { normalizePaymentUpdates } = require("../utils/bulkPaymentAllocations");
 const { buildPaymentAppendOperation } = require("../utils/paymentAppendOperation");
-const { buildPaymentArrayMutationOperation } = require("../utils/paymentArrayMutation");
+const { buildPaymentArrayMutationOperation, paymentAuditSnapshot } = require("../utils/paymentArrayMutation");
 const { reservePaymentReference, ensurePaymentReferenceReserved, releasePaymentReference } = require("../utils/paymentReferenceReservation");
 const { recordFinancialRecoveryIssue } = require("../utils/financialRecovery");
 

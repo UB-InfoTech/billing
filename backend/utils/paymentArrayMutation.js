@@ -1,3 +1,5 @@
+const { getLatestPaymentDate } = require("./paymentDateSummary");
+
 /**
  * Build a compare-and-swap update for an invoice's payment history.
  *
@@ -13,7 +15,6 @@ function buildPaymentArrayMutationOperation({
   expectedPayments,
   expectedUpdatedAt,
   nextPayments,
-  lastPaymentDate,
   paymentHistoryEvent
 }) {
   if (!orderId || createdBy === undefined || createdBy === null) {
@@ -29,11 +30,6 @@ function buildPaymentArrayMutationOperation({
   if (!Array.isArray(nextPayments)) {
     throw new TypeError("Updated payment history must be an array.");
   }
-  if (lastPaymentDate !== null && lastPaymentDate !== undefined &&
-      (!(lastPaymentDate instanceof Date) || Number.isNaN(lastPaymentDate.getTime()))) {
-    throw new TypeError("Last payment date must be a valid date or null.");
-  }
-
   const filter = {
     _id: orderId,
     createdBy,
@@ -57,7 +53,7 @@ function buildPaymentArrayMutationOperation({
   const update = {
     $set: {
       payments: nextPayments,
-      lastPaymentDate: lastPaymentDate ?? null
+      lastPaymentDate: getLatestPaymentDate(nextPayments)
     }
   };
   if (paymentHistoryEvent) update.$push = { paymentHistory: paymentHistoryEvent };

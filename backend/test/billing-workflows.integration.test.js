@@ -2773,6 +2773,58 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(ledgerProtectedAfterEdits.stockUnit,"PCS");
     assert.equal(ledgerProtectedAfterEdits.trackInventory,false);
 
+    // A product with a pending stock operation but no saved ledger row is also
+    // protected from direct quantity/unit edits and deletion.
+    const pendingOnlyProduct=await Product.create({
+      productName:"Pending Only Stock Product "+suffix,
+      productCode:"ITPENDINGONLY-"+suffix,
+      rate:10,
+      quantity:5,
+      stockUnit:"PCS",
+      trackInventory:false,
+      createdBy:ownerId
+    });
+    const pendingOnlyOperationId=new mongoose.Types.ObjectId().toString();
+    await Product.collection.updateOne(
+      {_id:pendingOnlyProduct._id,createdBy:ownerId},
+      {$push:{pendingStockMutations:{
+        operationId:pendingOnlyOperationId,
+        movementId:new mongoose.Types.ObjectId(),
+        quantityChange:1,
+        quantityBefore:4,
+        quantityAfter:5,
+        activateTracking:false,
+        previousTrackInventory:false,
+        previousStockUnit:"PCS",
+        previousTrackInventoryStartedAt:null,
+        previousLastStockMutationId:"",
+        productName:pendingOnlyProduct.productName,
+        productCode:pendingOnlyProduct.productCode,
+        movementType:"manual_adjustment",
+        sourceType:"manual",
+        sourceId:null,
+        sourceItemId:null,
+        reference:"ITPENDINGONLY-"+suffix,
+        unit:"PCS",
+        note:"Pending stock recovery edit/delete guard",
+        recordedAt:new Date()
+      }}}
+    );
+    assert.equal(await StockMovement.exists({productId:pendingOnlyProduct._id,createdBy:ownerId}),null);
+    const pendingOnlyQuantityEdit=await request(`/products/${pendingOnlyProduct._id}`,{
+      method:"PUT",
+      body:{quantity:99}
+    });
+    assert.equal(pendingOnlyQuantityEdit.response.status,409,JSON.stringify(pendingOnlyQuantityEdit.payload));
+    const pendingOnlyUnitEdit=await request(`/products/${pendingOnlyProduct._id}`,{
+      method:"PUT",
+      body:{stockUnit:"MTR"}
+    });
+    assert.equal(pendingOnlyUnitEdit.response.status,409,JSON.stringify(pendingOnlyUnitEdit.payload));
+    const pendingOnlyDelete=await request(`/products/${pendingOnlyProduct._id}`,{method:"DELETE"});
+    assert.equal(pendingOnlyDelete.response.status,409,JSON.stringify(pendingOnlyDelete.payload));
+    assert.ok(await Product.exists({_id:pendingOnlyProduct._id,createdBy:ownerId}));
+
     // A successful stock movement with a lost save acknowledgement must be
     // treated as committed rather than reversing the quantity and leaving an orphan ledger row.
     const ambiguousMovementAckProduct = await Product.create({

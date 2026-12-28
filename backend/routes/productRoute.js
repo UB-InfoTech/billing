@@ -485,18 +485,27 @@ router.put("/:id",auth,receiveProductImages,async(req,res)=>{
     const quantityChanged=req.body?.quantity!==undefined
       &&Number(values.quantity)!==Number(originalValues.quantity);
     const stockUnitChanged=values.stockUnit!==originalValues.stockUnit;
-    const hasStockMovements=(quantityChanged||stockUnitChanged)
+    const stockEditRequested=quantityChanged||stockUnitChanged;
+    const hasStockMovements=stockEditRequested
       ?Boolean(await StockMovement.exists({productId:product._id,createdBy:owner(req)}))
       :false;
-    if(quantityChanged&&(product.trackInventory||hasStockMovements)){
+    const hasPendingStockOperations=stockEditRequested
+      ?Boolean(await Product.exists({
+        _id:product._id,
+        createdBy:owner(req),
+        "pendingStockMutations.0":{$exists:true}
+      }))
+      :false;
+    const hasStockHistory=hasStockMovements||hasPendingStockOperations;
+    if(quantityChanged&&(product.trackInventory||hasStockHistory)){
       return res.status(409).json({
-        message:hasStockMovements
-          ?"This product already has stock history. Use Stock history to change quantities so every adjustment remains recorded."
+        message:hasStockHistory
+          ?"This product already has stock history or a pending stock operation. Use Stock history or Financial Recovery to complete it before changing quantities."
           :"Stock is tracked automatically for this product. Use Stock history to add or reduce quantities so the change is recorded."
       });
     }
-    if(stockUnitChanged&&hasStockMovements){
-      return res.status(409).json({message:"The stock unit cannot be changed after stock movements have been recorded."});
+    if(stockUnitChanged&&hasStockHistory){
+      return res.status(409).json({message:"The stock unit cannot be changed while stock history or a pending stock operation exists."});
     }
     await applyWorkflows({resource:"products",event:"record_updated",doc:product,createdBy:owner(req)});
     if(hasConfiguredCustomCalculations(configuredFields)){
@@ -578,10 +587,11 @@ router.delete("/:id",auth,async(req,res)=>{
     // Keep catalogue records that form part of invoice history or a posted
     // stock-affecting Credit Note. Removing such a product can make future
     // returns impossible to post or reverse safely.
-    const [invoiceReference,creditNoteReference,purchaseReference,stockReference]=await Promise.all([
+    const [invoiceReference,creditNoteReference,purchaseReference,stockReference,pendingStockReference]=await Promise.all([
       Order.exists({createdBy:owner(req),"subOrders.productId":product._id}),
       Purchase.exists({createdBy:owner(req),"items.productId":product._id}),
       StockMovement.exists({createdBy:owner(req),productId:product._id}),
+      Product.exists({_id:product._id,createdBy:owner(req),"pendingStockMutations.0":{$exists:true}}),
       CreditNote.exists({
         createdBy:owner(req),
         $or:[
@@ -590,9 +600,11 @@ router.delete("/:id",auth,async(req,res)=>{
         ]
       })
     ]);
-    if(invoiceReference||creditNoteReference||purchaseReference||stockReference){
+    if(invoiceReference||creditNoteReference||purchaseReference||stockReference||pendingStockReference){
       return res.status(409).json({
-        message:"This product is linked to invoice history or a posted stock Credit Note, so it cannot be deleted. Set its stock to zero and keep the record for history."
+        message:pendingStockReference
+          ?"This product has a pending stock operation. Complete its recovery before deleting the product."
+          :"This product is linked to invoice or stock history, so it cannot be deleted. Set its stock to zero and keep the record for history."
       });
     }
 

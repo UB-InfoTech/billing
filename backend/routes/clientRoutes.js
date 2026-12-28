@@ -446,7 +446,7 @@ router.put("/:id/credit",auth,async(req,res)=>{
       return res.status(400).json({message:"Enter a valid non-zero credit adjustment."});
     }
     const client=await Client.findOne({_id:req.params.id,createdBy:owner(req)})
-      .select("creditBalance creditBalanceAdjustment creditBalanceHistory createdBy +financialSummaryVersion")
+      .select("creditBalance creditBalanceAdjustment creditBalanceApplied creditBalanceHistory createdBy +financialSummaryVersion")
       .lean();
     if(!client)return res.status(404).json({message:"Client not found"});
 

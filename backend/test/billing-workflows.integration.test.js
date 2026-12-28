@@ -1403,6 +1403,16 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(timelineStatement.payload.statement.receivables.currentOutstanding, 20);
     assert.equal(timelineStatement.payload.statement.receivables.reconcilesWithCustomerSummary, true);
     assert.equal(timelineStatement.payload.statement.customerCredit.currentBalance, 0);
+    assert.equal(timelineStatement.payload.statement.refunds.recorded, 10,
+      "The statement must retain the Credit Note refund amount introduced by the later settlement edit.");
+    assert.equal(timelineStatement.payload.statement.refunds.reversals, 10,
+      "Cancelling the Credit Note must reverse its recorded refund in the separate refund ledger.");
+    assert.equal(timelineStatement.payload.statement.refunds.closingBalance, 0);
+    assert.equal(timelineStatement.payload.statement.refunds.currentNetRecorded, 0);
+    assert.deepEqual(
+      timelineStatement.payload.statement.refunds.transactions.map(row=>row.balanceAfter),
+      [10,0]
+    );
 
     // Deleting an earlier payment later must not rewrite the receipt already
     // issued for the next payment. The ledger retains the deleted payment and

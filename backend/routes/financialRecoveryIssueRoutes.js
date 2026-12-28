@@ -555,7 +555,7 @@ router.post("/:id/retry-bulk-payment", auth, async (req, res) => {
 
     if (resolvedIssue) {
       return res.json({
-        message: "The incomplete batch was cleaned up. The system did not process another payment.",
+        message: "The incomplete batch was cleaned up. No new payment was processed.",
         issue: resolvedIssue
       });
     }

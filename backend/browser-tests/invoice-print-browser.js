@@ -1491,6 +1491,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
   const {html,pages}=await renderInvoice(template,makeItems(1,{multilingual:true}));
   assert.equal(pages.length,1,"the print-readiness fixture should use a single physical invoice page");
   const pendingAssetPng=createSolidPng(640,480,237,244,249);
+  const timeoutAssetPng=createSolidPng(640,480,237,244,249);
   const repairedReferencePng=createSolidPng(2100,2970,237,244,249);
   let requiredRasterShouldFail=true;
   let pendingAssetRequestStarted=false;
@@ -1521,6 +1522,18 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
           });
           response.end(pendingAssetPng);
         },1800);
+        return;
+      }
+      if(requestPath==="/invoice-readiness-timeout.png"){
+        setTimeout(()=>{
+          if(response.destroyed)return;
+          response.writeHead(200,{
+            "content-type":"image/png",
+            "cache-control":"no-store",
+            "content-length":String(timeoutAssetPng.length)
+          });
+          response.end(timeoutAssetPng);
+        },6500);
         return;
       }
       if(requestPath==="/invoice-readiness-missing.pdf"){
@@ -1560,6 +1573,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     });
     const assetServerUrl="http://127.0.0.1:"+imageServer.address().port;
     const pendingAssetUrl=assetServerUrl+"/invoice-readiness-pending.png";
+    const timeoutAssetUrl=assetServerUrl+"/invoice-readiness-timeout.png";
     const missingPdfUrl=assetServerUrl+"/invoice-readiness-missing.pdf";
     const recoverableRasterUrl=assetServerUrl+"/invoice-readiness-recoverable.png";
     const repairedRasterUrl=assetServerUrl+"/invoice-readiness-repaired.png";
@@ -1594,6 +1608,8 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     const delayedLazyImage='<img class="invoice-readiness-test-asset" loading="lazy" data-invoice-background-required="true" src="'+pendingAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
     assert.ok(html.includes("</body>"),"the invoice renderer should return a complete document body");
     const previewHtml=html.replace("</body>",delayedLazyImage+"</body>");
+    const stalledRequiredImage='<img class="invoice-readiness-timeout-test-asset" loading="eager" data-invoice-background-required="true" src="'+timeoutAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
+    const timeoutPreviewHtml=html.replace("</body>",stalledRequiredImage+"</body>");
     let activePreviewHtml=previewHtml;
     assert.notEqual(previewHtml,html,"the fixture must include a required lazy image that the readiness checker has to load");
 
@@ -1726,6 +1742,38 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     assert.deepEqual(finalReadiness,{backgroundLoaded:true,requiredAssetLoaded:true,pageCount:1},
       "the print action must unlock only after the real preview background, delayed required image and page are ready");
 
+    // A required reference that remains pending beyond the production 4-second
+    // asset wait must be surfaced as critical and keep the real Print control disabled.
+    await dialog.getByRole("button",{name:"Back to designer"}).click();
+    activePreviewHtml=timeoutPreviewHtml;
+    const timeoutAssetRequest=page.waitForRequest(request=>request.url()===timeoutAssetUrl,{timeout:20000});
+    const timeoutAssetResponse=page.waitForResponse(response=>
+      response.url()===timeoutAssetUrl&&response.status()===200,
+      {timeout:20000}
+    );
+    await page.getByRole("button",{name:"Print check"}).click();
+    const timeoutDialog=page.getByRole("dialog",{name:"Sample invoice print preview"});
+    await timeoutDialog.waitFor({state:"visible"});
+    await timeoutAssetRequest;
+    await timeoutDialog.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:15000});
+    const timeoutFinding=timeoutDialog.locator(".invoice-builder-rendered-finding-copy")
+      .filter({hasText:"The invoice reference background is still loading"});
+    await timeoutFinding.waitFor({state:"visible",timeout:15000});
+    assert.equal(await timeoutDialog.locator("footer .btn-primary").isDisabled(),true,
+      "a required image that exceeds the readiness timeout must keep Print disabled");
+    assert.equal(await timeoutDialog.getByRole("button",{name:"Wait and recheck"}).count(),1,
+      "a timed-out required background must offer one practical retry action");
+    await timeoutAssetResponse;
+    await timeoutDialog.getByRole("button",{name:"Wait and recheck"}).click();
+    await page.waitForFunction(()=>{
+      const button=document.querySelector(".invoice-builder-print-preview-dialog footer .btn-primary");
+      return Boolean(button&&!button.disabled&&/Print sample/i.test(button.innerText));
+    },null,{timeout:15000});
+    assert.equal(await timeoutDialog.locator("footer .btn-primary").isDisabled(),false,
+      "once the timed-out image completes, rechecking must restore print readiness");
+    assert.equal(samplePreviewRequests,2,
+      "the timeout scenario must use the same production preview endpoint as the delayed-asset scenario");
+
     // The production EJS fallback for an imported PDF without a prepared page
     // image must be a critical failure in the actual React print preview.
     await dialog.getByRole("button",{name:"Back to designer"}).click();
@@ -1824,7 +1872,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
       "reopening a repaired preview must not retain the previous failed-background finding");
     assert.equal(await reopenedPreview.locator("footer .btn-primary").isDisabled(),false,
       "a fresh preview audit must remain printable after the repaired background is verified");
-    assert.equal(samplePreviewRequests,4,
+    assert.equal(samplePreviewRequests,5,
       "reopening the repaired preview must request a fresh rendered invoice document");
 
     // Exercise the actual "Choose another reference" workflow with a real
@@ -1905,7 +1953,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     assert.match(replacedBackground.source,/invoice-readiness-repaired\.png/u);
     assert.equal(await replacedReferencePreview.locator("footer .btn-primary").isDisabled(),false,
       "replacing the broken background with a valid image must restore actual print readiness");
-    assert.equal(samplePreviewRequests,6,
+    assert.equal(samplePreviewRequests,7,
       "the real replacement workflow must render a fresh sample invoice after the upload completes");
 
     await page.close();

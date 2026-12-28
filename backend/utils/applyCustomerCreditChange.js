@@ -17,13 +17,14 @@ async function applyCustomerCreditChange({
   insufficientBalanceMessage,
   notFoundMessage = "Customer for this financial operation was not found in your account.",
   missingBalanceMessage = "Client.creditBalance is required for customer credit operations.",
+  mutationEvent = null,
   session = null
 }) {
   if (!clientId) throw new Error("Customer credit requires a customer.");
   if (!Client.schema.path("creditBalance")) throw new Error(missingBalanceMessage);
 
   const clientQuery = Client.findOne({ _id: clientId, createdBy: userId })
-    .select("creditBalance creditBalanceAdjustment creditBalanceApplied createdBy +financialSummaryVersion");
+    .select("creditBalance creditBalanceAdjustment creditBalanceApplied createdBy creditBalanceMutationHistory +financialSummaryVersion");
   if (session) clientQuery.session(session);
   const client = await clientQuery.lean();
   if (!client) throw new Error(notFoundMessage);
@@ -51,9 +52,37 @@ async function applyCustomerCreditChange({
     minimumBalance,
     insufficientBalanceMessage
   });
+  const filter = { ...mutation.filter };
+  const update = {
+    ...mutation.update,
+    $push: { ...(mutation.update.$push || {}) }
+  };
+
+  if (mutationEvent) {
+    const operationId = String(mutationEvent.operationId || "").trim();
+    const requestId = String(mutationEvent.requestId || "").trim();
+    if (!operationId || operationId.length > 64 || !requestId || requestId.length > 100) {
+      throw new TypeError("A valid wallet operation and request ID are required for the audit marker.");
+    }
+    if ((client.creditBalanceMutationHistory || []).some(event =>
+      String(event.requestId || "") === requestId
+    )) {
+      const conflict = new Error("This wallet request ID has already been recorded. Review its invoice history before retrying.");
+      conflict.status = 409;
+      throw conflict;
+    }
+    filter["creditBalanceMutationHistory.requestId"] = { $ne: requestId };
+    update.$push.creditBalanceMutationHistory = {
+      $each: [{ ...mutationEvent, operationId, requestId }],
+      $slice: -100
+    };
+  } else {
+    delete update.$push;
+  }
+
   const options = { new: true, runValidators: true };
   if (session) options.session = session;
-  const updated = await Client.findOneAndUpdate(mutation.filter, mutation.update, options);
+  const updated = await Client.findOneAndUpdate(filter, update, options);
   if (!updated) {
     const conflict = new Error("The customer balance changed while this operation was being processed. Refresh and try again.");
     conflict.status = 409;

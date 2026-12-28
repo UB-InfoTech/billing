@@ -16,6 +16,8 @@ const DEFAULT_FIELDS={
  challan_no:"CH-001",
  payment_terms:"Net 7 days",
  eway_bill:"2410 1234 5678",
+ credit_note_adjustment:"₹ 0.00",
+ wallet_credit_applied:"₹ 0.00",
  amount_words:"Eleven thousand two hundred ten only",
  bank_details:"Sample Bank · A/c 123456 · IFSC BANK0001",
  terms:"Thank you for your business. Please contact us with any questions.",
@@ -45,6 +47,8 @@ const DEFAULT_TOTALS={
  round_off:"₹ 0.00",
  grand_total:"₹ 11,210.00",
  amount_paid:"₹ 5,000.00",
+ credit_note_adjustment:"₹ 0.00",
+ wallet_credit_applied:"₹ 0.00",
  balance_due:"₹ 6,210.00"
 };
 

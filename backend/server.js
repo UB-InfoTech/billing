@@ -141,6 +141,17 @@ async function start(){
   if(!process.env.MONGO_URI)throw new Error("MONGO_URI is required.");
   if(!process.env.JWT_SECRET)throw new Error("JWT_SECRET is required.");
   await mongoose.connect(process.env.MONGO_URI,{serverSelectionTimeoutMS:10000});
+  // Wallet request IDs are a financial-integrity constraint. Create the
+  // tenant-scoped unique index before the API accepts invoice wallet writes,
+  // including deployments that disable Mongoose automatic index creation.
+  await require("./models/Order2").collection.createIndex(
+    {createdBy:1,"customerCreditHistory.requestId":1},
+    {
+      unique:true,
+      name:"unique_customer_wallet_request_per_business",
+      partialFilterExpression:{"customerCreditHistory.requestId":{$type:"string"}}
+    }
+  );
   // Payment reference uniqueness is a financial-integrity constraint. Ensure
   // the unique index exists before the HTTP server can accept payment writes.
   await require("./models/PaymentReference").createIndexes();

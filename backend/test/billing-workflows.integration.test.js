@@ -48,6 +48,14 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       CreditNoteCounter.init(),
       FinancialRecoveryIssue.init()
     ]);
+    const walletRequestIndex=(await Order.collection.indexes()).find(
+      index=>index.name==="unique_customer_wallet_request_per_business"
+    );
+    assert.ok(walletRequestIndex?.unique,"MongoDB must enforce business-scoped wallet request ID uniqueness.");
+    assert.deepEqual(walletRequestIndex.key,{
+      createdBy:1,
+      "customerCreditHistory.requestId":1
+    });
 
     ownerId = new mongoose.Types.ObjectId();
     otherOwnerId = new mongoose.Types.ObjectId();

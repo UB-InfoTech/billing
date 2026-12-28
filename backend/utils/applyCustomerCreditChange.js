@@ -76,6 +76,25 @@ async function applyCustomerCreditChange({
       conflict.status = 409;
       throw conflict;
     }
+    if (previousMutation && previousMutationWasCompensated) {
+      const sameMinorAmount = (left, right) => (
+        Number.isFinite(Number(left))
+        && Number.isFinite(Number(right))
+        && Math.round(Number(left) * 100) === Math.round(Number(right) * 100)
+      );
+      const matchesCompensatedRequest = mutationEvent.action !== "compensate"
+        && String(previousMutation.invoiceId || "") === String(mutationEvent.invoiceId || "")
+        && String(previousMutation.action || "") === String(mutationEvent.action || "")
+        && sameMinorAmount(previousMutation.amount, mutationEvent.amount)
+        && sameMinorAmount(previousMutation.walletDelta, mutationEvent.walletDelta)
+        && sameMinorAmount(previousMutation.appliedDelta, mutationEvent.appliedDelta)
+        && String(previousMutation.reason || "").trim() === String(mutationEvent.reason || "").trim();
+      if (!matchesCompensatedRequest) {
+        const conflict = new Error("This wallet request ID was already used for a different invoice operation. Use a new request ID for different financial details.");
+        conflict.status = 409;
+        throw conflict;
+      }
+    }
     if (mutationEvent.action === "compensate") {
       const originalOperationId = String(mutationEvent.compensatesOperationId || "").trim();
       const originalMutation = (client.creditBalanceMutationHistory || []).find(event =>

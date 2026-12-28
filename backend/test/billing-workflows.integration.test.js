@@ -1477,6 +1477,27 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.ok(walletAfterLostAcknowledgement.creditBalanceMutationHistory.some(event=>
       event.action==="compensate"&&event.compensatesOperationId
     ),"Record the compensating wallet operation explicitly.");
+    const mismatchedWalletAmountRetry=await request(
+      "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",
+      {method:"POST",body:{
+        action:"apply",amount:9,reason:"Verify wallet acknowledgement recovery",requestId:walletAckRequestId
+      }}
+    );
+    assert.equal(mismatchedWalletAmountRetry.response.status,409,JSON.stringify(mismatchedWalletAmountRetry.payload));
+    assert.match(mismatchedWalletAmountRetry.payload.message,/different invoice operation/i);
+    const mismatchedWalletReasonRetry=await request(
+      "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",
+      {method:"POST",body:{
+        action:"apply",amount:10,reason:"Reuse this key for a different reason",requestId:walletAckRequestId
+      }}
+    );
+    assert.equal(mismatchedWalletReasonRetry.response.status,409,JSON.stringify(mismatchedWalletReasonRetry.payload));
+    const walletAfterMismatchedRetries=await Client.findOne({
+      _id:walletApplicationClientId,createdBy:ownerId
+    }).lean();
+    assert.equal(round2(walletAfterMismatchedRetries.creditBalance),100,
+      "A compensated request ID must not be reused with a different amount or reason.");
+    assert.equal(round2(walletAfterMismatchedRetries.creditBalanceApplied),0);
     const retrySameWalletRequest=await request(
       "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",
       {method:"POST",body:{

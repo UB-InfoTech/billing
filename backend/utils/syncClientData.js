@@ -160,7 +160,7 @@ async function syncClientData(clientId, createdBy, attempt = 0) {
   if (!clientId || !mongoose.isValidObjectId(clientId)) return null;
 
   const client = await Client.findOne(buildClientSummaryLookupFilter(clientId,createdBy))
-    .select("_id createdBy creditBalance creditBalanceAdjustment +financialSummaryVersion")
+    .select("_id createdBy creditBalance creditBalanceAdjustment creditBalanceApplied +financialSummaryVersion")
     .lean();
   if (!client) return null;
 
@@ -178,7 +178,7 @@ async function syncClientData(clientId, createdBy, attempt = 0) {
       .lean()
   ]);
   const creditState = resolveClientCreditBalance(client, creditRows);
-  const { creditBalance, creditBalanceAdjustment } = creditState;
+  const { creditBalance, creditBalanceAdjustment, creditBalanceApplied } = creditState;
 
   if (!orders.length) {
     const updated = await Client.findOneAndUpdate(
@@ -187,7 +187,7 @@ async function syncClientData(clientId, createdBy, attempt = 0) {
         orderCount: 0, totalRevenue: 0, lastOrderDate: null, totalPaid: 0,
         pendingPayments: 0, outstanding_balance: 0, averageOrderValue: 0,
         preferredProducts: [], orderFrequency: "Occasional", payments: [], paymentHistory: [],
-        creditBalance, creditBalanceAdjustment, financialSummaryVersion: nextSummaryVersion
+        creditBalance, creditBalanceAdjustment, creditBalanceApplied, financialSummaryVersion: nextSummaryVersion
       }},
       { new: true, runValidators: true }
     ).lean();
@@ -227,7 +227,7 @@ async function syncClientData(clientId, createdBy, attempt = 0) {
       pendingPayments:outstanding,outstanding_balance:outstanding,
       averageOrderValue:round2(totalRevenue/orders.length),preferredProducts,
       orderFrequency,payments:orders.map(o=>o._id),paymentHistory,
-      creditBalance,creditBalanceAdjustment,financialSummaryVersion:nextSummaryVersion
+      creditBalance,creditBalanceAdjustment,creditBalanceApplied,financialSummaryVersion:nextSummaryVersion
     }},
     {new:true,runValidators:true}
   ).lean();

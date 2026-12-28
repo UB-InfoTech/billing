@@ -1231,11 +1231,14 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       String(event.invoiceId) === String(orderId)
     );
     assert.ok(creditNoteWalletMarkersAfterEdit.some(event =>
-      event.action === "apply" && round2(event.amount) === 55 && event.balanceBefore !== null && event.balanceAfter !== null
-    ), "Posting a Credit Note must record the wallet movement and its resulting balance.");
+      String(event.creditNoteId) === String(creditNoteId)
+      && event.action === "apply" && round2(event.amount) === 55
+      && event.balanceBefore !== null && event.balanceAfter !== null
+    ), "Posting a Credit Note must record the wallet movement, source note and resulting balance.");
     assert.ok(creditNoteWalletMarkersAfterEdit.some(event =>
-      event.action === "apply" && round2(event.amount) === 11
-    ), "Editing a Credit Note settlement must record its net wallet movement.");
+      String(event.creditNoteId) === String(creditNoteId)
+      && event.action === "apply" && round2(event.amount) === 11
+    ), "Editing a Credit Note settlement must record its net wallet movement against the same note.");
 
     const manualAdjustment = await request(`/clients/${clientId}/credit`, {
       method: "PUT",
@@ -1353,9 +1356,10 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(storedOrder.creditNoteCount, 1);
     assert.ok((storedClient.creditBalanceMutationHistory || []).some(event =>
       String(event.invoiceId) === String(orderId)
+      && String(event.creditNoteId) === String(creditNoteId)
       && event.action === "reverse"
       && round2(event.amount) === 66
-    ), "Credit Note cancellation must retain its wallet reversal event.");
+    ), "Credit Note cancellation must retain its wallet reversal event against the same note.");
     assert.ok((storedClient.creditBalanceMutationHistory || []).some(event =>
       String(event.invoiceId) === String(orderId)
       && event.action === "compensate"
@@ -2460,6 +2464,11 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(productAfterEditFailure.quantity, 21);
     assert.equal(round2(clientAfterEditFailure.creditBalance), 20);
     assert.equal(round2(clientAfterEditFailure.creditBalanceAdjustment), 10);
+    assert.ok((clientAfterEditFailure.creditBalanceMutationHistory || []).some(event =>
+      event.action === "compensate"
+      && String(event.creditNoteId) === String(standalonePostedId)
+      && event.compensatesOperationId
+    ), "A failed Credit Note edit must be restored through a linked compensation marker.");
 
     // A Credit Note update may commit before its acknowledgement is lost.
     const originalNoteUpdateForAmbiguousEdit = CreditNote.findOneAndUpdate;

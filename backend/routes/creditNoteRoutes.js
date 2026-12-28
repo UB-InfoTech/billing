@@ -184,6 +184,7 @@ async function applyCreditNoteWalletMutation({
   return {
     clientId,
     invoiceId,
+    creditNoteId,
     delta: walletDelta,
     operationId,
     requestId,

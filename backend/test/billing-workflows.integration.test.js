@@ -2763,6 +2763,18 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     const interruptedStockOperationId=new mongoose.Types.ObjectId().toString();
     const interruptedStockMovementId=new mongoose.Types.ObjectId();
     const interruptedStockRecordedAt=new Date("2026-10-08T19:00:00.000Z");
+    const interruptedStockRecoveryIssue=await FinancialRecoveryIssue.create({
+      createdBy:ownerId,
+      operation:"stock-movement",
+      summary:"An interrupted stock operation needs its ledger restored.",
+      productIds:[interruptedStockProduct._id],
+      recoveryFailures:[{
+        step:"restore-stock-quantity",
+        entityType:"product",
+        entityId:String(interruptedStockProduct._id),
+        message:"Stock movement was not written before the process stopped."
+      }]
+    });
     await Product.collection.updateOne(
       {_id:interruptedStockProduct._id,createdBy:ownerId},
       {$push:{pendingStockMutations:{
@@ -2803,6 +2815,9 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(rebuiltStockMovement.quantityAfter,14);
     assert.equal(interruptedStockAfterReconcile.quantity,14,"Reconciliation must not apply the quantity change a second time.");
     assert.equal(interruptedStockAfterReconcile.pendingStockMutations.length,0);
+    const resolvedStockRecoveryIssue=await FinancialRecoveryIssue.findOne({_id:interruptedStockRecoveryIssue._id}).lean();
+    assert.equal(resolvedStockRecoveryIssue.status,"Resolved");
+    assert.match(resolvedStockRecoveryIssue.resolutionNote,/movement history was restored/i);
 
     const otherOwnerRecoveryIssues = await request("/financial-recovery-issues?status=All", { token: otherOwnerToken });
     assert.equal(otherOwnerRecoveryIssues.response.status, 200, JSON.stringify(otherOwnerRecoveryIssues.payload));

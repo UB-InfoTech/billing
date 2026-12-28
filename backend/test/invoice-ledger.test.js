@@ -204,6 +204,54 @@ test("retains original payment amount, date, method and reference after a later 
   ),true);
 });
 
+test("a later-entered backdated payment cannot rewrite an earlier receipt due snapshot",()=>{
+  const firstPaymentDate=date("2026-01-20T09:00:00.000Z");
+  const backdatedPaymentDate=date("2026-01-10T09:00:00.000Z");
+  const order={
+    _id:"invoice-backdated-receipt",
+    orderNumber:"INV-BACKDATED",
+    clientId:"customer-1",
+    orderDate:date("2026-01-01T09:00:00.000Z"),
+    roundOffFinalRevenue:100,
+    totalAmount:100,
+    paidAmount:60,
+    dueAmount:40,
+    financialHistory:[{
+      eventType:"created",
+      effectiveAt:date("2026-01-01T09:00:00.000Z"),
+      next:snapshot(100)
+    }],
+    payments:[
+      {_id:"payment-first",amount:40,paymentDate:firstPaymentDate,method:"UPI"},
+      {_id:"payment-backdated",amount:20,paymentDate:backdatedPaymentDate,method:"Cash"}
+    ],
+    paymentHistory:[
+      {
+        action:"added",paymentId:"payment-first",
+        effectiveAt:firstPaymentDate,recordedAt:firstPaymentDate,
+        invoiceDueBefore:100,invoiceDueAfter:60,
+        after:{amount:40,paymentDate:firstPaymentDate,method:"UPI",amountReference:"FIRST"}
+      },
+      {
+        action:"added",paymentId:"payment-backdated",
+        effectiveAt:backdatedPaymentDate,recordedAt:date("2026-01-25T09:00:00.000Z"),
+        invoiceDueBefore:60,invoiceDueAfter:40,
+        after:{amount:20,paymentDate:backdatedPaymentDate,method:"Cash",amountReference:"BACKDATED"}
+      }
+    ]
+  };
+  const ledger=buildInvoiceLedger({order,creditNotes:[]});
+  const originalPayment=ledger.transactions.find(row=>
+    row.type==="Payment"&&String(row.paymentId)==="payment-first"
+  );
+  assert.equal(originalPayment.balanceAfter,40,
+    "Effective-date replay includes the later-entered backdated payment before the first payment.");
+  assert.equal(originalPayment.invoiceDueBefore,100,
+    "The saved receipt due-before amount remains the value at the time the payment was recorded.");
+  assert.equal(originalPayment.invoiceDueAfter,60,
+    "The saved receipt due-after amount remains the value at the time the payment was recorded.");
+});
+
 test("an earlier payment deletion does not change the balance after a later payment",()=>{
   const order={
     _id:"invoice-receipt-history",

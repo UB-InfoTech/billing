@@ -164,8 +164,13 @@ async function recordStockMovement({
    previousLastStockMutationId:current.lastStockMutationId||""
   };
   const atomicFilter=stockQuantitySnapshotFilter({...filter},current);
-  const update={$inc:{quantity:delta},$push:{pendingStockMutations:entry}};
-  const setFields={lastStockMutationId:operationId};
+  const update={$push:{pendingStockMutations:entry}};
+  if(current.quantity===undefined||current.quantity===null){
+   update.$set={quantity:delta};
+  }else{
+   update.$inc={quantity:delta};
+  }
+  const setFields={...(update.$set||{}),lastStockMutationId:operationId};
   if(entry.activateTracking){
    setFields.trackInventory=true;
    setFields.stockUnit=unit;

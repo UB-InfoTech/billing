@@ -347,6 +347,15 @@ export default function FinancialRecoveryIssues() {
                                     Open invoice <i className="bi bi-arrow-up-right ms-1" aria-hidden="true"></i>
                                   </button>
                                 )}
+                                {group.key === "productIds" && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-link btn-sm p-0 text-decoration-none"
+                                    onClick={() => navigate(`/products?openProduct=${encodeURIComponent(String(id))}`)}
+                                  >
+                                    Open product <i className="bi bi-arrow-up-right ms-1" aria-hidden="true"></i>
+                                  </button>
+                                )}
                               </div>
                             ))}
                           </div>

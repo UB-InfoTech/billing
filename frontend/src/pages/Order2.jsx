@@ -228,6 +228,11 @@ function Order2() {
     const [invoiceLedgerLoading,setInvoiceLedgerLoading]=useState(false);
     const [invoiceLedgerError,setInvoiceLedgerError]=useState("");
     const [invoiceFinancialRefreshKey,setInvoiceFinancialRefreshKey]=useState(0);
+    const [customerWalletAmount,setCustomerWalletAmount]=useState("");
+    const [customerWalletSubmitting,setCustomerWalletSubmitting]=useState(false);
+    const [customerWalletFeedback,setCustomerWalletFeedback]=useState(null);
+    const customerWalletSubmittingRef=useRef(false);
+    const customerWalletRequestRef=useRef(0);
     const [invoiceActivityRefreshKey,setInvoiceActivityRefreshKey]=useState(0);
     const invoiceDetailPaymentsRequestRef=useRef(0);
     const invoiceWorkspaceActionRequestRef=useRef(0);
@@ -416,6 +421,11 @@ function Order2() {
         invoiceDetailPaymentsRequestRef.current+=1;
         invoiceLedgerRequestRef.current+=1;
         invoiceWorkspaceActionRequestRef.current+=1;
+        customerWalletRequestRef.current+=1;
+        customerWalletSubmittingRef.current=false;
+        setCustomerWalletSubmitting(false);
+        setCustomerWalletAmount("");
+        setCustomerWalletFeedback(null);
         crmInvoiceOpenRef.current="";
         if(!restoreFocus)invoiceViewShouldRestoreFocusRef.current=false;
         setViewingOrder(null);
@@ -1070,6 +1080,81 @@ function Order2() {
         setShowPaymentModal(true);
     };
 
+    const submitCustomerWalletCredit=async action=>{
+        const invoiceId=String(viewingOrder?._id||"");
+        if(!invoiceId||!viewingClientId||customerWalletSubmittingRef.current)return;
+        const amount=Math.round((Number(customerWalletAmount)+Number.EPSILON)*100)/100;
+        if(!Number.isFinite(amount)||amount<=0){
+            setCustomerWalletFeedback({type:"warning",message:"Enter an amount greater than zero."});
+            return;
+        }
+        const availableCredit=Number(viewingClient?.creditBalance||0);
+        const alreadyApplied=Number(viewingOrder?.customerCreditAppliedAmount||0);
+        const maximum=action==="apply"?Math.min(availableCredit,viewingInvoiceDue):alreadyApplied;
+        if(amount>maximum+0.000001){
+            setCustomerWalletFeedback({
+                type:"warning",
+                message:action==="apply"
+                    ?"You can apply up to "+formatInvoiceWorkspaceMoney(maximum)+" from the available wallet and remaining invoice due."
+                    :"You can return up to "+formatInvoiceWorkspaceMoney(maximum)+" of the wallet credit already applied to this invoice."
+            });
+            return;
+        }
+        if(action==="apply"&&viewingOrder?.status==="Cancelled"){
+            setCustomerWalletFeedback({type:"warning",message:"Cancelled invoices cannot receive customer wallet credit."});
+            return;
+        }
+
+        const requestId=++customerWalletRequestRef.current;
+        customerWalletSubmittingRef.current=true;
+        setCustomerWalletSubmitting(true);
+        setCustomerWalletFeedback(null);
+        try{
+            const response=await axios.post(
+                linkone+"/api/order/orders/"+encodeURIComponent(invoiceId)+"/customer-credit",
+                {
+                    action,
+                    amount,
+                    reason:action==="apply"
+                        ?"Applied from the invoice workspace"
+                        :"Returned from the invoice workspace"
+                },
+                authConfig()
+            );
+            if(requestId!==customerWalletRequestRef.current||String(viewingOrder?._id||"")!==invoiceId)return;
+            const updatedOrder=response.data?.order;
+            if(!updatedOrder)throw new Error("The invoice response was incomplete. Refresh the invoice and check its balance.");
+            setViewingOrder(updatedOrder);
+            setOrders(previous=>previous.map(order=>
+                String(order._id)===invoiceId?{...order,...updatedOrder}:order
+            ));
+            setCustomerWalletAmount("");
+            setCustomerWalletFeedback({
+                type:"success",
+                message:action==="apply"
+                    ?"Customer wallet credit applied. The invoice due and customer wallet have both been updated."
+                    :"Customer wallet credit returned to the customer's available balance."
+            });
+            await Promise.all([
+                fetchOrders(),
+                fetchClients(),
+                loadInvoiceLedger(invoiceId)
+            ]);
+        }catch(error){
+            if(requestId===customerWalletRequestRef.current&&String(viewingOrder?._id||"")===invoiceId){
+                setCustomerWalletFeedback({
+                    type:"danger",
+                    message:error.response?.data?.message||error.message||"Customer wallet credit could not be updated."
+                });
+            }
+        }finally{
+            if(requestId===customerWalletRequestRef.current){
+                customerWalletSubmittingRef.current=false;
+                setCustomerWalletSubmitting(false);
+            }
+        }
+    };
+
     const handleStatusChange = async (orderId, newStatus) => {
         if (!orders.some(order => String(order._id) === String(orderId))) return;
 
@@ -1239,6 +1324,11 @@ function Order2() {
 
     useEffect(()=>{
         invoiceWorkspaceActionRequestRef.current+=1;
+        customerWalletRequestRef.current+=1;
+        customerWalletSubmittingRef.current=false;
+        setCustomerWalletSubmitting(false);
+        setCustomerWalletAmount("");
+        setCustomerWalletFeedback(null);
         setInvoiceCommunicationFeedback(null);
         setInvoiceFollowUpFeedback(null);
         setInvoiceFollowUpOpen(false);
@@ -1923,6 +2013,7 @@ const styles = {
         payments:invoiceDetailPayments,
         paidAmount:viewingInvoicePaid,
         creditAppliedAmount:viewingOrder?.creditAppliedAmount,
+        customerCreditAppliedAmount:viewingOrder?.customerCreditAppliedAmount,
         dueAmount:viewingInvoiceDue
     });
     const formatInvoiceWorkspaceMoney=value=>{
@@ -2573,8 +2664,52 @@ const styles = {
                                                                 <span>Credit available in customer account</span>
                                                                 <strong className="is-credit">{invoiceDetailSummary.customerCreditBalance===null?"Not available":formatInvoiceWorkspaceMoney(invoiceDetailSummary.customerCreditBalance)}</strong>
                                                             </div>
+                                                            <div>
+                                                                <span>Wallet credit applied to this invoice</span>
+                                                                <strong>{formatInvoiceWorkspaceMoney(invoiceDetailSummary.customerCreditAppliedAmount)}</strong>
+                                                            </div>
                                                         </div>
-                                                        <p className="invoice-workspace-account-note">Customer account balances are separate from this invoice's outstanding amount and the credit applied above.</p>
+                                                        <p className="invoice-workspace-account-note">Available wallet credit is separate from Credit Note adjustments. Applying wallet credit reduces this invoice's due; returning it restores the customer's available balance.</p>
+                                                        <div className="invoice-workspace-credit-actions">
+                                                            <div className="invoice-workspace-credit-entry">
+                                                                <label htmlFor="invoice-customer-wallet-amount" className="form-label">Credit amount</label>
+                                                                <input
+                                                                    id="invoice-customer-wallet-amount"
+                                                                    className="form-control"
+                                                                    type="number"
+                                                                    min="0.01"
+                                                                    step="0.01"
+                                                                    inputMode="decimal"
+                                                                    value={customerWalletAmount}
+                                                                    onChange={event=>setCustomerWalletAmount(event.target.value)}
+                                                                    disabled={customerWalletSubmitting}
+                                                                    placeholder="0.00"
+                                                                />
+                                                            </div>
+                                                            <div className="invoice-workspace-credit-buttons">
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-success"
+                                                                    onClick={()=>submitCustomerWalletCredit("apply")}
+                                                                    disabled={customerWalletSubmitting||viewingOrder.status==="Cancelled"||viewingInvoiceDue<=0||invoiceDetailSummary.customerCreditBalance===null||invoiceDetailSummary.customerCreditBalance<=0}
+                                                                >
+                                                                    {customerWalletSubmitting?"Updating…":"Apply wallet credit"}
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-outline-secondary"
+                                                                    onClick={()=>submitCustomerWalletCredit("reverse")}
+                                                                    disabled={customerWalletSubmitting||invoiceDetailSummary.customerCreditAppliedAmount<=0}
+                                                                >
+                                                                    Return to wallet
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                        {customerWalletFeedback&&(
+                                                            <div className={"alert alert-"+customerWalletFeedback.type+" py-2 mt-2 mb-0"} role="status" aria-live="polite">
+                                                                {customerWalletFeedback.message}
+                                                            </div>
+                                                        )}
                                                     </>
                                                 ):(
                                                     <div className="invoice-workspace-no-customer">

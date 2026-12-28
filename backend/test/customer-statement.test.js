@@ -249,8 +249,8 @@ test("an invoice reactivated after cancellation restores only its remaining bala
     now: date("2026-01-08T00:00:00.000Z")
   });
 
-  assert.equal(statement.receivables.transactions.at(-2).debit, 60);
-  assert.equal(statement.receivables.transactions.at(-2).description,
+  assert.equal(statement.receivables.transactions.at(-1).debit, 60);
+  assert.equal(statement.receivables.transactions.at(-1).description,
     "Invoice reactivated; outstanding balance restored");
   assert.equal(statement.receivables.closingBalance, 60);
   assert.equal(statement.receivables.currentOutstanding, 60);

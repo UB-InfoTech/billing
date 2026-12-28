@@ -24,7 +24,7 @@ async function applyCustomerCreditChange({
   if (!Client.schema.path("creditBalance")) throw new Error(missingBalanceMessage);
 
   const clientQuery = Client.findOne({ _id: clientId, createdBy: userId })
-    .select("creditBalance creditBalanceAdjustment creditBalanceApplied createdBy creditBalanceMutationHistory +financialSummaryVersion");
+    .select("creditBalance creditBalanceAdjustment creditBalanceApplied createdBy creditBalanceMutationHistory creditBalanceCompensatedOperationIds +financialSummaryVersion");
   if (session) clientQuery.session(session);
   const client = await clientQuery.lean();
   if (!client) throw new Error(notFoundMessage);

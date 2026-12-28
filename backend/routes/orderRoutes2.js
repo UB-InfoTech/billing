@@ -865,11 +865,15 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
   const action=String(req.body?.action||"").trim().toLowerCase();
   const amount=round2(req.body?.amount);
   const reason=String(req.body?.reason||"").trim();
-  const requestId=String(req.body?.requestId||"").trim();
+  const suppliedRequestId=String(req.body?.requestId||"").trim();
+  const requestId=suppliedRequestId||new mongoose.Types.ObjectId().toString();
+  const operationId=new mongoose.Types.ObjectId().toString();
   const effectiveReason=reason||(action==="apply"?"Customer wallet credit applied to invoice":"Customer wallet credit returned from invoice");
   const transactional=isReplicaSetAvailable();
   const session=transactional?await mongoose.startSession():null;
   let walletUpdated=false;
+  let walletUpdateAttempted=false;
+  let walletBalanceAfter=null;
   let walletDelta=0;
   let appliedDelta=0;
   let orderSnapshot=null;
@@ -975,6 +979,7 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
       appliedDelta=-amount;
     }
 
+    walletUpdateAttempted=true;
     const updatedClient=await applyCustomerCreditChange({
       clientId:order.clientId,
       userId:uid,
@@ -985,16 +990,30 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
       insufficientBalanceMessage:"The customer does not have enough available wallet credit.",
       notFoundMessage:"The customer linked to this invoice could not be found.",
       missingBalanceMessage:"Customer wallet credit is not enabled for this account.",
+      mutationEvent:{
+        operationId,
+        requestId,
+        invoiceId:order._id,
+        action,
+        amount,
+        walletDelta,
+        appliedDelta,
+        reason:effectiveReason,
+        actor:uid,
+        effectiveAt:new Date()
+      },
       session
     });
     walletUpdated=true;
+    walletBalanceAfter=round2(updatedClient.creditBalance);
 
     const effectiveAt=new Date();
     const nextApplied=round2(currentApplied+appliedDelta);
     const historyEvent={
       action:action==="apply"?"applied":"reversed",
       amount,
-      ...(requestId?{requestId}:{}),
+      requestId,
+      operationId,
       effectiveAt,
       recordedAt:effectiveAt,
       actor:uid,
@@ -1056,45 +1075,172 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
   }catch(error){
     if(session){
       try{if(session.inTransaction())await session.abortTransaction();}catch{}
-    }else if(walletUpdated&&orderSnapshot&&clientId){
-      try{
-        await applyCustomerCreditChange({
-          clientId,
-          userId:uid,
-          amount:-walletDelta,
-          adjustmentDelta:0,
-          appliedDelta:-appliedDelta,
-          minimumBalance:walletDelta>0?amount:0,
-          insufficientBalanceMessage:"The wallet credit was used again before the failed invoice operation could be reversed.",
-          notFoundMessage:"The customer could not be found to reverse the incomplete wallet operation."
-        });
-        walletUpdated=false;
-      }catch(compensationError){
+    }else if(orderSnapshot&&clientId){
+      let verificationError=null;
+      let committedOrder=null;
+
+      // The wallet write can commit before its acknowledgement is lost. Its
+      // operation marker is saved atomically with the balance, so only this
+      // request can decide whether compensation is required.
+      if(walletUpdateAttempted&&!walletUpdated){
+        try{
+          const appliedMarker=await Client.findOne({
+            _id:clientId,
+            createdBy:uid,
+            "creditBalanceMutationHistory.operationId":operationId
+          }).select("_id").lean();
+          walletUpdated=Boolean(appliedMarker);
+        }catch(markerError){
+          verificationError=markerError;
+        }
+      }
+
+      // The invoice write can also commit before its acknowledgement is lost.
+      // In that case both sides are already correct and reversing the wallet
+      // would create a real mismatch.
+      if(walletUpdated&&!verificationError){
+        try{
+          committedOrder=await Order.findOne({
+            _id:orderSnapshot._id,
+            createdBy:uid,
+            "customerCreditHistory.operationId":operationId
+          }).lean();
+        }catch(invoiceVerificationError){
+          verificationError=invoiceVerificationError;
+        }
+
+        if(committedOrder){
+          const committedEvent=(committedOrder.customerCreditHistory||[]).find(
+            event=>String(event.operationId||"")===operationId
+          );
+          const matchesCommittedOperation=Boolean(committedEvent)
+            &&committedEvent.action===(action==="apply"?"applied":"reversed")
+            &&round2(committedEvent.amount)===amount
+            &&String(committedEvent.requestId||"")===requestId
+            &&String(committedEvent.clientId||"")===String(clientId)
+            &&String(committedEvent.reason||"")===effectiveReason;
+          if(matchesCommittedOperation){
+            walletUpdated=false;
+            try{await syncClientDataSafely(clientId,"a confirmed invoice customer-credit allocation",uid);}
+            catch(syncError){console.error("Customer summary refresh failed after confirmed wallet allocation:",syncError);}
+            const currentClient=await Client.findOne({_id:clientId,createdBy:uid})
+              .select("creditBalance").lean().catch(()=>null);
+            return res.json({
+              success:true,
+              idempotentReplay:true,
+              message:action==="apply"?"Customer wallet credit applied to the invoice.":"Customer wallet credit returned to the customer account.",
+              order:committedOrder,
+              customerCreditAppliedAmount:round2(committedOrder.customerCreditAppliedAmount||0),
+              customerCreditBalance:round2(currentClient?.creditBalance??walletBalanceAfter??0)
+            });
+          }
+          verificationError=new Error("The invoice contains this wallet operation ID, but its saved details do not match the original request.");
+        }
+      }
+
+      // Do not move money when either side's commit status cannot be verified.
+      // A durable recovery issue is safer than a speculative compensation.
+      if(verificationError){
         const recoveryIssue=await recordFinancialRecoveryIssue({
           createdBy:uid,
           operation:"customer-wallet-application",
           requestId,
-          summary:"An invoice wallet allocation failed and automatic customer-balance compensation did not complete.",
+          summary:"A customer wallet operation received an ambiguous database acknowledgement and its saved state could not be verified automatically.",
           originalError:error?.message||error,
           invoiceIds:[orderSnapshot._id],
           clientIds:[clientId],
           recoveryFailures:[{
-            step:"restore-customer-wallet-balance",
-            entityType:"client",
-            entityId:String(clientId),
-            message:String(compensationError?.message||compensationError)
+            step:"verify-wallet-invoice-operation",
+            entityType:"invoice",
+            entityId:String(orderSnapshot._id),
+            message:String(verificationError?.message||verificationError)
           }]
         });
-        console.error("Customer wallet allocation compensation failed:",compensationError);
         const recoveryLogged=Boolean(recoveryIssue?._id);
         return res.status(503).json({
           success:false,
           recoveryLogged,
           recoveryIssueId:recoveryIssue?._id?String(recoveryIssue._id):undefined,
           message:recoveryLogged
-            ?"The invoice and customer wallet could not be synchronized automatically. A financial recovery item has been recorded for review."
-            :"The invoice and customer wallet could not be synchronized automatically, and the recovery alert could not be saved. Do not retry this wallet action. Contact support with invoice reference "+String(orderSnapshot._id)+"."
+            ?"The wallet operation's saved state could not be verified. A financial recovery item has been recorded; do not repeat this action."
+            :"The wallet operation's saved state could not be verified and its recovery alert could not be saved. Do not repeat this action; contact support with invoice reference "+String(orderSnapshot._id)+"."
         });
+      }
+
+      if(walletUpdated){
+        const compensationOperationId=new mongoose.Types.ObjectId().toString();
+        const compensationRequestId=new mongoose.Types.ObjectId().toString();
+        let compensationError=null;
+        try{
+          await applyCustomerCreditChange({
+            clientId,
+            userId:uid,
+            amount:-walletDelta,
+            adjustmentDelta:0,
+            appliedDelta:-appliedDelta,
+            minimumBalance:walletDelta>0?amount:0,
+            insufficientBalanceMessage:"The wallet credit was used again before the failed invoice operation could be reversed.",
+            notFoundMessage:"The customer could not be found to reverse the incomplete wallet operation.",
+            mutationEvent:{
+              operationId:compensationOperationId,
+              requestId:compensationRequestId,
+              invoiceId:orderSnapshot._id,
+              action:"compensate",
+              amount,
+              walletDelta:-walletDelta,
+              appliedDelta:-appliedDelta,
+              reason:"Compensation for "+effectiveReason,
+              actor:uid,
+              compensatesOperationId:operationId,
+              effectiveAt:new Date()
+            }
+          });
+          walletUpdated=false;
+        }catch(errorDuringCompensation){
+          compensationError=errorDuringCompensation;
+          try{
+            const compensationMarker=await Client.findOne({
+              _id:clientId,
+              createdBy:uid,
+              "creditBalanceMutationHistory.operationId":compensationOperationId
+            }).select("_id").lean();
+            if(compensationMarker)walletUpdated=false;
+          }catch(markerError){
+            compensationError=new Error(
+              String(errorDuringCompensation?.message||errorDuringCompensation)
+              +" ; compensation acknowledgement verification failed: "
+              +String(markerError?.message||markerError)
+            );
+          }
+        }
+
+        if(walletUpdated){
+          const recoveryIssue=await recordFinancialRecoveryIssue({
+            createdBy:uid,
+            operation:"customer-wallet-application",
+            requestId,
+            summary:"An invoice wallet allocation failed and automatic customer-balance compensation did not complete.",
+            originalError:error?.message||error,
+            invoiceIds:[orderSnapshot._id],
+            clientIds:[clientId],
+            recoveryFailures:[{
+              step:"restore-customer-wallet-balance",
+              entityType:"client",
+              entityId:String(clientId),
+              message:String(compensationError?.message||"The wallet compensation could not be confirmed.")
+            }]
+          });
+          console.error("Customer wallet allocation compensation failed:",compensationError);
+          const recoveryLogged=Boolean(recoveryIssue?._id);
+          return res.status(503).json({
+            success:false,
+            recoveryLogged,
+            recoveryIssueId:recoveryIssue?._id?String(recoveryIssue._id):undefined,
+            message:recoveryLogged
+              ?"The invoice and customer wallet could not be synchronized automatically. A financial recovery item has been recorded for review."
+              :"The invoice and customer wallet could not be synchronized automatically, and the recovery alert could not be saved. Do not retry this wallet action. Contact support with invoice reference "+String(orderSnapshot._id)+"."
+          });
+        }
       }
     }
     console.error("Invoice customer-credit allocation error:",error);

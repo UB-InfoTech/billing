@@ -1511,6 +1511,78 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(walletApplicationInvoiceResponse.response.status,201,JSON.stringify(walletApplicationInvoiceResponse.payload));
     const walletApplicationInvoiceId=walletApplicationInvoiceResponse.payload.order._id;
 
+    // If the durable ledger is unavailable immediately after a committed wallet
+    // update, the recent customer cache must retain the event until a later
+    // mutation can archive it before another cache entry is evicted.
+    const deferredArchiveOperationId=new mongoose.Types.ObjectId().toString();
+    const deferredArchiveRequestId="wallet-archive-retry-"+suffix;
+    const originalWalletLedgerBulkWrite=CustomerWalletMutation.bulkWrite;
+    let deferredArchiveWriteFailed=false;
+    CustomerWalletMutation.bulkWrite=function(operations,options){
+      const containsDeferredEvent=(operations||[]).some(operation =>
+        String(operation.updateOne?.filter?.operationId||"")===deferredArchiveOperationId
+      );
+      if(containsDeferredEvent&&!deferredArchiveWriteFailed){
+        deferredArchiveWriteFailed=true;
+        return Promise.reject(new Error("Injected temporary wallet ledger archival failure."));
+      }
+      return originalWalletLedgerBulkWrite.apply(this,arguments);
+    };
+    try{
+      await applyCustomerCreditChange({
+        clientId:walletApplicationClientId,
+        userId:ownerId,
+        amount:1,
+        mutationEvent:{
+          operationId:deferredArchiveOperationId,
+          requestId:deferredArchiveRequestId,
+          invoiceId:walletApplicationInvoiceId,
+          action:"apply",
+          amount:1,
+          walletDelta:1,
+          appliedDelta:0,
+          reason:"Verify deferred customer wallet audit archival",
+          actor:ownerId,
+          effectiveAt:new Date()
+        }
+      });
+    }finally{
+      CustomerWalletMutation.bulkWrite=originalWalletLedgerBulkWrite;
+    }
+    assert.equal(deferredArchiveWriteFailed,true,"The test must fail only the committed event's archive write.");
+    assert.equal(await CustomerWalletMutation.countDocuments({
+      createdBy:ownerId,operationId:deferredArchiveOperationId
+    }),0,"The injected failure must leave the new event in the bounded customer cache, not half-write the ledger.");
+    assert.equal(round2((await Client.findOne({_id:walletApplicationClientId,createdBy:ownerId}).lean()).creditBalance),101);
+
+    const deferredArchiveRecoveryOperationId=new mongoose.Types.ObjectId().toString();
+    await applyCustomerCreditChange({
+      clientId:walletApplicationClientId,
+      userId:ownerId,
+      amount:-1,
+      mutationEvent:{
+        operationId:deferredArchiveRecoveryOperationId,
+        requestId:"wallet-archive-recovery-"+suffix,
+        invoiceId:walletApplicationInvoiceId,
+        action:"reverse",
+        amount:1,
+        walletDelta:-1,
+        appliedDelta:0,
+        reason:"Restore deferred customer wallet audit test balance",
+        actor:ownerId,
+        effectiveAt:new Date()
+      }
+    });
+    const [deferredArchiveEvent,deferredArchiveRecoveryEvent,deferredArchiveClient]=await Promise.all([
+      CustomerWalletMutation.findOne({createdBy:ownerId,operationId:deferredArchiveOperationId}).lean(),
+      CustomerWalletMutation.findOne({createdBy:ownerId,operationId:deferredArchiveRecoveryOperationId}).lean(),
+      Client.findOne({_id:walletApplicationClientId,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(deferredArchiveEvent.status,"applied");
+    assert.equal(deferredArchiveRecoveryEvent.status,"applied");
+    assert.equal(round2(deferredArchiveClient.creditBalance),100,
+      "The follow-up reversal must restore the wallet while retaining the previously deferred ledger event.");
+
     // A wallet write may commit while its acknowledgement is lost. The
     // operation marker must let the route verify the debit and compensate it
     // without leaving an invoice allocation behind.

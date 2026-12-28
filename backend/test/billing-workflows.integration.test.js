@@ -104,12 +104,12 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
 
     // A Mongoose-level save failure must still leave a durable recovery item
     // through the raw collection fallback, using the same preallocated ID.
-    const originalRecoverySave = FinancialRecoveryIssue.prototype.save;
+    const originalRecoveryCreate = FinancialRecoveryIssue.create;
     let primaryRecoveryWriteFailed = false;
     let fallbackRecoveryIssue;
-    FinancialRecoveryIssue.prototype.save = function () {
+    FinancialRecoveryIssue.create = function () {
       primaryRecoveryWriteFailed = true;
-      return Promise.reject(new Error("Injected Mongoose recovery issue save failure."));
+      return Promise.reject(new Error("Injected Mongoose recovery issue create failure."));
     };
     try {
       fallbackRecoveryIssue = await recordFinancialRecoveryIssue({
@@ -126,7 +126,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
         }]
       });
     } finally {
-      FinancialRecoveryIssue.prototype.save = originalRecoverySave;
+      FinancialRecoveryIssue.create = originalRecoveryCreate;
     }
     assert.equal(primaryRecoveryWriteFailed, true);
     assert.ok(fallbackRecoveryIssue?._id, "The fallback writer must return the durable recovery issue.");

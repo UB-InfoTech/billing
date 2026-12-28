@@ -24,6 +24,7 @@ function createSettlementHistoryEvent({
     adjustmentAmount: round2(settlement.adjustmentAmount),
     customerCreditAmount: round2(settlement.customerCreditAmount),
     refundAmount: round2(settlement.refundAmount),
+    refundMethod: settlement.refundMethod || null,
     reconstructed: Boolean(reconstructed)
   };
 }

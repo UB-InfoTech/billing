@@ -1848,6 +1848,11 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
         item.background?.type==="image"&&item.background?.url===expectedUrl
       ));
     },repairedRasterUrl,{timeout:20000});
+    await page.waitForFunction(()=>{
+      const input=document.querySelector("#invoice-design-import");
+      const summary=document.querySelector(".invoice-builder-import-menu summary");
+      return Boolean(input&&input.value===""&&summary&&!/Importing/i.test(summary.innerText));
+    },null,{timeout:20000});
     activePreviewHtml=repairedImageHtml;
     await page.getByRole("button",{name:"Print check"}).click();
     const replacedReferencePreview=page.getByRole("dialog",{name:"Sample invoice print preview"});
@@ -1856,7 +1861,35 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     await page.waitForFunction(()=>{
       const button=document.querySelector(".invoice-builder-print-preview-dialog footer .btn-primary");
       return Boolean(button&&!button.disabled&&/Print sample/i.test(button.innerText));
-    },null,{timeout:15000});
+    },null,{timeout:15000}).catch(async waitError=>{
+      const diagnostics=await replacedReferencePreview.evaluate(dialog=>{
+        const frame=dialog.querySelector('iframe[title="Rendered invoice print preview"]');
+        const documentRef=frame?.contentDocument;
+        const image=documentRef?.querySelector(".design-background");
+        const button=dialog.querySelector("footer .btn-primary");
+        return {
+          buttonText:button?.innerText||"",
+          buttonDisabled:Boolean(button?.disabled),
+          auditText:dialog.querySelector(".invoice-builder-rendered-audit")?.innerText||"",
+          findings:Array.from(dialog.querySelectorAll(".invoice-builder-rendered-finding-copy")).map(issue=>({
+            title:issue.querySelector("strong")?.innerText||"",
+            detail:issue.querySelector("p")?.innerText||""
+          })),
+          previewError:dialog.querySelector(".invoice-builder-print-preview-error")?.innerText||"",
+          background:{
+            complete:Boolean(image?.complete),
+            width:image?.naturalWidth||0,
+            height:image?.naturalHeight||0,
+            source:image?.currentSrc||image?.src||""
+          }
+        };
+      });
+      throw new Error("The imported replacement background did not become print-ready. "+JSON.stringify({
+        diagnostics,
+        design:await page.evaluate(()=>window.__invoiceBuilderPrintReadinessFixture?.getLatestDesign?.()||null),
+        originalError:String(waitError?.message||waitError)
+      }));
+    });
     const replacedBackground=await page.locator('iframe[title="Rendered invoice print preview"]').evaluate(frame=>{
       const image=frame.contentDocument?.querySelector(".design-background");
       return {

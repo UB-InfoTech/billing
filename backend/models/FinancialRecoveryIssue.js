@@ -1,5 +1,11 @@
 const mongoose = require("mongoose");
 
+const bulkPaymentAllocationSchema = new mongoose.Schema({
+  invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: "Order2", required: true },
+  paymentId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  appliedAmount: { type: Number, required: true, min: 0.01 }
+}, { _id: false });
+
 const recoveryFailureSchema = new mongoose.Schema({
   step: { type: String, required: true, trim: true, maxlength: 100 },
   entityType: { type: String, default: "", trim: true, maxlength: 50 },
@@ -20,6 +26,10 @@ const financialRecoveryIssueSchema = new mongoose.Schema({
   summary: { type: String, required: true, trim: true, maxlength: 500 },
   originalError: { type: String, default: "", trim: true, maxlength: 1000 },
   invoiceIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Order2" }],
+  paymentReference: { type: String, default: "", trim: true, maxlength: 100 },
+  paymentLogId: { type: mongoose.Schema.Types.ObjectId, ref: "PaymentLog2", default: null },
+  paymentReferenceId: { type: mongoose.Schema.Types.ObjectId, ref: "PaymentReference", default: null },
+  paymentAllocations: { type: [bulkPaymentAllocationSchema], default: [] },
   creditNoteId: { type: mongoose.Schema.Types.ObjectId, ref: "CreditNote", default: null },
   clientIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Client" }],
   productIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],

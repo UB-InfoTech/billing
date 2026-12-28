@@ -51,6 +51,18 @@ async function recordFinancialRecoveryIssue(input = {}) {
       summary,
       originalError,
       invoiceIds: validIds(input.invoiceIds),
+      paymentReference: String(input.paymentReference || "").trim().slice(0, 100),
+      paymentLogId: mongoose.isValidObjectId(input.paymentLogId) ? input.paymentLogId : null,
+      paymentReferenceId: mongoose.isValidObjectId(input.paymentReferenceId) ? input.paymentReferenceId : null,
+      paymentAllocations: (Array.isArray(input.paymentAllocations) ? input.paymentAllocations : [])
+        .filter(item => mongoose.isValidObjectId(item?.invoiceId) && mongoose.isValidObjectId(item?.paymentId))
+        .slice(0, 200)
+        .map(item => ({
+          invoiceId: item.invoiceId,
+          paymentId: item.paymentId,
+          appliedAmount: Math.round((Number(item.appliedAmount) + Number.EPSILON) * 100) / 100
+        }))
+        .filter(item => Number.isFinite(item.appliedAmount) && item.appliedAmount > 0),
       creditNoteId: mongoose.isValidObjectId(input.creditNoteId) ? input.creditNoteId : null,
       clientIds: validIds(input.clientIds),
       productIds: validIds(input.productIds),

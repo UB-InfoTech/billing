@@ -1344,6 +1344,7 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
   let rollbackIncomplete=false;
   let reservedReferenceId=null;
   const paymentLogId=new mongoose.Types.ObjectId();
+  const bulkPaymentRequestId=new mongoose.Types.ObjectId().toString();
   let paymentLogSaveAttempted=false;
 
   try{
@@ -1488,7 +1489,8 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
       savedAllocations.push({
         orderId:item.order._id,
         createdBy:userId(req),
-        paymentId
+        paymentId,
+        appliedAmount:item.appliedAmount
       });
       const updatedOrder=await paymentWrite;
       if(!updatedOrder){
@@ -1632,9 +1634,18 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
       const recoveryIssue = await recordFinancialRecoveryIssue({
         createdBy:userId(req),
         operation:"bulk-payment",
+        requestId:bulkPaymentRequestId,
         summary:"Bulk payment failed and one or more compensation steps did not complete.",
         originalError:error?.message||error,
         invoiceIds:savedAllocations.map(item=>item.orderId),
+        paymentReference:reference,
+        paymentLogId,
+        paymentReferenceId:reservedReferenceId,
+        paymentAllocations:savedAllocations.map(item=>({
+          invoiceId:item.orderId,
+          paymentId:item.paymentId,
+          appliedAmount:item.appliedAmount
+        })),
         recoveryFailures:rollbackFailures
       });
       const recoveryLogged = Boolean(recoveryIssue?._id);

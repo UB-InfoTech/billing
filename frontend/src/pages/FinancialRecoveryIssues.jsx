@@ -23,6 +23,10 @@ const STEP_LABELS = {
   "restore-customer-credit": "Restore customer credit",
   "restore-stock": "Restore product stock",
   "remove-invoice-payment": "Remove the incomplete invoice payment",
+  "remove-bulk-payment-log": "Remove the incomplete batch log",
+  "verify-bulk-payment-allocations": "Check remaining batch payments",
+  "verify-bulk-payment-log": "Check the batch payment log",
+  "verify-payment-reference-release": "Verify payment reference release",
   "release-payment-reference": "Release the payment reference",
   "refresh-customer-financial-summary": "Refresh customer financial totals",
   "restore-customer-wallet-balance": "Restore customer wallet balance",
@@ -117,6 +121,23 @@ export default function FinancialRecoveryIssues() {
     try {
       await api.post("/api/financial-recovery-issues/" + encodeURIComponent(issue._id) + "/retry-stock-movement");
       setNotice("Stock history was restored from the saved operation. Product quantity was not changed again.");
+      setExpandedIssue("");
+      setResolutionNote("");
+      setRefreshToken(value => value + 1);
+    } catch (retryFailure) {
+      setRetryError({ issueId: issue._id, message: errorMessage(retryFailure) });
+    } finally {
+      setRetryingIssueId("");
+    }
+  };
+
+  const retryBulkPayment = async issue => {
+    setRetryingIssueId(issue._id);
+    setRetryError({ issueId: "", message: "" });
+    setNotice("");
+    try {
+      await api.post("/api/financial-recovery-issues/" + encodeURIComponent(issue._id) + "/retry-bulk-payment");
+      setNotice("The incomplete batch was cleaned up. No new payment was processed.");
       setExpandedIssue("");
       setResolutionNote("");
       setRefreshToken(value => value + 1);
@@ -262,6 +283,7 @@ export default function FinancialRecoveryIssues() {
               const isExpanded = expandedIssue === issue._id;
               const isCustomerSummaryIssue = issue.operation === "customer-summary-sync";
               const isStockMovementIssue = issue.operation === "stock-movement";
+              const isBulkPaymentIssue = issue.operation === "bulk-payment" && (issue.paymentAllocations || []).length > 0;
               const isRetryingThisIssue = retryingIssueId === issue._id;
               const recordGroups = Object.entries(RECORD_LABELS)
                 .flatMap(([key, label]) => {
@@ -297,15 +319,19 @@ export default function FinancialRecoveryIssues() {
                           ? retryCustomerSummary(issue)
                           : isStockMovementIssue
                             ? retryStockMovement(issue)
-                            : startResolve(issue)}
+                            : isBulkPaymentIssue
+                              ? retryBulkPayment(issue)
+                              : startResolve(issue)}
                         disabled={isRetryingThisIssue}
-                        aria-expanded={isCustomerSummaryIssue || isStockMovementIssue ? undefined : isExpanded}
+                        aria-expanded={isCustomerSummaryIssue || isStockMovementIssue || isBulkPaymentIssue ? undefined : isExpanded}
                       >
                         {isCustomerSummaryIssue
                           ? (isRetryingThisIssue ? "Refreshing totals…" : "Refresh customer totals")
                           : isStockMovementIssue
                             ? (isRetryingThisIssue ? "Restoring stock history…" : "Retry stock recovery")
-                            : (isExpanded ? "Close form" : "Review issue")}
+                            : isBulkPaymentIssue
+                              ? (isRetryingThisIssue ? "Cleaning up batch…" : "Retry bulk payment cleanup")
+                              : (isExpanded ? "Close form" : "Review issue")}
                       </button>
                     )}
                   </div>
@@ -319,6 +345,12 @@ export default function FinancialRecoveryIssues() {
                   {isStockMovementIssue && (
                     <p className="small text-secondary mb-3">
                       The product quantity may already include this stock change. Retrying rebuilds only the matching stock history entry; it does not add or remove stock again.
+                    </p>
+                  )}
+
+                  {isBulkPaymentIssue && (
+                    <p className="small text-secondary mb-3">
+                      This removes only the exact invoice payment entries, batch log and reserved reference from the failed batch. It does not collect or process another payment.
                     </p>
                   )}
 

@@ -3363,6 +3363,46 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       failure.step === "remove-invoice-payment"
       && String(failure.entityId) === String(fallbackInvoiceOneId)
     ));
+    assert.equal(bulkRecoveryIssue.paymentAllocations.length, 2);
+    assert.ok(bulkRecoveryIssue.paymentLogId);
+    assert.ok(bulkRecoveryIssue.paymentReferenceId);
+    assert.equal(bulkRecoveryIssue.paymentReference, bulkRecoveryReference);
+
+    const manualBulkResolveBeforeRetry=await request(
+      `/financial-recovery-issues/${bulkRecoveryIssue._id}/resolve`,
+      {method:"PATCH",body:{resolutionNote:"Checked payment allocations and invoice balances."}}
+    );
+    assert.equal(manualBulkResolveBeforeRetry.response.status,409);
+    assert.match(manualBulkResolveBeforeRetry.payload.message,/Retry bulk payment cleanup/i);
+
+    const bulkPaymentRetry=await request(
+      `/financial-recovery-issues/${bulkRecoveryIssue._id}/retry-bulk-payment`,
+      {method:"POST"}
+    );
+    assert.equal(bulkPaymentRetry.response.status,200,JSON.stringify(bulkPaymentRetry.payload));
+    assert.match(bulkPaymentRetry.payload.message,/No new payment was processed/i);
+    const [bulkOrderOneAfterRetry,bulkOrderTwoAfterRetry,bulkLogAfterRetry,bulkReferenceAfterRetry,bulkIssueAfterRetry]=await Promise.all([
+      Order.findOne({_id:fallbackInvoiceOneId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:fallbackInvoiceTwoId,createdBy:ownerId}).lean(),
+      PaymentLog.findOne({_id:bulkRecoveryIssue.paymentLogId,userId:ownerId}).lean(),
+      PaymentReference.findOne({_id:bulkRecoveryIssue.paymentReferenceId,createdBy:ownerId}).lean(),
+      FinancialRecoveryIssue.findOne({_id:bulkRecoveryIssue._id,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(round2(bulkOrderOneAfterRetry.paidAmount),50);
+    assert.equal(round2(bulkOrderOneAfterRetry.dueAmount),50);
+    assert.equal(bulkOrderOneAfterRetry.payments.length,1);
+    assert.equal(round2(bulkOrderTwoAfterRetry.paidAmount),50);
+    assert.equal(round2(bulkOrderTwoAfterRetry.dueAmount),50);
+    assert.equal(bulkOrderTwoAfterRetry.payments.length,1);
+    assert.equal(bulkLogAfterRetry,null);
+    assert.equal(bulkReferenceAfterRetry,null);
+    assert.equal(bulkIssueAfterRetry.status,"Resolved");
+
+    const otherOwnerBulkRetry=await request(
+      `/financial-recovery-issues/${bulkRecoveryIssue._id}/retry-bulk-payment`,
+      {method:"POST",token:otherOwnerToken}
+    );
+    assert.equal(otherOwnerBulkRetry.response.status,404,"Another business must not retry this bulk payment recovery.");
 
     // Simulate an ambiguous acknowledgement: MongoDB applies the first invoice
     // allocation, then the driver reports a lost acknowledgement to the route.

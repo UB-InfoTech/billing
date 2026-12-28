@@ -5,6 +5,8 @@ const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
 const Client = require("../models/Client");
 const Product = require("../models/Product");
 const StockMovement = require("../models/StockMovement");
+const PaymentLog = require("../models/PaymentLog2");
+const PaymentReference = require("../models/PaymentReference");
 const { syncClientData } = require("../utils/syncClientData");
 const { reconcilePendingStockMovements } = require("../utils/stockMovement");
 
@@ -287,6 +289,287 @@ router.post("/:id/retry-stock-movement", auth, async (req, res) => {
   }
 });
 
+router.post("/:id/retry-bulk-payment", auth, async (req, res) => {
+  try {
+    const createdBy = ownerId(req);
+    if (!mongoose.isValidObjectId(createdBy)) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid recovery issue ID." });
+    }
+
+    const issue = await FinancialRecoveryIssue.findOne({
+      _id: req.params.id,
+      createdBy,
+      status: "Open",
+      operation: "bulk-payment"
+    }).lean();
+
+    if (!issue) {
+      const existing = await FinancialRecoveryIssue.findOne({ _id: req.params.id, createdBy })
+        .select("status operation")
+        .lean();
+      if (!existing) return res.status(404).json({ message: "Recovery issue not found." });
+      if (existing.operation !== "bulk-payment") {
+        return res.status(409).json({ message: "This recovery issue does not support bulk payment cleanup." });
+      }
+      if (existing.status === "Resolved") {
+        return res.status(409).json({ message: "This bulk payment recovery issue has already been resolved." });
+      }
+      return res.status(409).json({ message: "This bulk payment recovery issue is no longer available for retry." });
+    }
+
+    const paymentReference = String(issue.paymentReference || "").trim();
+    const paymentLogId = issue.paymentLogId;
+    const paymentReferenceId = issue.paymentReferenceId;
+    const allocations = Array.isArray(issue.paymentAllocations) ? issue.paymentAllocations : [];
+    if (
+      !paymentReference
+      || !mongoose.isValidObjectId(paymentLogId)
+      || !mongoose.isValidObjectId(paymentReferenceId)
+      || !allocations.length
+      || allocations.some(item => !mongoose.isValidObjectId(item.invoiceId) || !mongoose.isValidObjectId(item.paymentId))
+    ) {
+      return res.status(409).json({
+        message: "This older recovery issue does not contain the exact batch payment references needed for safe automatic cleanup. Keep it open for manual review."
+      });
+    }
+
+    const invoiceIds = [...new Set(allocations.map(item => String(item.invoiceId)))];
+    const availableInvoices = await Order.find({
+      _id: { $in: invoiceIds },
+      createdBy
+    }).select("_id").lean();
+    const availableInvoiceIds = new Set(availableInvoices.map(item => String(item._id)));
+    const failures = [];
+
+    for (const allocation of allocations) {
+      const invoiceId = String(allocation.invoiceId);
+      const paymentId = String(allocation.paymentId);
+      if (!availableInvoiceIds.has(invoiceId)) {
+        failures.push({
+          step: "remove-invoice-payment",
+          entityType: "invoice",
+          entityId: invoiceId,
+          message: "The affected invoice is unavailable in this business account. No other invoice was changed."
+        });
+        continue;
+      }
+
+      let removed = false;
+      let lastError = null;
+      const paymentFilter = {
+        _id: allocation.invoiceId,
+        createdBy,
+        payments: { $elemMatch: { _id: allocation.paymentId, amountReference: paymentReference } }
+      };
+
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        try {
+          const current = await Order.findOne(paymentFilter).select("dueAmount").lean();
+          if (!current) {
+            const conflictingPayment = await Order.exists({
+              _id: allocation.invoiceId,
+              createdBy,
+              "payments._id": allocation.paymentId
+            });
+            if (conflictingPayment) {
+              throw new Error("The saved payment ID exists, but its reference does not match this recovery batch.");
+            }
+            removed = true;
+            break;
+          }
+
+          const expectedDue = current.dueAmount === undefined
+            ? { $exists: false }
+            : current.dueAmount;
+          const restored = await Order.findOneAndUpdate(
+            { ...paymentFilter, dueAmount: expectedDue },
+            {
+              $pull: {
+                payments: { _id: allocation.paymentId },
+                paymentHistory: { paymentId: allocation.paymentId }
+              }
+            },
+            { new: true }
+          );
+          if (restored) {
+            removed = true;
+            break;
+          }
+        } catch (rollbackError) {
+          lastError = rollbackError;
+          try {
+            const stillPresent = await Order.exists(paymentFilter);
+            if (!stillPresent) {
+              const conflictingPayment = await Order.exists({
+                _id: allocation.invoiceId,
+                createdBy,
+                "payments._id": allocation.paymentId
+              });
+              if (!conflictingPayment) {
+                removed = true;
+                break;
+              }
+            }
+          } catch (verificationError) {
+            lastError = verificationError;
+          }
+        }
+      }
+
+      if (!removed) {
+        failures.push({
+          step: "remove-invoice-payment",
+          entityType: "invoice",
+          entityId: invoiceId,
+          message: String(lastError?.message || "The exact batch payment could not be removed after repeated balance checks.")
+        });
+      }
+    }
+
+    if (!failures.length) {
+      const lingeringBatchPayment = await Order.exists({
+        createdBy,
+        "payments.amountReference": paymentReference
+      });
+      if (lingeringBatchPayment) {
+        failures.push({
+          step: "verify-bulk-payment-allocations",
+          entityType: "payment",
+          entityId: paymentReference,
+          message: "One or more invoice payment entries still use this batch reference."
+        });
+      }
+    }
+
+    if (!failures.length) {
+      try {
+        await PaymentLog.deleteOne({
+          _id: paymentLogId,
+          userId: createdBy,
+          reference: paymentReference
+        });
+      } catch (deleteError) {
+        const stillExists = await PaymentLog.exists({
+          _id: paymentLogId,
+          userId: createdBy,
+          reference: paymentReference
+        });
+        if (stillExists) {
+          failures.push({
+            step: "remove-bulk-payment-log",
+            entityType: "paymentLog",
+            entityId: String(paymentLogId),
+            message: String(deleteError?.message || deleteError)
+          });
+        }
+      }
+    }
+
+    if (!failures.length) {
+      const otherBatchLog = await PaymentLog.findOne({
+        userId: createdBy,
+        reference: paymentReference
+      }).select("_id").lean();
+      if (otherBatchLog) {
+        failures.push({
+          step: "verify-bulk-payment-log",
+          entityType: "paymentLog",
+          entityId: String(otherBatchLog._id),
+          message: "A payment log with this reference still exists; the reference will remain reserved."
+        });
+      }
+    }
+
+    if (!failures.length) {
+      const referenceFilter = {
+        _id: paymentReferenceId,
+        createdBy,
+        reference: paymentReference
+      };
+      try {
+        await PaymentReference.deleteOne(referenceFilter);
+      } catch (deleteError) {
+        const stillExists = await PaymentReference.exists(referenceFilter);
+        if (stillExists) {
+          failures.push({
+            step: "release-payment-reference",
+            entityType: "paymentReference",
+            entityId: String(paymentReferenceId),
+            message: String(deleteError?.message || deleteError)
+          });
+        }
+      }
+    }
+
+    if (!failures.length) {
+      const otherReservation = await PaymentReference.findOne({
+        createdBy,
+        reference: paymentReference
+      }).select("_id").lean();
+      if (otherReservation) {
+        failures.push({
+          step: "verify-payment-reference-release",
+          entityType: "paymentReference",
+          entityId: String(otherReservation._id),
+          message: "A payment reference reservation still exists; keep the recovery issue open."
+        });
+      }
+    }
+
+    if (failures.length) {
+      const failureMessage = "Some cleanup steps for the original bulk payment are still incomplete.";
+      await FinancialRecoveryIssue.updateOne(
+        { _id: issue._id, createdBy, status: "Open", requestId: issue.requestId },
+        {
+          $set: {
+            originalError: failureMessage,
+            recoveryFailures: failures
+          }
+        }
+      );
+      return res.status(503).json({
+        message: "The batch cleanup is not complete. The issue remains open; no new payment was processed.",
+        issueId: String(issue._id),
+        failures
+      });
+    }
+
+    const resolutionNote = "Removed the exact incomplete invoice payment entries, batch log and reserved reference. No payment was reprocessed.";
+    const resolvedIssue = await FinancialRecoveryIssue.findOneAndUpdate(
+      { _id: issue._id, createdBy, status: "Open", operation: "bulk-payment", requestId: issue.requestId },
+      {
+        $set: {
+          status: "Resolved",
+          resolutionNote,
+          resolvedAt: new Date(),
+          resolvedBy: createdBy,
+          recoveryFailures: []
+        }
+      },
+      { new: true, runValidators: true }
+    ).lean();
+
+    if (resolvedIssue) {
+      return res.json({
+        message: "The incomplete batch was cleaned up. The system did not process another payment.",
+        issue: resolvedIssue
+      });
+    }
+
+    const currentIssue = await FinancialRecoveryIssue.findOne({ _id: issue._id, createdBy }).lean();
+    if (currentIssue?.status === "Resolved") {
+      return res.json({ message: "This bulk payment batch was already cleaned up.", issue: currentIssue });
+    }
+    return res.status(409).json({ message: "The recovery issue changed while cleanup was running. Review it again." });
+  } catch (error) {
+    console.error("Bulk payment recovery retry error:", error);
+    return res.status(500).json({ message: "Unable to clean up the failed bulk payment right now." });
+  }
+});
+
 router.patch("/:id/resolve", auth, async (req, res) => {
   try {
     const createdBy = ownerId(req);
@@ -303,10 +586,15 @@ router.patch("/:id/resolve", auth, async (req, res) => {
     }
 
     const openIssue = await FinancialRecoveryIssue.findOne({ _id: req.params.id, createdBy, status: "Open" })
-      .select("operation productIds requestId")
+      .select("operation productIds requestId paymentAllocations")
       .lean();
     if (openIssue?.operation === "customer-summary-sync") {
       return res.status(409).json({ message: "Use Refresh customer totals to rebuild this summary before closing the issue." });
+    }
+    if (openIssue?.operation === "bulk-payment" && (openIssue.paymentAllocations || []).length) {
+      return res.status(409).json({
+        message: "Use Retry bulk payment cleanup to remove the exact incomplete payment entries before closing this issue."
+      });
     }
     if (openIssue?.operation === "stock-movement" && openIssue.requestId) {
       const productIds = [...new Set((openIssue.productIds || []).map(id => String(id)))]

@@ -1403,6 +1403,80 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(timelineStatement.payload.statement.receivables.reconcilesWithCustomerSummary, true);
     assert.equal(timelineStatement.payload.statement.customerCredit.currentBalance, 0);
 
+    // A cancelled invoice must remain visible in a statement whose period
+    // ended before cancellation, while today's receivables correctly return
+    // to zero. This verifies the API selects and replays statusHistory.
+    const cancellationStatementClient = await request("/clients", {
+      method: "POST",
+      body: {
+        name: "Historical Cancellation Customer " + suffix,
+        companyName: "Historical Cancellation Business " + suffix,
+        phone: "9999999995"
+      }
+    });
+    assert.equal(cancellationStatementClient.response.status, 201, JSON.stringify(cancellationStatementClient.payload));
+    const cancellationStatementClientId = cancellationStatementClient.payload._id;
+    const cancellationStatementInvoice = await request("/order/orders/create", {
+      method: "POST",
+      body: {
+        clientId: cancellationStatementClientId,
+        orderDate: "2026-10-14T09:00:00.000Z",
+        paymentTerms: "30",
+        taxPercentage: 0,
+        discountRate: 0,
+        subOrders: [{
+          orderName: "Historical cancellation item",
+          qtyUnit: "PCS",
+          quantity: 1,
+          unitPrice: 100
+        }]
+      }
+    });
+    assert.equal(cancellationStatementInvoice.response.status, 201, JSON.stringify(cancellationStatementInvoice.payload));
+    const cancellationStatementInvoiceId = cancellationStatementInvoice.payload.order._id;
+    const cancellationStatementPayment = await request(
+      "/order/orders/" + cancellationStatementInvoiceId + "/pay",
+      {
+        method: "POST",
+        body: {
+          amount: 40,
+          method: "UPI",
+          amountReference: "ITHISTCANCEL-" + suffix,
+          paymentDate: "2026-10-14T10:00:00.000Z"
+        }
+      }
+    );
+    assert.equal(cancellationStatementPayment.response.status, 200, JSON.stringify(cancellationStatementPayment.payload));
+    assert.equal(round2(cancellationStatementPayment.payload.order.dueAmount), 60);
+
+    const cancellationStatementStatus = await request(
+      "/order/orders/" + cancellationStatementInvoiceId + "/upd",
+      { method: "PATCH", body: { status: "Cancelled" } }
+    );
+    assert.equal(cancellationStatementStatus.response.status, 200, JSON.stringify(cancellationStatementStatus.payload));
+    assert.ok(cancellationStatementStatus.payload.order.statusHistory.some(entry=>
+      entry.status === "Cancelled" && entry.timestamp
+    ));
+
+    const beforeCancellationStatement = await request(
+      "/clients/" + cancellationStatementClientId + "/statement?from=2026-10-14&to=2026-10-14"
+    );
+    assert.equal(beforeCancellationStatement.response.status, 200, JSON.stringify(beforeCancellationStatement.payload));
+    assert.equal(beforeCancellationStatement.payload.statement.receivables.closingBalance, 60,
+      "A statement ending before cancellation must retain the invoice's then-outstanding balance.");
+    assert.equal(beforeCancellationStatement.payload.statement.receivables.currentOutstanding, 0,
+      "The same response must still report today's zero outstanding balance after cancellation.");
+    assert.equal(beforeCancellationStatement.payload.statement.receivables.reconcilesWithCustomerSummary, true);
+
+    const afterCancellationStatement = await request(
+      "/clients/" + cancellationStatementClientId + "/statement?from=2026-10-14&to=" + statementEndDate
+    );
+    assert.equal(afterCancellationStatement.response.status, 200, JSON.stringify(afterCancellationStatement.payload));
+    assert.equal(afterCancellationStatement.payload.statement.receivables.closingBalance, 0,
+      "A statement including the cancellation must post the remaining balance out of receivables.");
+    assert.equal(afterCancellationStatement.payload.statement.receivables.currentOutstanding, 0);
+    assert.equal(afterCancellationStatement.payload.statement.receivables.reconcilesWithCustomerSummary, true);
+
     const stockProduct = await Product.create({
       productName: `Rollback Product ${suffix}`,
       productCode: `ITROLLBACK-${suffix}`,

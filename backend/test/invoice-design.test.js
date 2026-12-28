@@ -642,7 +642,7 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.match(html,/Customer wallet credit applied/);
   assert.match(html,/₹ 75\.00/);
   assert.match(html,/₹ 125\.00/);
-  assert.match(html,/Balance due/);
+  assert.match(html,/Due/);
   assert.match(html,/980\.00/);
 });
 

@@ -208,6 +208,24 @@ test("invoice design sanitization allows safe editable blocks and owner-owned PD
   assert.equal(design.templates[0].blocks[1].showLabel,false);
 });
 
+test("invoice design preserves separate Credit Note and customer-wallet fields",()=>{
+  const owner="64b000000000000000000001";
+  const design=sanitizeInvoiceDesign({
+    enabled:true,activeTemplateId:"credit-fields",
+    templates:[{
+      id:"credit-fields",name:"Credit disclosures",templateKey:"imported",
+      blocks:[
+        {id:"credit-note",type:"field",fieldKey:"credit_note_adjustment",x:5,y:80,w:40,h:5},
+        {id:"wallet",type:"field",fieldKey:"wallet_credit_applied",x:50,y:80,w:45,h:5}
+      ]
+    }]
+  },owner);
+  assert.deepEqual(
+    design.templates[0].blocks.map(block=>block.fieldKey),
+    ["credit_note_adjustment","wallet_credit_applied"]
+  );
+});
+
 test("new default invoice designs keep item typography fixed while legacy tables retain auto-fit",()=>{
  const fresh=createDefaultInvoiceDesign().templates[0].blocks.find(block=>block.type==="items_table");
  assert.equal(fresh.autoFitText,false);
@@ -567,6 +585,8 @@ test("actual print template renders the in-session design and saved invoice rows
       {id:"accent-band",type:"shape",label:"",x:0,y:0,w:100,h:3,backgroundColor:"#172554",borderWidth:0,visible:true},
       {id:"imported-mark",type:"image",label:"Imported mark",imageUrl:"data:image/png;base64,AAAA",x:88,y:4,w:8,h:8,visible:true},
       {id:"invoice-no",type:"field",fieldKey:"invoice_no",label:"Invoice number",showLabel:false,x:8,y:10,w:45,h:6,fontSize:12,bold:true,align:"left",color:"#172335",visible:true},
+      {id:"credit-note-adjustment",type:"field",fieldKey:"credit_note_adjustment",label:"Credit Note adjustments applied",showLabel:false,x:8,y:17,w:40,h:4,fontSize:8,visible:true},
+      {id:"wallet-credit",type:"field",fieldKey:"wallet_credit_applied",label:"Customer wallet credit applied",showLabel:false,x:52,y:17,w:42,h:4,fontSize:8,visible:true},
       {id:"items",type:"items_table",x:6,y:24,w:88,h:42,fontSize:8,visible:true},
       {id:"notes-grid",type:"blank_table",x:6,y:67,w:45,h:5,fontSize:8,visible:true,
         tableColumns:[{id:"gujarati-heading",label:"નોંધ",width:50},{id:"hindi-heading",label:"टिप्पणी",width:50}],
@@ -594,7 +614,7 @@ test("actual print template renders the in-session design and saved invoice rows
     orderPaidAmount:0,orderTotalCost:1000,orderSubTotal:1000,orderDisRate:0,orderDiscountAmount:0,
     orderTax:9,orderTaxAmount:90,orderIgstTax:0,orderIgstTaxAmount:0,orderFinalRevenue:1180,
     orderFinalRevenueRoundOff:0,orderFinalRevenueAfterRoundOff:1180,orderFinalRevenueInWords:"One thousand one hundred eighty only",
-    paymentStatus:"Unpaid",dueAmount:1180,creditAppliedAmount:0,payments:[]
+    paymentStatus:"Partial",dueAmount:980,creditAppliedAmount:75,customerCreditAppliedAmount:125,payments:[]
   });
   assert.match(html,/INV-PREVIEW-001/);
   assert.ok(html.includes("0123456789abcdef01234567.pdf#page=4"));
@@ -616,6 +636,12 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.match(html,/background-color:#172554/);
   assert.match(html,/data:image\/png;base64,AAAA/);
   assert.match(html,/Invoice total/);
+  assert.match(html,/Credit Note adjustments applied/);
+  assert.match(html,/Customer wallet credit applied/);
+  assert.match(html,/₹ 75\.00/);
+  assert.match(html,/₹ 125\.00/);
+  assert.match(html,/Balance due/);
+  assert.match(html,/980\.00/);
 });
 
 test("real invoice preview maps saved business, customer, item and financial data without changing the invoice",()=>{
@@ -639,7 +665,9 @@ test("real invoice preview maps saved business, customer, item and financial dat
     roundOffFinalRevenue:1062,
     totalAmount:1062,
     paidAmount:400,
-    dueAmount:662,
+    creditAppliedAmount:25,
+    customerCreditAppliedAmount:50,
+    dueAmount:587,
     subOrders:[{
       orderName:"Cotton Fabric",designNumber:"CF-18",hsnCode:5208,
       quantity:10,qtyUnit:"PCS",unitPrice:100,shortPcs:0
@@ -672,7 +700,9 @@ test("real invoice preview maps saved business, customer, item and financial dat
   assert.equal(preview.fields.sgst,"₹ 81.00");
   assert.equal(preview.fields.grand_total,"₹ 1062.00");
   assert.equal(preview.fields.amount_paid,"₹ 400.00");
-  assert.equal(preview.fields.balance_due,"₹ 662.00");
+  assert.equal(preview.fields.credit_note_adjustment,"₹ 25.00");
+  assert.equal(preview.fields.wallet_credit_applied,"₹ 50.00");
+  assert.equal(preview.fields.balance_due,"₹ 587.00");
   assert.equal(preview.items[0].description,"Cotton Fabric");
   assert.equal(preview.items[0].amount,"1000.00");
   assert.deepEqual(preview.itemColumns.map(column=>column.key),["sr","description","amount"]);
@@ -1550,4 +1580,31 @@ test("invoice row measurements preserve repeated spaces and tabs in pre-wrapped 
   "tabs must reserve their rendered tab-stop width instead of one ordinary word gap: "+JSON.stringify({compact,tabbed}));
  assert.ok(spaced.rowHeightMm>compact.rowHeightMm,
   "the row height estimate must grow when preserved spacing creates more lines: "+JSON.stringify({compact,spaced}));
+});
+
+
+test("invoice print preview keeps Credit Note adjustments and wallet applications separate from payments",()=>{
+  const order={
+    orderDate:"2026-11-18",
+    paymentTerms:"30",
+    totalCost:1000,
+    finalRevenue:1180,
+    roundOffFinalRevenue:1180,
+    paidAmount:200,
+    creditAppliedAmount:75,
+    customerCreditAppliedAmount:125,
+    dueAmount:780,
+    subOrders:[]
+  };
+  const preview=buildInvoicePrintPreview({
+    order,
+    profile:{companyName:"Example",stateCode:24},
+    invoiceConfig:{invoiceTitle:"TAX INVOICE"},
+    ownerId:"64b000000000000000000001"
+  });
+  assert.equal(preview.fields.grand_total,"₹ 1180.00");
+  assert.equal(preview.fields.amount_paid,"₹ 200.00");
+  assert.equal(preview.fields.credit_note_adjustment,"₹ 75.00");
+  assert.equal(preview.fields.wallet_credit_applied,"₹ 125.00");
+  assert.equal(preview.fields.balance_due,"₹ 780.00");
 });

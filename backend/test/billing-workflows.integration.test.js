@@ -2808,19 +2808,30 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     });
     assert.equal(creditNoteAckPosted.response.status, 201, JSON.stringify(creditNoteAckPosted.payload));
     const creditNoteAckId = creditNoteAckPosted.payload.creditNote._id;
+    assert.equal(String(creditNoteAckPosted.payload.creditNote.clientId), String(creditNoteAckClientId));
+    assert.equal(round2(creditNoteAckPosted.payload.creditNote.settlement.customerCreditAmount), 10);
+    const creditNoteAckBalanceBeforeEdit = await Client.findOne({
+      _id: creditNoteAckClientId, createdBy: ownerId
+    }).lean();
+    assert.equal(round2(creditNoteAckBalanceBeforeEdit.creditBalance), 10);
 
     const originalClientUpdateForCreditNoteEditAck = Client.findOneAndUpdate;
     let creditNoteEditWalletAcknowledgementLost = false;
+    let creditNoteEditWalletMarkerSeen = null;
     Client.findOneAndUpdate = function (filter, update, options) {
-      const marker = update?.$push?.creditBalanceMutationHistory?.$each?.[0];
+      const markerUpdate = update?.$push?.creditBalanceMutationHistory;
+      const marker = markerUpdate?.$each?.[0] || (Array.isArray(markerUpdate) ? markerUpdate.at(-1) : null);
       if (
         !creditNoteEditWalletAcknowledgementLost
         && String(filter?._id || "") === String(creditNoteAckClientId)
-        && String(marker?.requestId || "").startsWith("credit-note-edit-")
-        && marker?.action === "apply"
+        && marker
+        && String(marker.creditNoteId || "") === String(creditNoteAckId)
+        && marker.action === "apply"
+        && Number(marker.walletDelta) > 0
       ) {
         creditNoteEditWalletAcknowledgementLost = true;
-        return originalClientUpdateForCreditNoteEditAck.apply(this, arguments).then(() => {
+        creditNoteEditWalletMarkerSeen = marker;
+        return Promise.resolve(originalClientUpdateForCreditNoteEditAck.apply(this, arguments)).then(() => {
           throw new Error("Injected Credit Note edit wallet acknowledgement loss.");
         });
       }
@@ -2841,7 +2852,13 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     } finally {
       Client.findOneAndUpdate = originalClientUpdateForCreditNoteEditAck;
     }
-    assert.equal(creditNoteEditWalletAcknowledgementLost, true, "The Credit Note edit wallet update must commit before its acknowledgement is lost.");
+    assert.equal(
+      creditNoteEditWalletAcknowledgementLost,
+      true,
+      "The Credit Note edit wallet update must commit before its acknowledgement is lost. " +
+        "Response: " + JSON.stringify(creditNoteEditWalletAckResponse?.payload) +
+        "; marker: " + JSON.stringify(creditNoteEditWalletMarkerSeen)
+    );
     assert.equal(creditNoteEditWalletAckResponse.response.status, 200, JSON.stringify(creditNoteEditWalletAckResponse.payload));
     assert.equal(round2((await Client.findOne({ _id: creditNoteAckClientId, createdBy: ownerId }).lean()).creditBalance), 12);
 

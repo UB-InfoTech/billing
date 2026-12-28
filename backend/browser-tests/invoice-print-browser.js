@@ -1490,6 +1490,7 @@ window.__invoiceBuilderPrintReadinessFixture={root};
   const {html,pages}=await renderInvoice(template,makeItems(1,{multilingual:true}));
   assert.equal(pages.length,1,"the print-readiness fixture should use a single physical invoice page");
   const pendingAssetPng=createSolidPng(640,480,237,244,249);
+  let requiredRasterShouldFail=true;
   let pendingAssetRequestStarted=false;
   let pendingAssetRequestReleased=false;
   let notifyPendingAssetRequestStarted=()=>{};
@@ -1504,32 +1505,81 @@ window.__invoiceBuilderPrintReadinessFixture={root};
   let browser=null;
   try{
     imageServer=http.createServer((request,response)=>{
-      if(request.url!=="/invoice-readiness-pending.png"){
-        response.writeHead(404);
-        response.end();
+      const requestPath=new URL(request.url,"http://127.0.0.1").pathname;
+      if(requestPath==="/invoice-readiness-pending.png"){
+        pendingAssetRequestStarted=true;
+        notifyPendingAssetRequestStarted();
+        setTimeout(()=>{
+          if(response.destroyed)return;
+          pendingAssetRequestReleased=true;
+          response.writeHead(200,{
+            "content-type":"image/png",
+            "cache-control":"no-store",
+            "content-length":String(pendingAssetPng.length)
+          });
+          response.end(pendingAssetPng);
+        },1800);
         return;
       }
-      pendingAssetRequestStarted=true;
-      notifyPendingAssetRequestStarted();
-      setTimeout(()=>{
-        if(response.destroyed)return;
-        pendingAssetRequestReleased=true;
+      if(requestPath==="/invoice-readiness-missing.pdf"){
+        response.writeHead(404,{"content-type":"application/pdf","cache-control":"no-store"});
+        response.end("Missing imported PDF reference");
+        return;
+      }
+      if(requestPath==="/invoice-readiness-recoverable.png"){
+        if(requiredRasterShouldFail){
+          response.writeHead(404,{"content-type":"text/plain","cache-control":"no-store"});
+          response.end("Required PDF raster is temporarily unavailable");
+        }else{
+          response.writeHead(200,{
+            "content-type":"image/png",
+            "cache-control":"no-store",
+            "content-length":String(pendingAssetPng.length)
+          });
+          response.end(pendingAssetPng);
+        }
+        return;
+      }
+      if(requestPath==="/invoice-readiness-repaired.png"){
         response.writeHead(200,{
           "content-type":"image/png",
           "cache-control":"no-store",
           "content-length":String(pendingAssetPng.length)
         });
         response.end(pendingAssetPng);
-      },1800);
+        return;
+      }
+      response.writeHead(404,{"cache-control":"no-store"});
+      response.end();
     });
     await new Promise((resolve,reject)=>{
       imageServer.once("error",reject);
       imageServer.listen(0,"127.0.0.1",resolve);
     });
-    const pendingAssetUrl="http://127.0.0.1:"+imageServer.address().port+"/invoice-readiness-pending.png";
+    const assetServerUrl="http://127.0.0.1:"+imageServer.address().port;
+    const pendingAssetUrl=assetServerUrl+"/invoice-readiness-pending.png";
+    const missingPdfUrl=assetServerUrl+"/invoice-readiness-missing.pdf";
+    const recoverableRasterUrl=assetServerUrl+"/invoice-readiness-recoverable.png";
+    const repairedRasterUrl=assetServerUrl+"/invoice-readiness-repaired.png";
+    const pdfFallbackTemplate={
+      ...template,
+      background:{
+        type:"pdf",
+        url:missingPdfUrl,
+        pageNumber:1,
+        visible:true,
+        locked:true
+      }
+    };
+    const {html:unpreparedPdfHtml}=await renderInvoice(
+      pdfFallbackTemplate,makeItems(1,{multilingual:true})
+    );
+    assert.match(unpreparedPdfHtml,/data-invoice-background-unprepared="true"/u,
+      "the production EJS template must mark a PDF viewer fallback that has no printable raster companion");
     const delayedLazyImage='<img class="invoice-readiness-test-asset" loading="lazy" data-invoice-background-required="true" src="'+pendingAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
     assert.ok(html.includes("</body>"),"the invoice renderer should return a complete document body");
     const previewHtml=html.replace("</body>",delayedLazyImage+"</body>");
+    let activePreviewHtml=previewHtml;
     assert.notEqual(previewHtml,html,"the fixture must include a required lazy image that the readiness checker has to load");
 
     vite=spawn(process.execPath,[
@@ -1560,7 +1610,7 @@ window.__invoiceBuilderPrintReadinessFixture={root};
         await route.fulfill({
           status:200,
           headers:{"content-type":"text/html; charset=utf-8"},
-          body:previewHtml
+          body:activePreviewHtml
         });
         return;
       }
@@ -1652,6 +1702,86 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     });
     assert.deepEqual(finalReadiness,{backgroundLoaded:true,requiredAssetLoaded:true,pageCount:1},
       "the print action must unlock only after the real preview background, delayed required image and page are ready");
+
+    // The production EJS fallback for an imported PDF without a prepared page
+    // image must be a critical failure in the actual React print preview.
+    await dialog.getByRole("button",{name:"Back to designer"}).click();
+    activePreviewHtml=unpreparedPdfHtml;
+    await page.getByRole("button",{name:"Print check"}).click();
+    const pdfFallbackDialog=page.getByRole("dialog",{name:"Sample invoice print preview"});
+    await pdfFallbackDialog.waitFor({state:"visible"});
+    await pdfFallbackDialog.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:20000});
+    const missingPdfFinding=pdfFallbackDialog.locator(".invoice-builder-rendered-finding-copy")
+      .filter({hasText:"An imported PDF background is not ready to print"});
+    await missingPdfFinding.waitFor({state:"visible"});
+    assert.match(await missingPdfFinding.innerText(),/missing the print-ready page image/u,
+      "the user must be told exactly why the original PDF viewer cannot be printed safely");
+    assert.equal(await pdfFallbackDialog.locator("footer .btn-primary").isDisabled(),true,
+      "the production print action must stay disabled when the PDF raster companion is missing");
+    assert.ok(await pdfFallbackDialog.getByRole("button",{name:"Choose another reference"}).isVisible(),
+      "the critical PDF background finding must expose the existing reference replacement workflow");
+
+    // A generated raster URL that returns HTTP 404 is also a blocking failure.
+    // Re-open to ensure the previous PDF fallback error does not leak into the new audit.
+    const brokenRasterTemplate={
+      ...pdfFallbackTemplate,
+      background:{
+        ...pdfFallbackTemplate.background,
+        printImageUrl:recoverableRasterUrl
+      }
+    };
+    const {html:brokenRasterHtml}=await renderInvoice(
+      brokenRasterTemplate,makeItems(1,{multilingual:true})
+    );
+    assert.doesNotMatch(brokenRasterHtml,/data-invoice-background-unprepared="true"/u,
+      "a PDF background with a raster companion must use an image rather than the viewer fallback");
+    const brokenRasterResponse=page.waitForResponse(response=>
+      response.url().startsWith(recoverableRasterUrl)&&response.status()===404,
+      {timeout:20000}
+    );
+    await pdfFallbackDialog.getByRole("button",{name:"Back to designer"}).click();
+    activePreviewHtml=brokenRasterHtml;
+    await page.getByRole("button",{name:"Print check"}).click();
+    const brokenRasterDialog=page.getByRole("dialog",{name:"Sample invoice print preview"});
+    await brokenRasterDialog.waitFor({state:"visible"});
+    await brokenRasterResponse;
+    await brokenRasterDialog.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:20000});
+    const brokenRasterFinding=brokenRasterDialog.locator(".invoice-builder-rendered-finding-copy")
+      .filter({hasText:"A required invoice image could not be loaded"});
+    await brokenRasterFinding.waitFor({state:"visible"});
+    assert.equal(await brokenRasterDialog.locator("footer .btn-primary").isDisabled(),true,
+      "an HTTP 404 for a required PDF raster companion must block the real print action");
+    assert.ok(await brokenRasterDialog.getByRole("button",{name:"Wait and recheck"}).isVisible(),
+      "a failed required raster asset must offer a direct retry without changing invoice content");
+
+    // Simulate the asset becoming available after repair, update only the image
+    // resource (not invoice values), and run the visible production recheck action.
+    requiredRasterShouldFail=false;
+    await page.locator('iframe[title="Rendered invoice print preview"]').evaluate(async frame=>{
+      const image=frame.contentDocument?.querySelector(".design-background");
+      if(!image)throw new Error("The repaired PDF raster image is missing from the actual preview.");
+      image.src=image.src+(image.src.includes("?")?"&":"?")+"after-repair=1";
+      await image.decode();
+    });
+    await brokenRasterDialog.getByRole("button",{name:"Wait and recheck"}).click();
+    await page.waitForFunction(()=>{
+      const button=document.querySelector(".invoice-builder-print-preview-dialog footer .btn-primary");
+      return Boolean(button&&!button.disabled&&/Print sample/i.test(button.innerText));
+    },null,{timeout:15000});
+    const repairedRasterState=await page.locator('iframe[title="Rendered invoice print preview"]').evaluate(frame=>{
+      const image=frame.contentDocument?.querySelector(".design-background");
+      return {
+        loaded:Boolean(image?.complete&&image?.naturalWidth===640&&image?.naturalHeight===480),
+        source:image?.currentSrc||image?.src||""
+      };
+    });
+    assert.equal(repairedRasterState.loaded,true,
+      "a repaired PDF raster companion must be verified before printing is restored");
+    assert.match(repairedRasterState.source,/after-repair=1/u);
+    assert.equal(await brokenRasterDialog.locator("footer .btn-primary").isDisabled(),false,
+      "rechecking after asset repair must restore print readiness");
+    assert.equal(samplePreviewRequests,3,
+      "the two failure fixtures must be loaded through the same production sample-preview API");
 
     await page.close();
   }finally{

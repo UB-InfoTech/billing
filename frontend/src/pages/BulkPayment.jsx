@@ -1048,7 +1048,11 @@ export default function BulkPayment() {
               )}
             </div>
             {recoveryNotice.recoveryLogged && (
-              <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => navigate("/financial-recovery")}>
+              <button
+                type="button"
+                className="btn btn-outline-danger btn-sm"
+                onClick={() => navigate(`/financial-recovery?issueId=${encodeURIComponent(recoveryNotice.recoveryIssueId)}`)}
+              >
                 Open Financial Recovery
               </button>
             )}

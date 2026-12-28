@@ -974,7 +974,7 @@ export default function CreditNote() {
                                 <button
                                     type="button"
                                     className="btn btn-outline-danger btn-sm"
-                                    onClick={() => navigate("/financial-recovery")}
+                                    onClick={() => navigate(`/financial-recovery?issueId=${encodeURIComponent(recoveryIssueId)}`)}
                                 >
                                     Open Financial Recovery
                                 </button>

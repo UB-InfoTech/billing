@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import api from "../axiosConfig";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import "bootstrap/dist/css/bootstrap.min.css";
 
 const PAGE_SIZE = 10;
@@ -59,6 +59,8 @@ const errorMessage = error => error?.response?.data?.message
 
 export default function FinancialRecoveryIssues() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedIssueId = String(searchParams.get("issueId") || "").trim();
   const [status, setStatus] = useState("Open");
   const [page, setPage] = useState(1);
   const [issues, setIssues] = useState([]);
@@ -97,6 +99,21 @@ export default function FinancialRecoveryIssues() {
     loadIssues();
     return () => { issuesRequestRef.current += 1; };
   }, [loadIssues, refreshToken]);
+
+  useEffect(() => {
+    if (!requestedIssueId || loading || error) return;
+    const issue = issues.find(item => String(item._id) === requestedIssueId);
+    if (!issue) return;
+
+    setExpandedIssue(requestedIssueId);
+    document.getElementById(`financial-recovery-issue-${requestedIssueId}`)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete("issueId");
+      return next;
+    }, { replace: true });
+  }, [requestedIssueId, issues, loading, error, setSearchParams]);
 
   const changeStatus = value => {
     setStatus(value);
@@ -294,7 +311,11 @@ export default function FinancialRecoveryIssues() {
                 });
 
               return (
-                <article className="financial-recovery-card" key={issue._id}>
+                <article
+                  className="financial-recovery-card"
+                  key={issue._id}
+                  id={`financial-recovery-issue-${issue._id}`}
+                >
                   <div className="financial-recovery-card-top">
                     <div className="financial-recovery-card-title-block">
                       <div className="financial-recovery-card-badges">

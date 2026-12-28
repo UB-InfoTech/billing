@@ -387,7 +387,11 @@ export default function ProductPage(){
         <div className="alert alert-danger d-flex flex-wrap align-items-center gap-2" role="alert">
           <div className="flex-grow-1">{error}</div>
           {recoveryIssueId&&(
-            <button type="button" className="btn btn-outline-danger btn-sm" onClick={()=>navigate("/financial-recovery")}>
+            <button
+              type="button"
+              className="btn btn-outline-danger btn-sm"
+              onClick={()=>navigate(`/financial-recovery?issueId=${encodeURIComponent(recoveryIssueId)}`)}
+            >
               Open Financial Recovery
             </button>
           )}

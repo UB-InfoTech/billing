@@ -839,7 +839,7 @@ router.get("/orders/:id/ledger",auth,async(req,res)=>{
       _id:req.params.id,
       createdBy:userId(req)
     }).select(
-      "orderNumber orderDate createdAt status clientId roundOffFinalRevenue totalAmount finalRevenue paidAmount dueAmount creditAppliedAmount payments paymentHistory financialHistory"
+      "orderNumber orderDate createdAt status clientId roundOffFinalRevenue totalAmount finalRevenue paidAmount dueAmount creditAppliedAmount customerCreditAppliedAmount customerCreditHistory payments paymentHistory financialHistory"
     ).lean();
     if(!order)return res.status(404).json({success:false,message:"Invoice not found."});
 

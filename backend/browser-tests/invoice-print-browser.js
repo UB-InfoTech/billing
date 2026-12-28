@@ -1783,7 +1783,37 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     await timeoutDialog.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:15000});
     const timeoutFinding=timeoutDialog.locator(".invoice-builder-rendered-finding-copy")
       .filter({hasText:"The invoice reference background is still loading"});
-    await timeoutFinding.waitFor({state:"visible",timeout:15000});
+    await timeoutFinding.waitFor({state:"visible",timeout:15000}).catch(async waitError=>{
+      const diagnostics=await timeoutDialog.evaluate(dialog=>{
+        const frame=dialog.querySelector('iframe[title="Rendered invoice print preview"]');
+        const documentRef=frame?.contentDocument;
+        const image=documentRef?.querySelector(".invoice-readiness-timeout-test-asset");
+        const button=dialog.querySelector("footer .btn-primary");
+        return {
+          printButtonText:button?.innerText||"",
+          printButtonDisabled:Boolean(button?.disabled),
+          auditText:dialog.querySelector(".invoice-builder-rendered-audit")?.innerText||"",
+          findings:Array.from(dialog.querySelectorAll(".invoice-builder-rendered-finding-copy")).map(issue=>({
+            title:issue.querySelector("strong")?.innerText||"",
+            detail:issue.querySelector("p")?.innerText||""
+          })),
+          image:{
+            exists:Boolean(image),
+            complete:Boolean(image?.complete),
+            naturalWidth:image?.naturalWidth||0,
+            naturalHeight:image?.naturalHeight||0,
+            loading:image?.loading||"",
+            source:image?.currentSrc||image?.src||""
+          },
+          pageCount:documentRef?.querySelectorAll(".design-sheet").length||0
+        };
+      });
+      throw new Error("The required background did not surface a timed-out readiness finding. "+JSON.stringify({
+        diagnostics,
+        timeoutAssetResponseCompleted,
+        originalError:String(waitError?.message||waitError)
+      }));
+    });
     assert.equal(timeoutAssetResponseCompleted,false,
       "the required background must still be pending when the readiness timeout is reported");
     assert.equal(await timeoutDialog.locator("footer .btn-primary").isDisabled(),true,

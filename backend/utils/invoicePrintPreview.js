@@ -66,6 +66,8 @@ function buildInvoicePrintPreview({order={},profile={},client=null,invoiceConfig
     round_off:money(invoiceTotal-number(order.finalRevenue)),
     grand_total:money(invoiceTotal),
     amount_paid:money(paid),
+    credit_note_adjustment:money(order.creditAppliedAmount),
+    wallet_credit_applied:money(order.customerCreditAppliedAmount),
     balance_due:money(due),
     amount_words:numberToWords(invoiceTotal),
     bank_details:bankDetails,

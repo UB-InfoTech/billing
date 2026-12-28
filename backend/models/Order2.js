@@ -98,7 +98,9 @@ const paymentHistorySchema=new mongoose.Schema({
   recordedAt:{type:Date,default:Date.now},
   actor:{type:mongoose.Schema.Types.ObjectId,ref:"User",default:null},
   before:{type:paymentAuditSnapshotSchema,default:undefined},
-  after:{type:paymentAuditSnapshotSchema,default:undefined}
+  after:{type:paymentAuditSnapshotSchema,default:undefined},
+  invoiceDueBefore:{type:Number,min:0,default:null},
+  invoiceDueAfter:{type:Number,min:0,default:null}
 },{_id:false});
 
 const subOrderSchema=new mongoose.Schema({

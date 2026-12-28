@@ -398,7 +398,7 @@ const FIELD_LABELS={
   customer_phone:"Customer phone",company_phone:"Business phone",customer_gstin:"Customer GSTIN",
   company_gstin:"Business GSTIN",discount:"Discount",taxable_value:"Taxable value",
   cgst:"CGST",sgst:"SGST",igst:"IGST",subtotal:"Subtotal",grand_total:"Invoice total",
-  amount_paid:"Amount paid",balance_due:"Balance due",bank_details:"Bank details",
+  amount_paid:"Amount paid",credit_note_adjustment:"Credit Note adjustments applied",wallet_credit_applied:"Customer wallet credit applied",balance_due:"Balance due",bank_details:"Bank details",
   terms:"Terms and conditions",signature:"Authorised signatory"
 };
 const BASE_STYLE=`

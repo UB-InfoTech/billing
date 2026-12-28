@@ -188,10 +188,22 @@ function loadInvoiceCssBackgroundImage(source, ImageConstructor) {
 export function buildInvoicePreviewAssetWarnings(readiness = {}) {
   const warnings = [];
   const failedRequiredImages = Math.max(0, Number(readiness.failedRequiredImageCount) || 0);
+  const failedRequiredBackgroundImages = Math.min(
+    failedRequiredImages, Math.max(0, Number(readiness.failedRequiredBackgroundImageCount) || 0)
+  );
+  const failedNonBackgroundRequiredImages = Math.max(0, failedRequiredImages - failedRequiredBackgroundImages);
   const failedOptionalImages = Math.max(0, Number(readiness.failedImageCount) - failedRequiredImages || 0);
   const unverifiedRequiredImages = Math.max(0, Number(readiness.unverifiedRequiredImageCount) || 0);
+  const unverifiedRequiredBackgroundImages = Math.min(
+    unverifiedRequiredImages, Math.max(0, Number(readiness.unverifiedRequiredBackgroundImageCount) || 0)
+  );
+  const unverifiedNonBackgroundRequiredImages = Math.max(0, unverifiedRequiredImages - unverifiedRequiredBackgroundImages);
   const unverifiedOptionalImages = Math.max(0, Number(readiness.unverifiedImageCount) - unverifiedRequiredImages || 0);
   const pendingRequiredImages = Math.max(0, Number(readiness.pendingRequiredImageCount) || 0);
+  const pendingRequiredBackgroundImages = Math.min(
+    pendingRequiredImages, Math.max(0, Number(readiness.pendingRequiredBackgroundImageCount) || 0)
+  );
+  const pendingNonBackgroundRequiredImages = Math.max(0, pendingRequiredImages - pendingRequiredBackgroundImages);
   const pendingImages = Math.max(0, Number(readiness.pendingImageCount) || 0);
   const pendingOptionalImages = Math.max(0, pendingImages - pendingRequiredImages);
   const pendingRequired = Math.max(0, Number(readiness.pendingRequiredBackgroundImageCount) || 0);
@@ -216,12 +228,24 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
         " missing the print-ready page image. The preview is falling back to the original PDF viewer, which cannot be verified as a printable invoice background. Re-import the PDF or choose another reference before printing."
     });
   }
-  if (failedRequiredImages) {
+  if (failedRequiredBackgroundImages) {
+    warnings.push({
+      id: "required-background-image-assets-failed",
+      severity: "error",
+      blockId: "page-background",
+      title: "The invoice reference background could not be loaded",
+      detail: failedRequiredBackgroundImages + " required invoice background image" +
+        (failedRequiredBackgroundImages === 1 ? " failed" : "s failed") +
+        " to load. Restore the print-ready image or choose another reference before printing."
+    });
+  }
+  if (failedNonBackgroundRequiredImages) {
     warnings.push({
       id: "required-image-assets-failed",
       severity: "error",
       title: "A required invoice image could not be loaded",
-      detail: failedRequiredImages + " required invoice image" + (failedRequiredImages === 1 ? " failed" : "s failed") +
+      detail: failedNonBackgroundRequiredImages + " required invoice image" +
+        (failedNonBackgroundRequiredImages === 1 ? " failed" : "s failed") +
         " to load. Restore the missing file or correct its source before printing."
     });
   }
@@ -234,12 +258,24 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
         " to load. Check the image source if it is part of the intended design."
     });
   }
-  if (pendingRequiredImages) {
+  if (pendingRequiredBackgroundImages) {
+    warnings.push({
+      id: "required-background-image-assets-still-loading",
+      severity: "error",
+      blockId: "page-background",
+      title: "The invoice reference background is still loading",
+      detail: pendingRequiredBackgroundImages + " required invoice background image" +
+        (pendingRequiredBackgroundImages === 1 ? " has" : "s have") +
+        " not finished loading. Wait and recheck the actual print preview before printing."
+    });
+  }
+  if (pendingNonBackgroundRequiredImages) {
     warnings.push({
       id: "required-image-assets-still-loading",
       severity: "error",
       title: "A required invoice image is still loading",
-      detail: pendingRequiredImages + " required invoice image" + (pendingRequiredImages === 1 ? " has" : "s have") +
+      detail: pendingNonBackgroundRequiredImages + " required invoice image" +
+        (pendingNonBackgroundRequiredImages === 1 ? " has" : "s have") +
         " not finished loading. Wait and recheck the actual print preview before printing."
     });
   }
@@ -252,11 +288,22 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
         " still loading. Recheck the preview if this image is important to the design."
     });
   }
-  if (unverifiedRequiredImages || unverifiedOptionalImages) {
-    const count = unverifiedRequiredImages + unverifiedOptionalImages;
+  if (unverifiedRequiredBackgroundImages) {
+    warnings.push({
+      id: "required-background-image-assets-unverified",
+      severity: "error",
+      blockId: "page-background",
+      title: "The invoice reference background could not be verified",
+      detail: unverifiedRequiredBackgroundImages + " required invoice background image" +
+        (unverifiedRequiredBackgroundImages === 1 ? " could not" : "s could not") +
+        " be checked by this browser. Choose another reference or restore the print-ready image before printing."
+    });
+  }
+  if (unverifiedNonBackgroundRequiredImages || unverifiedOptionalImages) {
+    const count = unverifiedNonBackgroundRequiredImages + unverifiedOptionalImages;
     warnings.push({
       id: "image-assets-unverified",
-      severity: unverifiedRequiredImages ? "error" : "warning",
+      severity: unverifiedNonBackgroundRequiredImages ? "error" : "warning",
       title: "Some invoice images could not be verified",
       detail: count + " invoice image" + (count === 1 ? " could not" : "s could not") +
         " be checked by this browser. Confirm these images in the actual print preview."
@@ -325,6 +372,7 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
   }));
   const imageStates = visibleImages.map(image => ({
     required: isRequiredInvoicePreviewAsset(image),
+    backgroundRequired: image?.getAttribute?.("data-invoice-background-required") === "true",
     status: "pending"
   }));
   let pendingImageCount = imageStates.length;
@@ -378,9 +426,18 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
   const getImageCounts = () => ({
     failedImageCount: imageStates.filter(image => image.status === "failed").length,
     failedRequiredImageCount: imageStates.filter(image => image.required && image.status === "failed").length,
+    failedRequiredBackgroundImageCount: imageStates.filter(image =>
+      image.required && image.backgroundRequired && image.status === "failed"
+    ).length,
     pendingRequiredImageCount: imageStates.filter(image => image.required && image.status === "pending").length,
+    pendingRequiredBackgroundImageCount: imageStates.filter(image =>
+      image.required && image.backgroundRequired && image.status === "pending"
+    ).length,
     unverifiedImageCount: imageStates.filter(image => image.status === "unverified").length,
-    unverifiedRequiredImageCount: imageStates.filter(image => image.required && image.status === "unverified").length
+    unverifiedRequiredImageCount: imageStates.filter(image => image.required && image.status === "unverified").length,
+    unverifiedRequiredBackgroundImageCount: imageStates.filter(image =>
+      image.required && image.backgroundRequired && image.status === "unverified"
+    ).length
   });
   const getBackgroundCounts = () => ({
     backgroundImageCount: cssBackgroundImages.length,

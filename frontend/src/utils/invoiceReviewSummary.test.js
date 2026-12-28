@@ -74,16 +74,18 @@ test("invoice review safely normalizes missing, invalid and negative account val
   assert.equal(summary.customerOutstandingBalance, 0);
 });
 
-test("invoice review keeps customer credit available separate from credit applied to an invoice", () => {
+test("invoice review keeps customer wallet credit separate from Credit Note adjustments and applied wallet amount", () => {
   const summary = buildInvoiceReviewSummary({
     customer:{creditBalance:500, outstanding_balance:2000},
     creditAppliedAmount:125,
-    dueAmount:875
+    customerCreditAppliedAmount:75,
+    dueAmount:800
   });
 
   assert.equal(summary.customerCreditBalance, 500);
   assert.equal(summary.creditAppliedAmount, 125);
-  assert.equal(summary.dueAmount, 875);
+  assert.equal(summary.customerCreditAppliedAmount, 75);
+  assert.equal(summary.dueAmount, 800);
 });
 
 test("invoice review includes payment details and account balances without changing invoice calculations", () => {

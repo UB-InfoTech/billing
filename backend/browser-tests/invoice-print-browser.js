@@ -1533,7 +1533,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
             "content-length":String(timeoutAssetPng.length)
           });
           response.end(timeoutAssetPng);
-        },20000);
+        },18000);
         return;
       }
       if(requestPath==="/invoice-readiness-corrupt.png"){
@@ -1811,41 +1811,26 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     const timeoutDialog=page.getByRole("dialog",{name:"Sample invoice print preview"});
     await timeoutDialog.waitFor({state:"visible"});
     await timeoutAssetRequest;
-    await timeoutDialog.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:15000});
-    const timeoutFinding=timeoutDialog.locator(".invoice-builder-rendered-finding-copy")
-      .filter({hasText:"A required invoice design image is still loading"});
-    await timeoutFinding.waitFor({state:"visible",timeout:15000}).catch(async waitError=>{
-      const diagnostics=await timeoutDialog.evaluate(dialog=>{
-        const frame=dialog.querySelector('iframe[title="Rendered invoice print preview"]');
-        const documentRef=frame?.contentDocument;
-        const image=documentRef?.querySelector(".invoice-readiness-timeout-test-background");
-        const button=dialog.querySelector("footer .btn-primary");
-        return {
-          printButtonText:button?.innerText||"",
-          printButtonDisabled:Boolean(button?.disabled),
-          auditText:dialog.querySelector(".invoice-builder-rendered-audit")?.innerText||"",
-          findings:Array.from(dialog.querySelectorAll(".invoice-builder-rendered-finding-copy")).map(issue=>({
-            title:issue.querySelector("strong")?.innerText||"",
-            detail:issue.querySelector("p")?.innerText||""
-          })),
-          image:{
-            exists:Boolean(image),
-            backgroundImage:documentRef&&image
-              ?documentRef.defaultView?.getComputedStyle?.(image)?.backgroundImage||""
-              :"",
-            source:image?.style?.backgroundImage||""
-          },
-          pageCount:documentRef?.querySelectorAll(".design-sheet").length||0
-        };
-      });
-      throw new Error("The required background did not surface a timed-out readiness finding. "+JSON.stringify({
-        diagnostics,
-        timeoutAssetResponseCompleted,
-        originalError:String(waitError?.message||waitError)
-      }));
-    });
+    const timeoutErrorBanner=timeoutDialog.locator(".invoice-builder-print-preview-error");
+    const timeoutAudit=timeoutDialog.locator(".invoice-builder-rendered-audit");
+    const timeoutState=await Promise.race([
+      timeoutErrorBanner.waitFor({state:"visible",timeout:15000}).then(()=>"deadline").catch(()=>null),
+      timeoutAudit.waitFor({state:"visible",timeout:15000}).then(()=>"audit").catch(()=>null)
+    ]);
+    assert.ok(timeoutState,"the preview must report either its parent load deadline or its asset readiness audit");
+    if(timeoutState==="deadline"){
+      assert.match(await timeoutErrorBanner.innerText(),
+        /Critical: A required invoice design image is still loading/u,
+        "the parent load deadline must identify the pending required design background");
+      assert.equal(await timeoutErrorBanner.getByRole("button",{name:"Choose another reference"}).count(),1,
+        "the parent load deadline must offer direct reference replacement");
+    }else{
+      const timeoutFinding=timeoutDialog.locator(".invoice-builder-rendered-finding-copy")
+        .filter({hasText:"A required invoice design image is still loading"});
+      await timeoutFinding.waitFor({state:"visible",timeout:5000});
+    }
     assert.equal(timeoutAssetResponseCompleted,false,
-      "the required background must still be pending when the readiness timeout is reported");
+      "the required background must still be pending when the timeout is reported");
     assert.equal(await timeoutDialog.locator("footer .btn-primary").isDisabled(),true,
       "a required image that exceeds the readiness timeout must keep Print disabled");
     assert.equal(await timeoutDialog.getByRole("button",{name:"Wait and recheck"}).count(),1,

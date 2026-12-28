@@ -1555,7 +1555,8 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(finalWalletInvoice.customerCreditAppliedAmount),0);
     const finalWalletStatement=await request("/clients/"+walletApplicationClientId+"/statement?from=2026-10-01&to="+new Date().toISOString().slice(0,10));
     assert.equal(finalWalletStatement.response.status,200,JSON.stringify(finalWalletStatement.payload));
-    assert.equal(round2(finalWalletStatement.payload.statement.receivables.closingBalance),0);
+    // The second invoice remains open after the first invoice is cancelled.
+    assert.equal(round2(finalWalletStatement.payload.statement.receivables.closingBalance),100);
     assert.equal(round2(finalWalletStatement.payload.statement.customerCredit.closingBalance),100);
     assert.deepEqual(finalWalletStatement.payload.statement.customerCredit.transactions.map(row=>row.balanceAfter),[100,40,60,100]);
 

@@ -843,3 +843,53 @@ test("customer statement Credit Note lookups have owner-scoped date indexes",()=
     createdBy:1,originalOrderId:1,creditNoteDate:1,createdAt:1
   });
 });
+
+
+test("customer wallet applications and reversals create matching invoice and wallet ledger movements",()=>{
+ const walletOrder={
+  ...order,
+  payments:[],
+  paidAmount:0,
+  dueAmount:60,
+  customerCreditAppliedAmount:40,
+  customerCreditHistory:[
+   {
+    action:"applied",amount:60,
+    effectiveAt:date("2026-01-02T10:00:00.000Z"),
+    recordedAt:date("2026-01-02T10:00:00.000Z"),
+    clientId:"customer-1",reason:"Use available customer credit"
+   },
+   {
+    action:"reversed",amount:20,
+    effectiveAt:date("2026-01-03T10:00:00.000Z"),
+    recordedAt:date("2026-01-03T10:00:00.000Z"),
+    clientId:"customer-1",reason:"Return unused allocation"
+   }
+  ]
+ };
+ const walletClient={
+  ...client,
+  outstanding_balance:60,
+  creditBalance:40,
+  creditBalanceAdjustment:80,
+  creditBalanceApplied:40,
+  creditBalanceHistory:[]
+ };
+ const statement=buildCustomerStatement({
+  client:walletClient,orders:[walletOrder],creditNotes:[],
+  fromDate:date("2026-01-01T00:00:00.000Z"),
+  toDate:date("2026-01-04T23:59:59.999Z"),
+  now:date("2026-01-05T00:00:00.000Z")
+ });
+ assert.equal(statement.receivables.closingBalance,60);
+ assert.equal(statement.receivables.currentOutstanding,60);
+ assert.equal(statement.receivables.reconcilesWithCustomerSummary,true);
+ assert.deepEqual(statement.receivables.transactions.map(row=>row.balanceAfter),[100,40,60]);
+ assert.equal(statement.customerCredit.closingBalance,40);
+ assert.equal(statement.customerCredit.currentBalance,40);
+ assert.equal(statement.customerCredit.deductions,60);
+ assert.equal(statement.customerCredit.additions,20);
+ assert.deepEqual(statement.customerCredit.transactions.map(row=>row.balanceAfter),[20,40]);
+ assert.equal(statement.totals.customerCreditApplications,60);
+ assert.equal(statement.totals.customerCreditApplicationReversals,20);
+});

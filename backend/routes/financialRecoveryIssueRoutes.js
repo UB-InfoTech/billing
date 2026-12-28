@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const auth = require("../middleware/auth");
 const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
+const Order = require("../models/Order2");
 const Client = require("../models/Client");
 const Product = require("../models/Product");
 const StockMovement = require("../models/StockMovement");

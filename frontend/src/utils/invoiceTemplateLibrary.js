@@ -7,7 +7,7 @@ const FIELD_LABELS={
   payment_terms:"Payment terms",eway_bill:"E-Way Bill",subtotal:"Subtotal",
   discount:"Discount",taxable_value:"Taxable value",cgst:"CGST",sgst:"SGST",
   igst:"IGST",round_off:"Round off",grand_total:"Invoice total",
-  amount_paid:"Amount paid",balance_due:"Balance due",amount_words:"Amount in words",
+  amount_paid:"Amount paid",credit_note_adjustment:"Credit Note adjustments applied",wallet_credit_applied:"Customer wallet credit applied",balance_due:"Balance due",amount_words:"Amount in words",
   bank_details:"Bank details",terms:"Terms and conditions",signature:"Authorised signatory"
 };
 

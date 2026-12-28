@@ -16,17 +16,21 @@ function sumCustomerCredit(notes = []) {
  */
 function resolveClientCreditBalance(client = {}, creditNotes = []) {
   const noteCreditTotal = sumCustomerCredit(creditNotes);
+  const creditBalanceApplied = Number.isFinite(Number(client.creditBalanceApplied))
+    ? Math.max(0, round2(client.creditBalanceApplied))
+    : 0;
   const hasAdjustment = Object.prototype.hasOwnProperty.call(client, "creditBalanceAdjustment")
     && client.creditBalanceAdjustment !== undefined
     && client.creditBalanceAdjustment !== null
     && Number.isFinite(Number(client.creditBalanceAdjustment));
   const creditBalanceAdjustment = hasAdjustment
     ? round2(client.creditBalanceAdjustment)
-    : round2(Number(client.creditBalance || 0) - noteCreditTotal);
+    : round2(Number(client.creditBalance || 0) + creditBalanceApplied - noteCreditTotal);
   return {
     creditNoteTotal: noteCreditTotal,
     creditBalanceAdjustment,
-    creditBalance: Math.max(0, round2(creditBalanceAdjustment + noteCreditTotal))
+    creditBalanceApplied,
+    creditBalance: Math.max(0, round2(creditBalanceAdjustment + noteCreditTotal - creditBalanceApplied))
   };
 }
 
@@ -46,6 +50,7 @@ function buildClientCreditBalanceMutation({
   creditNotes = [],
   amount,
   adjustmentDelta = 0,
+  appliedDelta = 0,
   minimumBalance = 0,
   insufficientBalanceMessage
 } = {}) {
@@ -56,12 +61,16 @@ function buildClientCreditBalanceMutation({
   const currentBalance = Number(client.creditBalance ?? 0);
   const delta = Number(amount);
   const adjustmentChange = Number(adjustmentDelta);
+  const appliedChange = Number(appliedDelta);
   const minimum = Number(minimumBalance);
+  const currentApplied = Number.isFinite(Number(client.creditBalanceApplied))
+    ? Math.max(0, round2(client.creditBalanceApplied))
+    : 0;
 
   if (!Number.isFinite(currentBalance) || currentBalance < 0) {
     throw new Error("The current customer credit balance is invalid.");
   }
-  if (!Number.isFinite(delta) || !Number.isFinite(adjustmentChange)) {
+  if (!Number.isFinite(delta) || !Number.isFinite(adjustmentChange) || !Number.isFinite(appliedChange)) {
     throw new Error("A valid customer credit amount is required.");
   }
   if (!Number.isFinite(minimum) || minimum < 0) {
@@ -74,6 +83,10 @@ function buildClientCreditBalanceMutation({
   const nextBalance = round2(currentBalance + delta);
   if (nextBalance < 0) {
     throw new Error("Credit balance cannot become negative.");
+  }
+  const nextApplied = round2(currentApplied + appliedChange);
+  if (nextApplied < 0) {
+    throw new Error("Applied customer credit cannot become negative.");
   }
 
   const currentState = resolveClientCreditBalance(client, creditNotes);
@@ -126,22 +139,41 @@ function buildClientCreditBalanceMutation({
     });
   }
 
+  const hasAppliedBalance = client.creditBalanceApplied !== undefined
+    && client.creditBalanceApplied !== null
+    && Number.isFinite(Number(client.creditBalanceApplied));
+  if (hasAppliedBalance) {
+    filter.creditBalanceApplied = round2(client.creditBalanceApplied);
+  } else {
+    clauses.push({
+      $or: [
+        { creditBalanceApplied: { $exists: false } },
+        { creditBalanceApplied: null },
+        { creditBalanceApplied: 0 }
+      ]
+    });
+  }
+
   if (clauses.length) filter.$and = clauses;
+
+  const increment = {
+    creditBalance: round2(delta),
+    financialSummaryVersion: 1
+  };
+  if (Math.abs(appliedChange) >= 0.005) increment.creditBalanceApplied = appliedChange;
 
   return {
     filter,
     update: {
-      $inc: {
-        creditBalance: round2(delta),
-        financialSummaryVersion: 1
-      },
+      $inc: increment,
       $set: {
         creditBalanceAdjustment: nextAdjustment
       }
     },
     currentBalance,
     nextBalance,
-    creditBalanceAdjustment: nextAdjustment
+    creditBalanceAdjustment: nextAdjustment,
+    creditBalanceApplied: nextApplied
   };
 }
 
@@ -185,6 +217,21 @@ function buildClientCreditBalanceSyncFilter(client = {}) {
     });
   }
 
+  const hasAppliedBalance = client.creditBalanceApplied !== undefined
+    && client.creditBalanceApplied !== null
+    && Number.isFinite(Number(client.creditBalanceApplied));
+  if (hasAppliedBalance) {
+    filter.creditBalanceApplied = round2(client.creditBalanceApplied);
+  } else {
+    clauses.push({
+      $or: [
+        { creditBalanceApplied: { $exists: false } },
+        { creditBalanceApplied: null },
+        { creditBalanceApplied: 0 }
+      ]
+    });
+  }
+
   const hasSummaryVersion = client.financialSummaryVersion !== undefined
     && client.financialSummaryVersion !== null
     && Number.isFinite(Number(client.financialSummaryVersion));
@@ -210,7 +257,7 @@ function buildClientCreditBalanceSyncFilter(client = {}) {
  * component directly instead of deriving it from potentially changing note
  * rows.
  */
-function applyManualCreditAdjustment(currentBalance, creditNotes, amount, currentAdjustment) {
+function applyManualCreditAdjustment(currentBalance, creditNotes, amount, currentAdjustment, currentAppliedBalance = 0) {
   const current = Number(currentBalance);
   const adjustment = Number(amount);
   if (!Number.isFinite(current) || current < 0) {
@@ -233,7 +280,8 @@ function applyManualCreditAdjustment(currentBalance, creditNotes, amount, curren
 
   return {
     creditBalance: nextBalance,
-    creditBalanceAdjustment: round2(currentManualComponent + adjustment)
+    creditBalanceAdjustment: round2(currentManualComponent + adjustment),
+    creditBalanceApplied: Math.max(0, round2(currentAppliedBalance))
   };
 }
 

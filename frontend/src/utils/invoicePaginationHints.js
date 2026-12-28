@@ -2,7 +2,7 @@
  * Conservative pagination hints for the invoice print preview.
  * These checks are advisory only: they never move rows or alter invoice data.
  */
-const CLOSING_FIELD_KEYS = new Set(["amount_words", "amount_paid", "balance_due", "bank_details", "terms", "signature"]);
+const CLOSING_FIELD_KEYS = new Set(["amount_words", "amount_paid", "credit_note_adjustment", "wallet_credit_applied", "balance_due", "bank_details", "terms", "signature"]);
 const MINIMUM_PAGE_BALANCE_IMPROVEMENT = 0.005;
 
 function getBlockBounds(block) {

@@ -1533,7 +1533,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
             "content-length":String(timeoutAssetPng.length)
           });
           response.end(timeoutAssetPng);
-        },6500);
+        },20000);
         return;
       }
       if(requestPath==="/invoice-readiness-corrupt.png"){
@@ -1776,7 +1776,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     let timeoutAssetResponseCompleted=false;
     const timeoutAssetResponse=page.waitForResponse(response=>
       response.url()===timeoutAssetUrl&&response.status()===200,
-      {timeout:20000}
+      {timeout:30000}
     ).then(response=>{
       timeoutAssetResponseCompleted=true;
       return response;

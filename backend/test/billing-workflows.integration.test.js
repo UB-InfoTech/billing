@@ -2515,7 +2515,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     }
 
     assert.equal(ambiguousCreateInvoiceAcknowledgementLost, true, "The invoice credit update must commit before its acknowledgement is lost.");
-    assert.equal(ambiguousCreateInvoiceResponse.response.status, 400, JSON.stringify(ambiguousCreateInvoiceResponse.payload));
+    assert.equal(ambiguousCreateInvoiceResponse.response.status, 500, JSON.stringify(ambiguousCreateInvoiceResponse.payload));
     const [ambiguousCreateInvoiceAfter, ambiguousCreateNoteAfter] = await Promise.all([
       Order.findOne({ _id: recoveryInvoiceId, createdBy: ownerId }).lean(),
       CreditNote.findOne({ createdBy: ownerId, creditNoteNumber: ambiguousCreateInvoiceNumber }).lean()

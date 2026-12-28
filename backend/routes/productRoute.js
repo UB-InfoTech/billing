@@ -445,7 +445,7 @@ router.put("/:id",auth,receiveProductImages,async(req,res)=>{
 
     const quantityChanged=req.body?.quantity!==undefined
       &&Number(values.quantity)!==Number(originalValues.quantity);
-    const stockUnitChanged=values.stockUnit!==product.stockUnit;
+    const stockUnitChanged=values.stockUnit!==originalValues.stockUnit;
     const hasStockMovements=(quantityChanged||stockUnitChanged)
       ?Boolean(await StockMovement.exists({productId:product._id,createdBy:owner(req)}))
       :false;

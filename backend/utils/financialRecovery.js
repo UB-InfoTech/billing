@@ -56,7 +56,7 @@ async function recordFinancialRecoveryIssue(input = {}) {
       paymentReferenceId: mongoose.isValidObjectId(input.paymentReferenceId) ? input.paymentReferenceId : null,
       paymentAllocations: (Array.isArray(input.paymentAllocations) ? input.paymentAllocations : [])
         .filter(item => mongoose.isValidObjectId(item?.invoiceId) && mongoose.isValidObjectId(item?.paymentId))
-        .slice(0, 200)
+        .slice(0, 1000)
         .map(item => ({
           invoiceId: item.invoiceId,
           paymentId: item.paymentId,

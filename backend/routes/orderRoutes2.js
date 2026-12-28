@@ -51,6 +51,7 @@ const router=express.Router();
 
 const STATUSES=["Pending","In Process","Completed","Cancelled","Dispatched"];
 const METHODS=["Cash","Bank Transfer","UPI","Cheque","Bank"];
+const MAX_BULK_PAYMENT_ALLOCATIONS=1000;
 
 const isReplicaSetAvailable=()=>{
   const client=mongoose.connection.getClient?.();
@@ -1373,6 +1374,9 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
       updates,
       value=>mongoose.isValidObjectId(value)
     );
+    if(normalized.length>MAX_BULK_PAYMENT_ALLOCATIONS){
+      throw new Error(`Bulk payments can include at most ${MAX_BULK_PAYMENT_ALLOCATIONS.toLocaleString("en-IN")} invoices at a time.`);
+    }
     const byId=new Map(normalized.map(item=>[item.orderId,item.amount]));
     const ids=normalized.map(item=>item.orderId);
 

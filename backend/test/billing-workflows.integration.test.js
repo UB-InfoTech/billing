@@ -993,6 +993,26 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     });
     assert.equal(bulkPayment.response.status, 200, JSON.stringify(bulkPayment.payload));
 
+    const overLimitBulkReference="ITBULKLIMIT-"+suffix;
+    const overLimitBulkPayment=await request("/order/orders/payments/bulk",{
+      method:"PUT",
+      body:{
+        method:"UPI",
+        amount:1001,
+        amountReference:overLimitBulkReference,
+        splitType:"custom",
+        paymentDate:"2026-10-05T10:30:00.000Z",
+        updates:Array.from({length:1001},()=>({
+          orderId:new mongoose.Types.ObjectId().toString(),
+          amount:1
+        }))
+      }
+    });
+    assert.equal(overLimitBulkPayment.response.status,400,JSON.stringify(overLimitBulkPayment.payload));
+    assert.match(overLimitBulkPayment.payload.message,/at most 1,000 invoices/i);
+    assert.equal(await PaymentReference.exists({createdBy:ownerId,reference:overLimitBulkReference}),null);
+    assert.equal(await PaymentLog.exists({userId:ownerId,reference:overLimitBulkReference}),null);
+
     // The legacy payments URL forwards PUT and its JSON body to the canonical
     // endpoint so older callers keep the same validation and recovery behavior.
     const legacyBulkPaymentAlias=await request("/payments/orders/payments/bulk",{

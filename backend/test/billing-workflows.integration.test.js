@@ -2797,9 +2797,9 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
         {
           operationId:interruptedStockOperationId,
           movementId:interruptedStockMovementId,
-          quantityChange:4,
+          quantityChange:2,
           quantityBefore:10,
-          quantityAfter:14,
+          quantityAfter:12,
           activateTracking:false,
           previousTrackInventory:false,
           previousStockUnit:"PCS",
@@ -2866,7 +2866,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     ]);
     assert.ok(rebuiltStockMovement,"Stock recovery must recreate the missing ledger entry.");
     assert.equal(rebuiltStockMovement.quantityBefore,10);
-    assert.equal(rebuiltStockMovement.quantityAfter,14);
+    assert.equal(rebuiltStockMovement.quantityAfter,12);
     assert.equal(interruptedStockAfterFirstRetry.quantity,14,"Recovery must not apply the quantity change a second time.");
     assert.equal(interruptedStockAfterFirstRetry.pendingStockMutations.length,1,"A different pending operation on the same product must remain untouched.");
     assert.equal(firstIssueAfterRetry.status,"Resolved","The exact recovered stock operation should resolve independently.");

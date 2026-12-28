@@ -318,16 +318,26 @@ export default function ProductPage(){
   const renderProductField=field=>{
     const state=getFieldState(field,{...form,...(form.customFields||{})});
     if(!state.visible)return null;
+    const hasStockHistory=Boolean(editingProduct?.hasStockHistory);
+    const hasPendingStockOperations=Boolean(editingProduct?.hasPendingStockOperations);
+    const quantityManaged=Boolean(editingProduct?.trackInventory||hasStockHistory||hasPendingStockOperations);
+    const stockUnitLocked=Boolean(hasStockHistory||hasPendingStockOperations);
+    const isManagedStockField=field.key==="quantity"&&quantityManaged||field.key==="stockUnit"&&stockUnitLocked;
+    const stockHelpText=field.key==="quantity"&&quantityManaged
+      ?"Manage quantities through Stock history so every change is recorded."
+      :field.key==="stockUnit"&&stockUnitLocked
+        ?"The stock unit is fixed after stock history exists. Review the movement history before changing it."
+        :field.helpText;
     const common={
-      field:{...field,...state,...(field.key==="quantity"&&editingProduct?.trackInventory?{helpText:"Stock is managed through the Stock button so every change appears in the movement history."}:{})},
+      field:{...field,...state,...(isManagedStockField?{helpText:stockHelpText}:{})},
       value:productValue(field),
       onChange:value=>updateField(field,value,null),
       onRecordChange:record=>updateField(field,record?.[field.dataSource?.valueField||"_id"]??"",record),
       lookupRecords:field.dataSource?.resource?(linkedRecords[field.dataSource.resource]||[]):[],
       onLookupSearch:searchLinkedRecords,
       required:state.required,
-      disabled:state.disabled,
-      readOnly:state.readOnly||(field.key==="quantity"&&Boolean(editingProduct?.trackInventory))
+      disabled:state.disabled||(field.key==="stockUnit"&&stockUnitLocked),
+      readOnly:state.readOnly||(field.key==="quantity"&&quantityManaged)||(field.key==="stockUnit"&&stockUnitLocked)
     };
     return <div className={`col-12 col-md-${field.width||6}`} key={field.key}><ConfiguredField {...common}/></div>;
   };
@@ -398,7 +408,14 @@ export default function ProductPage(){
               <h5 id="product-form-title" className="mb-1">{editingProduct?"Edit product details":"Add a product"}</h5>
               <div className="small text-muted">{editingProduct?"Update the details and save your changes.":"Enter the details you know. You can add more information later."}</div>
             </div>
-            <button type="button" className="btn btn-sm btn-light border" onClick={()=>{setShowForm(false);setEditingProduct(null);setImages([]);setError("");}} aria-label="Close product form">Close</button>
+            <div className="d-flex flex-wrap gap-2 align-items-center">
+              {editingProduct&&(editingProduct.trackInventory||editingProduct.hasStockHistory||editingProduct.hasPendingStockOperations)&&(
+                <button type="button" className="btn btn-sm btn-outline-primary" onClick={()=>setStockHistoryProduct(editingProduct)}>
+                  <i className="bi bi-clock-history me-1" aria-hidden="true"></i>Stock history
+                </button>
+              )}
+              <button type="button" className="btn btn-sm btn-light border" onClick={()=>{setShowForm(false);setEditingProduct(null);setImages([]);setError("");}} aria-label="Close product form">Close</button>
+            </div>
           </div>
 
           <div className="card-body">

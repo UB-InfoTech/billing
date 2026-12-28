@@ -161,7 +161,19 @@ router.get("/",auth,async(req,res)=>{
       Product.find(query).sort({[sortBy]:sortDir}).skip((page-1)*limit).limit(limit).lean(),
       Product.countDocuments(query)
     ]);
-    res.json({products,total,page,limit,pages:Math.max(1,Math.ceil(total/limit))});
+    const productIds=products.map(product=>product._id);
+    const [historyIds,pendingIds]=productIds.length?await Promise.all([
+      StockMovement.distinct("productId",{createdBy:owner(req),productId:{$in:productIds}}),
+      Product.distinct("_id",{createdBy:owner(req),_id:{$in:productIds},"pendingStockMutations.0":{$exists:true}})
+    ]):[[],[]];
+    const historySet=new Set(historyIds.map(String));
+    const pendingSet=new Set(pendingIds.map(String));
+    const enrichedProducts=products.map(product=>({
+      ...product,
+      hasStockHistory:historySet.has(String(product._id)),
+      hasPendingStockOperations:pendingSet.has(String(product._id))
+    }));
+    res.json({products:enrichedProducts,total,page,limit,pages:Math.max(1,Math.ceil(total/limit))});
   }catch(error){res.status(500).json({message:error.message});}
 });
 
@@ -249,7 +261,15 @@ router.get("/:id",auth,async(req,res)=>{
     if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({message:"Invalid product ID."});
     const product=await Product.findOne({_id:req.params.id,createdBy:owner(req)}).lean();
     if(!product)return res.status(404).json({message:"Product not found."});
-    res.json(product);
+    const [hasStockHistory,hasPendingStockOperations]=await Promise.all([
+      StockMovement.exists({createdBy:owner(req),productId:product._id}),
+      Product.exists({_id:product._id,createdBy:owner(req),"pendingStockMutations.0":{$exists:true}})
+    ]);
+    res.json({
+      ...product,
+      hasStockHistory:Boolean(hasStockHistory),
+      hasPendingStockOperations:Boolean(hasPendingStockOperations)
+    });
   }catch(error){res.status(500).json({message:error.message});}
 });
 

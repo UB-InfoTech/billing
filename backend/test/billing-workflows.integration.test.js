@@ -2757,6 +2757,14 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       note:"Initial stock history for product edit protection"
     });
     assert.ok(ledgerProtectedMovement.movement);
+    const ledgerProtectedList=await request("/products?search="+encodeURIComponent("ITLEGERLOCK-"+suffix));
+    assert.equal(ledgerProtectedList.response.status,200,JSON.stringify(ledgerProtectedList.payload));
+    const ledgerProtectedListItem=ledgerProtectedList.payload.products.find(item=>String(item._id)===String(ledgerProtectedProduct._id));
+    assert.equal(ledgerProtectedListItem?.hasStockHistory,true);
+    const ledgerProtectedDetail=await request(`/products/${ledgerProtectedProduct._id}`);
+    assert.equal(ledgerProtectedDetail.response.status,200);
+    assert.equal(ledgerProtectedDetail.payload.hasStockHistory,true);
+    assert.equal(ledgerProtectedDetail.payload.hasPendingStockOperations,false);
     const directQuantityEdit=await request(`/products/${ledgerProtectedProduct._id}`,{
       method:"PUT",
       body:{quantity:99}
@@ -2811,6 +2819,10 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       }}}
     );
     assert.equal(await StockMovement.exists({productId:pendingOnlyProduct._id,createdBy:ownerId}),null);
+    const pendingOnlyDetail=await request(`/products/${pendingOnlyProduct._id}`);
+    assert.equal(pendingOnlyDetail.response.status,200);
+    assert.equal(pendingOnlyDetail.payload.hasStockHistory,false);
+    assert.equal(pendingOnlyDetail.payload.hasPendingStockOperations,true);
     const pendingOnlyQuantityEdit=await request(`/products/${pendingOnlyProduct._id}`,{
       method:"PUT",
       body:{quantity:99}

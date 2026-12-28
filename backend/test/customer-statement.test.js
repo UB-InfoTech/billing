@@ -272,6 +272,24 @@ test("legacy cancelled invoices without a recorded cancellation date remain expl
   assert.ok(statement.warnings.some(warning => warning.includes("no reliable cancellation timestamp")));
 });
 
+test("a lone cancelled status entry is not treated as a reliable cancellation transition",()=>{
+  const statement=buildCustomerStatement({
+    client:{...client,outstanding_balance:0},
+    orders:[{
+      ...order,
+      status:"Cancelled",
+      statusHistory:[{status:"Cancelled",timestamp:date("2026-01-05T09:00:00.000Z")}]
+    }],
+    creditNotes:[],
+    fromDate:date("2026-01-01T00:00:00.000Z"),
+    toDate:date("2026-01-06T00:00:00.000Z"),
+    now:date("2026-01-06T00:00:00.000Z")
+  });
+  assert.equal(statement.receivables.closingBalance,0);
+  assert.equal(statement.excludedCancelledInvoices,1);
+  assert.ok(statement.warnings.some(warning=>warning.includes("no reliable cancellation timestamp")));
+});
+
 test("rejects a date range that ends before it starts", () => {
   assert.throws(() => buildCustomerStatement({
     client,

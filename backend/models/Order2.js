@@ -30,11 +30,12 @@ function calculateFinancials(data){
     rounded,
     Math.max(0,round2(Number(data.creditAppliedAmount||0)))
   );
-  const dueAmount=Math.max(0,round2(rounded-paidAmount-creditAppliedAmount));
+  const customerCreditAppliedAmount=Math.max(0,round2(Number(data.customerCreditAppliedAmount||0)));
+  const dueAmount=Math.max(0,round2(rounded-paidAmount-creditAppliedAmount-customerCreditAppliedAmount));
 
   const paymentStatus=dueAmount<=0
     ?"Paid"
-    :(paidAmount+creditAppliedAmount)>0
+    :(paidAmount+creditAppliedAmount+customerCreditAppliedAmount)>0
       ?"Partial"
       :"Unpaid";
 
@@ -46,6 +47,7 @@ function calculateFinancials(data){
     roundOffFinalRevenue:rounded,
     dueAmount,
     paidAmount,
+    customerCreditAppliedAmount,
     paymentStatus,
     totalAmount:rounded,
     roundOff,
@@ -103,6 +105,17 @@ const paymentHistorySchema=new mongoose.Schema({
   invoiceDueAfter:{type:Number,min:0,default:null}
 },{_id:false});
 
+const customerCreditHistorySchema=new mongoose.Schema({
+  action:{type:String,enum:["applied","reversed"],required:true},
+  amount:{type:Number,required:true,min:0},
+  effectiveAt:{type:Date,required:true},
+  recordedAt:{type:Date,default:Date.now},
+  actor:{type:mongoose.Schema.Types.ObjectId,ref:"User",default:null},
+  clientId:{type:mongoose.Schema.Types.ObjectId,ref:"Client",default:null},
+  reason:{type:String,trim:true,default:"",maxlength:160},
+  walletBalanceAfter:{type:Number,default:null,min:0}
+},{_id:false});
+
 const subOrderSchema=new mongoose.Schema({
   productId:{type:mongoose.Schema.Types.ObjectId,ref:"Product",default:null},
   designNumber:{type:String,trim:true,default:""},
@@ -150,6 +163,8 @@ const orderSchema=new mongoose.Schema({
   roundOffFinalRevenue:{type:Number,default:0,min:0},
   roundOff:{type:Number,default:0},
   creditAppliedAmount:{type:Number,default:0,min:0},
+  customerCreditAppliedAmount:{type:Number,default:0,min:0},
+  customerCreditHistory:{type:[customerCreditHistorySchema],default:[]},
   creditNoteCount:{type:Number,default:0,min:0},
   lastPaymentDate:{type:Date,default:null},
   note:{type:String,trim:true,default:""},

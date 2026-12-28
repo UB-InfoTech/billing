@@ -1718,7 +1718,7 @@ window.__invoiceBuilderPrintReadinessFixture={root};
       "the user must be told exactly why the original PDF viewer cannot be printed safely");
     assert.equal(await pdfFallbackDialog.locator("footer .btn-primary").isDisabled(),true,
       "the production print action must stay disabled when the PDF raster companion is missing");
-    assert.ok(await pdfFallbackDialog.getByRole("button",{name:"Choose another reference"}).isVisible(),
+    assert.ok(await pdfFallbackDialog.getByRole("button",{name:"Choose another reference"}).first().isVisible(),
       "the critical PDF background finding must expose the existing reference replacement workflow");
 
     // A generated raster URL that returns HTTP 404 is also a blocking failure.
@@ -1751,7 +1751,7 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     await brokenRasterFinding.waitFor({state:"visible"});
     assert.equal(await brokenRasterDialog.locator("footer .btn-primary").isDisabled(),true,
       "an HTTP 404 for a required PDF raster companion must block the real print action");
-    assert.ok(await brokenRasterDialog.getByRole("button",{name:"Choose another reference"}).isVisible(),
+    assert.ok(await brokenRasterDialog.getByRole("button",{name:"Choose another reference"}).first().isVisible(),
       "a failed required PDF raster image must offer direct replacement of the reference background");
     assert.ok(await brokenRasterDialog.getByRole("button",{name:"Wait and recheck"}).isVisible(),
       "a failed required raster asset must offer a direct retry without changing invoice content");

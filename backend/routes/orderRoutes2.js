@@ -31,7 +31,6 @@ const {appendStatusTransition}=require("../utils/statusHistory");
 const {hasInvoiceSensitiveChanges,wouldReduceTotalBelowApplied}=require("../utils/orderEditPolicy");
 const {buildInvoiceLedger}=require("../utils/customerStatement");
 const {applyCustomerCreditChange}=require("../utils/applyCustomerCreditChange");
-const {recordFinancialRecoveryIssue}=require("../utils/financialRecovery");
 const {getInvoiceTaxBreakdown}=require("../utils/invoiceTaxBreakdown");
 const {buildInvoiceLineFinancials}=require("../utils/orderLineFinancials");
 function buildInvoiceFinancialSnapshot(order={},invoiceTotal) {

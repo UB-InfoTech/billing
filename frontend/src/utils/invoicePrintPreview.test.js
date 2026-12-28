@@ -305,11 +305,20 @@ test("background print findings let the user replace the reference instead of se
   const actionsStart=builder.indexOf('<div className="invoice-builder-rendered-finding-actions">',warningStart);
   const actionsEnd=builder.indexOf("</div>",actionsStart);
   const actions=builder.slice(actionsStart,actionsEnd);
-  assert.ok(actions.includes('issue.blockId==="page-background"'),
-    "a page-background finding should get its own action");
+  assert.ok(builder.includes("const canChooseAnotherReference=issue.blockId===\"page-background\""),
+    "page-background findings should share one replacement action instead of duplicating it");
+  assert.ok(builder.includes("!visiblePrintWarnings.slice(0,index).some(previousIssue=>"),
+    "only the first visible page-background finding should expose the reference replacement action");
+  assert.ok(actions.includes("canChooseAnotherReference&&"),
+    "the shared reference replacement action should be rendered on the first matching finding");
   assert.ok(actions.includes("closeActualPrintPreview();importRef.current?.click();"),
     "choosing a replacement should close the print check and open the existing PDF/image importer");
   assert.ok(actions.includes("Choose another reference"));
+  const recheckStart=builder.indexOf("const canRecheckAssets=");
+  const recheckEnd=builder.indexOf("const printGeometryFixPlan=",recheckStart);
+  const recheckRule=builder.slice(recheckStart,recheckEnd);
+  assert.ok(!recheckRule.includes("required-pdf-background-unprepared"),
+    "a PDF without a prepared raster must be replaced or re-imported, not offered an ineffective wait action");
   assert.ok(actions.includes("activeTemplate.blocks.some(block=>block.id===issue.blockId)"),
     "only IDs that belong to real editable blocks should show the Edit element action");
   assert.ok(!actions.includes('issue.blockId!=="page-number-badge"'),

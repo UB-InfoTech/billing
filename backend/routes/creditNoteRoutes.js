@@ -111,6 +111,134 @@ async function refreshCreditNoteCustomerSummaries(clientIds,context,ownerId){
   });
 }
 
+async function applyCreditNoteWalletMutation({
+  clientId,
+  userId,
+  invoiceId,
+  delta,
+  action,
+  reason,
+  operationId = new mongoose.Types.ObjectId().toString(),
+  requestId = "credit-note-wallet-" + operationId,
+  minimumBalance = 0,
+  insufficientBalanceMessage,
+  notFoundMessage,
+  missingBalanceMessage,
+  session
+}) {
+  const walletDelta = round2(delta);
+  if (Math.abs(walletDelta) < 0.005) return null;
+  const effectiveAction = action || (walletDelta > 0 ? "apply" : "reverse");
+  const event = {
+    operationId,
+    requestId,
+    invoiceId,
+    action: effectiveAction,
+    amount: Math.abs(walletDelta),
+    walletDelta,
+    appliedDelta: 0,
+    reason: String(reason || "Credit Note customer credit settlement").trim().slice(0, 160),
+    actor: userId,
+    effectiveAt: new Date()
+  };
+
+  try {
+    await applyCustomerCreditChange({
+      clientId,
+      userId,
+      amount: walletDelta,
+      adjustmentDelta: 0,
+      appliedDelta: 0,
+      minimumBalance,
+      insufficientBalanceMessage,
+      notFoundMessage,
+      missingBalanceMessage,
+      mutationEvent: event,
+      session
+    });
+  } catch (error) {
+    if (session) throw error;
+    try {
+      const committedMutation = await Client.findOne({
+        _id: clientId,
+        createdBy: userId,
+        "creditBalanceMutationHistory.operationId": operationId
+      }).select("_id").lean();
+      if (!committedMutation) throw error;
+      // The wallet write committed; its durable marker makes it safe to proceed.
+    } catch (verificationError) {
+      if (verificationError === error) throw error;
+      error.creditNoteWalletVerification = {
+        clientId: String(clientId),
+        invoiceId: String(invoiceId),
+        operationId,
+        step: "verify-customer-credit-wallet"
+      };
+      error.creditNoteWalletVerificationError = verificationError;
+      throw error;
+    }
+  }
+
+  return {
+    clientId,
+    invoiceId,
+    delta: walletDelta,
+    operationId,
+    requestId,
+    reason: event.reason,
+    action: effectiveAction
+  };
+}
+
+async function compensateCreditNoteWalletMutation(change, userId, context) {
+  const originalDelta = round2(change?.delta || 0);
+  if (Math.abs(originalDelta) < 0.005) return;
+  const operationId = new mongoose.Types.ObjectId().toString();
+  const requestId = "credit-note-compensate-" + operationId;
+  const walletDelta = round2(-originalDelta);
+  const event = {
+    operationId,
+    requestId,
+    invoiceId: change.invoiceId,
+    action: "compensate",
+    amount: Math.abs(originalDelta),
+    walletDelta,
+    appliedDelta: 0,
+    reason: String(context || "Credit Note wallet compensation").trim().slice(0, 160),
+    actor: userId,
+    compensatesOperationId: change.operationId,
+    effectiveAt: new Date()
+  };
+
+  try {
+    await applyCustomerCreditChange({
+      clientId: change.clientId,
+      userId,
+      amount: walletDelta,
+      adjustmentDelta: 0,
+      appliedDelta: 0,
+      minimumBalance: Math.abs(originalDelta),
+      insufficientBalanceMessage: "The Credit Note wallet movement can no longer be reversed without using other customer funds.",
+      notFoundMessage: "Customer for this Credit Note could not be found during compensation.",
+      missingBalanceMessage: "Client.creditBalance is required to restore this Credit Note settlement.",
+      mutationEvent: event
+    });
+  } catch (error) {
+    let verified = false;
+    try {
+      verified = Boolean(await Client.findOne({
+        _id: change.clientId,
+        createdBy: userId,
+        "creditBalanceMutationHistory.operationId": operationId,
+        creditBalanceCompensatedOperationIds: change.operationId
+      }).select("_id").lean());
+    } catch (verificationError) {
+      error.creditNoteWalletVerificationError = verificationError;
+    }
+    if (!verified) throw error;
+  }
+}
+
 function isReplicaSetAvailable() {
   const client = mongoose.connection.getClient?.();
   const topology = client?.topology?.description;
@@ -1719,20 +1847,25 @@ router.put("/:id", auth, async (req, res) => {
       // Update the old and new credit as one delta. Splitting this into a
       // reversal followed by a re-add creates a temporary false balance and
       // lets a concurrent manual adjustment calculate the wrong offset.
-      await applyCustomerCreditChange({
-        clientId: creditClientId,
-        userId,
-        amount: round2(newCustomerCredit - oldCustomerCredit),
-        minimumBalance: oldCustomerCredit,
-        insufficientBalanceMessage: "This Credit Note cannot be changed because some of its customer credit has already been used. Restore the customer's balance first.",
-        notFoundMessage: "Customer for this Credit Note no longer exists.",
-        missingBalanceMessage: "Client.creditBalance is required for this Credit Note.",
-        session
-      });
-      changedCustomerCredit.push({
-        clientId: creditClientId,
-        delta: round2(newCustomerCredit - oldCustomerCredit),
-      });
+      const customerCreditDelta = round2(newCustomerCredit - oldCustomerCredit);
+      if (Math.abs(customerCreditDelta) >= 0.005) {
+        const walletMutation = await applyCreditNoteWalletMutation({
+          clientId: creditClientId,
+          userId,
+          invoiceId: order._id,
+          delta: customerCreditDelta,
+          action: customerCreditDelta > 0 ? "apply" : "reverse",
+          operationId: financialMutationId,
+          requestId: "credit-note-edit-" + financialMutationId,
+          reason: "Credit Note " + note.creditNoteNumber + " settlement edit",
+          minimumBalance: oldCustomerCredit,
+          insufficientBalanceMessage: "This Credit Note cannot be changed because some of its customer credit has already been used. Restore the customer's balance first.",
+          notFoundMessage: "Customer for this Credit Note no longer exists.",
+          missingBalanceMessage: "Client.creditBalance is required for this Credit Note.",
+          session
+        });
+        if (walletMutation) changedCustomerCredit.push(walletMutation);
+      }
     }
 
     // Build the compare-and-set filter from the untouched persisted invoice
@@ -1891,6 +2024,14 @@ router.put("/:id", auth, async (req, res) => {
         console.error("Credit Note transaction abort failed during edit:", abortError);
       }
     } else {
+      if (error?.creditNoteWalletVerification) {
+        rollbackFailures.push({
+          step: "verify-customer-credit-edit",
+          entityType: "client",
+          entityId: error.creditNoteWalletVerification.clientId,
+          message: String(error.creditNoteWalletVerificationError?.message || "The wallet mutation could not be verified safely.")
+        });
+      }
       // Recover writes that committed even though their acknowledgements were lost.
       if (noteWriteAttempted && !noteSaved) {
         try {
@@ -1990,21 +2131,14 @@ router.put("/:id", auth, async (req, res) => {
       }
       for (const change of changedCustomerCredit.reverse()) {
         try {
-          const restoredClient = await require("../models/Client").findOneAndUpdate(
-            { _id: change.clientId, createdBy: userId },
-            { $inc: { creditBalance: -Number(change.delta || 0), financialSummaryVersion: 1 } },
-            { new: true }
-          );
-          if (!restoredClient) {
-            rollbackFailures.push({
-              step: "restore-customer-credit",
-              entityType: "client",
-              entityId: String(change.clientId || ""),
-              message: "Customer was not found or its credit balance could not be restored."
-            });
-          }
+          await compensateCreditNoteWalletMutation(change, userId, "Compensation for failed Credit Note edit");
         } catch (rollbackError) {
-          rollbackFailures.push({ step: "restore-customer-credit", entityType: "client", entityId: String(change.clientId || ""), message: String(rollbackError?.message || rollbackError) });
+          rollbackFailures.push({
+            step: "restore-customer-credit",
+            entityType: "client",
+            entityId: String(change.clientId || ""),
+            message: String(rollbackError?.message || rollbackError)
+          });
           console.error("Credit Note edit rollback could not restore customer credit:", rollbackError);
         }
       }
@@ -2119,20 +2253,22 @@ async function cancelCreditNote(req, res) {
     if (Number(note.settlement?.customerCreditAmount || 0) > 0) {
       if (!note.clientId) throw new Error("Customer credit client is missing.");
       const creditToReverse = Number(note.settlement.customerCreditAmount);
-      await applyCustomerCreditChange({
+      const walletMutation = await applyCreditNoteWalletMutation({
         clientId: note.clientId,
         userId,
-        amount: -creditToReverse,
+        invoiceId: order._id,
+        delta: -creditToReverse,
+        action: "reverse",
+        operationId: financialMutationId,
+        requestId: "credit-note-cancel-" + financialMutationId,
+        reason: "Credit Note " + note.creditNoteNumber + " cancellation",
         minimumBalance: creditToReverse,
         insufficientBalanceMessage: "This Credit Note cannot be cancelled because some of its customer credit has already been used. Restore the customer's balance first.",
         notFoundMessage: "Customer for this Credit Note was not found in your account.",
         missingBalanceMessage: "Client.creditBalance is required to reverse this customer credit.",
         session
       });
-      changedCustomerCredit.push({
-        clientId: note.clientId,
-        delta: -creditToReverse,
-      });
+      if (walletMutation) changedCustomerCredit.push(walletMutation);
     }
 
     orderWriteAttempted = true;
@@ -2226,6 +2362,14 @@ async function cancelCreditNote(req, res) {
         console.error("Credit Note transaction abort failed during cancellation:", abortError);
       }
     } else {
+      if (error?.creditNoteWalletVerification) {
+        rollbackFailures.push({
+          step: "verify-customer-credit-cancel",
+          entityType: "client",
+          entityId: error.creditNoteWalletVerification.clientId,
+          message: String(error.creditNoteWalletVerificationError?.message || "The wallet mutation could not be verified safely.")
+        });
+      }
       if (noteWriteAttempted && !noteSaved) {
         try {
           noteAfterWrite = await CreditNote.findOne({
@@ -2322,21 +2466,14 @@ async function cancelCreditNote(req, res) {
       }
       for (const change of changedCustomerCredit.reverse()) {
         try {
-          const restoredClient = await require("../models/Client").findOneAndUpdate(
-            { _id: change.clientId, createdBy: userId },
-            { $inc: { creditBalance: -Number(change.delta || 0), financialSummaryVersion: 1 } },
-            { new: true }
-          );
-          if (!restoredClient) {
-            rollbackFailures.push({
-              step: "restore-customer-credit",
-              entityType: "client",
-              entityId: String(change.clientId || ""),
-              message: "Customer was not found or its credit balance could not be restored."
-            });
-          }
+          await compensateCreditNoteWalletMutation(change, userId, "Compensation for failed Credit Note cancellation");
         } catch (rollbackError) {
-          rollbackFailures.push({ step: "restore-customer-credit", entityType: "client", entityId: String(change.clientId || ""), message: String(rollbackError?.message || rollbackError) });
+          rollbackFailures.push({
+            step: "restore-customer-credit",
+            entityType: "client",
+            entityId: String(change.clientId || ""),
+            message: String(rollbackError?.message || rollbackError)
+          });
           console.error("Credit Note cancellation rollback could not restore customer credit:", rollbackError);
         }
       }

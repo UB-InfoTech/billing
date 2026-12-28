@@ -43,13 +43,32 @@ async function applyCustomerCreditChange({
     postedNotes = await notesQuery.lean();
   }
 
+  let effectiveMinimumBalance = Number(minimumBalance || 0);
+  if (mutationEvent?.action === "compensate") {
+    const originalOperationId = String(mutationEvent.compensatesOperationId || "").trim();
+    const originalMutation = (client.creditBalanceMutationHistory || []).find(event =>
+      String(event.operationId || "") === originalOperationId
+    );
+    // Never fund the reversal of a newly issued Credit Note credit from the
+    // customer's pre-existing wallet funds if that issued credit was already spent.
+    if (
+      Number(originalMutation?.walletDelta) > 0
+      && Number.isFinite(Number(originalMutation?.balanceAfter))
+    ) {
+      effectiveMinimumBalance = Math.max(
+        effectiveMinimumBalance,
+        Number(originalMutation.balanceAfter)
+      );
+    }
+  }
+
   const mutation = buildClientCreditBalanceMutation({
     client,
     creditNotes: postedNotes,
     amount,
     adjustmentDelta,
     appliedDelta,
-    minimumBalance,
+    minimumBalance: effectiveMinimumBalance,
     insufficientBalanceMessage
   });
   const filter = { ...mutation.filter };
@@ -120,6 +139,8 @@ async function applyCustomerCreditChange({
         ...mutationEvent,
         operationId,
         requestId,
+        balanceBefore: mutation.currentBalance,
+        balanceAfter: mutation.nextBalance,
         status: mutationEvent.action === "compensate" ? "compensated" : "applied"
       }],
       $slice: -100

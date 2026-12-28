@@ -16,6 +16,8 @@ const creditBalanceMutationHistorySchema = new mongoose.Schema({
   amount: { type: Number, required: true, min: 0.01 },
   walletDelta: { type: Number, required: true },
   appliedDelta: { type: Number, required: true },
+  balanceBefore: { type: Number, min: 0, default: null },
+  balanceAfter: { type: Number, min: 0, default: null },
   reason: { type: String, trim: true, maxlength: 160, default: "" },
   actor: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   compensatesOperationId: { type: String, trim: true, maxlength: 64, default: "" },

@@ -1227,6 +1227,15 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     storedOrder = await Order.findOne({ _id: orderId, createdBy: ownerId }).lean();
     assert.equal(round2(storedClient.creditBalance), 66);
     assert.equal(storedOrder.creditNoteCount, 1);
+    const creditNoteWalletMarkersAfterEdit = (storedClient.creditBalanceMutationHistory || []).filter(event =>
+      String(event.invoiceId) === String(orderId)
+    );
+    assert.ok(creditNoteWalletMarkersAfterEdit.some(event =>
+      event.action === "apply" && round2(event.amount) === 55 && event.balanceBefore !== null && event.balanceAfter !== null
+    ), "Posting a Credit Note must record the wallet movement and its resulting balance.");
+    assert.ok(creditNoteWalletMarkersAfterEdit.some(event =>
+      event.action === "apply" && round2(event.amount) === 11
+    ), "Editing a Credit Note settlement must record its net wallet movement.");
 
     const manualAdjustment = await request(`/clients/${clientId}/credit`, {
       method: "PUT",
@@ -1342,6 +1351,16 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(storedClient.creditBalance), 10, "Cancellation must preserve the independent manual adjustment.");
     assert.equal(round2(storedClient.creditBalanceAdjustment), 10);
     assert.equal(storedOrder.creditNoteCount, 1);
+    assert.ok((storedClient.creditBalanceMutationHistory || []).some(event =>
+      String(event.invoiceId) === String(orderId)
+      && event.action === "reverse"
+      && round2(event.amount) === 66
+    ), "Credit Note cancellation must retain its wallet reversal event.");
+    assert.ok((storedClient.creditBalanceMutationHistory || []).some(event =>
+      String(event.invoiceId) === String(orderId)
+      && event.action === "compensate"
+      && event.compensatesOperationId
+    ) === false, "A successful Credit Note lifecycle must not invent a compensation event.");
     assert.equal(round2(storedOrder.paidAmount), 110);
     assert.equal(round2(storedOrder.dueAmount), 110);
 

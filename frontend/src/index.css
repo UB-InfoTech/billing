@@ -7464,6 +7464,44 @@ textarea.form-entry-control{min-height:84px;resize:vertical}
   font-size:10px;
   line-height:1.5;
 }
+
+.invoice-workspace-credit-actions{
+  display:grid;
+  gap:10px;
+  margin-top:12px;
+  padding:12px;
+  border:1px solid #e8edf3;
+  border-radius:10px;
+  background:#fbfcfe;
+}
+.invoice-workspace-credit-entry{min-width:0}
+.invoice-workspace-credit-entry .form-label{
+  margin-bottom:6px;
+  color:#5d7085;
+  font-size:11px;
+  font-weight:700;
+}
+.invoice-workspace-credit-entry .form-control{
+  min-height:42px;
+  font-variant-numeric:tabular-nums;
+}
+.invoice-workspace-credit-buttons{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+}
+.invoice-workspace-credit-buttons .btn{
+  min-width:0;
+  min-height:42px;
+  white-space:normal;
+  font-size:12px;
+  font-weight:700;
+}
+@media(max-width:420px){
+  .invoice-workspace-credit-actions{padding:10px}
+  .invoice-workspace-credit-buttons{grid-template-columns:minmax(0,1fr)}
+}
+
 .invoice-workspace-progress{
   margin:0 0 13px;
   padding:12px 13px;

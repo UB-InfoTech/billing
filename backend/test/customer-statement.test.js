@@ -105,6 +105,54 @@ test("builds separate invoice and customer-credit running balances for a date ra
   assert.equal(statement.warnings.length, 0);
 });
 
+test("tracks Credit Note refunds separately from invoice receivables and customer wallet credit",()=>{
+  const note={
+    _id:"credit-note-refund",
+    creditNoteNumber:"CN-REFUND",
+    clientId:"customer-1",
+    originalOrderId:"invoice-1",
+    status:"Cancelled",
+    settlementHistory:[
+      {
+        eventType:"posted",status:"Posted",
+        effectiveAt:date("2026-01-02T10:00:00.000Z"),
+        adjustmentAmount:0,customerCreditAmount:0,refundAmount:10
+      },
+      {
+        eventType:"edited",status:"Posted",
+        effectiveAt:date("2026-01-03T10:00:00.000Z"),
+        adjustmentAmount:0,customerCreditAmount:0,refundAmount:5
+      },
+      {
+        eventType:"cancelled",status:"Cancelled",
+        effectiveAt:date("2026-01-04T10:00:00.000Z"),
+        adjustmentAmount:0,customerCreditAmount:0,refundAmount:0
+      }
+    ]
+  };
+  const statement=buildCustomerStatement({
+    client:{...client,outstanding_balance:100,creditBalance:0,creditBalanceAdjustment:0,creditBalanceHistory:[]},
+    orders:[{...order,payments:[],paidAmount:0,dueAmount:100}],
+    creditNotes:[note],
+    fromDate:date("2026-01-01T00:00:00.000Z"),
+    toDate:date("2026-01-04T23:59:59.999Z"),
+    now:date("2026-01-05T00:00:00.000Z")
+  });
+
+  assert.equal(statement.receivables.closingBalance,100);
+  assert.equal(statement.receivables.currentOutstanding,100);
+  assert.equal(statement.customerCredit.closingBalance,0);
+  assert.equal(statement.customerCredit.transactions.length,0);
+  assert.equal(statement.refunds.openingBalance,0);
+  assert.equal(statement.refunds.recorded,10);
+  assert.equal(statement.refunds.reversals,10);
+  assert.equal(statement.refunds.closingBalance,0);
+  assert.equal(statement.refunds.currentNetRecorded,0);
+  assert.deepEqual(statement.refunds.transactions.map(row=>row.balanceAfter),[10,5,0]);
+  assert.equal(statement.totals.creditNoteRefunds,10);
+  assert.equal(statement.totals.creditNoteRefundReversals,10);
+});
+
 test("shows Credit Note adjustment reversals and cancellations as receivable debits", () => {
   const cancelledNote = {
     _id: "credit-note-2",

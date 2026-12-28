@@ -220,7 +220,8 @@ test("preview readiness accepts documents without image or font APIs", async () 
       failedBackgroundImageCount: 0,
       failedRequiredBackgroundImageCount: 0,
       unverifiedBackgroundImageCount: 0,
-      unverifiedRequiredBackgroundImageCount: 0
+      unverifiedRequiredBackgroundImageCount: 0,
+      unpreparedRequiredBackgroundCount: 0
     }
   );
 });

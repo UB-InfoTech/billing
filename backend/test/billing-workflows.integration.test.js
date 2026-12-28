@@ -992,6 +992,20 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       }
     });
     assert.equal(bulkPayment.response.status, 200, JSON.stringify(bulkPayment.payload));
+
+    // The legacy payments URL forwards PUT and its JSON body to the canonical
+    // endpoint so older callers keep the same validation and recovery behavior.
+    const legacyBulkPaymentAlias=await request("/payments/orders/payments/bulk",{
+      method:"PUT",
+      body:{}
+    });
+    assert.equal(legacyBulkPaymentAlias.response.status,400,JSON.stringify(legacyBulkPaymentAlias.payload));
+    assert.match(legacyBulkPaymentAlias.payload.message,/Payment reference is required/i);
+    assert.ok(
+      legacyBulkPaymentAlias.response.url.endsWith("/api/order/orders/payments/bulk"),
+      "The legacy URL must redirect to the canonical bulk payment implementation."
+    );
+
     const bulkOrderOne = await Order.findOne({ _id: orderId, createdBy: ownerId }).lean();
     const bulkOrderTwo = await Order.findOne({ _id: secondOrderId, createdBy: ownerId }).lean();
     assert.equal(round2(bulkOrderOne.paidAmount), 110);

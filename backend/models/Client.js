@@ -52,6 +52,7 @@ const ClientSchema = new mongoose.Schema({
   // Request-scoped markers let standalone MongoDB workflows verify a wallet
   // mutation after an ambiguous write acknowledgement without guessing from balance values.
   creditBalanceMutationHistory:{type:[creditBalanceMutationHistorySchema],default:[]},
+  creditBalanceCompensatedOperationIds:{type:[{type:String,trim:true,maxlength:64}],default:[]},
   // Optimistic concurrency token for derived customer summaries.
   financialSummaryVersion:{type:Number,default:0,min:0,select:false},
   paymentTerms:{type:String,enum:["30","60","90","Advance"],default:"30"},

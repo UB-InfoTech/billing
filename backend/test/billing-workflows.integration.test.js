@@ -1171,6 +1171,43 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(orderAfterDuplicateEdit.creditNoteCount, 2);
     assert.equal(round2(clientAfterDuplicateEdit.creditBalance), 76);
 
+    // A Credit Note may only be cancelled while the wallet can still
+    // cover the credit it originally added. A recorded balance reduction must
+    // not let cancellation create a negative balance or erase used customer credit.
+    const reducedWallet = await request(`/clients/${clientId}/credit`, {
+      method:"PUT",
+      body:{amount:-20,reason:"Recorded customer-credit balance reduction"}
+    });
+    assert.equal(reducedWallet.response.status,200,JSON.stringify(reducedWallet.payload));
+    assert.equal(round2(reducedWallet.payload.creditBalance),56);
+    assert.equal(round2(reducedWallet.payload.creditBalanceAdjustment),-10);
+
+    const blockedCreditCancellation = await request(`/credit-notes/${creditNoteId}/cancel`, {
+      method:"POST",
+      body:{reason:"Must not reverse credit that is no longer available"}
+    });
+    assert.equal(blockedCreditCancellation.response.status,400,JSON.stringify(blockedCreditCancellation.payload));
+    assert.match(blockedCreditCancellation.payload.message,/some of its customer credit has already been used/i);
+    const [noteAfterBlockedCancellation,clientAfterBlockedCancellation,invoiceAfterBlockedCancellation] = await Promise.all([
+      CreditNote.findOne({_id:creditNoteId,createdBy:ownerId}).lean(),
+      Client.findOne({_id:clientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:orderId,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(noteAfterBlockedCancellation.status,"Posted");
+    assert.equal(noteAfterBlockedCancellation.settlementHistory.length,2,
+      "A rejected cancellation must not append a cancellation event.");
+    assert.equal(round2(clientAfterBlockedCancellation.creditBalance),56);
+    assert.equal(round2(clientAfterBlockedCancellation.creditBalanceAdjustment),-10);
+    assert.equal(invoiceAfterBlockedCancellation.creditNoteCount,2);
+
+    const restoredWallet = await request(`/clients/${clientId}/credit`, {
+      method:"PUT",
+      body:{amount:20,reason:"Restore customer credit before Credit Note cancellation"}
+    });
+    assert.equal(restoredWallet.response.status,200,JSON.stringify(restoredWallet.payload));
+    assert.equal(round2(restoredWallet.payload.creditBalance),76);
+    assert.equal(round2(restoredWallet.payload.creditBalanceAdjustment),10);
+
     const cancelled = await request(`/credit-notes/${creditNoteId}/cancel`, {
       method: "POST",
       body: { reason: "Integration test cleanup" }
@@ -1224,6 +1261,15 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(customerStatement.payload.statement.receivables.reconcilesWithCustomerSummary, true);
     assert.equal(customerStatement.payload.statement.customerCredit.currentBalance, 10);
     assert.equal(customerStatement.payload.statement.customerCredit.closingBalance, 10);
+    assert.equal(customerStatement.payload.statement.customerCredit.additions, 96,
+      "Wallet additions must include both Credit Note credit snapshots and manual positive adjustments.");
+    assert.equal(customerStatement.payload.statement.customerCredit.deductions, 86,
+      "Wallet deductions must include Credit Note cancellation and manual negative adjustments.");
+    assert.deepEqual(
+      customerStatement.payload.statement.customerCredit.transactions.map(row=>row.balanceAfter),
+      [55,66,76,56,76,10],
+      "Every dated wallet movement must reconcile to the balance after that movement."
+    );
     const hiddenCustomerStatement = await request("/clients/" + clientId + "/statement", { token: otherOwnerToken });
     assert.equal(hiddenCustomerStatement.response.status, 404, "Customer statements must be isolated by business owner.");
 

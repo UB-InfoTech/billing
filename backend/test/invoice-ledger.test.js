@@ -132,6 +132,65 @@ test("invoice history shows invoice edits, payment changes and Credit Note settl
   assert.equal(ledger.warnings.length, 0);
 });
 
+test("retains original payment amount, date, method and reference after a later edit",()=>{
+  const originalDate=date("2026-01-02T09:00:00.000Z");
+  const editedDate=date("2026-01-05T09:00:00.000Z");
+  const order={
+    _id:"invoice-original-payment-snapshot",
+    orderNumber:"INV-SNAPSHOT",
+    clientId:"customer-1",
+    orderDate:date("2026-01-01T09:00:00.000Z"),
+    roundOffFinalRevenue:100,
+    totalAmount:100,
+    paidAmount:60,
+    dueAmount:40,
+    financialHistory:[{
+      eventType:"created",
+      effectiveAt:date("2026-01-01T09:00:00.000Z"),
+      next:snapshot(100)
+    },{
+      eventType:"edited",
+      effectiveAt:date("2026-01-06T09:00:00.000Z"),
+      recordedAt:date("2026-01-06T09:00:00.000Z"),
+      previous:snapshot(100),
+      next:snapshot(120)
+    }],
+    payments:[{
+      _id:"payment-snapshot",
+      amount:60,
+      paymentDate:editedDate,
+      method:"Cash",
+      amountReference:"REF-EDITED"
+    }],
+    paymentHistory:[{
+      action:"added",paymentId:"payment-snapshot",
+      effectiveAt:originalDate,recordedAt:originalDate,
+      after:{amount:40,paymentDate:originalDate,method:"UPI",amountReference:"REF-ORIGINAL"}
+    },{
+      action:"edited",paymentId:"payment-snapshot",
+      effectiveAt:editedDate,recordedAt:editedDate,
+      before:{amount:40,paymentDate:originalDate,method:"UPI",amountReference:"REF-ORIGINAL"},
+      after:{amount:60,paymentDate:editedDate,method:"Cash",amountReference:"REF-EDITED"}
+    }]
+  };
+  const ledger=buildInvoiceLedger({order,creditNotes:[]});
+  const originalPayment=ledger.transactions.find(row=>
+    row.type==="Payment"&&String(row.paymentId)==="payment-snapshot"
+  );
+  const originalInvoice=ledger.transactions.find(row=>
+    row.type==="Invoice"&&new Date(row.date)<=originalDate
+  );
+  assert.equal(originalPayment.amount,40);
+  assert.equal(originalPayment.credit,40);
+  assert.equal(originalPayment.date.toISOString(),originalDate.toISOString());
+  assert.equal(originalPayment.method,"UPI");
+  assert.equal(originalPayment.reference,"REF-ORIGINAL");
+  assert.equal(originalInvoice.invoiceTotal,100);
+  assert.equal(ledger.transactions.some(row=>
+    row.type==="Payment adjustment"&&row.debit===40&&row.credit===60
+  ),true);
+});
+
 test("an earlier payment deletion does not change the balance after a later payment",()=>{
   const order={
     _id:"invoice-receipt-history",

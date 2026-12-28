@@ -326,7 +326,7 @@ const WORKFLOW_PROTECTED_ACTION_FIELDS=new Set([
   "orderNumber","clientId","status","statusHistory","paymentStatus",
   "payments","paidAmount","dueAmount","discountAmount","taxAmount",
   "totalCost","totalAmount","finalRevenue","roundOffFinalRevenue",
-  "roundOff","creditAppliedAmount","creditNoteCount","createdBy",
+  "roundOff","creditAppliedAmount","customerCreditAppliedAmount","customerCreditHistory","creditNoteCount","createdBy",
   "creditBalance","creditBalanceAdjustment","outstanding_balance",
   "pendingPayments","totalPaid","totalRevenue","orderCount","lastOrderDate",
   "averageOrderValue","preferredProducts","orderFrequency"

@@ -1477,6 +1477,23 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(afterCancellationStatement.payload.statement.receivables.currentOutstanding, 0);
     assert.equal(afterCancellationStatement.payload.statement.receivables.reconcilesWithCustomerSummary, true);
 
+    const reactivatedInvoiceResponse = await request(
+      "/order/orders/" + cancellationStatementInvoiceId + "/upd",
+      { method: "PATCH", body: { status: "Pending" } }
+    );
+    assert.equal(reactivatedInvoiceResponse.response.status, 200, JSON.stringify(reactivatedInvoiceResponse.payload));
+    assert.equal(round2(reactivatedInvoiceResponse.payload.order.dueAmount), 60,
+      "Reactivating an invoice must restore its unpaid amount, not its original gross total.");
+    const afterReactivationStatement = await request(
+      "/clients/" + cancellationStatementClientId + "/statement?from=2026-10-14&to=" + statementEndDate
+    );
+    assert.equal(afterReactivationStatement.response.status, 200, JSON.stringify(afterReactivationStatement.payload));
+    assert.equal(afterReactivationStatement.payload.statement.receivables.closingBalance, 60);
+    assert.equal(afterReactivationStatement.payload.statement.receivables.currentOutstanding, 60);
+    assert.equal(afterReactivationStatement.payload.statement.receivables.reconcilesWithCustomerSummary, true);
+    assert.equal(afterReactivationStatement.payload.statement.receivables.transactions.at(-1).description,
+      "Invoice reactivated; outstanding balance restored");
+
     const stockProduct = await Product.create({
       productName: `Rollback Product ${suffix}`,
       productCode: `ITROLLBACK-${suffix}`,

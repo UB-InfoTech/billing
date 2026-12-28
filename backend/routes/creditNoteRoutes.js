@@ -1482,8 +1482,12 @@ router.post("/", auth, async (req, res) => {
             compensationVerified = Boolean(await Client.findOne({
               _id: customerCreditClientId,
               createdBy: userId,
-              "creditBalanceMutationHistory.operationId": compensationOperationId,
-              "creditBalanceMutationHistory.compensatesOperationId": customerCreditMutationOperationId
+              creditBalanceMutationHistory: {
+                $elemMatch: {
+                  operationId: compensationOperationId,
+                  compensatesOperationId: customerCreditMutationOperationId
+                }
+              }
             }).select("_id").lean());
           } catch (verificationError) {
             rollbackError.compensationVerificationError = verificationError;

@@ -1491,6 +1491,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
   const {html,pages}=await renderInvoice(template,makeItems(1,{multilingual:true}));
   assert.equal(pages.length,1,"the print-readiness fixture should use a single physical invoice page");
   const pendingAssetPng=createSolidPng(640,480,237,244,249);
+  const repairedReferencePng=createSolidPng(2100,2970,237,244,249);
   let requiredRasterShouldFail=true;
   let pendingAssetRequestStarted=false;
   let pendingAssetRequestReleased=false;
@@ -1545,9 +1546,9 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
         response.writeHead(200,{
           "content-type":"image/png",
           "cache-control":"no-store",
-          "content-length":String(pendingAssetPng.length)
+          "content-length":String(repairedReferencePng.length)
         });
-        response.end(pendingAssetPng);
+        response.end(repairedReferencePng);
         return;
       }
       response.writeHead(404,{"cache-control":"no-store"});
@@ -1840,7 +1841,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     await replacementFileChooser.setFiles({
       name:"repaired-invoice-reference.png",
       mimeType:"image/png",
-      buffer:pendingAssetPng
+      buffer:repairedReferencePng
     });
     await page.waitForFunction(expectedUrl=>{
       const design=window.__invoiceBuilderPrintReadinessFixture?.getLatestDesign?.();
@@ -1893,7 +1894,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     const replacedBackground=await page.locator('iframe[title="Rendered invoice print preview"]').evaluate(frame=>{
       const image=frame.contentDocument?.querySelector(".design-background");
       return {
-        loaded:Boolean(image?.complete&&image?.naturalWidth===640&&image?.naturalHeight===480),
+        loaded:Boolean(image?.complete&&image?.naturalWidth===2100&&image?.naturalHeight===2970),
         source:image?.currentSrc||image?.src||""
       };
     });

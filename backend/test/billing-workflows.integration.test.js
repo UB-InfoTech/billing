@@ -1413,6 +1413,10 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       timelineStatement.payload.statement.refunds.transactions.map(row=>row.balanceAfter),
       [10,0]
     );
+    assert.deepEqual(
+      timelineStatement.payload.statement.refunds.transactions.map(row=>row.refundMethod),
+      ["Cash","Cash"]
+    );
 
     // Deleting an earlier payment later must not rewrite the receipt already
     // issued for the next payment. The ledger retains the deleted payment and

@@ -19,7 +19,6 @@ const {buildSampleInvoiceOrder}=require("../utils/invoiceSampleData");
 const PaymentLog=require("../models/PaymentLog2");
 const auth=require("../middleware/auth");
 const {syncClientDataSafely,getInvoiceRevenue}=require("../utils/syncClientData");
-const {getCreditAppliedAmountAt}=require("../utils/creditNoteSettlementHistory");
 const {sanitizeOrderCreateInput,cleanCustomFields}=require("../utils/orderInput");
 const {loadConfiguredFormFields,calculateConfiguredCustomFields,hasConfiguredCustomCalculations}=require("../utils/customFieldCalculations");
 const {prepareConfiguredFormValues,validateConfiguredFormValues}=require("../utils/configuredFormValidation");
@@ -1566,23 +1565,25 @@ router.get("/:orderId/payments/:paymentId/invoice",auth,async(req,res)=>{
       originalOrderId:order._id,
       createdBy:userId(req)
     }).select("settlement settlementHistory creditNoteDate createdAt updatedAt status cancelledAt").lean();
-    const historicalCredit=getCreditAppliedAmountAt(creditNotes,paymentDate);
-    const creditApplied=historicalCredit.reliable
-      ? historicalCredit.amount
-      : Math.max(0,Number(order.creditAppliedAmount||0));
-    const creditHistoryWarning=historicalCredit.reliable
-      ? ""
-      : "Some older Credit Notes may have been edited before settlement history was recorded. Previous due and remaining due are estimates; reconcile them against the invoice and Credit Note records.";
-    const paymentTimeline=(order.payments||[]).map((entry,index)=>{
-      const parsedDate=new Date(entry.paymentDate||entry.createdAt||0).getTime();
-      return {entry,index,time:Number.isFinite(parsedDate)?parsedDate:Number.MAX_SAFE_INTEGER};
-    }).sort((left,right)=>left.time-right.time||left.index-right.index);
-    const paymentPosition=paymentTimeline.findIndex(item=>String(item.entry._id)===String(payment._id));
-    const paidBefore=paymentTimeline
-      .slice(0,Math.max(0,paymentPosition))
-      .reduce((sum,item)=>sum+Math.max(0,Number(item.entry.amount||0)),0);
-    const previousDue=Math.max(0,round2(invoiceTotal-paidBefore-creditApplied));
+
+    // Reuse the audited invoice ledger rather than rebuilding a receipt from
+    // today's invoice total and the surviving payment array. Later invoice
+    // edits, payment edits/deletions and Credit Note changes must not rewrite
+    // the balance that existed when this payment was first recorded.
+    const historicalLedger=buildInvoiceLedger({order,creditNotes});
+    const originalPaymentEvent=historicalLedger.transactions.find(row=>
+      row.type==="Payment" && String(row.paymentId||"")===String(payment._id)
+    );
+    if(!originalPaymentEvent){
+      return res.status(409).json({
+        message:"The original balance for this payment cannot be reconstructed. Review the invoice ledger before reissuing its receipt."
+      });
+    }
+    const previousDue=Math.max(0,round2(
+      Number(originalPaymentEvent.balanceAfter||0)+Number(originalPaymentEvent.credit||0)
+    ));
     const balanceAfter=Math.max(0,round2(previousDue-paymentAmount));
+    const creditHistoryWarning=historicalLedger.warnings.join(" ");
     const receiptDate=paymentDate.toLocaleString("en-IN");
     const invoiceDate=new Date(order.orderDate||new Date()).toLocaleDateString("en-IN");
     const receiptNumber="RCPT-"+String(payment._id).slice(-8).toUpperCase();

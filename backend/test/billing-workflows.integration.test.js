@@ -2796,7 +2796,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     });
     assert.equal(creditNoteAckInvoiceResponse.response.status, 201, JSON.stringify(creditNoteAckInvoiceResponse.payload));
     const creditNoteAckInvoiceId = creditNoteAckInvoiceResponse.payload.order._id;
-    const creditNoteAckNumber = "ITCNACK-" + suffix;
+    const creditNoteAckNumber = "CN" + suffix;
     const creditNoteAckPosted = await request("/credit-notes", {
       method: "POST",
       body: {

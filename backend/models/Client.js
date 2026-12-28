@@ -12,6 +12,7 @@ const creditBalanceMutationHistorySchema = new mongoose.Schema({
   requestId: { type: String, required: true, trim: true, maxlength: 100 },
   invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: "Order2", required: true },
   action: { type: String, enum: ["apply", "reverse", "compensate"], required: true },
+  status: { type: String, enum: ["applied", "compensated"], default: "applied" },
   amount: { type: Number, required: true, min: 0.01 },
   walletDelta: { type: Number, required: true },
   appliedDelta: { type: Number, required: true },

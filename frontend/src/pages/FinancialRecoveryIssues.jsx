@@ -27,6 +27,7 @@ const STEP_LABELS = {
   "refresh-customer-financial-summary": "Refresh customer financial totals",
   "restore-customer-wallet-balance": "Restore customer wallet balance",
   "restore-stock-quantity": "Restore product quantity",
+  "verify-stock-movement": "Verify stock movement history",
   "reconcile-pending-stock-movement": "Rebuild stock movement history"
 };
 

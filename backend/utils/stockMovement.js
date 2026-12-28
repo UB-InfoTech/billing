@@ -125,6 +125,32 @@ async function stockRecoveryError({createdBy,productId,entry,originalError,rollb
  return error;
 }
 
+async function stockPendingRecoveryError({createdBy,productId,entry,originalError}){
+ const message=String(originalError?.message||originalError||"The stock ledger write could not be verified.");
+ const issue=await recordFinancialRecoveryIssue({
+  createdBy,
+  operation:"stock-movement",
+  requestId:String(entry?.operationId||""),
+  summary:"A stock update was saved, but its matching stock history entry could not be verified.",
+  originalError:message,
+  productIds:[productId],
+  recoveryFailures:[{
+   step:"verify-stock-movement",
+   entityType:"product",
+   entityId:String(productId),
+   message
+  }]
+ });
+ const responseMessage=issue
+  ?"The product quantity change has been retained, but its stock history could not be confirmed. A recovery item has been recorded. Do not repeat this stock change; retry it from Financial Recovery."
+  :"The product quantity change has been retained, but its stock history could not be confirmed and the recovery alert could not be saved. Do not repeat this stock change; contact support.";
+ const error=stockError(responseMessage,500);
+ error.recoveryActionRequired=true;
+ error.recoveryLogged=Boolean(issue?._id);
+ if(issue?._id)error.recoveryIssueId=String(issue._id);
+ return error;
+}
+
 async function recordStockMovement({
  createdBy,productId,quantityChange,unit,sourceType,sourceId=null,sourceItemId=null,
  movementType,reference="",note="",activateTracking=false,session=null
@@ -283,7 +309,7 @@ async function recordStockMovement({
   if(session)throw saveError;
   let persisted=null;
   try{
-   persisted=await StockMovement.findOne({_id:movementId,createdBy}).lean();
+   persisted=await StockMovement.findOne({_id:movementId,createdBy,productId,operationId}).lean();
   }catch(verificationError){
    console.error("[STOCK_MOVEMENT_SAVE_VERIFICATION_FAILED]",JSON.stringify({
     movementId:String(movementId),
@@ -306,20 +332,32 @@ async function recordStockMovement({
    }catch(error){
     fallbackWriteError=error;
     if(Number(error?.code)===11000){
+     let existing=null;
      try{
-      const existing=await StockMovement.findOne({_id:movementId,createdBy}).lean();
-      if(existing){
-       await removePendingStockMutation(productId,createdBy,operationId);
-       return {movement:existing,product:updated};
-      }
+      existing=await StockMovement.collection.findOne({
+       _id:movementId,
+       productId:new mongoose.Types.ObjectId(String(productId)),
+       createdBy:new mongoose.Types.ObjectId(String(createdBy)),
+       operationId
+      });
      }catch(verificationError){
       console.error("[STOCK_MOVEMENT_DUPLICATE_VERIFICATION_FAILED]",JSON.stringify({
        movementId:String(movementId),
+       operationId,
        verificationError:String(verificationError?.message||verificationError)
       }));
      }
-     await removePendingStockMutation(productId,createdBy,operationId);
-     return {movement:StockMovement.hydrate(movement.toObject()),product:updated};
+     if(existing){
+      await removePendingStockMutation(productId,createdBy,operationId);
+      return {movement:StockMovement.hydrate(existing),product:updated};
+     }
+     // A duplicate response without the exact matching row is not proof of
+     // success. Keep the pending marker and surface a recovery item instead
+     // of returning a synthetic movement or clearing the marker.
+     throw await stockPendingRecoveryError({
+      createdBy,productId,entry,
+      originalError:fallbackWriteError||error
+     });
     }
    }
   }

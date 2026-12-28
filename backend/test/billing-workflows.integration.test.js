@@ -2855,6 +2855,88 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(failedStockRecoveryLedgerAfterRetry[0].operationId,failedStockRecoveryIssue.requestId);
     assert.equal(failedStockRecoveryIssueAfterRetry.status,"Resolved");
 
+    // A duplicate response without a matching ledger row must not be treated
+    // as proof that the stock movement was saved.
+    const duplicateStockProduct=await Product.create({
+      productName:"Duplicate Stock Ledger Verification "+suffix,
+      productCode:"ITSTOCKDUPVERIFY-"+suffix,
+      rate:10,
+      quantity:4,
+      stockUnit:"PCS",
+      createdBy:ownerId
+    });
+    const duplicateStockReference="ITSTOCKDUPVERIFY-"+suffix;
+    const originalDuplicateStockSave=StockMovement.prototype.save;
+    const originalDuplicateStockInsert=StockMovement.collection.insertOne;
+    let duplicateStockSaveInjected=false;
+    let duplicateStockInsertInjected=false;
+    StockMovement.prototype.save=function(...args){
+      if(this.reference===duplicateStockReference){
+        duplicateStockSaveInjected=true;
+        return Promise.reject(new Error("Injected stock ledger save failure before persistence."));
+      }
+      return originalDuplicateStockSave.apply(this,args);
+    };
+    StockMovement.collection.insertOne=function(document,...args){
+      if(document?.reference===duplicateStockReference){
+        duplicateStockInsertInjected=true;
+        const duplicateError=new Error("Injected duplicate-key response without a matching stock row.");
+        duplicateError.code=11000;
+        return Promise.reject(duplicateError);
+      }
+      return originalDuplicateStockInsert.apply(this,[document,...args]);
+    };
+    let duplicateStockRecoveryError=null;
+    try{
+      await recordStockMovement({
+        createdBy:ownerId,
+        productId:duplicateStockProduct._id,
+        quantityChange:1,
+        unit:"PCS",
+        sourceType:"manual",
+        movementType:"manual_adjustment",
+        reference:duplicateStockReference,
+        note:"Unverified duplicate stock ledger test"
+      });
+    }catch(error){
+      duplicateStockRecoveryError=error;
+    }finally{
+      StockMovement.prototype.save=originalDuplicateStockSave;
+      StockMovement.collection.insertOne=originalDuplicateStockInsert;
+    }
+    assert.equal(duplicateStockSaveInjected,true);
+    assert.equal(duplicateStockInsertInjected,true);
+    assert.equal(duplicateStockRecoveryError?.recoveryActionRequired,true);
+    assert.equal(duplicateStockRecoveryError?.recoveryLogged,true);
+    const duplicateStockRecoveryIssue=await FinancialRecoveryIssue.findOne({
+      _id:duplicateStockRecoveryError.recoveryIssueId,
+      createdBy:ownerId
+    }).lean();
+    assert.ok(duplicateStockRecoveryIssue);
+    assert.equal(duplicateStockRecoveryIssue.operation,"stock-movement");
+    assert.ok(duplicateStockRecoveryIssue.requestId);
+    const duplicateStockPending=await Product.findOne({
+      _id:duplicateStockProduct._id,
+      createdBy:ownerId
+    }).select("+pendingStockMutations").lean();
+    assert.equal(duplicateStockPending.quantity,5);
+    assert.equal(duplicateStockPending.pendingStockMutations.length,1);
+    assert.equal(duplicateStockPending.pendingStockMutations[0].operationId,duplicateStockRecoveryIssue.requestId);
+    assert.equal(await StockMovement.exists({productId:duplicateStockProduct._id,createdBy:ownerId}),null);
+
+    const duplicateStockRetry=await request(
+      `/financial-recovery-issues/${duplicateStockRecoveryIssue._id}/retry-stock-movement`,
+      {method:"POST"}
+    );
+    assert.equal(duplicateStockRetry.response.status,200,JSON.stringify(duplicateStockRetry.payload));
+    const [duplicateStockProductAfter,duplicateStockLedgerAfter]=await Promise.all([
+      Product.findOne({_id:duplicateStockProduct._id,createdBy:ownerId}).lean(),
+      StockMovement.find({productId:duplicateStockProduct._id,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(duplicateStockProductAfter.quantity,5,"Retry must not apply the stock quantity a second time.");
+    assert.equal(duplicateStockLedgerAfter.length,1);
+    assert.equal(duplicateStockLedgerAfter[0].operationId,duplicateStockRecoveryIssue.requestId);
+
     // A process may stop after the product quantity update but before writing
     // StockMovement. Reconciliation rebuilds that ledger row from the durable
     // pending marker and then removes the marker.

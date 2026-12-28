@@ -53,6 +53,23 @@ function getCreditNoteErrorStatus(error, fallback = 400) {
   return fallback;
 }
 
+function buildCreditNoteFailurePayload(error, action, rollbackFailures, recoveryIssue) {
+  const message = error?.message || `Unable to ${action} Credit Note.`;
+  if (!Array.isArray(rollbackFailures) || rollbackFailures.length === 0) {
+    return { message };
+  }
+
+  const recoveryLogged = Boolean(recoveryIssue?._id);
+  return {
+    message: recoveryLogged
+      ? `${message} Some financial changes could not be restored. A recovery item has been recorded. Do not repeat this action; review it in Financial Recovery.`
+      : `${message} Some financial changes could not be restored, and the recovery alert could not be saved. Do not repeat this action; contact support for manual reconciliation.`,
+    recoveryActionRequired: true,
+    recoveryLogged,
+    ...(recoveryIssue?._id ? { recoveryIssueId: String(recoveryIssue._id) } : {})
+  };
+}
+
 function round2(value) {
   return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 }
@@ -1232,8 +1249,9 @@ router.post("/", auth, async (req, res) => {
       }
     }
 
+    let recoveryIssue = null;
     if (rollbackFailures.length) {
-      await recordFinancialRecoveryIssue({
+      recoveryIssue = await recordFinancialRecoveryIssue({
         createdBy: userId,
         operation: "credit-note-create",
         summary: "Credit Note creation failed and one or more compensation steps did not complete.",
@@ -1258,9 +1276,9 @@ router.post("/", auth, async (req, res) => {
         ? 400
         : 500);
 
-    return res.status(status).json({
-      message: error?.message || "Unable to create credit note.",
-    });
+    return res.status(status).json(
+      buildCreditNoteFailurePayload(error, "create", rollbackFailures, recoveryIssue)
+    );
   } finally {
     if (session) await session.endSession();
   }
@@ -1808,8 +1826,9 @@ router.put("/:id", auth, async (req, res) => {
         }
       }
     }
+    let recoveryIssue = null;
     if (rollbackFailures.length) {
-      await recordFinancialRecoveryIssue({
+      recoveryIssue = await recordFinancialRecoveryIssue({
         createdBy: userId,
         operation: "credit-note-edit",
         summary: "Credit Note edit failed and one or more compensation steps did not complete.",
@@ -1822,7 +1841,9 @@ router.put("/:id", auth, async (req, res) => {
       });
     }
     console.error("Credit note update error:", error);
-    return res.status(getCreditNoteErrorStatus(error)).json({ message: error.message || "Unable to update Credit Note." });
+    return res.status(getCreditNoteErrorStatus(error)).json(
+      buildCreditNoteFailurePayload(error, "edit", rollbackFailures, recoveryIssue)
+    );
   } finally {
     if (session) await session.endSession();
   }
@@ -2069,8 +2090,9 @@ async function cancelCreditNote(req, res) {
         }
       }
     }
+    let recoveryIssue = null;
     if (rollbackFailures.length) {
-      await recordFinancialRecoveryIssue({
+      recoveryIssue = await recordFinancialRecoveryIssue({
         createdBy: userId,
         operation: "credit-note-cancel",
         summary: "Credit Note cancellation failed and one or more compensation steps did not complete.",
@@ -2083,7 +2105,9 @@ async function cancelCreditNote(req, res) {
       });
     }
     console.error("Credit note cancellation error:", error);
-    return res.status(getCreditNoteErrorStatus(error)).json({ message: error.message });
+    return res.status(getCreditNoteErrorStatus(error)).json(
+      buildCreditNoteFailurePayload(error, "cancel", rollbackFailures, recoveryIssue)
+    );
   } finally {
     if (session) await session.endSession();
   }

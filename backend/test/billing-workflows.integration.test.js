@@ -2341,6 +2341,10 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
 
     assert.equal(stockCompensationFailureInjected, true, "The stock rollback failure must be injected after the Credit Note write fails.");
     assert.equal(failedRecoveryCreditNote.response.status, 409, JSON.stringify(failedRecoveryCreditNote.payload));
+    assert.equal(failedRecoveryCreditNote.payload.recoveryActionRequired, true);
+    assert.equal(failedRecoveryCreditNote.payload.recoveryLogged, true);
+    assert.match(failedRecoveryCreditNote.payload.message, /recovery item has been recorded/i);
+    assert.ok(failedRecoveryCreditNote.payload.recoveryIssueId, "The response must identify the saved recovery issue.");
     const recoveryProductAfterFailure = await Product.findOne({ _id: recoveryProduct._id, createdBy: ownerId }).lean();
     assert.equal(recoveryProductAfterFailure.quantity, 11, "The injected failed compensation should leave the known stock discrepancy for investigation.");
 
@@ -2352,6 +2356,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     );
     assert.ok(recoveryIssue, "The failed compensation must persist an open recovery issue for the affected invoice.");
     assert.equal(recoveryIssue.status, "Open");
+    assert.equal(String(recoveryIssue._id), failedRecoveryCreditNote.payload.recoveryIssueId);
     assert.ok((recoveryIssue.productIds || []).some(id => String(id) === String(recoveryProduct._id)));
     assert.ok((recoveryIssue.recoveryFailures || []).some(failure =>
       failure.step === "restore-stock" && failure.message.includes("Injected stock compensation failure")

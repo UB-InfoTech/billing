@@ -3,7 +3,9 @@ const mongoose = require("mongoose");
 const auth = require("../middleware/auth");
 const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
 const Client = require("../models/Client");
+const Product = require("../models/Product");
 const { syncClientData } = require("../utils/syncClientData");
+const { reconcilePendingStockMovements } = require("../utils/stockMovement");
 
 const router = express.Router();
 const ownerId = req => req.user?._id || req.user?.id || req.user?.userId;
@@ -151,6 +153,101 @@ router.post("/:id/retry-customer-sync", auth, async (req, res) => {
   } catch (error) {
     console.error("Customer totals recovery retry error:", error);
     return res.status(500).json({ message: "Unable to refresh customer totals right now." });
+  }
+});
+
+router.post("/:id/retry-stock-movement", auth, async (req, res) => {
+  try {
+    const createdBy = ownerId(req);
+    if (!mongoose.isValidObjectId(createdBy)) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid recovery issue ID." });
+    }
+
+    const issue = await FinancialRecoveryIssue.findOne({
+      _id: req.params.id,
+      createdBy,
+      status: "Open",
+      operation: "stock-movement"
+    }).lean();
+
+    if (!issue) {
+      const existing = await FinancialRecoveryIssue.findOne({ _id: req.params.id, createdBy })
+        .select("status operation")
+        .lean();
+      if (!existing) return res.status(404).json({ message: "Recovery issue not found." });
+      if (existing.operation !== "stock-movement") {
+        return res.status(409).json({ message: "This recovery issue does not support automatic stock history restoration." });
+      }
+      if (existing.status === "Resolved") {
+        return res.status(409).json({ message: "This stock recovery issue has already been resolved." });
+      }
+      return res.status(409).json({ message: "This stock recovery issue is no longer available for retry." });
+    }
+
+    const operationId = String(issue.requestId || "").trim();
+    const productIds = [...new Set((issue.productIds || []).map(id => String(id)))]
+      .filter(mongoose.isValidObjectId);
+    if (!operationId || !productIds.length) {
+      return res.status(409).json({ message: "This issue is missing its exact stock operation reference. Keep it open for manual review." });
+    }
+
+    const products = await Product.find({
+      _id: { $in: productIds },
+      createdBy
+    }).select("_id").lean();
+    if (products.length !== productIds.length) {
+      return res.status(409).json({ message: "One or more affected products are unavailable in this business account. Keep this issue open for manual review." });
+    }
+
+    const pendingProducts = await Product.find({
+      _id: { $in: productIds },
+      createdBy,
+      "pendingStockMutations.operationId": operationId
+    }).select("_id +pendingStockMutations").lean();
+    if (!pendingProducts.some(product =>
+      (product.pendingStockMutations || []).some(entry => entry.operationId === operationId)
+    )) {
+      const currentIssue = await FinancialRecoveryIssue.findOne({ _id: issue._id, createdBy }).lean();
+      if (currentIssue?.status === "Resolved") {
+        return res.json({ message: "The stock movement has already been restored and this issue is resolved.", issue: currentIssue });
+      }
+      return res.status(409).json({
+        message: "The exact pending stock operation was not found. No stock quantity was changed; keep this issue open for manual review."
+      });
+    }
+
+    const result = await reconcilePendingStockMovements({
+      createdBy,
+      productIds,
+      operationIds: [operationId]
+    });
+    const refreshedIssue = await FinancialRecoveryIssue.findOne({ _id: issue._id, createdBy }).lean();
+    if (refreshedIssue?.status === "Resolved") {
+      return res.json({
+        message: "The stock history was restored. Product quantity was not changed again.",
+        issue: refreshedIssue,
+        reconciliation: result
+      });
+    }
+
+    const remainingProduct = await Product.findOne({
+      _id: { $in: productIds },
+      createdBy,
+      "pendingStockMutations.operationId": operationId
+    }).select("_id +pendingStockMutations").lean();
+    return res.status(503).json({
+      message: remainingProduct
+        ? "The stock history could not be restored yet. The issue remains open, and the saved product quantity was not changed again."
+        : "The pending operation was cleared but the recovery issue remains open. Review the product stock history before resolving it.",
+      issue: refreshedIssue || issue,
+      reconciliation: result
+    });
+  } catch (error) {
+    console.error("Stock movement recovery retry error:", error);
+    return res.status(500).json({ message: "Unable to restore stock history right now." });
   }
 });
 

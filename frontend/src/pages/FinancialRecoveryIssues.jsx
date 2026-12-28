@@ -109,6 +109,23 @@ export default function FinancialRecoveryIssues() {
     setNotice("");
   };
 
+  const retryStockMovement = async issue => {
+    setRetryingIssueId(issue._id);
+    setRetryError({ issueId: "", message: "" });
+    setNotice("");
+    try {
+      await api.post("/api/financial-recovery-issues/" + encodeURIComponent(issue._id) + "/retry-stock-movement");
+      setNotice("Stock history was restored from the saved operation. Product quantity was not changed again.");
+      setExpandedIssue("");
+      setResolutionNote("");
+      setRefreshToken(value => value + 1);
+    } catch (retryFailure) {
+      setRetryError({ issueId: issue._id, message: errorMessage(retryFailure) });
+    } finally {
+      setRetryingIssueId("");
+    }
+  };
+
   const retryCustomerSummary = async issue => {
     setRetryingIssueId(issue._id);
     setRetryError({ issueId: "", message: "" });
@@ -243,6 +260,7 @@ export default function FinancialRecoveryIssues() {
             {issues.map(issue => {
               const isExpanded = expandedIssue === issue._id;
               const isCustomerSummaryIssue = issue.operation === "customer-summary-sync";
+              const isStockMovementIssue = issue.operation === "stock-movement";
               const isRetryingThisIssue = retryingIssueId === issue._id;
               const recordGroups = Object.entries(RECORD_LABELS)
                 .flatMap(([key, label]) => {
@@ -274,13 +292,19 @@ export default function FinancialRecoveryIssues() {
                       <button
                         type="button"
                         className="btn btn-outline-primary btn-sm financial-recovery-review-button"
-                        onClick={() => isCustomerSummaryIssue ? retryCustomerSummary(issue) : startResolve(issue)}
+                        onClick={() => isCustomerSummaryIssue
+                          ? retryCustomerSummary(issue)
+                          : isStockMovementIssue
+                            ? retryStockMovement(issue)
+                            : startResolve(issue)}
                         disabled={isRetryingThisIssue}
-                        aria-expanded={isCustomerSummaryIssue ? undefined : isExpanded}
+                        aria-expanded={isCustomerSummaryIssue || isStockMovementIssue ? undefined : isExpanded}
                       >
                         {isCustomerSummaryIssue
                           ? (isRetryingThisIssue ? "Refreshing totals…" : "Refresh customer totals")
-                          : (isExpanded ? "Close form" : "Review issue")}
+                          : isStockMovementIssue
+                            ? (isRetryingThisIssue ? "Restoring stock history…" : "Retry stock recovery")
+                            : (isExpanded ? "Close form" : "Review issue")}
                       </button>
                     )}
                   </div>
@@ -288,6 +312,12 @@ export default function FinancialRecoveryIssues() {
                   {isCustomerSummaryIssue && (
                     <p className="small text-secondary mb-3">
                       The invoice or payment was already saved. This alert only concerns the customer summary; refreshing it does not create or change a transaction.
+                    </p>
+                  )}
+
+                  {isStockMovementIssue && (
+                    <p className="small text-secondary mb-3">
+                      The product quantity may already include this stock change. Retrying rebuilds only the matching stock history entry; it does not add or remove stock again.
                     </p>
                   )}
 

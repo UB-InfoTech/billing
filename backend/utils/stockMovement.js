@@ -99,7 +99,7 @@ async function rollbackPendingStockMutation({productId,createdBy,entry}){
  }
 }
 
-async function stockRecoveryError({createdBy,productId,originalError,rollbackError}){
+async function stockRecoveryError({createdBy,productId,entry,originalError,rollbackError}){
  const failures=[{
   step:"restore-stock-quantity",
   entityType:"product",
@@ -109,6 +109,7 @@ async function stockRecoveryError({createdBy,productId,originalError,rollbackErr
  const issue=await recordFinancialRecoveryIssue({
   createdBy,
   operation:"stock-movement",
+  requestId:String(entry?.operationId||""),
   summary:"A stock movement could not be saved and the product quantity could not be safely restored.",
   originalError:originalError?.message||originalError,
   productIds:[productId],
@@ -305,7 +306,7 @@ async function recordStockMovement({
   }catch(rollbackError){
    console.error("Stock quantity rollback failed after movement persistence failure:",rollbackError);
    const recoveryError=await stockRecoveryError({
-    createdBy,productId,
+    createdBy,productId,entry,
     originalError:fallbackWriteError
      ?new Error(String(saveError?.message||saveError)+"; fallback: "+String(fallbackWriteError?.message||fallbackWriteError))
      :saveError,
@@ -319,7 +320,30 @@ async function recordStockMovement({
  return {movement,product:updated};
 }
 
-async function reconcilePendingStockMovements(){
+async function reconcilePendingStockMovements({
+ createdBy=null,
+ productIds=null,
+ operationIds=null
+}={}){
+ const ownerFilter=createdBy&&mongoose.isValidObjectId(createdBy)
+  ?new mongoose.Types.ObjectId(String(createdBy))
+  :null;
+ const productIdSet=Array.isArray(productIds)
+  ?new Set(productIds.map(id=>String(id)).filter(mongoose.isValidObjectId))
+  :null;
+ const operationIdSet=Array.isArray(operationIds)
+  ?new Set(operationIds.map(id=>String(id||"").trim()).filter(Boolean))
+  :null;
+ if(productIdSet&&productIdSet.size===0)return {
+  productsChecked:0,pendingMovementsChecked:0,movementsRebuilt:0,markersCleared:0,failures:0
+ };
+ if(operationIdSet&&operationIdSet.size===0)return {
+  productsChecked:0,pendingMovementsChecked:0,movementsRebuilt:0,markersCleared:0,failures:0
+ };
+ const pendingFilter={"pendingStockMutations.operationId":{$exists:true}};
+ if(ownerFilter)pendingFilter.createdBy=ownerFilter;
+ if(productIdSet)pendingFilter._id={$in:[...productIdSet].map(id=>new mongoose.Types.ObjectId(id))};
+ if(operationIdSet)pendingFilter["pendingStockMutations.operationId"]={$in:[...operationIdSet]};
  const summary={productsChecked:0,pendingMovementsChecked:0,movementsRebuilt:0,markersCleared:0,failures:0};
  const cursor=Product.collection.find({
   "pendingStockMutations.operationId":{$exists:true}
@@ -329,6 +353,8 @@ async function reconcilePendingStockMovements(){
    const product=await cursor.next();
    summary.productsChecked+=1;
    for(const entry of Array.isArray(product.pendingStockMutations)?product.pendingStockMutations:[]){
+    if(productIdSet&&!productIdSet.has(String(product._id)))continue;
+    if(operationIdSet&&!operationIdSet.has(String(entry.operationId||"")))continue;
     summary.pendingMovementsChecked+=1;
     try{
      if(!entry.movementId||!entry.operationId)throw new Error("The pending stock marker is missing its operation or movement ID.");
@@ -392,6 +418,7 @@ async function reconcilePendingStockMovements(){
          createdBy:product.createdBy,
          operation:"stock-movement",
          status:"Open",
+         requestId:entry.operationId,
          productIds:product._id
         },
         {$set:{
@@ -417,10 +444,33 @@ async function reconcilePendingStockMovements(){
       movementId:String(entry.movementId||""),
       error:String(error?.message||error)
      }));
-     await recordFinancialRecoveryIssue({
+     const existingIssue=await FinancialRecoveryIssue.findOne({
       createdBy:product.createdBy,
       operation:"stock-movement",
-      summary:"An interrupted stock update could not be reconstructed automatically during startup.",
+      status:"Open",
+      requestId:entry.operationId
+     }).lean();
+     const failureMessage=String(error?.message||error);
+     if(existingIssue){
+      await FinancialRecoveryIssue.updateOne(
+       {_id:existingIssue._id,createdBy:product.createdBy,status:"Open"},
+       {$set:{
+        originalError:failureMessage,
+        productIds:[product._id],
+        recoveryFailures:[{
+         step:"reconcile-pending-stock-movement",
+         entityType:"product",
+         entityId:String(product._id),
+         message:failureMessage
+        }]
+       }}
+      );
+     }else{
+      await recordFinancialRecoveryIssue({
+       createdBy:product.createdBy,
+       operation:"stock-movement",
+       requestId:String(entry.operationId||""),
+       summary:"An interrupted stock update could not be reconstructed automatically during startup.",
       originalError:error?.message||error,
       productIds:[product._id],
       recoveryFailures:[{
@@ -428,8 +478,9 @@ async function reconcilePendingStockMovements(){
        entityType:"product",
        entityId:String(product._id),
        message:String(error?.message||error)
-      }]
-     });
+       }]
+      });
+     }
     }
    }
   }

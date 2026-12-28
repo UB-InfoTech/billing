@@ -17,7 +17,7 @@ const PaymentLog = require("../models/PaymentLog2");
 const CreditNoteCounter = require("../models/CreditNoteCounter");
 const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
 const StockMovement = require("../models/StockMovement");
-const {recordStockMovement,reconcilePendingStockMovements}=require("../utils/stockMovement");
+const {recordStockMovement}=require("../utils/stockMovement");
 const {recordFinancialRecoveryIssue} = require("../utils/financialRecovery");
 const {syncClientData}=require("../utils/syncClientData");
 
@@ -2766,6 +2766,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     const interruptedStockRecoveryIssue=await FinancialRecoveryIssue.create({
       createdBy:ownerId,
       operation:"stock-movement",
+      requestId:interruptedStockOperationId,
       summary:"An interrupted stock operation needs its ledger restored.",
       productIds:[interruptedStockProduct._id],
       recoveryFailures:[{
@@ -2801,11 +2802,13 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       }}}
     );
 
-    const stockReconciliation=reconcilePendingStockMovements
-      ?await reconcilePendingStockMovements()
-      :null;
-    assert.ok(stockReconciliation,"Stock startup reconciliation must be available to repair interrupted stock operations.");
-    assert.ok(stockReconciliation.movementsRebuilt>=1);
+    const stockRetryResponse=await request(
+      `/financial-recovery-issues/${interruptedStockRecoveryIssue._id}/retry-stock-movement`,
+      {method:"POST"}
+    );
+    assert.equal(stockRetryResponse.response.status,200,JSON.stringify(stockRetryResponse.payload));
+    assert.match(stockRetryResponse.payload.message,/product quantity was not changed again/i);
+    assert.ok(stockRetryResponse.payload.reconciliation.movementsRebuilt>=1);
     const [rebuiltStockMovement,interruptedStockAfterReconcile] = await Promise.all([
       StockMovement.findOne({_id:interruptedStockMovementId,createdBy:ownerId}).lean(),
       Product.findOne({_id:interruptedStockProduct._id,createdBy:ownerId}).select("+pendingStockMutations").lean()
@@ -2815,6 +2818,11 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(rebuiltStockMovement.quantityAfter,14);
     assert.equal(interruptedStockAfterReconcile.quantity,14,"Reconciliation must not apply the quantity change a second time.");
     assert.equal(interruptedStockAfterReconcile.pendingStockMutations.length,0);
+    const otherOwnerStockRetry=await request(
+      `/financial-recovery-issues/${interruptedStockRecoveryIssue._id}/retry-stock-movement`,
+      {method:"POST",token:otherOwnerToken}
+    );
+    assert.equal(otherOwnerStockRetry.response.status,404,"Another business must not retry a stock operation it does not own.");
     const resolvedStockRecoveryIssue=await FinancialRecoveryIssue.findOne({_id:interruptedStockRecoveryIssue._id}).lean();
     assert.equal(resolvedStockRecoveryIssue.status,"Resolved");
     assert.match(resolvedStockRecoveryIssue.resolutionNote,/movement history was restored/i);

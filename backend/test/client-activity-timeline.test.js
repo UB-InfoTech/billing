@@ -112,3 +112,60 @@ test("keeps pre-audit payments visible when an invoice has newer payment audit e
  assert.ok(paymentEntries.some(item=>item.type==="payment_added"&&item.amount===40));
  assert.equal(paymentEntries.filter(item=>item.amount===40).length,1,"An audited payment must not be duplicated from the current payment array.");
 });
+
+
+test("shows applied and returned customer wallet credit as dated finance activities",()=>{
+ const result=buildClientActivityTimeline({
+  client,
+  orders:[{
+   _id:"wallet-invoice-1",
+   clientId:"client-1",
+   orderNumber:"INV-WALLET-01",
+   orderDate:"2026-03-01T09:00:00.000Z",
+   status:"Pending",
+   paymentStatus:"Partial",
+   dueAmount:40,
+   customerCreditAppliedAmount:40,
+   customerCreditHistory:[
+    {
+     action:"applied",amount:60,
+     effectiveAt:"2026-03-02T09:00:00.000Z",
+     recordedAt:"2026-03-02T09:00:00.000Z",
+     clientId:"client-1",reason:"Use advance credit"
+    },
+    {
+     action:"reversed",amount:20,
+     effectiveAt:"2026-03-03T09:00:00.000Z",
+     recordedAt:"2026-03-03T09:00:00.000Z",
+     clientId:"client-1",reason:"Return unused amount"
+    }
+   ]
+  }]
+ });
+ const walletEvents=result.activities.filter(item=>item.source==="customer_wallet");
+ assert.equal(walletEvents.length,2);
+ assert.deepEqual(walletEvents.map(item=>item.type),["customer_credit_reversed","customer_credit_applied"]);
+ assert.deepEqual(walletEvents.map(item=>item.amount),[20,60]);
+ assert.equal(walletEvents[0].category,"finance");
+ assert.equal(walletEvents[1].category,"finance");
+ assert.equal(walletEvents[0].reference,"INV-WALLET-01");
+ assert.equal(walletEvents[0].linkedInvoice.dueAmount,40);
+ assert.equal(walletEvents[1].description,"INV-WALLET-01 · Use advance credit");
+ assert.deepEqual(walletEvents.map(item=>item.status),["reversed","applied"]);
+});
+
+test("wallet allocation history stays with the customer whose credit was applied",()=>{
+ const result=buildClientActivityTimeline({
+  client:{_id:"client-2"},
+  orders:[{
+   _id:"wallet-invoice-previous-client",
+   clientId:"client-2",
+   orderNumber:"INV-TRANSFERRED",
+   customerCreditHistory:[{
+    action:"applied",amount:25,clientId:"client-1",
+    effectiveAt:"2026-03-02T09:00:00.000Z"
+   }]
+  }]
+ });
+ assert.equal(result.activities.some(item=>item.source==="customer_wallet"),false);
+});

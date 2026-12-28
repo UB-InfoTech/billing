@@ -2515,6 +2515,58 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       && String(failure.entityId) === String(fallbackInvoiceOneId)
     ));
 
+    // Simulate an ambiguous acknowledgement: MongoDB applies the first invoice
+    // allocation, then the driver reports a lost acknowledgement to the route.
+    // The route must still know the preallocated payment ID and compensate it.
+    const ambiguousAppendReference = "ITBULKACK-" + suffix;
+    const ambiguousAppendBefore = await Order.findOne({ _id: fallbackInvoiceOneId, createdBy: ownerId }).lean();
+    const originalOrderUpdateForAmbiguousAppend = Order.findOneAndUpdate;
+    let ambiguousAppendAcknowledgementLost = false;
+    Order.findOneAndUpdate = function (filter, update, options) {
+      if (
+        !ambiguousAppendAcknowledgementLost
+        && String(filter?._id || "") === String(fallbackInvoiceOneId)
+        && update?.$push?.payments
+      ) {
+        ambiguousAppendAcknowledgementLost = true;
+        return originalOrderUpdateForAmbiguousAppend.apply(this, arguments).then(() => {
+          throw new Error("Injected bulk invoice allocation acknowledgement loss.");
+        });
+      }
+      return originalOrderUpdateForAmbiguousAppend.apply(this, arguments);
+    };
+
+    let ambiguousAppendResponse;
+    try {
+      ambiguousAppendResponse = await withStandaloneFallback(() => request("/order/orders/payments/bulk", {
+        method: "PUT",
+        body: {
+          method: "UPI",
+          amount: 1,
+          amountReference: ambiguousAppendReference,
+          splitType: "custom",
+          paymentDate: "2026-10-08T18:00:00.000Z",
+          updates: [{ orderId: fallbackInvoiceOneId, amount: 1 }]
+        }
+      }));
+    } finally {
+      Order.findOneAndUpdate = originalOrderUpdateForAmbiguousAppend;
+    }
+
+    assert.equal(ambiguousAppendAcknowledgementLost, true, "The invoice allocation must commit before the acknowledgement is lost.");
+    assert.equal(ambiguousAppendResponse.response.status, 400, JSON.stringify(ambiguousAppendResponse.payload));
+    const [ambiguousAppendAfter, ambiguousAppendLog, releasedAmbiguousReference, lingeringAmbiguousPayment] = await Promise.all([
+      Order.findOne({ _id: fallbackInvoiceOneId, createdBy: ownerId }).lean(),
+      PaymentLog.findOne({ userId: ownerId, reference: ambiguousAppendReference }).lean(),
+      PaymentReference.findOne({ createdBy: ownerId, reference: ambiguousAppendReference }).lean(),
+      Order.exists({ _id: fallbackInvoiceOneId, createdBy: ownerId, "payments.amountReference": ambiguousAppendReference })
+    ]);
+    assert.equal(ambiguousAppendAfter.payments.length, ambiguousAppendBefore.payments.length, "The acknowledged-lost allocation must be compensated.");
+    assert.equal(round2(ambiguousAppendAfter.paidAmount), round2(ambiguousAppendBefore.paidAmount));
+    assert.equal(round2(ambiguousAppendAfter.dueAmount), round2(ambiguousAppendBefore.dueAmount));
+    assert.equal(ambiguousAppendLog, null, "An ambiguous failed batch must not leave a PaymentLog.");
+    assert.equal(releasedAmbiguousReference, null, "Release the reserved payment reference only after successful compensation.");
+    assert.equal(lingeringAmbiguousPayment, null, "Do not leave an unlogged invoice allocation behind.");
 
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));

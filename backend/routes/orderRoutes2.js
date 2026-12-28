@@ -1479,6 +1479,15 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
         operation.options
       );
       if(session)paymentWrite.session(session);
+      // Register the preallocated payment ID before awaiting the write. If
+      // MongoDB commits the allocation but its acknowledgement is lost, the
+      // catch path can still locate and remove this exact payment in standalone
+      // mode instead of releasing the reserved reference with a partial batch.
+      savedAllocations.push({
+        orderId:item.order._id,
+        createdBy:userId(req),
+        paymentId
+      });
       const updatedOrder=await paymentWrite;
       if(!updatedOrder){
         const conflict=new Error(
@@ -1488,12 +1497,8 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
         throw conflict;
       }
 
-      const payment=updatedOrder.payments[updatedOrder.payments.length-1];
-      savedAllocations.push({
-        orderId:updatedOrder._id,
-        createdBy:userId(req),
-        paymentId:payment?._id
-      });
+      // The preallocated payment ID is the rollback key; do not derive it
+      // from the array tail, which may be affected by a concurrent append.
     }
 
     const log=new PaymentLog({

@@ -162,6 +162,42 @@ test("completed images without decode support are checked using their natural di
   assert.equal(result.pendingImageCount, 0);
 });
 
+test("an imported PDF viewer without its print-ready raster companion blocks printing", async () => {
+  const visibleFrame = {
+    getAttribute: name => name === "data-invoice-background-unprepared" ? "true" : null
+  };
+  const hiddenFrame = {
+    getAttribute: name => name === "data-invoice-background-unprepared" ? "true" : null
+  };
+  const styles = new Map([
+    [visibleFrame, { display: "block", visibility: "visible", opacity: "1" }],
+    [hiddenFrame, { display: "none", visibility: "visible", opacity: "1" }]
+  ]);
+  const result = await waitForInvoicePreviewAssets({
+    images: [],
+    querySelectorAll: selector =>
+      selector === 'iframe[data-invoice-background-unprepared="true"]'
+        ? [visibleFrame, hiddenFrame]
+        : [],
+    defaultView: {
+      getComputedStyle: element => styles.get(element) || {
+        display: "block", visibility: "visible", opacity: "1"
+      }
+    }
+  }, { timeoutMs: 50 });
+  const issue = buildInvoicePreviewAssetWarnings(result).find(
+    warning => warning.id === "required-pdf-background-unprepared"
+  );
+
+  assert.equal(result.unpreparedRequiredBackgroundCount, 1,
+    "only visible imported PDF fallback frames should be counted");
+  assert.equal(issue?.severity, "error",
+    "an imported PDF viewer is not a verified printable page background");
+  assert.equal(issue?.blockId, "page-background",
+    "the finding should offer the existing replace-reference recovery action");
+  assert.match(issue?.detail || "", /print-ready page image/u);
+});
+
 test("preview readiness accepts documents without image or font APIs", async () => {
   assert.deepEqual(
     await waitForInvoicePreviewAssets({}, { timeoutMs: 50 }),
@@ -366,6 +402,8 @@ test("required CSS background images are flagged as unverified when the browser 
 
   assert.equal(result.unverifiedRequiredBackgroundImageCount, 1);
   assert.equal(buildInvoicePreviewAssetWarnings(result)[0].id, "css-background-assets-unverified");
+  assert.equal(buildInvoicePreviewAssetWarnings(result)[0].severity, "error",
+    "a required CSS background that cannot be verified must block printing");
 });
 
 

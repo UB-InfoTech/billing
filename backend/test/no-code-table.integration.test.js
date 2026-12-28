@@ -624,7 +624,6 @@ test("custom table values persist with correct types and enforce business owners
       method:"PUT",
       body:{
         rate:60,
-        quantity:7,
         customFields:{
           units:3,
           unitCost:10,
@@ -635,6 +634,7 @@ test("custom table values persist with correct types and enforce business owners
       }
     });
     assert.equal(updatedProduct.status,200,JSON.stringify(updatedProduct.data));
+    assert.equal(updatedProduct.data.product.quantity,5,"The metadata edit must not bypass stock history to change on-hand quantity.");
     assert.equal(updatedProduct.data.product.customFields.calculatedValue,30);
     assert.equal(updatedProduct.data.product.customFields.supplierPhone,"9999999999");
     assert.equal(updatedProduct.data.product.customFields.protectedNote,"Managed by the business");

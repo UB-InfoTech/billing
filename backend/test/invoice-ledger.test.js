@@ -132,6 +132,56 @@ test("invoice history shows invoice edits, payment changes and Credit Note settl
   assert.equal(ledger.warnings.length, 0);
 });
 
+test("an earlier payment deletion does not change the balance after a later payment",()=>{
+  const order={
+    _id:"invoice-receipt-history",
+    orderNumber:"INV-RECEIPT",
+    clientId:"customer-1",
+    orderDate:date("2026-01-01T09:00:00.000Z"),
+    createdAt:date("2026-01-01T09:00:00.000Z"),
+    roundOffFinalRevenue:100,
+    totalAmount:100,
+    paidAmount:10,
+    dueAmount:90,
+    financialHistory:[{
+      eventType:"created",
+      effectiveAt:date("2026-01-01T09:00:00.000Z"),
+      next:snapshot(100)
+    }],
+    payments:[{
+      _id:"payment-2",amount:10,paymentDate:date("2026-01-03T09:00:00.000Z"),method:"UPI"
+    }],
+    paymentHistory:[
+      {
+        action:"added",paymentId:"payment-1",
+        effectiveAt:date("2026-01-02T09:00:00.000Z"),
+        recordedAt:date("2026-01-02T09:00:00.000Z"),
+        after:{amount:40,paymentDate:date("2026-01-02T09:00:00.000Z"),method:"Cash"}
+      },
+      {
+        action:"added",paymentId:"payment-2",
+        effectiveAt:date("2026-01-03T09:00:00.000Z"),
+        recordedAt:date("2026-01-03T09:00:00.000Z"),
+        after:{amount:10,paymentDate:date("2026-01-03T09:00:00.000Z"),method:"UPI"}
+      },
+      {
+        action:"deleted",paymentId:"payment-1",
+        effectiveAt:date("2026-01-04T09:00:00.000Z"),
+        recordedAt:date("2026-01-04T09:00:00.000Z"),
+        before:{amount:40,paymentDate:date("2026-01-02T09:00:00.000Z"),method:"Cash"}
+      }
+    ]
+  };
+  const ledger=buildInvoiceLedger({order,creditNotes:[]});
+  const laterPayment=ledger.transactions.find(row=>
+    row.type==="Payment" && String(row.paymentId)==="payment-2"
+  );
+  assert.equal(laterPayment.balanceAfter,50);
+  assert.equal(round2(laterPayment.balanceAfter+laterPayment.credit),60);
+  assert.equal(ledger.summary.ledgerBalance,90);
+  assert.equal(ledger.summary.reconcilesWithSavedDue,true);
+});
+
 test("legacy invoices and unaudited payments disclose reconstructed history", () => {
   const ledger = buildInvoiceLedger({
     order: {

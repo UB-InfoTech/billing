@@ -1558,18 +1558,18 @@ router.get("/:orderId/payments/:paymentId/invoice",auth,async(req,res)=>{
       ? await Client.findOne({_id:order.clientId,createdBy:userId(req)}).lean()
       : null;
 
-    const paymentAmount=Number(payment.amount||0);
-    const invoiceTotal=getInvoiceRevenue(order);
-    const paymentDate=new Date(payment.paymentDate||payment.createdAt||new Date());
+    const currentPaymentAmount=Number(payment.amount||0);
+    const currentInvoiceTotal=getInvoiceRevenue(order);
+    const currentPaymentDate=new Date(payment.paymentDate||payment.createdAt||new Date());
     const creditNotes=await CreditNote.find({
       originalOrderId:order._id,
       createdBy:userId(req)
     }).select("settlement settlementHistory creditNoteDate createdAt updatedAt status cancelledAt").lean();
 
-    // Reuse the audited invoice ledger rather than rebuilding a receipt from
-    // today's invoice total and the surviving payment array. Later invoice
-    // edits, payment edits/deletions and Credit Note changes must not rewrite
-    // the balance that existed when this payment was first recorded.
+    // Reuse the audited invoice and payment snapshots rather than rebuilding a
+    // receipt from today's edited invoice and payment records. Reprinting an
+    // older receipt must reproduce the original payment details and invoice
+    // value, while later corrections remain visible in the financial ledger.
     const historicalLedger=buildInvoiceLedger({order,creditNotes});
     const originalPaymentEvent=historicalLedger.transactions.find(row=>
       row.type==="Payment" && String(row.paymentId||"")===String(payment._id)
@@ -1579,13 +1579,25 @@ router.get("/:orderId/payments/:paymentId/invoice",auth,async(req,res)=>{
         message:"The original balance for this payment cannot be reconstructed. Review the invoice ledger before reissuing its receipt."
       });
     }
+    const parsedOriginalPaymentDate=new Date(originalPaymentEvent.date||currentPaymentDate);
+    const paymentDate=Number.isNaN(parsedOriginalPaymentDate.getTime())?currentPaymentDate:parsedOriginalPaymentDate;
+    const paymentAmount=Math.max(0,round2(Number(originalPaymentEvent.amount??originalPaymentEvent.credit??currentPaymentAmount)));
+    const paymentMethod=String(originalPaymentEvent.method||payment.method||"");
+    const paymentReference=String(originalPaymentEvent.reference||payment.amountReference||"");
     const previousDue=Math.max(0,round2(
       Number(originalPaymentEvent.balanceAfter||0)+Number(originalPaymentEvent.credit||0)
     ));
     const balanceAfter=Math.max(0,round2(previousDue-paymentAmount));
+    const invoiceRowsAtPayment=historicalLedger.transactions.filter(row=>
+      (row.type==="Invoice"||row.type==="Invoice adjustment")
+      && new Date(row.date).getTime()<=paymentDate.getTime()
+      && Number.isFinite(Number(row.invoiceTotal))
+    );
+    const originalInvoiceSnapshot=invoiceRowsAtPayment.at(-1);
+    const invoiceTotal=originalInvoiceSnapshot?round2(originalInvoiceSnapshot.invoiceTotal):currentInvoiceTotal;
+    const invoiceDate=new Date(originalInvoiceSnapshot?.invoiceOrderDate||order.orderDate||new Date()).toLocaleDateString("en-IN");
     const creditHistoryWarning=historicalLedger.warnings.join(" ");
     const receiptDate=paymentDate.toLocaleString("en-IN");
-    const invoiceDate=new Date(order.orderDate||new Date()).toLocaleDateString("en-IN");
     const receiptNumber="RCPT-"+String(payment._id).slice(-8).toUpperCase();
     const companyAddress=[
       profile.companyAddress,
@@ -1604,8 +1616,8 @@ router.get("/:orderId/payments/:paymentId/invoice",auth,async(req,res)=>{
       VorderName:order.companyName||"N/A",
       VpaymentId:receiptNumber,
       VreceiptCreatedDate:receiptDate,
-      VreceiptPaymentMode:payment.method||"N/A",
-      VreceiptPaymentReference:payment.amountReference||"N/A",
+      VreceiptPaymentMode:paymentMethod||"N/A",
+      VreceiptPaymentReference:paymentReference||"N/A",
       VclintCompanyName:order.companyName||client?.companyName||client?.name||"N/A",
       VclintAddress:order.Address||client?.address||"N/A",
       VclintCityStatePin:[order.City||client?.city,order.State||client?.state,order.pinCode||client?.pinCode].filter(Boolean).join(", ")||"N/A",

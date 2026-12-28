@@ -79,14 +79,16 @@ test("changes to tax, invoice number or bill date are detected", () => {
 test("counts payment history and applied customer credit in paise", () => {
   assert.equal(getAppliedAmountCents(invoice({
     payments: [{ amount: 12.34 }, { amount: 50.01 }],
-    creditAppliedAmount: 7.65
-  })), 7000);
+    creditAppliedAmount: 7.65,
+    customerCreditAppliedAmount: 0.05
+  })), 7005);
 });
 
 test("blocks reducing an invoice below already received money or applied credit", () => {
   const order = invoice({
     payments: [{ amount: 700 }],
-    creditAppliedAmount: 150
+    creditAppliedAmount: 150,
+    customerCreditAppliedAmount: 50
   });
   assert.equal(wouldReduceTotalBelowApplied(800, 900, order), true);
   assert.equal(wouldReduceTotalBelowApplied(850, 900, order), false);

@@ -20,6 +20,7 @@ const StockMovement = require("../models/StockMovement");
 const {recordStockMovement,reconcilePendingStockMovements}=require("../utils/stockMovement");
 const {recordFinancialRecoveryIssue} = require("../utils/financialRecovery");
 const {syncClientData}=require("../utils/syncClientData");
+const {applyCustomerCreditChange}=require("../utils/applyCustomerCreditChange");
 
 const mongoUri = process.env.MONGO_URI;
 const round2 = value => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
@@ -2809,6 +2810,37 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(creditNoteAckPosted.response.status, 201, JSON.stringify(creditNoteAckPosted.payload));
     const creditNoteAckId = creditNoteAckPosted.payload.creditNote._id;
     assert.equal(String(creditNoteAckPosted.payload.creditNote.clientId), String(creditNoteAckClientId));
+    const walletBeforeInvalidCreditNoteCompensation = await Client.findOne({
+      _id: creditNoteAckClientId, createdBy: ownerId
+    }).lean();
+    const originalCreditNoteWalletEvent = walletBeforeInvalidCreditNoteCompensation.creditBalanceMutationHistory.find(event =>
+      String(event.creditNoteId) === String(creditNoteAckId) && event.action === "apply"
+    );
+    assert.ok(originalCreditNoteWalletEvent);
+    await assert.rejects(() => applyCustomerCreditChange({
+      clientId: creditNoteAckClientId,
+      userId: ownerId,
+      amount: -9,
+      mutationEvent: {
+        operationId: new mongoose.Types.ObjectId().toString(),
+        requestId: "invalid-credit-note-compensation-" + suffix,
+        invoiceId: creditNoteAckInvoiceId,
+        creditNoteId: creditNoteAckId,
+        action: "compensate",
+        amount: 9,
+        walletDelta: -9,
+        appliedDelta: 0,
+        reason: "Attempt an incomplete compensation",
+        actor: ownerId,
+        compensatesOperationId: originalCreditNoteWalletEvent.operationId,
+        effectiveAt: new Date()
+      }
+    }), error => error.status === 409 && /exactly reverse/i.test(error.message));
+    const walletAfterInvalidCreditNoteCompensation = await Client.findOne({
+      _id: creditNoteAckClientId, createdBy: ownerId
+    }).lean();
+    assert.equal(round2(walletAfterInvalidCreditNoteCompensation.creditBalance), 10,
+      "A compensation with a different amount must not change the customer wallet.");
     assert.equal(round2(creditNoteAckPosted.payload.creditNote.settlement.customerCreditAmount), 10);
     const creditNoteAckBalanceBeforeEdit = await Client.findOne({
       _id: creditNoteAckClientId, createdBy: ownerId

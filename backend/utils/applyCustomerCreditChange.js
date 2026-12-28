@@ -137,6 +137,23 @@ async function applyCustomerCreditChange({
         conflict.status = 409;
         throw conflict;
       }
+      const toMinorUnits = value => (
+        Number.isFinite(Number(value))
+          ? Math.round(Number(value) * 100)
+          : null
+      );
+      const sameWalletDocument = String(originalMutation.invoiceId || "") === String(mutationEvent.invoiceId || "")
+        && String(originalMutation.creditNoteId || "") === String(mutationEvent.creditNoteId || "");
+      const exactInverse = originalMutation.action !== "compensate"
+        && toMinorUnits(mutationEvent.amount) === toMinorUnits(originalMutation.amount)
+        && toMinorUnits(mutationEvent.walletDelta) === -toMinorUnits(originalMutation.walletDelta)
+        && toMinorUnits(mutationEvent.appliedDelta) === -toMinorUnits(originalMutation.appliedDelta)
+        && sameWalletDocument;
+      if (!exactInverse) {
+        const conflict = new Error("A wallet compensation must exactly reverse the original operation on the same invoice and Credit Note.");
+        conflict.status = 409;
+        throw conflict;
+      }
       filter.creditBalanceCompensatedOperationIds = { $ne: originalOperationId };
       update.$addToSet = {
         ...(update.$addToSet || {}),

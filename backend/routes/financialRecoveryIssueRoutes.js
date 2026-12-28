@@ -267,10 +267,26 @@ router.patch("/:id/resolve", auth, async (req, res) => {
     }
 
     const openIssue = await FinancialRecoveryIssue.findOne({ _id: req.params.id, createdBy, status: "Open" })
-      .select("operation")
+      .select("operation productIds requestId")
       .lean();
     if (openIssue?.operation === "customer-summary-sync") {
       return res.status(409).json({ message: "Use Refresh customer totals to rebuild this summary before closing the issue." });
+    }
+    if (openIssue?.operation === "stock-movement" && openIssue.requestId) {
+      const productIds = [...new Set((openIssue.productIds || []).map(id => String(id)))]
+        .filter(mongoose.isValidObjectId);
+      const pendingStockOperation = productIds.length
+        ? await Product.exists({
+          _id: { $in: productIds },
+          createdBy,
+          "pendingStockMutations.operationId": openIssue.requestId
+        })
+        : null;
+      if (pendingStockOperation) {
+        return res.status(409).json({
+          message: "Use Retry stock recovery to restore this exact stock history entry before closing the issue."
+        });
+      }
     }
 
     const issue = await FinancialRecoveryIssue.findOneAndUpdate(

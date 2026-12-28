@@ -2802,6 +2802,16 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       }}}
     );
 
+    const manualStockResolveBeforeRetry=await request(
+      `/financial-recovery-issues/${interruptedStockRecoveryIssue._id}/resolve`,
+      {
+        method:"PATCH",
+        body:{resolutionNote:"Checked stock levels and history before closure."}
+      }
+    );
+    assert.equal(manualStockResolveBeforeRetry.response.status,409,"A pending stock marker must be reconciled before manual resolution.");
+    assert.match(manualStockResolveBeforeRetry.payload.message,/Retry stock recovery/i);
+
     const stockRetryResponse=await request(
       `/financial-recovery-issues/${interruptedStockRecoveryIssue._id}/retry-stock-movement`,
       {method:"POST"}

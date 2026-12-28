@@ -144,6 +144,15 @@ export default function CreditNote() {
     const [cancellingId, setCancellingId] = useState(null);
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
+    const [recoveryActionRequired, setRecoveryActionRequired] = useState(false);
+    const [recoveryIssueId, setRecoveryIssueId] = useState("");
+
+    const showCreditNoteActionError = (requestError) => {
+        const responseData = requestError?.response?.data || {};
+        setError(getErrorMessage(requestError));
+        setRecoveryActionRequired(Boolean(responseData.recoveryActionRequired));
+        setRecoveryIssueId(responseData.recoveryIssueId ? String(responseData.recoveryIssueId) : "");
+    };
 
     const [invoiceSearch, setInvoiceSearch] = useState("");
     const [searchResultsOpen, setSearchResultsOpen] = useState(false);
@@ -644,7 +653,7 @@ export default function CreditNote() {
             setView("preview");
             await loadCreditNotes({ ...filters, page: 1 });
         } catch (error) {
-            setError(getErrorMessage(error));
+            showCreditNoteActionError(error);
         } finally {
             setSaving(false);
         }
@@ -801,7 +810,7 @@ export default function CreditNote() {
             setView("preview");
             await loadCreditNotes({ ...filters, page: 1 });
         } catch (error) {
-            setError(getErrorMessage(error));
+            showCreditNoteActionError(error);
         } finally {
             setSaving(false);
         }
@@ -838,7 +847,7 @@ export default function CreditNote() {
                 setView("preview");
             }
         } catch (error) {
-            setError(getErrorMessage(error));
+            showCreditNoteActionError(error);
         } finally {
             setCancellingId(null);
         }
@@ -954,7 +963,35 @@ export default function CreditNote() {
                     </div>
                 </div>
 
-                {error && <div className="alert alert-danger alert-dismissible no-print" role="alert"><strong>Error:</strong> {error}<button type="button" className="btn-close" aria-label="Dismiss error" onClick={() => setError("")} /></div>}
+                {error && (
+                    <div className="alert alert-danger alert-dismissible no-print" role="alert">
+                        <strong>Error:</strong> {error}
+                        {recoveryActionRequired && (
+                            <div className="mt-2 d-flex flex-wrap align-items-center gap-2">
+                                <span className="small">
+                                    {recoveryIssueId ? `Recovery reference: ${recoveryIssueId}` : "This operation needs manual reconciliation."}
+                                </span>
+                                <button
+                                    type="button"
+                                    className="btn btn-outline-danger btn-sm"
+                                    onClick={() => navigate("/financial-recovery")}
+                                >
+                                    Open Financial Recovery
+                                </button>
+                            </div>
+                        )}
+                        <button
+                            type="button"
+                            className="btn-close"
+                            aria-label="Dismiss error"
+                            onClick={() => {
+                                setError("");
+                                setRecoveryActionRequired(false);
+                                setRecoveryIssueId("");
+                            }}
+                        />
+                    </div>
+                )}
                 {view === "list" && listError && (
                     <div className="alert alert-danger d-flex flex-wrap align-items-center gap-2 no-print" role="alert">
                         <div className="flex-grow-1">

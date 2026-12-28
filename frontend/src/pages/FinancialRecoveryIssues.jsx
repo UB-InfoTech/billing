@@ -11,7 +11,8 @@ const OPERATION_LABELS = {
   "credit-note-cancel": "Credit Note cancellation",
   "bulk-payment": "Bulk payment",
   "customer-summary-sync": "Customer totals refresh",
-  "customer-wallet-application": "Customer wallet allocation"
+  "customer-wallet-application": "Customer wallet allocation",
+  "stock-movement": "Stock movement"
 };
 
 const STEP_LABELS = {
@@ -24,7 +25,8 @@ const STEP_LABELS = {
   "remove-invoice-payment": "Remove the incomplete invoice payment",
   "release-payment-reference": "Release the payment reference",
   "refresh-customer-financial-summary": "Refresh customer financial totals",
-  "restore-customer-wallet-balance": "Restore customer wallet balance"
+  "restore-customer-wallet-balance": "Restore customer wallet balance",
+  "restore-stock-quantity": "Restore product quantity"
 };
 
 const RECORD_LABELS = {

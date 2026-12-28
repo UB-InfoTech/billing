@@ -1,5 +1,17 @@
 const mongoose=require("mongoose");
 
+const pendingStockMutationSchema=new mongoose.Schema({
+  operationId:{type:String,required:true,trim:true,maxlength:64},
+  quantityChange:{type:Number,required:true},
+  quantityBefore:{type:Number,required:true,min:0},
+  quantityAfter:{type:Number,required:true,min:0},
+  activateTracking:{type:Boolean,default:false},
+  previousTrackInventory:{type:Boolean,default:false},
+  previousStockUnit:{type:String,enum:["PCS","MTR"],default:"PCS"},
+  previousTrackInventoryStartedAt:{type:Date,default:null},
+  previousLastStockMutationId:{type:String,default:"",maxlength:64}
+},{_id:false});
+
 const ProductSchema=new mongoose.Schema({
   productName:{type:String,required:true,trim:true},
   productCode:{type:String,required:true,uppercase:true,trim:true,index:true},
@@ -9,6 +21,8 @@ const ProductSchema=new mongoose.Schema({
   stockUnit:{type:String,enum:["PCS","MTR"],default:"PCS"},
   trackInventory:{type:Boolean,default:false},
   trackInventoryStartedAt:{type:Date,default:null},
+  pendingStockMutations:{type:[pendingStockMutationSchema],default:[],select:false},
+  lastStockMutationId:{type:String,trim:true,default:"",maxlength:64,select:false},
   minStock:{type:Number,default:0,min:0},
   serialNumber:{type:String,sparse:true,trim:true},
   designNo:{type:String,sparse:true,trim:true},

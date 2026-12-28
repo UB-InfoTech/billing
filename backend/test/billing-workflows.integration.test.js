@@ -16,6 +16,8 @@ const PaymentReference = require("../models/PaymentReference");
 const PaymentLog = require("../models/PaymentLog2");
 const CreditNoteCounter = require("../models/CreditNoteCounter");
 const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
+const StockMovement = require("../models/StockMovement");
+const {recordStockMovement}=require("../utils/stockMovement");
 const {recordFinancialRecoveryIssue} = require("../utils/financialRecovery");
 const {syncClientData}=require("../utils/syncClientData");
 
@@ -47,7 +49,8 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       PaymentReference.init(),
       PaymentLog.init(),
       CreditNoteCounter.init(),
-      FinancialRecoveryIssue.init()
+      FinancialRecoveryIssue.init(),
+      StockMovement.init()
     ]);
     const walletRequestIndex=(await Order.collection.indexes()).find(
       index=>index.name==="unique_customer_wallet_request_per_business"
@@ -2638,6 +2641,113 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.ok((recoveryIssue.recoveryFailures || []).some(failure =>
       failure.step === "restore-stock" && failure.message.includes("Injected stock compensation failure")
     ));
+
+    // A product quantity update with a lost acknowledgement is verified by its
+    // pending operation token; the stock ledger is then written exactly once.
+    const ambiguousProductStock = await Product.create({
+      productName: "Ambiguous Product Stock " + suffix,
+      productCode: "ITSTOCKACK-" + suffix,
+      rate: 10,
+      quantity: 10,
+      stockUnit: "PCS",
+      trackInventory: false,
+      createdBy: ownerId
+    });
+    const productStockReference = "ITSTOCKACK-" + suffix;
+    const originalProductUpdateForStockAck = Product.findOneAndUpdate;
+    let productStockAcknowledgementLost = false;
+    Product.findOneAndUpdate = function (filter, update, options) {
+      if (
+        !productStockAcknowledgementLost
+        && String(filter?._id || "") === String(ambiguousProductStock._id)
+        && Number(update?.$inc?.quantity) === 2
+        && Array.isArray(update?.$push?.pendingStockMutations)
+      ) {
+        productStockAcknowledgementLost = true;
+        return originalProductUpdateForStockAck.apply(this, arguments).then(() => {
+          throw new Error("Injected product stock update acknowledgement loss.");
+        });
+      }
+      return originalProductUpdateForStockAck.apply(this, arguments);
+    };
+
+    let productStockMovementResult;
+    try {
+      productStockMovementResult = await recordStockMovement({
+        createdBy:ownerId,
+        productId:ambiguousProductStock._id,
+        quantityChange:2,
+        unit:"PCS",
+        sourceType:"manual",
+        movementType:"manual_adjustment",
+        reference:productStockReference,
+        note:"Ambiguous stock update test"
+      });
+    } finally {
+      Product.findOneAndUpdate = originalProductUpdateForStockAck;
+    }
+
+    assert.equal(productStockAcknowledgementLost, true, "The product quantity increment must commit before its acknowledgement is lost.");
+    assert.equal(productStockMovementResult.movement.quantityBefore, 10);
+    assert.equal(productStockMovementResult.movement.quantityAfter, 12);
+    const [productStockAfterAck, productStockLedgerAfterAck] = await Promise.all([
+      Product.findOne({ _id: ambiguousProductStock._id, createdBy: ownerId }).lean(),
+      StockMovement.find({ productId: ambiguousProductStock._id, createdBy: ownerId }).lean()
+    ]);
+    assert.equal(productStockAfterAck.quantity, 12);
+    assert.equal(productStockLedgerAfterAck.length, 1);
+    assert.equal(productStockLedgerAfterAck[0].reference, productStockReference);
+
+    // A successful stock movement with a lost save acknowledgement must be
+    // treated as committed rather than reversing the quantity and leaving an orphan ledger row.
+    const ambiguousMovementAckProduct = await Product.create({
+      productName: "Ambiguous Stock Ledger " + suffix,
+      productCode: "ITSTOCKLOG-" + suffix,
+      rate: 10,
+      quantity: 5,
+      stockUnit: "PCS",
+      createdBy: ownerId
+    });
+    const ambiguousMovementAckReference = "ITSTOCKLOG-" + suffix;
+    const originalStockMovementSave = StockMovement.prototype.save;
+    let stockMovementAcknowledgementLost = false;
+    StockMovement.prototype.save = function (...args) {
+      if (!stockMovementAcknowledgementLost && this.reference === ambiguousMovementAckReference) {
+        stockMovementAcknowledgementLost = true;
+        return originalStockMovementSave.apply(this, args).then(() => {
+          throw new Error("Injected stock movement save acknowledgement loss.");
+        });
+      }
+      return originalStockMovementSave.apply(this, args);
+    };
+
+    let ambiguousStockLedgerResult;
+    try {
+      ambiguousStockLedgerResult = await recordStockMovement({
+        createdBy:ownerId,
+        productId:ambiguousMovementAckProduct._id,
+        quantityChange:3,
+        unit:"PCS",
+        sourceType:"manual",
+        movementType:"manual_adjustment",
+        reference:ambiguousMovementAckReference,
+        note:"Ambiguous stock ledger save test"
+      });
+    } finally {
+      StockMovement.prototype.save = originalStockMovementSave;
+    }
+
+    assert.equal(stockMovementAcknowledgementLost, true, "The stock ledger insert must commit before its acknowledgement is lost.");
+    assert.equal(ambiguousStockLedgerResult.movement.quantityBefore, 5);
+    assert.equal(ambiguousStockLedgerResult.movement.quantityAfter, 8);
+    const [ambiguousMovementProductAfter, ambiguousMovementLedgerAfter, pendingMovementProductAfter] = await Promise.all([
+      Product.findOne({ _id: ambiguousMovementAckProduct._id, createdBy: ownerId }).lean(),
+      StockMovement.find({ productId: ambiguousMovementAckProduct._id, createdBy: ownerId }).lean(),
+      Product.findOne({ _id: ambiguousMovementAckProduct._id, createdBy: ownerId }).select("+pendingStockMutations").lean()
+    ]);
+    assert.equal(ambiguousMovementProductAfter.quantity, 8);
+    assert.equal(ambiguousMovementLedgerAfter.length, 1);
+    assert.equal(pendingMovementProductAfter.pendingStockMutations.length, 0);
 
     const otherOwnerRecoveryIssues = await request("/financial-recovery-issues?status=All", { token: otherOwnerToken });
     assert.equal(otherOwnerRecoveryIssues.response.status, 200, JSON.stringify(otherOwnerRecoveryIssues.payload));

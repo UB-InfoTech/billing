@@ -1,6 +1,7 @@
 const mongoose=require("mongoose");
 const Product=require("../models/Product");
 const StockMovement=require("../models/StockMovement");
+const {recordFinancialRecoveryIssue}=require("./financialRecovery");
 const {getMeasuredMetres}=require("./orderLineFinancials");
 
 function stockError(message,status=400){
@@ -19,73 +20,282 @@ function movementQuantity(item={}){
  };
 }
 
+async function readProductForStockMutation(filter,session){
+ const query=Product.findOne(filter).select("+pendingStockMutations +lastStockMutationId");
+ if(session)query.session(session);
+ return query.lean();
+}
+
+function stockQuantitySnapshotFilter(filter,current){
+ const clauses=[];
+ for(const field of ["quantity","stockUnit","trackInventory"]){
+  if(Object.prototype.hasOwnProperty.call(current,field)){
+   filter[field]=current[field];
+  }else{
+   clauses.push({$or:[{[field]:{$exists:false}},{[field]:null}]});
+  }
+ }
+ if(clauses.length)filter.$and=clauses;
+ return filter;
+}
+
+async function removePendingStockMutation(productId,createdBy,operationId,session=null){
+ const filter={_id:productId,createdBy,"pendingStockMutations.operationId":operationId};
+ const update={$pull:{pendingStockMutations:{operationId}}};
+ if(session){
+  await Product.updateOne(filter,update,{session});
+  return;
+ }
+ try{
+  await Product.updateOne(filter,update);
+ }catch(primaryError){
+  try{
+   await Product.collection.updateOne(
+    {_id:new mongoose.Types.ObjectId(String(productId)),createdBy:new mongoose.Types.ObjectId(String(createdBy))},
+    update
+   );
+  }catch(fallbackError){
+   console.error("[STOCK_MOVEMENT_PENDING_MARKER_CLEANUP_FAILED]",JSON.stringify({
+    productId:String(productId),
+    operationId,
+    primaryError:String(primaryError?.message||primaryError),
+    fallbackError:String(fallbackError?.message||fallbackError)
+   }));
+  }
+ }
+}
+
+async function rollbackPendingStockMutation({productId,createdBy,entry}){
+ const filter={
+  _id:productId,
+  createdBy,
+  "pendingStockMutations.operationId":entry.operationId
+ };
+ if(Number(entry.quantityChange)>0)filter.quantity={$gte:Number(entry.quantityChange)};
+ const restored=await Product.findOneAndUpdate(
+  filter,
+  {
+   $inc:{quantity:-Number(entry.quantityChange)},
+   $pull:{pendingStockMutations:{operationId:entry.operationId}}
+  },
+  {new:true,runValidators:true}
+ );
+ if(!restored){
+  throw stockError("The stock quantity changed before the failed movement could be reversed. Check this product's stock history.",409);
+ }
+ if(entry.activateTracking){
+  // Preserve tracking if another stock operation has already adopted the setting.
+  await Product.findOneAndUpdate(
+   {_id:productId,createdBy,lastStockMutationId:entry.operationId},
+   {$set:{
+    trackInventory:Boolean(entry.previousTrackInventory),
+    stockUnit:entry.previousStockUnit||"PCS",
+    trackInventoryStartedAt:entry.previousTrackInventoryStartedAt||null,
+    lastStockMutationId:entry.previousLastStockMutationId||""
+   }},
+   {new:true,runValidators:true}
+  );
+ }
+}
+
+async function stockRecoveryError({createdBy,productId,originalError,rollbackError}){
+ const failures=[{
+  step:"restore-stock-quantity",
+  entityType:"product",
+  entityId:String(productId),
+  message:String(rollbackError?.message||rollbackError||"Stock rollback did not complete.")
+ }];
+ const issue=await recordFinancialRecoveryIssue({
+  createdBy,
+  operation:"stock-movement",
+  summary:"A stock movement could not be saved and the product quantity could not be safely restored.",
+  originalError:originalError?.message||originalError,
+  productIds:[productId],
+  recoveryFailures:failures
+ });
+ const message=issue
+  ?"Stock history could not be saved and the quantity could not be fully restored. A stock recovery item has been recorded. Do not repeat this stock change; review Financial Recovery."
+  :"Stock history could not be saved and the quantity could not be fully restored. The recovery alert could not be saved. Do not repeat this stock change; contact support.";
+ const error=stockError(message,500);
+ error.recoveryActionRequired=true;
+ error.recoveryLogged=Boolean(issue?._id);
+ if(issue?._id)error.recoveryIssueId=String(issue._id);
+ return error;
+}
+
 async function recordStockMovement({
  createdBy,productId,quantityChange,unit,sourceType,sourceId=null,sourceItemId=null,
  movementType,reference="",note="",activateTracking=false,session=null
 }){
- const delta=Number(quantityChange);
+ const delta=Math.round((Number(quantityChange)+Number.EPSILON)*10000)/10000;
  if(!mongoose.isValidObjectId(productId))throw stockError("A valid product is required for this stock movement.");
  if(!Number.isFinite(delta)||Math.abs(delta)<0.0000001)throw stockError("Stock movement quantity must be greater than zero.");
  if(!["PCS","MTR"].includes(unit))throw stockError("Choose a valid stock unit.");
 
  const filter={_id:productId,createdBy};
- const currentQuery=Product.findOne(filter);
- if(session)currentQuery.session(session);
- const current=await currentQuery;
- if(!current)throw stockError("A selected product is no longer available in this business.",404);
- if(current.trackInventory&&current.stockUnit!==unit){
-  throw stockError((current.productName||"This product")+" is tracked in "+current.stockUnit+". Use the same unit on this record.");
- }
- if(!current.trackInventory&&Number(current.quantity||0)>0&&current.stockUnit!==unit){
-  throw stockError((current.productName||"This product")+" already has "+current.stockUnit+" stock. Change the stock unit on the product before receiving it in "+unit+".");
- }
+ const operationId=new mongoose.Types.ObjectId().toString();
+ const movementId=new mongoose.Types.ObjectId();
+ let current=null,updated=null,entry=null;
+ for(let attempt=0;attempt<5;attempt+=1){
+  current=await readProductForStockMutation(filter,session);
+  if(!current)throw stockError("A selected product is no longer available in this business.",404);
+  if(current.trackInventory&&current.stockUnit!==unit){
+   throw stockError((current.productName||"This product")+" is tracked in "+current.stockUnit+". Use the same unit on this record.");
+  }
+  if(!current.trackInventory&&Number(current.quantity||0)>0&&current.stockUnit!==unit){
+   throw stockError((current.productName||"This product")+" already has "+current.stockUnit+" stock. Change the stock unit on the product before receiving it in "+unit+".");
+  }
+  const before=Math.round((Number(current.quantity||0)+Number.EPSILON)*10000)/10000;
+  const after=Math.round((before+delta+Number.EPSILON)*10000)/10000;
+  if(delta<0&&before+0.0000001<Math.abs(delta)){
+   throw stockError("Not enough stock, or stock changed while it was being updated. Refresh and try again.",409);
+  }
+  if(after<0)throw stockError("Stock cannot become negative.",409);
 
- const update={$inc:{quantity:delta}};
- if(activateTracking&&!current.trackInventory){
-  update.$set={trackInventory:true,stockUnit:unit,trackInventoryStartedAt:new Date()};
+  entry={
+   operationId,
+   quantityChange:delta,
+   quantityBefore:before,
+   quantityAfter:after,
+   activateTracking:Boolean(activateTracking&&!current.trackInventory),
+   previousTrackInventory:Boolean(current.trackInventory),
+   previousStockUnit:current.stockUnit||"PCS",
+   previousTrackInventoryStartedAt:current.trackInventoryStartedAt||null,
+   previousLastStockMutationId:current.lastStockMutationId||""
+  };
+  const atomicFilter=stockQuantitySnapshotFilter({...filter},current);
+  const update={$inc:{quantity:delta},$push:{pendingStockMutations:entry}};
+  const setFields={lastStockMutationId:operationId};
+  if(entry.activateTracking){
+   setFields.trackInventory=true;
+   setFields.stockUnit=unit;
+   setFields.trackInventoryStartedAt=new Date();
+  }
+  update.$set=setFields;
+  try{
+   updated=await Product.findOneAndUpdate(
+    atomicFilter,
+    update,
+    {new:true,runValidators:true,session:session||undefined}
+   );
+  }catch(writeError){
+   if(session)throw writeError;
+   let committed=null,verificationError=null;
+   try{
+    const query=Product.findOne({
+     ...filter,
+     "pendingStockMutations.operationId":operationId
+    }).select("+pendingStockMutations +lastStockMutationId");
+    committed=await query.lean();
+   }catch(error){
+    verificationError=error;
+   }
+   if(!committed){
+    try{
+     committed=await Product.collection.findOne({
+      _id:new mongoose.Types.ObjectId(String(productId)),
+      createdBy:new mongoose.Types.ObjectId(String(createdBy)),
+      "pendingStockMutations.operationId":operationId
+     });
+    }catch(rawVerificationError){
+     verificationError=rawVerificationError;
+    }
+   }
+   if(!committed){
+    if(verificationError)writeError.message+=" Product-write verification also failed: "+String(verificationError.message||verificationError);
+    throw writeError;
+   }
+   const committedEntry=(committed.pendingStockMutations||[]).find(item=>item.operationId===operationId);
+   if(!committedEntry)throw writeError;
+   entry=committedEntry;
+   updated=committed;
+   break;
+  }
+  if(updated)break;
  }
- const atomicFilter={...filter};
- if(delta<0)atomicFilter.quantity={$gte:Math.abs(delta)};
- const updated=await Product.findOneAndUpdate(
-  atomicFilter,update,{new:true,runValidators:true,session:session||undefined}
- );
- if(!updated){
-  const exists=await Product.exists(filter);
-  if(!exists)throw stockError("The selected product is no longer available in this business.",404);
-  throw stockError("Not enough stock, or stock changed while it was being updated. Refresh and try again.",409);
- }
+ if(!updated)throw stockError("Stock changed while it was being updated. Refresh and try again.",409);
 
- const before=Number(updated.quantity||0)-delta;
+ const movementRecordedAt=new Date();
  const movement=new StockMovement({
+  _id:movementId,
   productId:updated._id,
-  productName:updated.productName||"",
-  productCode:updated.productCode||"",
+  productName:current.productName||"",
+  productCode:current.productCode||"",
   movementType,sourceType,sourceId,sourceItemId,
   reference:String(reference||"").slice(0,120),
   unit,
-  quantityChange:delta,
-  quantityBefore:before,
-  quantityAfter:Number(updated.quantity||0),
+  quantityChange:entry.quantityChange,
+  quantityBefore:entry.quantityBefore,
+  quantityAfter:entry.quantityAfter,
   note:String(note||"").slice(0,500),
-  createdBy
+  createdBy,
+  createdAt:movementRecordedAt,
+  updatedAt:movementRecordedAt
  });
  try{
-  await movement.save({session:session||undefined});
- }catch(error){
-  if(!session){
-   const rollback=await Product.updateOne(
-    {_id:updated._id,createdBy,quantity:updated.quantity},
-    {$inc:{quantity:-delta}}
-   );
-   if(rollback.matchedCount===1&&activateTracking&&!current.trackInventory){
-    await Product.updateOne(
-     {_id:updated._id,createdBy,trackInventoryStartedAt:update.$set.trackInventoryStartedAt},
-     {$set:{trackInventory:false,stockUnit:current.stockUnit||"PCS"},$unset:{trackInventoryStartedAt:1}}
-    );
+  await movement.validate();
+  await movement.save(session?{session}:undefined);
+ }catch(saveError){
+  if(session)throw saveError;
+  let persisted=null;
+  try{
+   persisted=await StockMovement.findOne({_id:movementId,createdBy}).lean();
+  }catch(verificationError){
+   console.error("[STOCK_MOVEMENT_SAVE_VERIFICATION_FAILED]",JSON.stringify({
+    movementId:String(movementId),
+    productId:String(productId),
+    verificationError:String(verificationError?.message||verificationError)
+   }));
+  }
+  if(persisted){
+   await removePendingStockMutation(productId,createdBy,operationId);
+   return {movement:persisted,product:updated};
+  }
+
+  let fallbackWriteError=null;
+  if(saveError?.name!=="ValidationError"&&saveError?.name!=="CastError"){
+   try{
+    const record=movement.toObject({depopulate:true,flattenMaps:true});
+    await StockMovement.collection.insertOne(record);
+    await removePendingStockMutation(productId,createdBy,operationId);
+    return {movement:StockMovement.hydrate(record),product:updated};
+   }catch(error){
+    fallbackWriteError=error;
+    if(Number(error?.code)===11000){
+     try{
+      const existing=await StockMovement.findOne({_id:movementId,createdBy}).lean();
+      if(existing){
+       await removePendingStockMutation(productId,createdBy,operationId);
+       return {movement:existing,product:updated};
+      }
+     }catch(verificationError){
+      console.error("[STOCK_MOVEMENT_DUPLICATE_VERIFICATION_FAILED]",JSON.stringify({
+       movementId:String(movementId),
+       verificationError:String(verificationError?.message||verificationError)
+      }));
+     }
+     await removePendingStockMutation(productId,createdBy,operationId);
+     return {movement:StockMovement.hydrate(movement.toObject()),product:updated};
+    }
    }
   }
-  throw error;
+
+  try{
+   await rollbackPendingStockMutation({productId,createdBy,entry});
+  }catch(rollbackError){
+   console.error("Stock quantity rollback failed after movement persistence failure:",rollbackError);
+   const recoveryError=await stockRecoveryError({
+    createdBy,productId,
+    originalError:fallbackWriteError
+     ?new Error(String(saveError?.message||saveError)+"; fallback: "+String(fallbackWriteError?.message||fallbackWriteError))
+     :saveError,
+    rollbackError
+   });
+   throw recoveryError;
+  }
+  throw saveError;
  }
+ await removePendingStockMutation(productId,createdBy,operationId,session);
  return {movement,product:updated};
 }
 

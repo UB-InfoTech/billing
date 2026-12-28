@@ -16,6 +16,7 @@ const PaymentReference = require("../models/PaymentReference");
 const PaymentLog = require("../models/PaymentLog2");
 const CreditNoteCounter = require("../models/CreditNoteCounter");
 const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
+const {syncClientData}=require("../utils/syncClientData");
 
 const mongoUri = process.env.MONGO_URI;
 const round2 = value => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
@@ -1272,6 +1273,132 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     );
     const hiddenCustomerStatement = await request("/clients/" + clientId + "/statement", { token: otherOwnerToken });
     assert.equal(hiddenCustomerStatement.response.status, 404, "Customer statements must be isolated by business owner.");
+
+    // Applying customer wallet credit to a later invoice reduces both the
+    // customer's available wallet and invoice due. Summary refreshes must not
+    // restore spent credit. Reversal must restore both sides and be required
+    // before invoice cancellation.
+    const walletApplicationClientResponse=await request("/clients",{
+      method:"POST",
+      body:{
+        name:"Wallet Application Customer "+suffix,
+        companyName:"Wallet Application Business "+suffix,
+        phone:"9999999993"
+      }
+    });
+    assert.equal(walletApplicationClientResponse.response.status,201,JSON.stringify(walletApplicationClientResponse.payload));
+    const walletApplicationClientId=walletApplicationClientResponse.payload._id;
+    const walletOpeningCredit=await request("/clients/"+walletApplicationClientId+"/credit",{
+      method:"PUT",
+      body:{amount:100,reason:"Advance customer wallet credit"}
+    });
+    assert.equal(walletOpeningCredit.response.status,200,JSON.stringify(walletOpeningCredit.payload));
+    assert.equal(round2(walletOpeningCredit.payload.creditBalance),100);
+
+    const walletApplicationInvoiceResponse=await request("/order/orders/create",{
+      method:"POST",
+      body:{
+        clientId:walletApplicationClientId,
+        orderDate:"2026-10-14T09:00:00.000Z",
+        paymentTerms:"30",
+        taxPercentage:0,
+        discountRate:0,
+        subOrders:[{orderName:"Wallet allocation item",qtyUnit:"PCS",quantity:1,unitPrice:100}]
+      }
+    });
+    assert.equal(walletApplicationInvoiceResponse.response.status,201,JSON.stringify(walletApplicationInvoiceResponse.payload));
+    const walletApplicationInvoiceId=walletApplicationInvoiceResponse.payload.order._id;
+
+    const applyWalletCredit=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
+      method:"POST",
+      body:{action:"apply",amount:60,reason:"Use customer advance credit"}
+    });
+    assert.equal(applyWalletCredit.response.status,200,JSON.stringify(applyWalletCredit.payload));
+    assert.equal(round2(applyWalletCredit.payload.order.customerCreditAppliedAmount),60);
+    assert.equal(round2(applyWalletCredit.payload.order.dueAmount),40);
+    assert.equal(round2(applyWalletCredit.payload.customerCreditBalance),40);
+
+    const excessiveWalletApply=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
+      method:"POST",
+      body:{action:"apply",amount:50,reason:"Must exceed remaining due"}
+    });
+    assert.equal(excessiveWalletApply.response.status,400);
+    let [walletClientAfterApply,walletInvoiceAfterApply]=await Promise.all([
+      Client.findOne({_id:walletApplicationClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:walletApplicationInvoiceId,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(round2(walletClientAfterApply.creditBalance),40);
+    assert.equal(round2(walletClientAfterApply.creditBalanceApplied),60);
+    assert.equal(round2(walletInvoiceAfterApply.customerCreditAppliedAmount),60);
+    assert.equal(round2(walletInvoiceAfterApply.dueAmount),40);
+
+    // A normal customer summary refresh must preserve the already allocated ₹60.
+    await syncClientData(walletApplicationClientId,String(ownerId));
+    walletClientAfterApply=await Client.findOne({_id:walletApplicationClientId,createdBy:ownerId}).lean();
+    assert.equal(round2(walletClientAfterApply.creditBalance),40);
+    assert.equal(round2(walletClientAfterApply.creditBalanceApplied),60);
+
+    const walletInvoiceLedger=await request("/order/orders/"+walletApplicationInvoiceId+"/ledger");
+    assert.equal(walletInvoiceLedger.response.status,200,JSON.stringify(walletInvoiceLedger.payload));
+    assert.equal(round2(walletInvoiceLedger.payload.ledger.summary.customerCreditAppliedAmount),60);
+    assert.equal(round2(walletInvoiceLedger.payload.ledger.summary.ledgerBalance),40);
+    assert.equal(walletInvoiceLedger.payload.ledger.summary.reconcilesWithSavedDue,true);
+    assert.equal(walletInvoiceLedger.payload.ledger.transactions.some(row=>
+      row.type==="Customer credit application"&&round2(row.credit)===60
+    ),true);
+
+    const walletCustomerStatement=await request("/clients/"+walletApplicationClientId+"/statement?from=2026-10-01&to="+new Date().toISOString().slice(0,10));
+    assert.equal(walletCustomerStatement.response.status,200,JSON.stringify(walletCustomerStatement.payload));
+    assert.equal(round2(walletCustomerStatement.payload.statement.receivables.closingBalance),40);
+    assert.equal(walletCustomerStatement.payload.statement.receivables.reconcilesWithCustomerSummary,true);
+    assert.equal(round2(walletCustomerStatement.payload.statement.customerCredit.currentBalance),40);
+    assert.equal(round2(walletCustomerStatement.payload.statement.customerCredit.closingBalance),40);
+    assert.deepEqual(walletCustomerStatement.payload.statement.customerCredit.transactions.map(row=>row.balanceAfter),[100,40]);
+    assert.equal(walletCustomerStatement.payload.statement.customerCredit.transactions.some(row=>
+      row.type==="Customer credit applied to invoice"&&round2(row.debit)===60
+    ),true);
+
+    const blockedWalletInvoiceCancellation=await request("/order/orders/"+walletApplicationInvoiceId+"/upd",{
+      method:"PATCH",body:{status:"Cancelled"}
+    });
+    assert.equal(blockedWalletInvoiceCancellation.response.status,409,JSON.stringify(blockedWalletInvoiceCancellation.payload));
+    assert.match(blockedWalletInvoiceCancellation.payload.message,/reverse the customer wallet credit/i);
+
+    const reversePartialWalletCredit=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
+      method:"POST",body:{action:"reverse",amount:20,reason:"Return unused advance credit"}
+    });
+    assert.equal(reversePartialWalletCredit.response.status,200,JSON.stringify(reversePartialWalletCredit.payload));
+    assert.equal(round2(reversePartialWalletCredit.payload.order.customerCreditAppliedAmount),40);
+    assert.equal(round2(reversePartialWalletCredit.payload.order.dueAmount),60);
+    assert.equal(round2(reversePartialWalletCredit.payload.customerCreditBalance),60);
+
+    const reverseRemainingWalletCredit=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
+      method:"POST",body:{action:"reverse",amount:40,reason:"Return remaining advance credit"}
+    });
+    assert.equal(reverseRemainingWalletCredit.response.status,200,JSON.stringify(reverseRemainingWalletCredit.payload));
+    assert.equal(round2(reverseRemainingWalletCredit.payload.order.customerCreditAppliedAmount),0);
+    assert.equal(round2(reverseRemainingWalletCredit.payload.order.dueAmount),100);
+    assert.equal(round2(reverseRemainingWalletCredit.payload.customerCreditBalance),100);
+
+    const reverseExcessWalletCredit=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
+      method:"POST",body:{action:"reverse",amount:1,reason:"Must exceed applied credit"}
+    });
+    assert.equal(reverseExcessWalletCredit.response.status,400);
+    const cancelledWalletInvoice=await request("/order/orders/"+walletApplicationInvoiceId+"/upd",{
+      method:"PATCH",body:{status:"Cancelled"}
+    });
+    assert.equal(cancelledWalletInvoice.response.status,200,JSON.stringify(cancelledWalletInvoice.payload));
+
+    const finalWalletCustomer=await Client.findOne({_id:walletApplicationClientId,createdBy:ownerId}).lean();
+    const finalWalletInvoice=await Order.findOne({_id:walletApplicationInvoiceId,createdBy:ownerId}).lean();
+    assert.equal(round2(finalWalletCustomer.creditBalance),100);
+    assert.equal(round2(finalWalletCustomer.creditBalanceApplied),0);
+    assert.equal(round2(finalWalletInvoice.customerCreditAppliedAmount),0);
+    const finalWalletStatement=await request("/clients/"+walletApplicationClientId+"/statement?from=2026-10-01&to="+new Date().toISOString().slice(0,10));
+    assert.equal(finalWalletStatement.response.status,200,JSON.stringify(finalWalletStatement.payload));
+    assert.equal(round2(finalWalletStatement.payload.statement.receivables.closingBalance),0);
+    assert.equal(round2(finalWalletStatement.payload.statement.customerCredit.closingBalance),100);
+    assert.deepEqual(finalWalletStatement.payload.statement.customerCredit.transactions.map(row=>row.balanceAfter),[100,40,60,100]);
 
     // A Credit Note posted after a payment must not rewrite the earlier receipt.
     // A later payment sees the credit; cancellation only affects payments after cancellation.

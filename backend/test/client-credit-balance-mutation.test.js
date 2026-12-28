@@ -123,3 +123,68 @@ test("manual adjustment uses the stored adjustment component when it is availabl
     creditBalanceAdjustment: 7
   });
 });
+
+
+test("wallet applications reduce available credit and survive summary refreshes",()=>{
+ const client={
+  _id:customerId,createdBy:businessId,
+  creditBalance:100,creditBalanceAdjustment:0,
+  creditBalanceApplied:0,financialSummaryVersion:3
+ };
+ const applied=buildClientCreditBalanceMutation({
+  client,creditNotes:[{settlement:{customerCreditAmount:100}}],
+  amount:-35,appliedDelta:35,minimumBalance:35
+ });
+ assert.equal(applied.nextBalance,65);
+ assert.equal(applied.creditBalanceApplied,35);
+ assert.equal(applied.update.$inc.creditBalance,-35);
+ assert.equal(applied.update.$inc.creditBalanceApplied,35);
+ const afterApply={
+  ...client,creditBalance:65,creditBalanceApplied:35,
+  financialSummaryVersion:4
+ };
+ const refreshed=resolveClientCreditBalance(afterApply,[{settlement:{customerCreditAmount:100}}]);
+ assert.equal(refreshed.creditBalance,65);
+ assert.equal(refreshed.creditBalanceAdjustment,0);
+ assert.equal(refreshed.creditBalanceApplied,35);
+});
+
+test("reversing a wallet application restores available credit without changing manual adjustments",()=>{
+ const client={
+  _id:customerId,createdBy:businessId,
+  creditBalance:65,creditBalanceAdjustment:12,
+  creditBalanceApplied:35,financialSummaryVersion:4
+ };
+ const mutation=buildClientCreditBalanceMutation({
+  client,creditNotes:[{settlement:{customerCreditAmount:88}}],
+  amount:20,appliedDelta:-20
+ });
+ assert.equal(mutation.nextBalance,85);
+ assert.equal(mutation.creditBalanceAdjustment,12);
+ assert.equal(mutation.creditBalanceApplied,15);
+ assert.equal(mutation.update.$inc.creditBalanceApplied,-20);
+ assert.equal(mutation.update.$set.creditBalanceAdjustment,12);
+});
+
+test("wallet allocation reversal cannot exceed the active applied amount",()=>{
+ assert.throws(()=>buildClientCreditBalanceMutation({
+  client:{
+   _id:customerId,createdBy:businessId,
+   creditBalance:65,creditBalanceAdjustment:0,creditBalanceApplied:35
+  },
+  amount:40,appliedDelta:-40
+ }),/Applied customer credit cannot become negative/);
+});
+
+test("wallet mutation compare-and-set includes applied-credit component",()=>{
+ const mutation=buildClientCreditBalanceMutation({
+  client:{
+   _id:customerId,createdBy:businessId,
+   creditBalance:65,creditBalanceAdjustment:0,
+   creditBalanceApplied:35,financialSummaryVersion:8
+  },
+  amount:-5,appliedDelta:5,minimumBalance:5
+ });
+ assert.equal(mutation.filter.creditBalanceApplied,35);
+ assert.equal(mutation.filter.financialSummaryVersion,8);
+});

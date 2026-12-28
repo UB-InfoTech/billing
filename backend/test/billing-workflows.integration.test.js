@@ -1745,7 +1745,11 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(walletCustomerStatement.payload.statement.receivables.reconcilesWithCustomerSummary,true);
     assert.equal(round2(walletCustomerStatement.payload.statement.customerCredit.currentBalance),40);
     assert.equal(round2(walletCustomerStatement.payload.statement.customerCredit.closingBalance),40);
-    assert.deepEqual(walletCustomerStatement.payload.statement.customerCredit.transactions.map(row=>row.balanceAfter),[100,40]);
+    assert.deepEqual(
+      walletCustomerStatement.payload.statement.customerCredit.transactions.map(row=>row.balanceAfter),
+      [100,90,100,90,100,40],
+      "The statement must retain both acknowledgement-recovery reversals and the later invoice allocation."
+    );
     assert.equal(walletCustomerStatement.payload.statement.customerCredit.transactions.some(row=>
       row.type==="Customer credit applied to invoice"&&round2(row.debit)===60
     ),true);

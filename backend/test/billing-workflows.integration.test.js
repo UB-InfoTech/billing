@@ -1381,6 +1381,30 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
 
     const timelineTransactions = await request("/clients/" + timelineClientId + "/transactions");
     assert.equal(timelineTransactions.response.status, 200);
+
+    // Deleting an earlier payment later must not rewrite the receipt already
+    // issued for the next payment. The ledger retains the deleted payment and
+    // records its reversal at the deletion date.
+    const deleteEarlierTimelinePayment = await request(
+      "/order/orders/" + timelineInvoiceId + "/payments/" + timelinePaymentOneId,
+      {method:"DELETE"}
+    );
+    assert.equal(deleteEarlierTimelinePayment.response.status,200,JSON.stringify(deleteEarlierTimelinePayment.payload));
+    const timelineReceiptTwoAfterEarlierPaymentDeletion = await request(
+      "/order/" + timelineInvoiceId + "/payments/" + timelinePaymentTwoId + "/invoice"
+    );
+    assert.equal(timelineReceiptTwoAfterEarlierPaymentDeletion.response.status,200);
+    assert.match(
+      timelineReceiptTwoAfterEarlierPaymentDeletion.payload,
+      /Previous Due<\/span><strong>₹ 20\.00<\/strong>/,
+      "The old receipt must retain the due balance immediately before its payment."
+    );
+    assert.match(
+      timelineReceiptTwoAfterEarlierPaymentDeletion.payload,
+      /Balance After Payment<\/span><strong>₹ 10\.00<\/strong>/,
+      "The old receipt must retain the balance immediately after its payment."
+    );
+
     const cancelledTimelineNote = timelineTransactions.payload.find(transaction =>
       transaction.type === "Credit Note" && String(transaction.creditNoteId) === String(timelineCreditNoteId)
     );

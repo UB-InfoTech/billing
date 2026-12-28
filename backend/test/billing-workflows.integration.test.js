@@ -1651,6 +1651,15 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(new Date(backdatedPaymentStoredOrder.lastPaymentDate).toISOString(),newestPaymentDate,
       "Adding an older effective payment must not move the latest payment date backwards.");
 
+    const firstPaymentReceiptAfterBackdatedEntry=await request(
+      "/order/"+lastPaymentDateInvoiceId+"/payments/"+firstPaymentId+"/invoice"
+    );
+    assert.equal(firstPaymentReceiptAfterBackdatedEntry.response.status,200);
+    assert.match(firstPaymentReceiptAfterBackdatedEntry.payload,/Previous Due<\/span><strong>₹ 100\.00<\/strong>/,
+      "A later-entered backdated payment must not rewrite the first payment's recorded previous due.");
+    assert.match(firstPaymentReceiptAfterBackdatedEntry.payload,/Balance After Payment<\/span><strong>₹ 60\.00<\/strong>/,
+      "The first payment receipt must retain the balance saved at the time it was received.");
+
     const movePaymentForward=await request(
       "/order/orders/"+lastPaymentDateInvoiceId+"/payments/"+backdatedPaymentId,
       {method:"PUT",body:{amount:20,method:"UPI",amountReference:"ITLASTDATE2-"+suffix,paymentDate:"2026-10-25T10:00:00.000Z"}}

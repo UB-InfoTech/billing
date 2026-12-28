@@ -316,3 +316,12 @@ test("opening or refreshing Billing synchronizes the parent customer profile",()
  assert.ok(panel.includes("[apiBase,clientId,onClientRefresh]"),
   "the billing loader follows the current parent refresh callback");
 });
+
+
+test("customer statement shows Credit Note refunds separately from wallet credit and invoice due",()=>{
+ assert.ok(customersPage.includes("Credit Note refunds"));
+ assert.ok(customersPage.includes("Current net recorded refunds"));
+ assert.ok(customersPage.includes("This is a settlement history, not confirmation of a bank transfer."));
+ assert.ok(customersPage.includes("Refund recorded"));
+ assert.ok(customersPage.includes("Net recorded"));
+});

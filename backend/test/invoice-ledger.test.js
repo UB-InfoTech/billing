@@ -177,7 +177,7 @@ test("an earlier payment deletion does not change the balance after a later paym
     row.type==="Payment" && String(row.paymentId)==="payment-2"
   );
   assert.equal(laterPayment.balanceAfter,50);
-  assert.equal(round2(laterPayment.balanceAfter+laterPayment.credit),60);
+  assert.equal(Math.round((laterPayment.balanceAfter+laterPayment.credit)*100)/100,60);
   assert.equal(ledger.summary.ledgerBalance,90);
   assert.equal(ledger.summary.reconcilesWithSavedDue,true);
 });

@@ -138,7 +138,7 @@ async function recordStockMovement({
  const operationId=new mongoose.Types.ObjectId().toString();
  const movementId=new mongoose.Types.ObjectId();
  const movementRecordedAt=new Date();
- let current=null,updated=null,entry=null;
+ let current=null,updated=null,entry=null,concurrentlyPersistedMovement=null;
  for(let attempt=0;attempt<5;attempt+=1){
   current=await readProductForStockMutation(filter,session);
   if(!current)throw stockError("A selected product is no longer available in this business.",404);
@@ -221,6 +221,25 @@ async function recordStockMovement({
     }
    }
    if(!committed){
+    // A second application instance may have reconstructed this movement and
+    // removed the marker while this request was still waiting on its update
+    // acknowledgement. The preallocated movement ID proves that this exact
+    // stock operation committed; do not report failure or apply it again.
+    try{
+     concurrentlyPersistedMovement=await StockMovement.findOne({
+      _id:movementId,
+      productId,
+      createdBy
+     }).lean();
+    }catch(movementVerificationError){
+     verificationError=movementVerificationError;
+    }
+    if(concurrentlyPersistedMovement){
+     const latestProductQuery=Product.findOne(filter).select("+lastStockMutationId");
+     updated=await latestProductQuery.lean();
+     if(!updated)throw writeError;
+     break;
+    }
     if(verificationError)writeError.message+=" Product-write verification also failed: "+String(verificationError.message||verificationError);
     throw writeError;
    }
@@ -233,6 +252,9 @@ async function recordStockMovement({
   if(updated)break;
  }
  if(!updated)throw stockError("Stock changed while it was being updated. Refresh and try again.",409);
+ if(concurrentlyPersistedMovement){
+  return {movement:concurrentlyPersistedMovement,product:updated};
+ }
 
  const movement=new StockMovement({
   _id:movementId,

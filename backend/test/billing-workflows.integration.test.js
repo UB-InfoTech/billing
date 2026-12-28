@@ -17,7 +17,7 @@ const PaymentLog = require("../models/PaymentLog2");
 const CreditNoteCounter = require("../models/CreditNoteCounter");
 const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
 const StockMovement = require("../models/StockMovement");
-const {recordStockMovement}=require("../utils/stockMovement");
+const {recordStockMovement,reconcilePendingStockMovements}=require("../utils/stockMovement");
 const {recordFinancialRecoveryIssue} = require("../utils/financialRecovery");
 const {syncClientData}=require("../utils/syncClientData");
 
@@ -2664,8 +2664,15 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
         && update?.$push?.pendingStockMutations?.operationId
       ) {
         productStockAcknowledgementLost = true;
-        return originalProductUpdateForStockAck.apply(this, arguments).then(() => {
-          throw new Error("Injected product stock update acknowledgement loss.");
+        const operationId=update?.$push?.pendingStockMutations?.operationId;
+        return originalProductUpdateForStockAck.apply(this, arguments).then(async () => {
+          const concurrentReconciliation=await reconcilePendingStockMovements({
+            createdBy:ownerId,
+            productIds:[ambiguousProductStock._id],
+            operationIds:[operationId]
+          });
+          assert.equal(concurrentReconciliation.movementsRebuilt,1,"A second app instance should rebuild the movement before this write acknowledgement is lost.");
+          throw new Error("Injected product stock update acknowledgement loss after concurrent reconciliation.");
         });
       }
       return originalProductUpdateForStockAck.apply(this, arguments);

@@ -1007,10 +1007,11 @@ function Clients() {
                           <div className="text-end"><div className="small text-secondary">CUSTOMER</div><strong>{statementFor.companyName||statementFor.name||"Customer"}</strong></div>
                         </div>
                         <section className="customer-statement-section">
-                          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                             <div><h6 className="mb-1 fw-bold">Invoice balance</h6><div className="small text-secondary">Invoices increase the amount due. Payments and Credit Note adjustments reduce it.</div></div>
                             <div className="small text-secondary">Current outstanding: <strong className="text-dark">{statementMoney(statementData.receivables.currentOutstanding)}</strong></div>
                           </div>
+                          <div className="small text-secondary mb-3">Closing balance is what was due at the end of the selected period. Current outstanding reflects today's balance after any later payments, credits or invoice status changes.</div>
                           <div className="row g-2 mb-3">
                             <div className="col-6 col-lg-4"><div className="customer-statement-total"><span>Opening balance</span><strong>{statementMoney(statementData.receivables.openingBalance)}</strong></div></div>
                             <div className="col-6 col-lg-4"><div className="customer-statement-total"><span>Invoices</span><strong>{statementMoney(statementData.totals.invoiceDebits)}</strong></div></div>

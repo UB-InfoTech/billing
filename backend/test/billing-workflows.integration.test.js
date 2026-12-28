@@ -3317,16 +3317,28 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     // compensated after a later batch write fails.
     const bulkRecoveryReference = "ITBULKREC-" + suffix;
     const originalPaymentLogSaveForRecovery = PaymentLog.prototype.save;
+    const originalPaymentLogDeleteForRecovery = PaymentLog.deleteOne;
     const originalOrderUpdateForRecovery = Order.findOneAndUpdate;
     let recoveryPaymentLogFailureInjected = false;
+    let bulkLogCleanupFailureInjected = false;
     let bulkCompensationFailureInjected = false;
 
     PaymentLog.prototype.save = function (...args) {
       if (this.reference === bulkRecoveryReference) {
         recoveryPaymentLogFailureInjected = true;
-        return Promise.reject(new Error("Injected bulk PaymentLog persistence failure."));
+        return originalPaymentLogSaveForRecovery.apply(this, args).then(() => {
+          throw new Error("Injected bulk PaymentLog insert acknowledgement loss.");
+        });
       }
       return originalPaymentLogSaveForRecovery.apply(this, args);
+    };
+
+    PaymentLog.deleteOne = function (filter, ...args) {
+      if (!bulkLogCleanupFailureInjected && filter?.userId && String(filter.userId) === String(ownerId)) {
+        bulkLogCleanupFailureInjected = true;
+        return Promise.reject(new Error("Injected bulk PaymentLog compensation failure."));
+      }
+      return originalPaymentLogDeleteForRecovery.apply(this, [filter, ...args]);
     };
 
     Order.findOneAndUpdate = function (filter, update, options) {
@@ -3359,10 +3371,12 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       }));
     } finally {
       PaymentLog.prototype.save = originalPaymentLogSaveForRecovery;
+      PaymentLog.deleteOne = originalPaymentLogDeleteForRecovery;
       Order.findOneAndUpdate = originalOrderUpdateForRecovery;
     }
 
-    assert.equal(recoveryPaymentLogFailureInjected, true, "The bulk batch log must fail after invoice allocations.");
+    assert.equal(recoveryPaymentLogFailureInjected, true, "The bulk batch log write must commit before its acknowledgement is lost.");
+    assert.equal(bulkLogCleanupFailureInjected, true, "The committed batch log compensation must fail.");
     assert.equal(bulkCompensationFailureInjected, true, "One invoice allocation's compensation must fail.");
     assert.equal(failedBulkRecovery.response.status, 500, JSON.stringify(failedBulkRecovery.payload));
     assert.equal(failedBulkRecovery.payload.recoveryActionRequired, true);
@@ -3382,7 +3396,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(bulkRecoveryOrderTwo.paidAmount), 50, "The other invoice's successful compensation must be complete.");
     assert.equal(round2(bulkRecoveryOrderTwo.dueAmount), 50);
     assert.equal(bulkRecoveryOrderTwo.payments.length, 1);
-    assert.equal(missingBulkLog, null, "The failed batch log must not be persisted.");
+    assert.ok(missingBulkLog, "The committed-but-unacknowledged batch log must remain visible when its compensation fails.");
     assert.ok(reservedRecoveryReference, "Keep the reference reserved when rollback is incomplete to prevent unsafe reuse.");
 
     const bulkRecoveryIssuesResponse = await request("/financial-recovery-issues?status=Open");
@@ -3401,6 +3415,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.ok(bulkRecoveryIssue.paymentLogId);
     assert.ok(bulkRecoveryIssue.paymentReferenceId);
     assert.equal(bulkRecoveryIssue.paymentReference, bulkRecoveryReference);
+    assert.equal(String(bulkRecoveryIssue.paymentLogId), String(missingBulkLog._id));
 
     const manualBulkResolveBeforeRetry=await request(
       `/financial-recovery-issues/${bulkRecoveryIssue._id}/resolve`,

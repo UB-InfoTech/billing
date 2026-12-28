@@ -300,6 +300,11 @@ test("saving a collection reminder refreshes the open customer profile totals",(
 });
 
 
+test("customer statement distinguishes period closing balance from today's outstanding amount",()=>{
+ assert.ok(customersPage.includes("Closing balance is what was due at the end of the selected period."));
+ assert.ok(customersPage.includes("Current outstanding reflects today's balance"));
+});
+
 test("opening or refreshing Billing synchronizes the parent customer profile",()=>{
  const loadProfileRefresh=panel.indexOf("setTransactions(Array.isArray(response.data)?response.data:[])");
  const loadRefreshCall=panel.indexOf("Promise.resolve(onClientRefresh(clientId))",loadProfileRefresh);

@@ -28,6 +28,8 @@ const ClientSchema = new mongoose.Schema({
   pendingPayments:{type:Number,default:0,min:0},
   outstanding_balance:{type:Number,default:0,min:0},
   creditBalance:{type:Number,default:0,min:0},
+  // Customer wallet credit already allocated to active invoice balances.
+  creditBalanceApplied:{type:Number,default:0,min:0},
   // Manual adjustments are kept separately from posted Credit Note credits.
   creditBalanceAdjustment:{type:Number,default:0},
   // Dated manual changes to the separate customer-credit wallet.

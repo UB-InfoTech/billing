@@ -578,6 +578,18 @@ router.put("/orders/:id/update",auth,async(req,res)=>{
     const invoiceSensitiveChanged=hasInvoiceSensitiveChanges(originalOrder,proposedOrder);
 
     if(invoiceSensitiveChanged){
+      const previousInvoiceCustomer=String(originalOrder.clientId?._id||originalOrder.clientId||"");
+      const nextInvoiceCustomer=String(proposedOrder.clientId?._id||proposedOrder.clientId||"");
+      if(
+        previousInvoiceCustomer!==nextInvoiceCustomer
+        &&Number(originalOrder.customerCreditAppliedAmount||0)>0
+      ){
+        return res.status(409).json({
+          success:false,
+          message:"Return the customer wallet credit already applied to this invoice before changing its customer. This prevents one customer's balance from settling another customer's invoice."
+        });
+      }
+
       const hasPostedCreditNote=await CreditNote.exists({
         originalOrderId:order._id,
         createdBy:userId(req),
@@ -595,7 +607,7 @@ router.put("/orders/:id/update",auth,async(req,res)=>{
       if(wouldReduceTotalBelowApplied(nextFinancials.roundOffFinalRevenue,previousInvoiceTotal,proposedOrder)){
         return res.status(409).json({
           success:false,
-          message:"The revised invoice total cannot be lower than payments already received plus customer credit already applied. Keep the current total or record a separate refund/credit adjustment."
+          message:"The revised invoice total cannot be lower than payments received, Credit Note adjustments and customer wallet credit already applied. Return wallet credit or record a separate refund/credit adjustment before reducing the total."
         });
       }
 

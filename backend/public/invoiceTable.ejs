@@ -146,6 +146,8 @@
   const hasInterStateSupply=typeof isInterStateSupply==="boolean"?isInterStateSupply:Number(orderIgstTax||0)>0;
   const sgstTaxAmount=typeof orderSgstTaxAmount==="undefined"?Number(orderTaxAmount||0):Number(orderSgstTaxAmount||0);
   const printableLineFinancials=typeof invoiceLineFinancials!=="undefined"&&Array.isArray(invoiceLineFinancials)?invoiceLineFinancials:[];
+  const creditNoteAdjustmentForPrint=typeof creditAppliedAmount==="undefined"?0:Number(creditAppliedAmount||0);
+  const customerWalletCreditForPrint=typeof customerCreditAppliedAmount==="undefined"?0:Number(customerCreditAppliedAmount||0);
 %>
 <% if(useCustomDesign){ 
   const activeBlocks=(activeDesignTemplate.blocks||[]).filter(block=>block.visible!==false);
@@ -161,8 +163,8 @@
     cgst:hasInterStateSupply?"":orderTaxAmount,sgst:hasInterStateSupply?"":sgstTaxAmount,
     igst:hasInterStateSupply?orderIgstTaxAmount:"",round_off:orderFinalRevenueRoundOff,
     grand_total:orderFinalRevenueAfterRoundOff,amount_paid:orderPaidAmount,
-    credit_note_adjustment:"₹ "+Number(creditAppliedAmount||0).toFixed(2),
-    wallet_credit_applied:"₹ "+Number(customerCreditAppliedAmount||0).toFixed(2),
+    credit_note_adjustment:"₹ "+creditNoteAdjustmentForPrint.toFixed(2),
+    wallet_credit_applied:"₹ "+customerWalletCreditForPrint.toFixed(2),
     balance_due:dueAmount,
     amount_words:orderFinalRevenueInWords,
     bank_details:[profileBankName,profileAccountNo,profileBranchName,profileIfsc].filter(Boolean).join(" · "),
@@ -287,8 +289,8 @@
             <% } %>
             <div><span>Round off</span><b>₹ <%= Number(orderFinalRevenueRoundOff||0).toFixed(2) %></b></div>
             <div class="grand"><span>Invoice total</span><b>₹ <%= Number(orderFinalRevenueAfterRoundOff||0).toFixed(2) %></b></div>
-            <% if(Number(creditAppliedAmount||0)>0){ %><div><span>Credit Note adjustments applied</span><b>₹ <%= Number(creditAppliedAmount||0).toFixed(2) %></b></div><% } %>
-            <% if(Number(customerCreditAppliedAmount||0)>0){ %><div><span>Customer wallet credit applied</span><b>₹ <%= Number(customerCreditAppliedAmount||0).toFixed(2) %></b></div><% } %>
+            <% if(creditNoteAdjustmentForPrint>0){ %><div><span>Credit Note adjustments applied</span><b>₹ <%= creditNoteAdjustmentForPrint.toFixed(2) %></b></div><% } %>
+            <% if(customerWalletCreditForPrint>0){ %><div><span>Customer wallet credit applied</span><b>₹ <%= customerWalletCreditForPrint.toFixed(2) %></b></div><% } %>
             <div class="settlement">
               <span>Paid <b>₹ <%= Number(orderPaidAmount||0).toFixed(2) %></b></span>
               <span>Due <b>₹ <%= Number(dueAmount||0).toFixed(2) %></b></span>
@@ -467,8 +469,8 @@
     <tr><td colspan="2"><% if(invoiceConfig.summary.showRoundOff){ %>Round Off (+/-)<% } %></td><td class="right"><% if(invoiceConfig.summary.showRoundOff){ %><%= orderFinalRevenueRoundOff %><% } %></td></tr>
 
     <tr><td colspan="2" class="grand">Invoice Total</td><td class="right grand"><%= orderFinalRevenueAfterRoundOff %></td></tr>
-    <% if(Number(creditAppliedAmount||0)>0){ %><tr><td colspan="2">Credit Note adjustments applied</td><td class="right">₹ <%= Number(creditAppliedAmount||0).toFixed(2) %></td></tr><% } %>
-    <% if(Number(customerCreditAppliedAmount||0)>0){ %><tr><td colspan="2">Customer wallet credit applied</td><td class="right">₹ <%= Number(customerCreditAppliedAmount||0).toFixed(2) %></td></tr><% } %>
+    <% if(creditNoteAdjustmentForPrint>0){ %><tr><td colspan="2">Credit Note adjustments applied</td><td class="right">₹ <%= creditNoteAdjustmentForPrint.toFixed(2) %></td></tr><% } %>
+    <% if(customerWalletCreditForPrint>0){ %><tr><td colspan="2">Customer wallet credit applied</td><td class="right">₹ <%= customerWalletCreditForPrint.toFixed(2) %></td></tr><% } %>
   </table>
 
   <% if(invoiceConfig.summary.showTerms){ %>

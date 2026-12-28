@@ -60,6 +60,14 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       createdBy:1,
       "customerCreditHistory.requestId":1
     });
+    const invoiceWalletOperationIndex=(await Order.collection.indexes()).find(
+      index=>index.name==="unique_customer_wallet_operation_per_business"
+    );
+    const clientWalletOperationIndex=(await Client.collection.indexes()).find(
+      index=>index.name==="unique_customer_wallet_operation_per_business"
+    );
+    assert.ok(invoiceWalletOperationIndex?.unique,"Invoice wallet operation IDs must be unique per business.");
+    assert.ok(clientWalletOperationIndex?.unique,"Customer wallet operation IDs must be unique per business.");
 
     ownerId = new mongoose.Types.ObjectId();
     otherOwnerId = new mongoose.Types.ObjectId();

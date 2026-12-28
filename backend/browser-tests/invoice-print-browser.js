@@ -1741,8 +1741,10 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
       "the user must be told exactly why the original PDF viewer cannot be printed safely");
     assert.equal(await pdfFallbackDialog.locator("footer .btn-primary").isDisabled(),true,
       "the production print action must stay disabled when the PDF raster companion is missing");
-    assert.ok(await pdfFallbackDialog.getByRole("button",{name:"Choose another reference"}).first().isVisible(),
-      "the critical PDF background finding must expose the existing reference replacement workflow");
+    assert.equal(await pdfFallbackDialog.getByRole("button",{name:"Choose another reference"}).count(),1,
+      "related background findings must share one clear reference replacement action");
+    assert.equal(await pdfFallbackDialog.getByRole("button",{name:"Wait and recheck"}).count(),0,
+      "a missing PDF raster cannot be repaired by waiting; the user must replace or re-import the reference");
 
     // A generated raster URL that returns HTTP 404 is also a blocking failure.
     // Re-open to ensure the previous PDF fallback error does not leak into the new audit.
@@ -1774,8 +1776,8 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     await brokenRasterFinding.waitFor({state:"visible"});
     assert.equal(await brokenRasterDialog.locator("footer .btn-primary").isDisabled(),true,
       "an HTTP 404 for a required PDF raster companion must block the real print action");
-    assert.ok(await brokenRasterDialog.getByRole("button",{name:"Choose another reference"}).first().isVisible(),
-      "a failed required PDF raster image must offer direct replacement of the reference background");
+    assert.equal(await brokenRasterDialog.getByRole("button",{name:"Choose another reference"}).count(),1,
+      "a failed required PDF raster image must offer one direct reference replacement action");
     assert.ok(await brokenRasterDialog.getByRole("button",{name:"Wait and recheck"}).isVisible(),
       "a failed required raster asset must offer a direct retry without changing invoice content");
 

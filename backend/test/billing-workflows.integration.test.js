@@ -1422,6 +1422,54 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(walletApplicationInvoiceResponse.response.status,201,JSON.stringify(walletApplicationInvoiceResponse.payload));
     const walletApplicationInvoiceId=walletApplicationInvoiceResponse.payload.order._id;
 
+    // A wallet write may commit while its acknowledgement is lost. The
+    // operation marker must let the route verify the debit and compensate it
+    // without leaving an invoice allocation behind.
+    const walletAckRequestId="wallet-marker-ack-"+suffix;
+    const originalClientUpdateForWalletAck=Client.findOneAndUpdate;
+    let walletWriteAcknowledgementLost=false;
+    Client.findOneAndUpdate=function(filter,update,options){
+      if(
+        !walletWriteAcknowledgementLost
+        &&String(filter?._id||"")===String(walletApplicationClientId)
+        &&update?.$push?.creditBalanceMutationHistory?.$each?.[0]?.requestId===walletAckRequestId
+      ){
+        walletWriteAcknowledgementLost=true;
+        return originalClientUpdateForWalletAck.apply(this,arguments).then(()=>{
+          const ackError=new Error("Injected customer wallet write acknowledgement loss.");
+          ackError.status=409;
+          throw ackError;
+        });
+      }
+      return originalClientUpdateForWalletAck.apply(this,arguments);
+    };
+    let walletWriteAckResponse;
+    try{
+      walletWriteAckResponse=await withStandaloneFallback(()=>request(
+        "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",
+        {method:"POST",body:{action:"apply",amount:10,reason:"Verify wallet acknowledgement recovery",requestId:walletAckRequestId}}
+      ));
+    }finally{
+      Client.findOneAndUpdate=originalClientUpdateForWalletAck;
+    }
+    assert.equal(walletWriteAcknowledgementLost,true,"The customer wallet update must commit before its acknowledgement is lost.");
+    assert.equal(walletWriteAckResponse.response.status,409,JSON.stringify(walletWriteAckResponse.payload));
+    const [walletAfterLostAcknowledgement,invoiceAfterLostWalletAcknowledgement]=await Promise.all([
+      Client.findOne({_id:walletApplicationClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:walletApplicationInvoiceId,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(round2(walletAfterLostAcknowledgement.creditBalance),100,
+      "A committed but unacknowledged wallet debit must be compensated.");
+    assert.equal(round2(walletAfterLostAcknowledgement.creditBalanceApplied),0);
+    assert.equal(round2(invoiceAfterLostWalletAcknowledgement.customerCreditAppliedAmount),0);
+    assert.equal(invoiceAfterLostWalletAcknowledgement.customerCreditHistory.length,0);
+    assert.ok(walletAfterLostAcknowledgement.creditBalanceMutationHistory.some(event=>
+      event.requestId===walletAckRequestId&&event.action==="apply"
+    ),"Keep the original wallet operation marker for auditability.");
+    assert.ok(walletAfterLostAcknowledgement.creditBalanceMutationHistory.some(event=>
+      event.action==="compensate"&&event.compensatesOperationId
+    ),"Record the compensating wallet operation explicitly.");
+
     // Verify the standalone deployment compensation path. The first write
     // deducts wallet credit, then the invoice compare-and-set is forced to
     // fail. The customer wallet must be restored with no invoice audit row.
@@ -1456,6 +1504,59 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(walletAfterCompensation.creditBalanceApplied),0);
     assert.equal(round2(invoiceAfterCompensation.customerCreditAppliedAmount),0);
     assert.equal(invoiceAfterCompensation.customerCreditHistory.length,0);
+
+    // If the invoice allocation commits but its acknowledgement is lost, the
+    // invoice operation marker must prevent the route from refunding the wallet.
+    const invoiceAckRequestId="wallet-invoice-ack-"+suffix;
+    const originalOrderUpdateForWalletInvoiceAck=Order.findOneAndUpdate;
+    let invoiceWriteAcknowledgementLost=false;
+    Order.findOneAndUpdate=function(filter,update,options){
+      if(
+        !invoiceWriteAcknowledgementLost
+        &&String(filter?._id||"")===String(walletApplicationInvoiceId)
+        &&update?.$push?.customerCreditHistory?.operationId
+      ){
+        invoiceWriteAcknowledgementLost=true;
+        return originalOrderUpdateForWalletInvoiceAck.apply(this,arguments).then(()=>{
+          const ackError=new Error("Injected invoice wallet allocation acknowledgement loss.");
+          ackError.status=409;
+          throw ackError;
+        });
+      }
+      return originalOrderUpdateForWalletInvoiceAck.apply(this,arguments);
+    };
+    let invoiceWriteAckResponse;
+    try{
+      invoiceWriteAckResponse=await withStandaloneFallback(()=>request(
+        "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",
+        {method:"POST",body:{action:"apply",amount:10,reason:"Verify invoice acknowledgement recovery",requestId:invoiceAckRequestId}}
+      ));
+    }finally{
+      Order.findOneAndUpdate=originalOrderUpdateForWalletInvoiceAck;
+    }
+    assert.equal(invoiceWriteAcknowledgementLost,true,"The invoice wallet allocation must commit before its acknowledgement is lost.");
+    assert.equal(invoiceWriteAckResponse.response.status,200,JSON.stringify(invoiceWriteAckResponse.payload));
+    assert.equal(invoiceWriteAckResponse.payload.idempotentReplay,true);
+    assert.equal(round2(invoiceWriteAckResponse.payload.order.customerCreditAppliedAmount),10);
+    assert.equal(round2(invoiceWriteAckResponse.payload.customerCreditBalance),90);
+    const invoiceAfterLostInvoiceAcknowledgement=await Order.findOne({
+      _id:walletApplicationInvoiceId,createdBy:ownerId
+    }).lean();
+    assert.equal(
+      invoiceAfterLostInvoiceAcknowledgement.customerCreditHistory.filter(event=>event.requestId===invoiceAckRequestId).length,
+      1,
+      "An ambiguous acknowledgement must not duplicate the invoice wallet history."
+    );
+    const reverseInvoiceAckTest=await request(
+      "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",
+      {method:"POST",body:{
+        action:"reverse",amount:10,reason:"Restore the wallet test balance",
+        requestId:"wallet-invoice-ack-reverse-"+suffix
+      }}
+    );
+    assert.equal(reverseInvoiceAckTest.response.status,200,JSON.stringify(reverseInvoiceAckTest.payload));
+    assert.equal(round2(reverseInvoiceAckTest.payload.customerCreditAppliedAmount),0);
+    assert.equal(round2(reverseInvoiceAckTest.payload.customerCreditBalance),100);
 
     const blockedRecoveryRequestId="wallet-recovery-"+suffix;
     await FinancialRecoveryIssue.create({

@@ -89,15 +89,54 @@ function buildArchiveOperations(client) {
 
 async function archiveClientWalletMutationHistory(client, { session = null } = {}) {
   const operations = buildArchiveOperations(client);
-  if (!operations.length) return { archived: 0 };
-  const options = { ordered: false };
-  if (session) options.session = session;
-  const result = await CustomerWalletMutation.bulkWrite(operations, options);
-  return {
-    archived: operations.length,
-    inserted: Number(result.upsertedCount || 0),
-    matched: Number(result.matchedCount || 0)
-  };
+  if (!operations.length) return { archived: 0, inserted: 0, updated: 0 };
+
+  const operationIds = [...new Set(operations.map(operation =>
+    String(operation.updateOne?.filter?.operationId || "")
+  ).filter(Boolean))];
+  const existingQuery = CustomerWalletMutation.find({
+    createdBy: client.createdBy,
+    operationId: { $in: operationIds }
+  }).select("operationId status");
+  if (session) existingQuery.session(session);
+  const existingRows = await existingQuery.lean();
+  const existingById = new Map(existingRows.map(row => [String(row.operationId), row]));
+
+  const writes = [];
+  let inserted = 0;
+  let updated = 0;
+  for (const operation of operations) {
+    const filter = operation.updateOne.filter;
+    const operationId = String(filter.operationId || "");
+    const existing = existingById.get(operationId);
+    const desiredStatus = operation.updateOne.update?.$set?.status;
+
+    if (!existing) {
+      if (operation.updateOne.update?.$setOnInsert) {
+        writes.push(operation);
+        inserted += 1;
+      }
+      continue;
+    }
+
+    if (desiredStatus === "compensated" && existing.status !== "compensated") {
+      writes.push({
+        updateOne: {
+          filter: { createdBy: client.createdBy, operationId },
+          update: { $set: { status: "compensated" } },
+          upsert: false
+        }
+      });
+      updated += 1;
+    }
+  }
+
+  if (writes.length) {
+    const options = { ordered: false };
+    if (session) options.session = session;
+    await CustomerWalletMutation.bulkWrite(writes, options);
+  }
+  return { archived: operations.length, inserted, updated };
 }
 
 /**

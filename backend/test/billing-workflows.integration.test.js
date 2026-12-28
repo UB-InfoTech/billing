@@ -56,6 +56,14 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       StockMovement.init(),
       CustomerWalletMutation.init()
     ]);
+    const walletLedgerOperationIndex=(await CustomerWalletMutation.collection.indexes()).find(
+      index=>index.name==="unique_customer_wallet_ledger_operation_per_business"
+    );
+    const walletLedgerCompensationIndex=(await CustomerWalletMutation.collection.indexes()).find(
+      index=>index.name==="unique_customer_wallet_ledger_compensation_per_operation"
+    );
+    assert.ok(walletLedgerOperationIndex?.unique,"Permanent customer wallet operation IDs must be unique per business.");
+    assert.ok(walletLedgerCompensationIndex?.unique,"A customer wallet operation can have only one compensation.");
     const walletRequestIndex=(await Order.collection.indexes()).find(
       index=>index.name==="unique_customer_wallet_request_per_business"
     );

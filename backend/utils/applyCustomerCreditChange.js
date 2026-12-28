@@ -61,6 +61,19 @@ async function applyCustomerCreditChange({
       );
     }
   }
+  if (mutationEvent?.action === "reverse" && mutationEvent.creditNoteId) {
+    const latestCreditNoteMutation = [...(client.creditBalanceMutationHistory || [])]
+      .reverse()
+      .find(event => String(event.creditNoteId || "") === String(mutationEvent.creditNoteId));
+    // Cancellation must leave at least the wallet balance recorded after the
+    // Credit Note's latest settlement change; never borrow unrelated customer funds.
+    if (Number.isFinite(Number(latestCreditNoteMutation?.balanceAfter))) {
+      effectiveMinimumBalance = Math.max(
+        effectiveMinimumBalance,
+        Number(latestCreditNoteMutation.balanceAfter)
+      );
+    }
+  }
 
   const mutation = buildClientCreditBalanceMutation({
     client,

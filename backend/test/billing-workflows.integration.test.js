@@ -2677,6 +2677,89 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(availableCredit.payload.order.previouslyCreditedTotal), 0);
 
     // A failed compensation must create a durable, owner-scoped recovery issue.
+    // A Credit Note's issued wallet credit must not be withdrawn from the customer's
+    // unrelated pre-existing balance after that issued credit has been spent.
+    const walletFloorClientResponse = await request("/clients", {
+      method: "POST",
+      body: { name: "Credit Note wallet floor " + suffix, phone: "FLOOR" + suffix }
+    });
+    assert.ok([200, 201].includes(walletFloorClientResponse.response.status), JSON.stringify(walletFloorClientResponse.payload));
+    const walletFloorClientId = walletFloorClientResponse.payload.client?._id || walletFloorClientResponse.payload._id;
+    assert.ok(walletFloorClientId);
+    const walletFloorManualCredit = await request("/clients/" + walletFloorClientId + "/credit", {
+      method: "PUT", body: { amount: 100, reason: "Pre-existing customer wallet funds" }
+    });
+    assert.equal(walletFloorManualCredit.response.status, 200, JSON.stringify(walletFloorManualCredit.payload));
+
+    const walletFloorSourceInvoiceResponse = await request("/order/orders/create", {
+      method: "POST",
+      body: {
+        clientId: walletFloorClientId, orderDate: "2026-10-08T15:40:00.000Z",
+        paymentTerms: "30", taxPercentage: 0, discountRate: 0,
+        subOrders: [{ orderName: "Credit Note wallet floor source", qtyUnit: "PCS", quantity: 1, unitPrice: 20 }]
+      }
+    });
+    assert.equal(walletFloorSourceInvoiceResponse.response.status, 201, JSON.stringify(walletFloorSourceInvoiceResponse.payload));
+    const walletFloorSourceInvoiceId = walletFloorSourceInvoiceResponse.payload.order._id;
+
+    const walletFloorSpendInvoiceResponse = await request("/order/orders/create", {
+      method: "POST",
+      body: {
+        clientId: walletFloorClientId, orderDate: "2026-10-08T15:41:00.000Z",
+        paymentTerms: "30", taxPercentage: 0, discountRate: 0,
+        subOrders: [{ orderName: "Wallet credit spend invoice", qtyUnit: "PCS", quantity: 1, unitPrice: 100 }]
+      }
+    });
+    assert.equal(walletFloorSpendInvoiceResponse.response.status, 201, JSON.stringify(walletFloorSpendInvoiceResponse.payload));
+    const walletFloorSpendInvoiceId = walletFloorSpendInvoiceResponse.payload.order._id;
+
+    const walletFloorCreditNoteResponse = await request("/credit-notes", {
+      method: "POST",
+      body: {
+        creditNoteNumber: "ITFLOOR-" + suffix, creditNoteDate: "2026-10-08T15:42:00.000Z",
+        reason: "Other", creditMode: "AMOUNT", originalOrderId: walletFloorSourceInvoiceId,
+        manualCredit: { taxableAmount: 20, taxRate: 0 },
+        settlement: { adjustmentType: "Outstanding", adjustmentAmount: 0, refundAmount: 0, customerCreditAmount: 20 }
+      }
+    });
+    assert.equal(walletFloorCreditNoteResponse.response.status, 201, JSON.stringify(walletFloorCreditNoteResponse.payload));
+    const walletFloorCreditNoteId = walletFloorCreditNoteResponse.payload.creditNote._id;
+    const walletAfterIssue = await Client.findOne({ _id: walletFloorClientId, createdBy: ownerId }).lean();
+    assert.equal(round2(walletAfterIssue.creditBalance), 120);
+
+    const walletFloorSpendResponse = await request("/order/orders/" + walletFloorSpendInvoiceId + "/customer-credit", {
+      method: "POST",
+      body: { action: "apply", amount: 20, requestId: "credit-note-floor-spend-" + suffix }
+    });
+    assert.equal(walletFloorSpendResponse.response.status, 200, JSON.stringify(walletFloorSpendResponse.payload));
+    const walletAfterSpend = await Client.findOne({ _id: walletFloorClientId, createdBy: ownerId }).lean();
+    assert.equal(round2(walletAfterSpend.creditBalance), 100);
+
+    const blockedSpentCreditCancellation = await request("/credit-notes/" + walletFloorCreditNoteId + "/cancel", {
+      method: "POST", body: { reason: "Do not consume pre-existing wallet funds" }
+    });
+    assert.equal(blockedSpentCreditCancellation.response.status, 400, JSON.stringify(blockedSpentCreditCancellation.payload));
+    assert.match(blockedSpentCreditCancellation.payload.message, /some of its customer credit has already been used/i);
+    const [walletAfterBlockedSpentCancel, noteAfterBlockedSpentCancel] = await Promise.all([
+      Client.findOne({ _id: walletFloorClientId, createdBy: ownerId }).lean(),
+      CreditNote.findOne({ _id: walletFloorCreditNoteId, createdBy: ownerId }).lean()
+    ]);
+    assert.equal(round2(walletAfterBlockedSpentCancel.creditBalance), 100,
+      "Cancelling a spent Credit Note must not reduce unrelated pre-existing wallet funds.");
+    assert.equal(noteAfterBlockedSpentCancel.status, "Posted");
+
+    const walletFloorRestore = await request("/clients/" + walletFloorClientId + "/credit", {
+      method: "PUT", body: { amount: 20, reason: "Restore wallet credit for Credit Note cancellation" }
+    });
+    assert.equal(walletFloorRestore.response.status, 200, JSON.stringify(walletFloorRestore.payload));
+    const walletFloorCancellation = await request("/credit-notes/" + walletFloorCreditNoteId + "/cancel", {
+      method: "POST", body: { reason: "Credit Note wallet floor test cleanup" }
+    });
+    assert.equal(walletFloorCancellation.response.status, 200, JSON.stringify(walletFloorCancellation.payload));
+    const walletFloorClientAfterCleanup = await Client.findOne({ _id: walletFloorClientId, createdBy: ownerId }).lean();
+    assert.equal(round2(walletFloorClientAfterCleanup.creditBalance), 100,
+      "The Credit Note reversal must leave the independent pre-existing wallet funds intact.");
+
     const recoveryProduct = await Product.create({
       productName: "Recovery Product " + suffix,
       productCode: "ITREC-" + suffix,

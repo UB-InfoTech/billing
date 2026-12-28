@@ -178,6 +178,7 @@ const creditNoteSchema = new mongoose.Schema(
     customFields: { type: Map, of: mongoose.Schema.Types.Mixed, default: {} },
 
     note: { type: String, trim: true, default: "" },
+    financialMutationId: { type: String, trim: true, default: "", maxlength: 64, select: false },
     cancellationReason: { type: String, trim: true, default: "" },
     cancelledAt: { type: Date, default: null },
     cancelledBy: {

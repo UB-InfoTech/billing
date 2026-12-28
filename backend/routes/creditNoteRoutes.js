@@ -1469,6 +1469,9 @@ router.put("/:id", auth, async (req, res) => {
   const changedStock = [];
   const rollbackFailures = [];
   const changedCustomerCredit = [];
+  const financialMutationId = new mongoose.Types.ObjectId().toString();
+  let orderWriteAttempted = false;
+  let noteWriteAttempted = false;
   let previousOrderFinancials = null;
   let previousOrderId = null;
   let previousNote = null;
@@ -1483,7 +1486,7 @@ router.put("/:id", auth, async (req, res) => {
     const note = await CreditNote.findOne({
       _id: req.params.id,
       createdBy: userId,
-    }).session(session);
+    }).select("+financialMutationId").session(session);
 
     if (!note) throw new Error("Credit note not found.");
     if (note.status !== "Posted") throw new Error("Only posted Credit Notes can be edited.");
@@ -1503,7 +1506,7 @@ router.put("/:id", auth, async (req, res) => {
     const order = await Order.findOne({
       _id: note.originalOrderId,
       createdBy: userId,
-    }).session(session);
+    }).select("+creditNoteMutationId").session(session);
     if (!order) throw new Error("Original invoice no longer exists.");
     previousNote = note.toObject();
     previousOrderId = order._id;
@@ -1659,11 +1662,15 @@ router.put("/:id", auth, async (req, res) => {
       }
     }
 
+    orderWriteAttempted = true;
     const updatedOrder = await Order.findOneAndUpdate(
       invoiceWriteFilter,
-      { $set: { creditAppliedAmount: nextCreditApplied } },
+      { $set: {
+        creditAppliedAmount: nextCreditApplied,
+        creditNoteMutationId: financialMutationId
+      } },
       { new: true, runValidators: true, session }
-    );
+    ).select("+creditNoteMutationId");
     if (!updatedOrder) {
       const conflict = new Error(
         "This invoice changed while the Credit Note was being edited. Refresh the invoice and try again."
@@ -1732,6 +1739,7 @@ router.put("/:id", auth, async (req, res) => {
       note: note.note,
       customFields: note.customFields,
     };
+    noteWriteAttempted = true;
     const savedNote = await CreditNote.findOneAndUpdate(
       {
         _id: note._id,
@@ -1739,9 +1747,9 @@ router.put("/:id", auth, async (req, res) => {
         status: "Posted",
         updatedAt: previousNote.updatedAt,
       },
-      { $set: noteUpdateFields },
+      { $set: { ...noteUpdateFields, financialMutationId } },
       { new: true, runValidators: true, session }
-    );
+    ).select("+financialMutationId");
     if (!savedNote) {
       const conflict = new Error(
         "This Credit Note changed while it was being edited. Reload it and try again."
@@ -1756,6 +1764,8 @@ router.put("/:id", auth, async (req, res) => {
     // a successfully saved financial change look like a failed request.
     const originalOrder = orderAfterWrite.toObject();
     const updatedNote = noteAfterWrite.toObject();
+    delete originalOrder.creditNoteMutationId;
+    delete updatedNote.financialMutationId;
     const responseBody = {
       message: "Credit Note updated successfully.",
       creditNote: {
@@ -1775,6 +1785,41 @@ router.put("/:id", auth, async (req, res) => {
         console.error("Credit Note transaction abort failed during edit:", abortError);
       }
     } else {
+      // Recover writes that committed even though their acknowledgements were lost.
+      if (noteWriteAttempted && !noteSaved) {
+        try {
+          noteAfterWrite = await CreditNote.findOne({
+            _id: req.params.id,
+            createdBy: userId,
+            financialMutationId
+          }).select("+financialMutationId").lean();
+          noteSaved = Boolean(noteAfterWrite);
+        } catch (lookupError) {
+          rollbackFailures.push({
+            step: "verify-credit-note-edit",
+            entityType: "creditNote",
+            entityId: String(req.params.id),
+            message: String(lookupError?.message || lookupError)
+          });
+        }
+      }
+      if (orderWriteAttempted && !orderSaved && previousOrderId) {
+        try {
+          orderAfterWrite = await Order.findOne({
+            _id: previousOrderId,
+            createdBy: userId,
+            creditNoteMutationId: financialMutationId
+          }).select("+creditNoteMutationId").lean();
+          orderSaved = Boolean(orderAfterWrite);
+        } catch (lookupError) {
+          rollbackFailures.push({
+            step: "verify-credit-note-invoice-edit",
+            entityType: "invoice",
+            entityId: String(previousOrderId),
+            message: String(lookupError?.message || lookupError)
+          });
+        }
+      }
       // Standalone MongoDB has no multi-document rollback. Best-effort inverse
       // writes restore only the effects this request had already applied.
       if (noteSaved && previousNote) {
@@ -1787,8 +1832,16 @@ router.put("/:id", auth, async (req, res) => {
             "manualCredit", "settlementStatus", "note", "customFields"
           ].forEach(key => { restoreNoteFields[key] = previousNote[key]; });
           const restoredNote = await CreditNote.findOneAndUpdate(
-            { _id: req.params.id, createdBy: userId, status: "Posted", updatedAt: noteAfterWrite.updatedAt },
-            { $set: restoreNoteFields },
+            {
+              _id: req.params.id,
+              createdBy: userId,
+              status: "Posted",
+              financialMutationId
+            },
+            { $set: {
+              ...restoreNoteFields,
+              financialMutationId: previousNote.financialMutationId || ""
+            } },
             { new: true, runValidators: true }
           );
           if (!restoredNote) {
@@ -1803,8 +1856,14 @@ router.put("/:id", auth, async (req, res) => {
       if (orderSaved && previousOrderFinancials && previousOrderId) {
         try {
           const restoredOrder = await Order.findOneAndUpdate(
-            buildInvoiceCreditWriteFilter(orderAfterWrite, userId),
-            { $set: previousOrderFinancials },
+            {
+              ...buildInvoiceCreditWriteFilter(orderAfterWrite, userId),
+              creditNoteMutationId: financialMutationId
+            },
+            { $set: {
+              ...previousOrderFinancials,
+              creditNoteMutationId: order.creditNoteMutationId || ""
+            } },
             { new: true, runValidators: true }
           );
           if (!restoredOrder) {
@@ -1883,6 +1942,9 @@ async function cancelCreditNote(req, res) {
   const changedStock = [];
   const rollbackFailures = [];
   const changedCustomerCredit = [];
+  const financialMutationId = new mongoose.Types.ObjectId().toString();
+  let orderWriteAttempted = false;
+  let noteWriteAttempted = false;
   let previousNote = null;
   let previousOrderFinancials = null;
   let previousOrderId = null;
@@ -1894,13 +1956,15 @@ async function cancelCreditNote(req, res) {
   try {
     if (session) session.startTransaction();
 
-    const note = await CreditNote.findOne({ _id: req.params.id, createdBy: userId }).session(session);
+    const note = await CreditNote.findOne({ _id: req.params.id, createdBy: userId })
+      .select("+financialMutationId").session(session);
     if (!note) throw new Error("Credit note not found.");
     if (note.status === "Cancelled") throw new Error("Credit note is already cancelled.");
     if (note.status !== "Posted") throw new Error("Only posted credit notes can be cancelled.");
     previousNote = note.toObject();
 
-    const order = await Order.findOne({ _id: note.originalOrderId, createdBy: userId }).session(session);
+    const order = await Order.findOne({ _id: note.originalOrderId, createdBy: userId })
+      .select("+creditNoteMutationId").session(session);
     if (!order) throw new Error("Original invoice no longer exists.");
     previousOrderId = order._id;
     previousOrderFinancials = {
@@ -1963,16 +2027,18 @@ async function cancelCreditNote(req, res) {
       });
     }
 
+    orderWriteAttempted = true;
     const updatedOrder = await Order.findOneAndUpdate(
       buildInvoiceCreditWriteFilter(order, userId),
       {
         $set: {
           creditAppliedAmount: nextCreditApplied,
           creditNoteCount: Math.max(0, Number(order.creditNoteCount || 0) - 1),
+          creditNoteMutationId: financialMutationId
         },
       },
       { new: true, runValidators: true, session }
-    );
+    ).select("+creditNoteMutationId");
     if (!updatedOrder) {
       const conflict = new Error(
         "This invoice changed while the Credit Note was being cancelled. Refresh the invoice and try again."
@@ -1995,6 +2061,7 @@ async function cancelCreditNote(req, res) {
       settlement: {}
     });
 
+    noteWriteAttempted = true;
     const savedNote = await CreditNote.findOneAndUpdate(
       {
         _id: note._id,
@@ -2011,10 +2078,11 @@ async function cancelCreditNote(req, res) {
           cancelledBy: note.cancelledBy,
           inventoryStatus: note.inventoryStatus,
           settlementHistory: note.settlementHistory,
+          financialMutationId
         },
       },
       { new: true, runValidators: true, session }
-    );
+    ).select("+financialMutationId");
     if (!savedNote) {
       const conflict = new Error(
         "This Credit Note changed while it was being cancelled. Reload it and try again."
@@ -2027,6 +2095,8 @@ async function cancelCreditNote(req, res) {
 
     const orderForResponse = updatedOrder.toObject();
     const cancelledNote = noteAfterWrite.toObject();
+    delete orderForResponse.creditNoteMutationId;
+    delete cancelledNote.financialMutationId;
     const responseBody = {
       message: "Credit note cancelled successfully.",
       creditNote: {
@@ -2048,10 +2118,50 @@ async function cancelCreditNote(req, res) {
         console.error("Credit Note transaction abort failed during cancellation:", abortError);
       }
     } else {
+      if (noteWriteAttempted && !noteSaved) {
+        try {
+          noteAfterWrite = await CreditNote.findOne({
+            _id: req.params.id,
+            createdBy: userId,
+            status: "Cancelled",
+            financialMutationId
+          }).select("+financialMutationId").lean();
+          noteSaved = Boolean(noteAfterWrite);
+        } catch (lookupError) {
+          rollbackFailures.push({
+            step: "verify-credit-note-cancel",
+            entityType: "creditNote",
+            entityId: String(req.params.id),
+            message: String(lookupError?.message || lookupError)
+          });
+        }
+      }
+      if (orderWriteAttempted && !orderUpdated && previousOrderId) {
+        try {
+          orderAfterWrite = await Order.findOne({
+            _id: previousOrderId,
+            createdBy: userId,
+            creditNoteMutationId: financialMutationId
+          }).select("+creditNoteMutationId").lean();
+          orderUpdated = Boolean(orderAfterWrite);
+        } catch (lookupError) {
+          rollbackFailures.push({
+            step: "verify-credit-note-invoice-cancel",
+            entityType: "invoice",
+            entityId: String(previousOrderId),
+            message: String(lookupError?.message || lookupError)
+          });
+        }
+      }
       if (noteSaved && previousNote) {
         try {
           const restoredNote = await CreditNote.findOneAndUpdate(
-            { _id: req.params.id, createdBy: userId, status: "Cancelled", updatedAt: noteAfterWrite.updatedAt },
+            {
+              _id: req.params.id,
+              createdBy: userId,
+              status: "Cancelled",
+              financialMutationId
+            },
             { $set: {
               status: previousNote.status,
               settlementStatus: previousNote.settlementStatus,
@@ -2060,6 +2170,7 @@ async function cancelCreditNote(req, res) {
               cancelledBy: previousNote.cancelledBy,
               inventoryStatus: previousNote.inventoryStatus,
               settlementHistory: previousNote.settlementHistory || [],
+              financialMutationId: previousNote.financialMutationId || ""
             } },
             { new: true, runValidators: true }
           );
@@ -2075,8 +2186,14 @@ async function cancelCreditNote(req, res) {
       if (orderUpdated && previousOrderFinancials && previousOrderId) {
         try {
           const restoredOrder = await Order.findOneAndUpdate(
-            buildInvoiceCreditWriteFilter(orderAfterWrite, userId),
-            { $set: previousOrderFinancials },
+            {
+              ...buildInvoiceCreditWriteFilter(orderAfterWrite, userId),
+              creditNoteMutationId: financialMutationId
+            },
+            { $set: {
+              ...previousOrderFinancials,
+              creditNoteMutationId: order.creditNoteMutationId || ""
+            } },
             { new: true, runValidators: true }
           );
           if (!restoredOrder) {

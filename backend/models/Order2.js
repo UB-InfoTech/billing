@@ -168,6 +168,7 @@ const orderSchema=new mongoose.Schema({
   customerCreditAppliedAmount:{type:Number,default:0,min:0},
   customerCreditHistory:{type:[customerCreditHistorySchema],default:[]},
   creditNoteCount:{type:Number,default:0,min:0},
+  creditNoteMutationId:{type:String,trim:true,default:"",maxlength:64,select:false},
   lastPaymentDate:{type:Date,default:null},
   note:{type:String,trim:true,default:""},
   customFields:{type:Map,of:mongoose.Schema.Types.Mixed,default:{}},

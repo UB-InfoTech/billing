@@ -2661,7 +2661,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
         !productStockAcknowledgementLost
         && String(filter?._id || "") === String(ambiguousProductStock._id)
         && Number(update?.$inc?.quantity) === 2
-        && Array.isArray(update?.$push?.pendingStockMutations)
+        && update?.$push?.pendingStockMutations?.operationId
       ) {
         productStockAcknowledgementLost = true;
         return originalProductUpdateForStockAck.apply(this, arguments).then(() => {

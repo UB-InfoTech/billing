@@ -3525,6 +3525,17 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(bulkOrderOneAfterRetry.paidAmount),50);
     assert.equal(round2(bulkOrderOneAfterRetry.dueAmount),50);
     assert.equal(bulkOrderOneAfterRetry.payments.length,1);
+    const remainingBulkPaymentDates=(bulkOrderOneAfterRetry.payments||[])
+      .map(payment=>new Date(payment.paymentDate||payment.createdAt))
+      .filter(date=>!Number.isNaN(date.getTime()));
+    const expectedBulkPaymentDate=remainingBulkPaymentDates.length
+      ?new Date(Math.max(...remainingBulkPaymentDates.map(date=>date.getTime())))
+      :null;
+    assert.equal(
+      bulkOrderOneAfterRetry.lastPaymentDate?.toISOString()||null,
+      expectedBulkPaymentDate?.toISOString()||null,
+      "Bulk recovery must recompute lastPaymentDate from the remaining invoice payments."
+    );
     assert.equal(round2(bulkOrderTwoAfterRetry.paidAmount),50);
     assert.equal(round2(bulkOrderTwoAfterRetry.dueAmount),50);
     assert.equal(bulkOrderTwoAfterRetry.payments.length,1);

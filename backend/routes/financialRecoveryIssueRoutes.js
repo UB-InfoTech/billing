@@ -10,6 +10,7 @@ const PaymentLog = require("../models/PaymentLog2");
 const PaymentReference = require("../models/PaymentReference");
 const { syncClientData } = require("../utils/syncClientData");
 const { reconcilePendingStockMovements } = require("../utils/stockMovement");
+const { getLatestPaymentDate } = require("../utils/paymentDateSummary");
 
 const router = express.Router();
 const ownerId = req => req.user?._id || req.user?.id || req.user?.userId;
@@ -368,7 +369,7 @@ router.post("/:id/retry-bulk-payment", auth, async (req, res) => {
 
       for (let attempt = 0; attempt < 5; attempt += 1) {
         try {
-          const current = await Order.findOne(paymentFilter).select("dueAmount").lean();
+          const current = await Order.findOne(paymentFilter).select("dueAmount payments").lean();
           if (!current) {
             const conflictingPayment = await Order.exists({
               _id: allocation.invoiceId,
@@ -385,12 +386,18 @@ router.post("/:id/retry-bulk-payment", auth, async (req, res) => {
           const expectedDue = current.dueAmount === undefined
             ? { $exists: false }
             : current.dueAmount;
+          const remainingPayments = (current.payments || []).filter(
+            payment => String(payment._id) !== paymentId
+          );
           const restored = await Order.findOneAndUpdate(
             { ...paymentFilter, dueAmount: expectedDue },
             {
               $pull: {
                 payments: { _id: allocation.paymentId },
                 paymentHistory: { paymentId: allocation.paymentId }
+              },
+              $set: {
+                lastPaymentDate: getLatestPaymentDate(remainingPayments)
               }
             },
             { new: true }

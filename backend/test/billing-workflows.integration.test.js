@@ -835,8 +835,10 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(clientAfterPaymentEdit.paymentHistory.length, paymentHistoryCountBeforePayment + 1);
     const editedPaymentReceipt = await request(`/order/${orderId}/payments/${paymentId}/invoice`);
     assert.equal(editedPaymentReceipt.response.status, 200);
-    assert.ok(editedPaymentReceipt.payload.includes("70.00"), "Receipt must use the edited payment amount.");
-    assert.ok(editedPaymentReceipt.payload.includes("150.00"), "Receipt must use the updated remaining invoice balance.");
+    assert.ok(editedPaymentReceipt.payload.includes("60.00"), "Reissued receipt must retain the originally recorded payment amount.");
+    assert.ok(editedPaymentReceipt.payload.includes("220.00"), "Reissued receipt must retain the invoice total at the payment date.");
+    assert.ok(editedPaymentReceipt.payload.includes("160.00"), "Reissued receipt must retain the balance immediately after the original payment.");
+    assert.ok(!editedPaymentReceipt.payload.includes("70.00"), "A later payment edit must not overwrite the original receipt amount.");
 
     const deletedPayment = await request(`/order/orders/${orderId}/payments/${paymentId}`, {
       method: "DELETE"

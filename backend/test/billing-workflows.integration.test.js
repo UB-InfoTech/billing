@@ -1811,7 +1811,11 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     // The second invoice remains open after the first invoice is cancelled.
     assert.equal(round2(finalWalletStatement.payload.statement.receivables.closingBalance),100);
     assert.equal(round2(finalWalletStatement.payload.statement.customerCredit.closingBalance),100);
-    assert.deepEqual(finalWalletStatement.payload.statement.customerCredit.transactions.map(row=>row.balanceAfter),[100,40,60,100]);
+    assert.deepEqual(
+      finalWalletStatement.payload.statement.customerCredit.transactions.map(row=>row.balanceAfter),
+      [100,90,100,90,100,40,60,100],
+      "The final wallet statement must retain all compensated, applied, reversed and cancelled invoice movements."
+    );
     const finalWalletActivity=await request("/clients/"+walletApplicationClientId+"/activities?limit=100");
     assert.equal(finalWalletActivity.response.status,200,JSON.stringify(finalWalletActivity.payload));
     const walletActivityRows=finalWalletActivity.payload.activities.filter(item=>item.source==="customer_wallet");

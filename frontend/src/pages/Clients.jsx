@@ -1111,6 +1111,61 @@ function Clients() {
 </div>
 
                         </section>
+                        <section className="customer-statement-section">
+                          <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                            <div>
+                              <h6 className="mb-1 fw-bold">Credit Note refunds</h6>
+                              <div className="small text-secondary">Refund amounts recorded on Credit Notes and any later reversals. This is a settlement history, not confirmation of a bank transfer.</div>
+                            </div>
+                            <div className="text-end">
+                              <div className="small text-secondary">Current net recorded refunds</div>
+                              <strong>{statementMoney(statementData.refunds.currentNetRecorded)}</strong>
+                            </div>
+                          </div>
+                          <div className="row g-2 mb-3">
+                            <div className="col-6 col-lg-3"><div className="customer-statement-total"><span>Opening recorded</span><strong>{statementMoney(statementData.refunds.openingBalance)}</strong></div></div>
+                            <div className="col-6 col-lg-3"><div className="customer-statement-total"><span>Refunds recorded</span><strong>{statementMoney(statementData.refunds.recorded)}</strong></div></div>
+                            <div className="col-6 col-lg-3"><div className="customer-statement-total"><span>Reversals</span><strong>{statementMoney(statementData.refunds.reversals)}</strong></div></div>
+                            <div className="col-6 col-lg-3"><div className="customer-statement-total is-closing"><span>Closing net recorded</span><strong>{statementMoney(statementData.refunds.closingBalance)}</strong></div></div>
+                          </div>
+                          <div className="table-responsive customer-statement-table-wrap">
+                            <table className="table table-sm align-middle customer-statement-table">
+                              <thead><tr><th>Date</th><th>Details</th><th>Reference</th><th className="text-end">Refund recorded</th><th className="text-end">Reversed</th><th className="text-end">Net recorded</th></tr></thead>
+                              <tbody>
+                                {statementData.refunds.transactions.map((row,index)=>(
+                                  <tr key={row.type+"-"+row.reference+"-"+index}>
+                                    <td className="text-nowrap">{statementDate(row.date)}</td>
+                                    <td>{row.description}</td>
+                                    <td className="text-break">{row.reference||"—"}</td>
+                                    <td className="text-end text-nowrap">{Number(row.credit||0)>0?statementMoney(row.credit):"—"}</td>
+                                    <td className="text-end text-nowrap">{Number(row.debit||0)>0?statementMoney(row.debit):"—"}</td>
+                                    <td className="text-end text-nowrap fw-semibold">{statementMoney(row.balanceAfter)}</td>
+                                  </tr>
+                                ))}
+                                {!statementData.refunds.transactions.length&&<tr><td colSpan="6" className="text-center text-secondary py-4">No Credit Note refunds recorded in this period.</td></tr>}
+                              </tbody>
+                            </table>
+                          </div>
+                          <div className="customer-statement-mobile-list" aria-label="Credit Note refund transactions">
+                            {statementData.refunds.transactions.map((row,index)=>(
+                              <article className="customer-statement-mobile-card" key={row.type+"-"+row.reference+"-"+index}>
+                                <div className="customer-statement-mobile-card-heading">
+                                  <strong>{row.description||"Credit Note refund"}</strong>
+                                  <span>{statementDate(row.date)}</span>
+                                </div>
+                                <div className="customer-statement-mobile-reference">
+                                  <span>Reference</span><strong>{row.reference||"—"}</strong>
+                                </div>
+                                <div className="customer-statement-mobile-values">
+                                  <div><span>Refund</span><strong>{Number(row.credit||0)>0?statementMoney(row.credit):"—"}</strong></div>
+                                  <div><span>Reversed</span><strong>{Number(row.debit||0)>0?statementMoney(row.debit):"—"}</strong></div>
+                                  <div className="is-balance"><span>Net recorded</span><strong>{statementMoney(row.balanceAfter)}</strong></div>
+                                </div>
+                              </article>
+                            ))}
+                            {!statementData.refunds.transactions.length&&<div className="customer-statement-mobile-empty">No Credit Note refunds recorded in this period.</div>}
+                          </div>
+                        </section>
                         {(statementData.warnings.length>0||statementData.limitations.length>0)&&(
                           <section className="customer-statement-notes">
                             <h6 className="fw-bold mb-2">Reconciliation notes</h6>

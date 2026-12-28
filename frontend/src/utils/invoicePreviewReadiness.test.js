@@ -114,7 +114,9 @@ test("stalled required image elements block printing while optional images remai
   assert.equal(result.timedOut, true);
   assert.equal(result.pendingImageCount, 2);
   assert.equal(result.pendingRequiredImageCount, 1);
-  assert.equal(warnings.find(issue => issue.id === "required-image-assets-still-loading")?.severity, "error");
+  const backgroundIssue=warnings.find(issue => issue.id === "required-background-image-assets-still-loading");
+  assert.equal(backgroundIssue?.severity, "error");
+  assert.equal(backgroundIssue?.blockId, "page-background");
   assert.equal(warnings.find(issue => issue.id === "image-assets-still-loading")?.severity, "warning");
 });
 
@@ -143,7 +145,9 @@ test("failed required img elements block printing while optional logo failures r
 
   assert.equal(result.failedImageCount, 2);
   assert.equal(result.failedRequiredImageCount, 1);
-  assert.equal(warnings.find(issue => issue.id === "required-image-assets-failed")?.severity, "error");
+  const backgroundIssue=warnings.find(issue => issue.id === "required-background-image-assets-failed");
+  assert.equal(backgroundIssue?.severity, "error");
+  assert.equal(backgroundIssue?.blockId, "page-background");
   assert.equal(warnings.find(issue => issue.id === "image-assets-failed")?.severity, "warning");
 });
 
@@ -211,9 +215,12 @@ test("preview readiness accepts documents without image or font APIs", async () 
       fontsPending: false,
       failedImageCount: 0,
       failedRequiredImageCount: 0,
+      failedRequiredBackgroundImageCount: 0,
       pendingRequiredImageCount: 0,
+      pendingRequiredBackgroundImageCount: 0,
       unverifiedImageCount: 0,
       unverifiedRequiredImageCount: 0,
+      unverifiedRequiredBackgroundImageCount: 0,
       backgroundImageCount: 0,
       pendingBackgroundImageCount: 0,
       pendingRequiredBackgroundImageCount: 0,

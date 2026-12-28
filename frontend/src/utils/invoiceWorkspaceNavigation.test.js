@@ -4,6 +4,8 @@ import {readFileSync} from "node:fs";
 
 const orderPage=readFileSync(new URL("../pages/Order2.jsx",import.meta.url),"utf8");
 const stylesheet=readFileSync(new URL("../index.css",import.meta.url),"utf8");
+const invoiceBuilder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+const invoiceTemplateLibrary=readFileSync(new URL("./invoiceTemplateLibrary.js",import.meta.url),"utf8");
 
 test("invoice detail has same-screen shortcuts for all key business sections",()=>{
   assert.ok(orderPage.includes('aria-label="Invoice sections"'));
@@ -231,4 +233,16 @@ test("invoice wallet actions persist and replay the same idempotency key after a
   assert.ok(orderPage.includes("clearPendingCustomerWalletRequest(storage,invoiceId,walletRequestId)"));
   assert.ok(orderPage.includes("Retry the same action and amount"));
   assert.ok(orderPage.includes("Retry its original amount"));
+});
+
+
+test("no-code invoice builder offers separate Credit Note and wallet credit print fields",()=>{
+  for(const [key,label] of [
+    ["credit_note_adjustment","Credit Note adjustments applied"],
+    ["wallet_credit_applied","Customer wallet credit applied"]
+  ]){
+    assert.ok(invoiceBuilder.includes('["'+key+'","'+label+'"]'));
+    assert.ok(invoiceBuilder.includes(key+":"));
+    assert.ok(invoiceTemplateLibrary.includes(key+":\""+label+"\""));
+  }
 });

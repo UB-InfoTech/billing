@@ -686,11 +686,12 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
     const ownership = getInvoiceHistoryContext(order);
     invoiceOwnershipByOrderId.set(orderId, ownership);
     const hasDatedCancellation = Array.isArray(order.statusHistory)
-      && order.statusHistory.some((entry, index) =>
-        entry?.status === "Cancelled"
-        && validDate(entry?.timestamp)
-        && (index > 0 || order.statusHistory.length === 1)
-      );
+      && order.statusHistory.some((entry, index) => {
+        if (entry?.status !== "Cancelled" || !validDate(entry?.timestamp) || index === 0) return false;
+        return order.statusHistory.slice(0,index).some(previous=>
+          previous?.status && previous.status !== "Cancelled"
+        );
+      });
     if (order.status === "Cancelled" && !hasDatedCancellation) {
       // Legacy cancelled invoices without a reliable transition timestamp
       // stay excluded so an unknown cancellation date is never invented.

@@ -94,6 +94,37 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
    description:number+" · "+String(item.status||"Status updated"),
    occurredAt:item.timestamp||order.updatedAt||order.createdAt,reference:number,status:item.status
   }));
+  const customerCreditHistory=Array.isArray(order.customerCreditHistory)?order.customerCreditHistory:[];
+  customerCreditHistory.forEach((item,index)=>{
+   const action=String(item.action||"");
+   if(!["applied","reversed"].includes(action))return;
+   if(item.clientId?!sameId(item.clientId,clientId):!sameId(order.clientId,clientId))return;
+   const amount=Math.abs(round2(item.amount));
+   if(amount<0.005)return;
+   add({
+    id:"customer-wallet-"+String(order._id)+"-"+index,
+    source:"customer_wallet",
+    sourceId:order._id,
+    type:action==="applied"?"customer_credit_applied":"customer_credit_reversed",
+    category:"finance",
+    title:action==="applied"?"Customer wallet credit applied":"Customer wallet credit returned",
+    description:[number,item.reason||""].filter(Boolean).join(" · "),
+    occurredAt:item.recordedAt||item.effectiveAt,
+    reference:number,
+    amount,
+    status:action,
+    relatedOrderId:order._id,
+    linkedInvoice:{
+     _id:order._id,
+     orderNumber:order.orderNumber,
+     status:order.status,
+     paymentStatus:order.paymentStatus,
+     dueAmount:order.dueAmount,
+     date:order.orderDate||order.createdAt,
+     paymentTerms:order.paymentTerms||"30"
+    }
+   });
+  });
   const paymentHistory=Array.isArray(order.paymentHistory)?order.paymentHistory:[];
   const auditedPaymentIds=new Set();
   paymentHistory.forEach((item,index)=>{

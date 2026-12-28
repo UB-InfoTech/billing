@@ -3409,6 +3409,43 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(manualBulkResolveBeforeRetry.response.status,409);
     assert.match(manualBulkResolveBeforeRetry.payload.message,/Retry bulk payment cleanup/i);
 
+    // A retry that still cannot remove the exact invoice payment must keep the
+    // batch log, reference reservation and recovery issue intact for another attempt.
+    const originalOrderUpdateForBlockedBulkRetry=Order.findOneAndUpdate;
+    let blockedBulkRetryAttempted=false;
+    Order.findOneAndUpdate=function(filter,update,options){
+      if(
+        String(filter?._id||"")===String(fallbackInvoiceOneId)
+        && filter?.payments?.$elemMatch?.amountReference===bulkRecoveryReference
+        && update?.$pull?.payments
+      ){
+        blockedBulkRetryAttempted=true;
+        return Promise.resolve(null);
+      }
+      return originalOrderUpdateForBlockedBulkRetry.apply(this,arguments);
+    };
+    let blockedBulkRetry;
+    try{
+      blockedBulkRetry=await request(
+        `/financial-recovery-issues/${bulkRecoveryIssue._id}/retry-bulk-payment`,
+        {method:"POST"}
+      );
+    }finally{
+      Order.findOneAndUpdate=originalOrderUpdateForBlockedBulkRetry;
+    }
+    assert.equal(blockedBulkRetryAttempted,true);
+    assert.equal(blockedBulkRetry.response.status,503,JSON.stringify(blockedBulkRetry.payload));
+    const [issueAfterBlockedRetry,logAfterBlockedRetry,referenceAfterBlockedRetry,paymentAfterBlockedRetry]=await Promise.all([
+      FinancialRecoveryIssue.findOne({_id:bulkRecoveryIssue._id,createdBy:ownerId}).lean(),
+      PaymentLog.findOne({_id:bulkRecoveryIssue.paymentLogId,userId:ownerId}).lean(),
+      PaymentReference.findOne({_id:bulkRecoveryIssue.paymentReferenceId,createdBy:ownerId}).lean(),
+      Order.exists({_id:fallbackInvoiceOneId,createdBy:ownerId,"payments.amountReference":bulkRecoveryReference})
+    ]);
+    assert.equal(issueAfterBlockedRetry.status,"Open");
+    assert.ok(logAfterBlockedRetry,"Do not delete the batch log while any exact invoice payment remains.");
+    assert.ok(referenceAfterBlockedRetry,"Keep the original reference reserved until the batch is fully compensated.");
+    assert.ok(paymentAfterBlockedRetry,"A failed retry must leave the outstanding payment visible.");
+
     const originalOrderUpdateForBulkRetryAck=Order.findOneAndUpdate;
     const originalPaymentLogDeleteForBulkRetryAck=PaymentLog.deleteOne;
     const originalPaymentReferenceDeleteForBulkRetryAck=PaymentReference.deleteOne;

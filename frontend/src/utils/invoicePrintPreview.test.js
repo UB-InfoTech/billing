@@ -39,6 +39,21 @@ test("actual preview measurement errors are displayed inside the open preview",(
   assert.ok(builder.includes("Measuring the invoice pages and checking text, images and page breaks…"));
 });
 
+test("a stalled preview iframe has a parent deadline, blocks printing and offers recovery",()=>{
+  assert.ok(builder.includes("const timeoutId=window.setTimeout(()=>"));
+  assert.ok(builder.includes("Critical: A required invoice design image is still loading."));
+  assert.ok(builder.includes("invoice-builder-print-preview-error-actions"));
+  assert.ok(builder.includes('onClick={recheckActualPrintPreview}>Wait and recheck</button>'));
+  assert.ok(builder.includes("closeActualPrintPreview();importRef.current?.click();"));
+  const recheckStart=builder.indexOf("const recheckActualPrintPreview=");
+  const recheckEnd=builder.indexOf("useEffect(",recheckStart);
+  const recheckHandler=builder.slice(recheckStart,recheckEnd);
+  assert.ok(recheckHandler.includes("if(!frame||!previewDocument?.documentElement?.innerHTML?.trim())return;"));
+  assert.ok(!recheckHandler.includes("!printPreviewReady"),
+    "manual retry must remain available when iframe onLoad never enabled print readiness");
+  assert.ok(styles.includes(".invoice-builder-print-preview-error-actions"));
+});
+
 test("mobile invoice and diagnostics views use the full available content area independently",()=>{
   assert.ok(styles.includes(".invoice-builder-print-preview-content.is-mobile-invoice{"));
   assert.ok(styles.includes(".invoice-builder-print-preview-content.is-mobile-check{"));

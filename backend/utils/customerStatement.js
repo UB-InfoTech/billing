@@ -18,11 +18,13 @@ function getCreditNoteEvents(note = {}) {
     a.effectiveAt.getTime() - b.effectiveAt.getTime() || a._index - b._index
   );
   let previousAdjustment = 0, previousCustomerCredit = 0, previousRefund = 0;
+  let previousRefundMethod = null;
   return ordered.map(event => {
     const posted = event.status !== "Cancelled";
     const nextAdjustment = posted ? round2(event.adjustmentAmount) : 0;
     const nextCustomerCredit = posted ? round2(event.customerCreditAmount) : 0;
     const nextRefund = posted ? round2(event.refundAmount) : 0;
+    const refundMethod = event.refundMethod || previousRefundMethod;
     const result = {
       eventType: event.eventType || "legacy-snapshot", effectiveAt: event.effectiveAt,
       status: posted ? "Posted" : "Cancelled",
@@ -30,11 +32,13 @@ function getCreditNoteEvents(note = {}) {
       customerCreditDelta: round2(nextCustomerCredit - previousCustomerCredit),
       refundDelta: round2(nextRefund - previousRefund),
       adjustmentAmount: nextAdjustment, customerCreditAmount: nextCustomerCredit,
-      refundAmount: nextRefund, reconstructed: Boolean(event.reconstructed)
+      refundAmount: nextRefund, refundMethod: refundMethod || null,
+      reconstructed: Boolean(event.reconstructed)
     };
     previousAdjustment = nextAdjustment;
     previousCustomerCredit = nextCustomerCredit;
     previousRefund = nextRefund;
+    if (posted && nextRefund > 0 && event.refundMethod) previousRefundMethod = event.refundMethod;
     return result;
   });
 }
@@ -755,6 +759,7 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
           debit: Math.max(0, round2(-event.refundDelta)),
           credit: Math.max(0, round2(event.refundDelta)),
           creditNoteId: note._id,
+          refundMethod: event.refundMethod || null,
           reconstructed: event.reconstructed,
           sequence: sequence.value++
         });

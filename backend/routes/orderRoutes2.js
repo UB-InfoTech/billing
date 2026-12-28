@@ -10,6 +10,7 @@ const Profile=require("../models/Profile");
 const Client=require("../models/Client");
 const Product=require("../models/Product");
 const CreditNote=require("../models/CreditNote");
+const FinancialRecoveryIssue=require("../models/FinancialRecoveryIssue");
 const StockMovement=require("../models/StockMovement");
 const {synchronizeInvoiceStock,rollbackStockMovements}=require("../utils/stockMovement");
 const InvoiceConfiguration=require("../models/InvoiceConfiguration");
@@ -867,6 +868,8 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
   const action=String(req.body?.action||"").trim().toLowerCase();
   const amount=round2(req.body?.amount);
   const reason=String(req.body?.reason||"").trim();
+  const requestId=String(req.body?.requestId||"").trim();
+  const effectiveReason=reason||(action==="apply"?"Customer wallet credit applied to invoice":"Customer wallet credit returned from invoice");
   const transactional=isReplicaSetAvailable();
   const session=transactional?await mongoose.startSession():null;
   let walletUpdated=false;
@@ -881,6 +884,9 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
     if(!["apply","reverse"].includes(action))return res.status(400).json({success:false,message:"Choose whether to apply or reverse customer wallet credit."});
     if(!Number.isFinite(amount)||amount<=0||amount>100000000)return res.status(400).json({success:false,message:"Enter a valid customer credit amount greater than zero."});
     if(reason.length>160)return res.status(400).json({success:false,message:"The reason must be 160 characters or fewer."});
+    if(req.body?.requestId!==undefined&&(!requestId||!/^[A-Za-z0-9._:-]{8,100}$/.test(requestId))){
+      return res.status(400).json({success:false,message:"The wallet request ID must be 8 to 100 safe characters."});
+    }
 
     if(session)session.startTransaction();
     const orderQuery=Order.findOne({_id:req.params.id,createdBy:uid});
@@ -890,6 +896,45 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
       const error=new Error("Invoice not found.");
       error.status=404;
       throw error;
+    }
+    if(requestId){
+      const expectedAction=action==="apply"?"applied":"reversed";
+      const existingEvent=(order.customerCreditHistory||[]).find(event=>String(event.requestId||"")===requestId);
+      if(existingEvent){
+        if(
+          existingEvent.action!==expectedAction
+          ||round2(existingEvent.amount)!==amount
+          ||String(existingEvent.reason||"")!==effectiveReason
+        ){
+          const conflict=new Error("This wallet request ID was already used for a different operation.");
+          conflict.status=409;
+          throw conflict;
+        }
+        const clientBalanceQuery=Client.findOne({_id:order.clientId,createdBy:uid}).select("creditBalance").lean();
+        if(session)clientBalanceQuery.session(session);
+        const currentClient=await clientBalanceQuery;
+        if(session)await session.commitTransaction();
+        return res.json({
+          success:true,
+          idempotentReplay:true,
+          message:action==="apply"?"Customer wallet credit applied to the invoice.":"Customer wallet credit returned to the customer account.",
+          order,
+          customerCreditAppliedAmount:round2(order.customerCreditAppliedAmount||0),
+          customerCreditBalance:round2(currentClient?.creditBalance??existingEvent.walletBalanceAfter??0)
+        });
+      }
+      const recoveryQuery=FinancialRecoveryIssue.findOne({
+        createdBy:uid,
+        operation:"customer-wallet-application",
+        requestId,
+        invoiceIds:order._id
+      }).select("_id").lean();
+      if(session)recoveryQuery.session(session);
+      if(await recoveryQuery){
+        const blocked=new Error("This wallet request has a financial recovery item. Review and reconcile it before trying again.");
+        blocked.status=409;
+        throw blocked;
+      }
     }
     if(!order.clientId)throw new Error("Link this invoice to a customer before applying customer wallet credit.");
     orderSnapshot=order;
@@ -939,11 +984,12 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
     const historyEvent={
       action:action==="apply"?"applied":"reversed",
       amount,
+      ...(requestId?{requestId}:{}),
       effectiveAt,
       recordedAt:effectiveAt,
       actor:uid,
       clientId:order.clientId,
-      reason:reason||(action==="apply"?"Customer wallet credit applied to invoice":"Customer wallet credit returned from invoice"),
+      reason:effectiveReason,
       walletBalanceAfter:round2(updatedClient.creditBalance)
     };
     const invoiceFilter={
@@ -1017,6 +1063,7 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
         await recordFinancialRecoveryIssue({
           createdBy:uid,
           operation:"customer-wallet-application",
+          requestId,
           summary:"An invoice wallet allocation failed and automatic customer-balance compensation did not complete.",
           originalError:error?.message||error,
           invoiceIds:[orderSnapshot._id],

@@ -1344,14 +1344,63 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(invoiceAfterCompensation.customerCreditAppliedAmount),0);
     assert.equal(invoiceAfterCompensation.customerCreditHistory.length,0);
 
+    const blockedRecoveryRequestId="wallet-recovery-"+suffix;
+    await FinancialRecoveryIssue.create({
+      createdBy:ownerId,
+      operation:"customer-wallet-application",
+      requestId:blockedRecoveryRequestId,
+      summary:"Simulated incomplete compensation must not be replayed.",
+      invoiceIds:[walletApplicationInvoiceId],
+      clientIds:[walletApplicationClientId],
+      recoveryFailures:[{
+        step:"restore-customer-wallet-balance",
+        entityType:"client",
+        entityId:String(walletApplicationClientId),
+        message:"Simulated recovery failure."
+      }]
+    });
+    const blockedRecoveryReplay=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
+      method:"POST",
+      body:{action:"apply",amount:5,reason:"Retry incomplete operation",requestId:blockedRecoveryRequestId}
+    });
+    assert.equal(blockedRecoveryReplay.response.status,409,JSON.stringify(blockedRecoveryReplay.payload));
+    assert.match(blockedRecoveryReplay.payload.message,/financial recovery item/i);
+    const [walletAfterBlockedRecovery,invoiceAfterBlockedRecovery]=await Promise.all([
+      Client.findOne({_id:walletApplicationClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:walletApplicationInvoiceId,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(round2(walletAfterBlockedRecovery.creditBalance),100);
+    assert.equal(round2(walletAfterBlockedRecovery.creditBalanceApplied),0);
+    assert.equal(round2(invoiceAfterBlockedRecovery.customerCreditAppliedAmount),0);
+    assert.equal(invoiceAfterBlockedRecovery.customerCreditHistory.length,0);
+
+    const walletApplyRequestId="wallet-apply-"+suffix;
     const applyWalletCredit=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
       method:"POST",
-      body:{action:"apply",amount:60,reason:"Use customer advance credit"}
+      body:{action:"apply",amount:60,reason:"Use customer advance credit",requestId:walletApplyRequestId}
     });
     assert.equal(applyWalletCredit.response.status,200,JSON.stringify(applyWalletCredit.payload));
     assert.equal(round2(applyWalletCredit.payload.order.customerCreditAppliedAmount),60);
     assert.equal(round2(applyWalletCredit.payload.order.dueAmount),40);
     assert.equal(round2(applyWalletCredit.payload.customerCreditBalance),40);
+
+    const duplicateWalletApply=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
+      method:"POST",
+      body:{action:"apply",amount:60,reason:"Use customer advance credit",requestId:walletApplyRequestId}
+    });
+    assert.equal(duplicateWalletApply.response.status,200,JSON.stringify(duplicateWalletApply.payload));
+    assert.equal(duplicateWalletApply.payload.idempotentReplay,true);
+    assert.equal(round2(duplicateWalletApply.payload.order.customerCreditAppliedAmount),60);
+    assert.equal(round2(duplicateWalletApply.payload.customerCreditBalance),40);
+
+    const conflictingWalletReplay=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
+      method:"POST",
+      body:{action:"reverse",amount:10,reason:"Reuse key for another operation",requestId:walletApplyRequestId}
+    });
+    assert.equal(conflictingWalletReplay.response.status,409,JSON.stringify(conflictingWalletReplay.payload));
+    const invoiceAfterWalletReplay=await Order.findOne({_id:walletApplicationInvoiceId,createdBy:ownerId}).lean();
+    assert.equal(invoiceAfterWalletReplay.customerCreditHistory.filter(event=>event.requestId===walletApplyRequestId).length,1);
+    assert.equal(round2(invoiceAfterWalletReplay.customerCreditAppliedAmount),60);
 
     const excessiveWalletApply=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
       method:"POST",

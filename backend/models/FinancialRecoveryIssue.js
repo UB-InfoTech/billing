@@ -15,6 +15,7 @@ const financialRecoveryIssueSchema = new mongoose.Schema({
     required: true,
     index: true
   },
+  requestId: { type: String, trim: true, default: undefined, maxlength: 100 },
   status: { type: String, enum: ["Open", "Resolved"], default: "Open", index: true },
   summary: { type: String, required: true, trim: true, maxlength: 500 },
   originalError: { type: String, default: "", trim: true, maxlength: 1000 },
@@ -29,5 +30,9 @@ const financialRecoveryIssueSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 financialRecoveryIssueSchema.index({ createdBy: 1, status: 1, createdAt: -1 });
+financialRecoveryIssueSchema.index(
+  { createdBy: 1, operation: 1, requestId: 1 },
+  { partialFilterExpression: { requestId: { $type: "string" } } }
+);
 
 module.exports = mongoose.model("FinancialRecoveryIssue", financialRecoveryIssueSchema);

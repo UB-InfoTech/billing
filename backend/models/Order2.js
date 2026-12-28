@@ -109,6 +109,7 @@ const paymentHistorySchema=new mongoose.Schema({
 const customerCreditHistorySchema=new mongoose.Schema({
   action:{type:String,enum:["applied","reversed"],required:true},
   amount:{type:Number,required:true,min:0},
+  requestId:{type:String,trim:true,default:undefined,maxlength:100},
   effectiveAt:{type:Date,required:true},
   recordedAt:{type:Date,default:Date.now},
   actor:{type:mongoose.Schema.Types.ObjectId,ref:"User",default:null},

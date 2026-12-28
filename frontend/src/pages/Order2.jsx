@@ -233,6 +233,7 @@ function Order2() {
     const [customerWalletFeedback,setCustomerWalletFeedback]=useState(null);
     const customerWalletSubmittingRef=useRef(false);
     const customerWalletRequestRef=useRef(0);
+    const customerWalletIdempotencyKeysRef=useRef(new Map());
     const [invoiceActivityRefreshKey,setInvoiceActivityRefreshKey]=useState(0);
     const invoiceDetailPaymentsRequestRef=useRef(0);
     const invoiceWorkspaceActionRequestRef=useRef(0);
@@ -1105,6 +1106,13 @@ function Order2() {
             return;
         }
 
+        const operationFingerprint=[invoiceId,action,amount.toFixed(2)].join(":");
+        let walletRequestId=customerWalletIdempotencyKeysRef.current.get(operationFingerprint);
+        if(!walletRequestId){
+            walletRequestId=globalThis.crypto?.randomUUID?.()
+                ||("wallet-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12));
+            customerWalletIdempotencyKeysRef.current.set(operationFingerprint,walletRequestId);
+        }
         const requestId=++customerWalletRequestRef.current;
         customerWalletSubmittingRef.current=true;
         setCustomerWalletSubmitting(true);
@@ -1115,15 +1123,19 @@ function Order2() {
                 {
                     action,
                     amount,
+                    requestId:walletRequestId,
                     reason:action==="apply"
                         ?"Applied from the invoice workspace"
                         :"Returned from the invoice workspace"
                 },
                 authConfig()
             );
-            if(requestId!==customerWalletRequestRef.current||String(viewingOrder?._id||"")!==invoiceId)return;
             const updatedOrder=response.data?.order;
             if(!updatedOrder)throw new Error("The invoice response was incomplete. Refresh the invoice and check its balance.");
+            if(customerWalletIdempotencyKeysRef.current.get(operationFingerprint)===walletRequestId){
+                customerWalletIdempotencyKeysRef.current.delete(operationFingerprint);
+            }
+            if(requestId!==customerWalletRequestRef.current||String(viewingOrder?._id||"")!==invoiceId)return;
             setViewingOrder(updatedOrder);
             setOrders(previous=>previous.map(order=>
                 String(order._id)===invoiceId?{...order,...updatedOrder}:order

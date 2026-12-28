@@ -43,6 +43,7 @@ async function recordFinancialRecoveryIssue(input = {}) {
     return await FinancialRecoveryIssue.create({
       createdBy,
       operation,
+      requestId: String(input.requestId || "").trim().slice(0, 100) || undefined,
       summary,
       originalError,
       invoiceIds: validIds(input.invoiceIds),

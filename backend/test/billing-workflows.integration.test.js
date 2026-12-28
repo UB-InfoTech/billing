@@ -21,6 +21,8 @@ const {recordStockMovement,reconcilePendingStockMovements}=require("../utils/sto
 const {recordFinancialRecoveryIssue} = require("../utils/financialRecovery");
 const {syncClientData}=require("../utils/syncClientData");
 const {applyCustomerCreditChange}=require("../utils/applyCustomerCreditChange");
+const CustomerWalletMutation=require("../models/CustomerWalletMutation");
+const {backfillLegacyCustomerWalletMutations}=require("../utils/customerWalletMutationLedger");
 
 const mongoUri = process.env.MONGO_URI;
 const round2 = value => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
@@ -51,7 +53,8 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       PaymentLog.init(),
       CreditNoteCounter.init(),
       FinancialRecoveryIssue.init(),
-      StockMovement.init()
+      StockMovement.init(),
+      CustomerWalletMutation.init()
     ]);
     const walletRequestIndex=(await Order.collection.indexes()).find(
       index=>index.name==="unique_customer_wallet_request_per_business"
@@ -218,6 +221,52 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(createdInvoice.payload.order.paidAmount), 0);
     assert.equal(round2(createdInvoice.payload.order.dueAmount), 220);
     assert.equal(createdInvoice.payload.order.paymentStatus, "Unpaid");
+
+    // The append-only wallet ledger must retain more history than the 100-event
+    // customer cache, and repeated startup backfills must be idempotent.
+    const archiveCreditNoteId = new mongoose.Types.ObjectId();
+    const legacyWalletEvents = Array.from({ length: 125 }, (_, index) => ({
+      operationId: "legacy-wallet-" + suffix + "-" + index,
+      requestId: "legacy-request-" + suffix + "-" + index,
+      invoiceId: orderId,
+      creditNoteId: archiveCreditNoteId,
+      action: "apply",
+      status: "applied",
+      amount: 1,
+      walletDelta: 1,
+      appliedDelta: 0,
+      balanceBefore: index,
+      balanceAfter: index + 1,
+      reason: "Credit Note CNARCH-" + suffix + " legacy wallet event " + index,
+      actor: ownerId,
+      effectiveAt: new Date(Date.UTC(2026, 1, 1, 0, index))
+    }));
+    await Client.updateOne(
+      { _id: clientId, createdBy: ownerId },
+      { $set: { creditBalanceMutationHistory: legacyWalletEvents } }
+    );
+    const firstWalletLedgerBackfill = await backfillLegacyCustomerWalletMutations();
+    const archivedWalletEventCount = await CustomerWalletMutation.countDocuments({
+      createdBy: ownerId, clientId, creditNoteId: archiveCreditNoteId
+    });
+    assert.equal(archivedWalletEventCount, 125);
+    assert.ok(firstWalletLedgerBackfill.eventsArchived >= 125);
+    await Client.updateOne(
+      { _id: clientId, createdBy: ownerId },
+      { $set: { creditBalanceMutationHistory: legacyWalletEvents.slice(-100) } }
+    );
+    await backfillLegacyCustomerWalletMutations();
+    assert.equal(await CustomerWalletMutation.countDocuments({
+      createdBy: ownerId, clientId, creditNoteId: archiveCreditNoteId
+    }), 125, "Backfill must not duplicate archived wallet operations.");
+
+    const archivedTimelineResponse = await request("/clients/" + clientId + "/activities?limit=500");
+    assert.equal(archivedTimelineResponse.response.status, 200, JSON.stringify(archivedTimelineResponse.payload));
+    const archivedTimelineEvents = archivedTimelineResponse.payload.activities.filter(activity =>
+      activity.source === "customer_wallet" && activity.reference === "CNARCH-" + suffix
+    );
+    assert.equal(archivedTimelineEvents.length, 125,
+      "The customer activity feed must load the complete durable ledger, not only the latest 100 cached events.");
 
     const hiddenInvoice = await request(`/order/orders/${orderId}`, { token: otherOwnerToken });
     assert.equal(hiddenInvoice.response.status, 404, "Invoices must be isolated by business owner.");

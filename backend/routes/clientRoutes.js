@@ -4,6 +4,7 @@ const mongoose=require("mongoose");
 const Client=require("../models/Client");
 const Order=require("../models/Order2");
 const CreditNote=require("../models/CreditNote");
+const CustomerWalletMutation=require("../models/CustomerWalletMutation");
 const ClientActivity=require("../models/ClientActivity");
 const Deal=require("../models/Deal");
 const DealActivity=require("../models/DealActivity");
@@ -645,7 +646,7 @@ router.get("/:id/activities",auth,async(req,res)=>{
   const rawLimit=Number(req.query.limit||150);
   const limit=Number.isFinite(rawLimit)?Math.min(500,Math.max(1,Math.floor(rawLimit))):150;
   const sourceLimit=1000;
-  const [manualActivities,orders,expenses,calendarEvents,deals]=await Promise.all([
+  const [manualActivities,orders,expenses,calendarEvents,deals,walletMutations]=await Promise.all([
    ClientActivity.find({clientId:client._id,createdBy:owner(req)}).sort({occurredAt:-1}).limit(sourceLimit).lean(),
    Order.find({createdBy:owner(req),$or:[
     {clientId:client._id},
@@ -658,7 +659,9 @@ router.get("/:id/activities",auth,async(req,res)=>{
    CalendarEvent.find({clientId:client._id,createdBy:owner(req)}).select("title start end createdAt")
      .sort({start:-1}).limit(sourceLimit).lean(),
    Deal.find({clientId:client._id,createdBy:owner(req)}).select("title value stageKey status probability createdAt closedAt stageHistory")
-     .sort({updatedAt:-1}).limit(sourceLimit).lean()
+     .sort({updatedAt:-1}).limit(sourceLimit).lean(),
+   CustomerWalletMutation.find({clientId:client._id,createdBy:owner(req)})
+     .sort({effectiveAt:-1,_id:-1}).limit(5000).lean()
   ]);
   const dealIds=deals.map(deal=>deal._id);
   const dealActivities=dealIds.length?await DealActivity.find({dealId:{$in:dealIds},createdBy:owner(req)})
@@ -669,8 +672,8 @@ router.get("/:id/activities",auth,async(req,res)=>{
   ]}).select("creditNoteNumber originalInvoiceNumber originalOrderId clientId reason status totals settlementHistory creditNoteDate createdAt")
     .sort({creditNoteDate:-1,createdAt:-1}).limit(sourceLimit).lean();
   return res.json(buildClientActivityTimeline({
-   client,manualActivities,orders,creditNotes,expenses,calendarEvents,deals,dealActivities,limit,
-   sourceTruncated:manualActivities.length===sourceLimit||orders.length===sourceLimit||expenses.length===sourceLimit||calendarEvents.length===sourceLimit||creditNotes.length===sourceLimit||deals.length===sourceLimit||dealActivities.length===sourceLimit
+   client,manualActivities,orders,creditNotes,expenses,calendarEvents,deals,dealActivities,walletMutations,limit,
+   sourceTruncated:manualActivities.length===sourceLimit||orders.length===sourceLimit||expenses.length===sourceLimit||calendarEvents.length===sourceLimit||creditNotes.length===sourceLimit||deals.length===sourceLimit||dealActivities.length===sourceLimit||walletMutations.length===5000
   }));
  }catch(error){
   console.error("Client activity timeline error:",error);

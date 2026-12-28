@@ -2,7 +2,7 @@ const sameId=(left,right)=>String(left??"")===String(right??"");
 const validDate=value=>{const date=value?new Date(value):null;return date&&!Number.isNaN(date.getTime())?date:null;};
 const round2=value=>Math.round((Number(value||0)+Number.EPSILON)*100)/100;
 
-function buildClientActivityTimeline({client,manualActivities=[],orders=[],creditNotes=[],expenses=[],calendarEvents=[],deals=[],dealActivities=[],limit=150,sourceTruncated=false}){
+function buildClientActivityTimeline({client,manualActivities=[],orders=[],creditNotes=[],expenses=[],calendarEvents=[],deals=[],dealActivities=[],walletMutations=[],limit=150,sourceTruncated=false}){
  const entries=[];
  const clientId=client?._id;
  const add=entry=>{
@@ -230,13 +230,20 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
   });
  }
  const creditNoteById=new Map(creditNotes.map(note=>[String(note._id),note]));
- for(const walletMutation of Array.isArray(client?.creditBalanceMutationHistory)?client.creditBalanceMutationHistory:[]){
+ const walletMutationByOperation=new Map();
+ for(const walletMutation of [...walletMutations,...(Array.isArray(client?.creditBalanceMutationHistory)?client.creditBalanceMutationHistory:[])]){
+  const operationId=String(walletMutation?.operationId||"").trim();
+  if(operationId&&!walletMutationByOperation.has(operationId))walletMutationByOperation.set(operationId,walletMutation);
+ }
+ for(const walletMutation of walletMutationByOperation.values()){
   if(!walletMutation?.creditNoteId)continue;
   const creditNote=creditNoteById.get(String(walletMutation.creditNoteId));
   const operation=String(walletMutation.action||"");
   const walletDelta=round2(walletMutation.walletDelta);
   if(!["apply","reverse","compensate"].includes(operation)||Math.abs(walletDelta)<0.005)continue;
-  const reference=String(creditNote?.creditNoteNumber||"Credit Note");
+  const reasonText=String(walletMutation.reason||"");
+  const referenceFromReason=reasonText.match(/Credit Note\\s+([^\\s·]+)/i)?.[1]||"";
+  const reference=String(creditNote?.creditNoteNumber||walletMutation.creditNoteNumber||referenceFromReason||"Credit Note");
   const invoice=walletMutation.invoiceId?orderById.get(String(walletMutation.invoiceId)):null;
   const isCompensation=operation==="compensate";
   const title=isCompensation

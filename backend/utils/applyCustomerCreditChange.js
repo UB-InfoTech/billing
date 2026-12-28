@@ -1,6 +1,8 @@
 const Client = require("../models/Client");
 const CreditNote = require("../models/CreditNote");
 const { buildClientCreditBalanceMutation } = require("./clientCreditBalance");
+const CustomerWalletMutation = require("../models/CustomerWalletMutation");
+const { archiveClientWalletMutationHistory } = require("./customerWalletMutationLedger");
 
 /**
  * Change a customer's available wallet balance using a tenant-scoped
@@ -28,6 +30,11 @@ async function applyCustomerCreditChange({
   if (session) clientQuery.session(session);
   const client = await clientQuery.lean();
   if (!client) throw new Error(notFoundMessage);
+
+  // Archive the surviving cache before a new append can evict its oldest event.
+  // Failure here blocks the balance mutation, so history is never rolled off
+  // while the durable ledger is unavailable.
+  await archiveClientWalletMutationHistory(client, { session });
 
   let postedNotes = [];
   const hasStoredAdjustment = client.creditBalanceAdjustment !== undefined
@@ -96,13 +103,17 @@ async function applyCustomerCreditChange({
     if (!operationId || operationId.length > 64 || !requestId || requestId.length > 100) {
       throw new TypeError("A valid wallet operation and request ID are required for the audit marker.");
     }
-    const previousMutations = (client.creditBalanceMutationHistory || []).filter(event =>
-      String(event.requestId || "") === requestId
-    );
-    const previousMutation = previousMutations.at(-1);
+    const previousMutationQuery = CustomerWalletMutation.findOne({
+      createdBy: userId,
+      clientId: client._id,
+      requestId
+    }).sort({ createdAt: -1, _id: -1 });
+    if (session) previousMutationQuery.session(session);
+    const previousMutation = await previousMutationQuery.lean();
     const compensatedOperationIds = client.creditBalanceCompensatedOperationIds || [];
     const previousMutationWasCompensated = Boolean(previousMutation)
-      && compensatedOperationIds.includes(String(previousMutation.operationId || ""));
+      && (previousMutation.status === "compensated"
+        || compensatedOperationIds.includes(String(previousMutation.operationId || "")));
     if (previousMutation && !previousMutationWasCompensated) {
       const conflict = new Error("This wallet request ID has already been recorded. Review its invoice history before retrying.");
       conflict.status = 409;
@@ -130,10 +141,21 @@ async function applyCustomerCreditChange({
     }
     if (mutationEvent.action === "compensate") {
       const originalOperationId = String(mutationEvent.compensatesOperationId || "").trim();
-      const originalMutation = (client.creditBalanceMutationHistory || []).find(event =>
-        String(event.operationId || "") === originalOperationId
-      );
-      if (!originalMutation || compensatedOperationIds.includes(originalOperationId)) {
+      const originalMutationQuery = CustomerWalletMutation.findOne({
+        createdBy: userId,
+        clientId: client._id,
+        operationId: originalOperationId
+      });
+      if (session) originalMutationQuery.session(session);
+      const originalMutation = await originalMutationQuery.lean();
+      const existingCompensationQuery = CustomerWalletMutation.findOne({
+        createdBy: userId,
+        compensatesOperationId: originalOperationId
+      });
+      if (session) existingCompensationQuery.session(session);
+      const existingCompensation = await existingCompensationQuery.select("_id").lean();
+      if (!originalMutation || originalMutation.status === "compensated"
+        || compensatedOperationIds.includes(originalOperationId) || existingCompensation) {
         const conflict = new Error("The original wallet operation is not available for compensation.");
         conflict.status = 409;
         throw conflict;
@@ -187,6 +209,14 @@ async function applyCustomerCreditChange({
     const conflict = new Error("The customer balance changed while this operation was being processed. Refresh and try again.");
     conflict.status = 409;
     throw conflict;
+  }
+  if (mutationEvent) {
+    try {
+      await archiveClientWalletMutationHistory(updated, { session });
+    } catch (archiveError) {
+      if (session) throw archiveError;
+      console.error("Customer wallet ledger archival is pending; the committed cache marker is retained:", archiveError);
+    }
   }
   return updated;
 }

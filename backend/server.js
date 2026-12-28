@@ -141,6 +141,11 @@ async function start(){
   if(!process.env.MONGO_URI)throw new Error("MONGO_URI is required.");
   if(!process.env.JWT_SECRET)throw new Error("JWT_SECRET is required.");
   await mongoose.connect(process.env.MONGO_URI,{serverSelectionTimeoutMS:10000});
+  await require("./models/CustomerWalletMutation").createIndexes();
+  const walletLedgerBackfill=await require("./utils/customerWalletMutationLedger").backfillLegacyCustomerWalletMutations();
+  if(walletLedgerBackfill.eventsArchived){
+    console.log("Customer wallet audit ledger backfill:",JSON.stringify(walletLedgerBackfill));
+  }
   // Wallet request IDs are a financial-integrity constraint. Create the
   // tenant-scoped unique index before the API accepts invoice wallet writes,
   // including deployments that disable Mongoose automatic index creation.

@@ -2357,9 +2357,9 @@ const styles = {
                                             </small>
                                         </div>
                                         <div className="invoice-workspace-metric is-credit">
-                                            <span>Credit applied to this invoice</span>
+                                            <span>Credit Note adjustments applied</span>
                                             <strong>{formatInvoiceWorkspaceMoney(invoiceDetailSummary.creditAppliedAmount)}</strong>
-                                            <small>Applied from customer account</small>
+                                            <small>Reduces this invoice's due; separate from wallet credit.</small>
                                         </div>
                                     </section>
 
@@ -3031,7 +3031,7 @@ const styles = {
                                                             <strong className="is-paid">{formatInvoiceWorkspaceMoney(orderTotals.paid)}</strong>
                                                         </div>
                                                         <div>
-                                                            <span>Credit applied to this invoice</span>
+                                                            <span>Credit Note adjustments applied</span>
                                                             <strong>{formatInvoiceWorkspaceMoney(orderTotals.creditApplied)}</strong>
                                                         </div>
                                                         <div className={orderTotals.due>0?"is-due":"is-settled"}>
@@ -3085,7 +3085,7 @@ const styles = {
                                                                         <strong className="is-credit">{invoiceReviewSummary.customerCreditBalance===null?"Not available":formatInvoiceWorkspaceMoney(invoiceReviewSummary.customerCreditBalance)}</strong>
                                                                     </div>
                                                                 </div>
-                                                                <p className="invoice-review-account-note">Customer account balances are shown separately from this invoice's balance due.</p>
+                                                                <p className="invoice-review-account-note">Available wallet credit is shown separately from Credit Note adjustments and is not automatically used on this invoice.</p>
                                                             </>
                                                         ):(
                                                             <p className="invoice-review-empty-copy">Choose a customer in Invoice details to see their saved outstanding balance and available credit.</p>

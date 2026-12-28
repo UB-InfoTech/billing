@@ -1524,15 +1524,19 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       body:{amount:40,method:"UPI",amountReference:"ITLASTDATE1-"+suffix,paymentDate:newestPaymentDate}
     });
     assert.equal(newestPayment.response.status,200,JSON.stringify(newestPayment.payload));
-    assert.equal(new Date(newestPayment.payload.order.lastPaymentDate).toISOString(),newestPaymentDate);
+    const newestPaymentStoredOrder=await Order.findOne({_id:lastPaymentDateInvoiceId,createdBy:ownerId}).lean();
+    assert.equal(new Date(newestPaymentStoredOrder.lastPaymentDate).toISOString(),newestPaymentDate);
+    assert.equal(newestPaymentStoredOrder.payments.length,1);
+    const firstPaymentId=String(newestPaymentStoredOrder.payments[0]._id);
     const backdatedPayment=await request("/order/orders/"+lastPaymentDateInvoiceId+"/pay",{
       method:"POST",
       body:{amount:20,method:"UPI",amountReference:"ITLASTDATE2-"+suffix,paymentDate:"2026-10-10T10:00:00.000Z"}
     });
     assert.equal(backdatedPayment.response.status,200,JSON.stringify(backdatedPayment.payload));
-    const firstPaymentId=String(newestPayment.payload.order.payments[0]._id);
-    const backdatedPaymentId=String(newestPayment.payload.order.payments[1]._id);
-    assert.equal(new Date(backdatedPayment.payload.order.lastPaymentDate).toISOString(),newestPaymentDate,
+    const backdatedPaymentStoredOrder=await Order.findOne({_id:lastPaymentDateInvoiceId,createdBy:ownerId}).lean();
+    assert.equal(backdatedPaymentStoredOrder.payments.length,2);
+    const backdatedPaymentId=String(backdatedPaymentStoredOrder.payments[1]._id);
+    assert.equal(new Date(backdatedPaymentStoredOrder.lastPaymentDate).toISOString(),newestPaymentDate,
       "Adding an older effective payment must not move the latest payment date backwards.");
 
     const movePaymentForward=await request(

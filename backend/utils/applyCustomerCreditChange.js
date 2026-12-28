@@ -116,6 +116,7 @@ async function applyCustomerCreditChange({
       );
       const matchesCompensatedRequest = mutationEvent.action !== "compensate"
         && String(previousMutation.invoiceId || "") === String(mutationEvent.invoiceId || "")
+        && String(previousMutation.creditNoteId || "") === String(mutationEvent.creditNoteId || "")
         && String(previousMutation.action || "") === String(mutationEvent.action || "")
         && sameMinorAmount(previousMutation.amount, mutationEvent.amount)
         && sameMinorAmount(previousMutation.walletDelta, mutationEvent.walletDelta)

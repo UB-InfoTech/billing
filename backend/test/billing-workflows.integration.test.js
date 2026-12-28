@@ -3037,6 +3037,32 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       (walletAfterCreditNoteAck.creditBalanceCompensatedOperationIds || []).includes(creditNoteWalletOperationId),
       "The original Credit Note wallet operation must be marked as compensated."
     );
+    const originalCreditNoteWalletMarker = walletAfterCreditNoteAck.creditBalanceMutationHistory.find(event =>
+      String(event.operationId) === String(creditNoteWalletOperationId)
+    );
+    await assert.rejects(() => applyCustomerCreditChange({
+      clientId,
+      userId: ownerId,
+      amount: Number(originalCreditNoteWalletMarker.walletDelta),
+      mutationEvent: {
+        operationId: new mongoose.Types.ObjectId().toString(),
+        requestId: originalCreditNoteWalletMarker.requestId,
+        invoiceId: originalCreditNoteWalletMarker.invoiceId,
+        creditNoteId: new mongoose.Types.ObjectId(),
+        action: originalCreditNoteWalletMarker.action,
+        amount: originalCreditNoteWalletMarker.amount,
+        walletDelta: originalCreditNoteWalletMarker.walletDelta,
+        appliedDelta: originalCreditNoteWalletMarker.appliedDelta,
+        reason: originalCreditNoteWalletMarker.reason,
+        actor: ownerId,
+        effectiveAt: new Date()
+      }
+    }), error => error.status === 409 && /different invoice operation/i.test(error.message));
+    const walletAfterWrongCreditNoteRequestReuse = await Client.findOne({
+      _id: clientId, createdBy: ownerId
+    }).lean();
+    assert.equal(round2(walletAfterWrongCreditNoteRequestReuse.creditBalance), round2(walletBeforeCreditNoteAck.creditBalance),
+      "A compensated request ID must not be reused for a different Credit Note.");
     assert.equal(invoiceAfterCreditNoteAck.creditNoteCount || 0, 0);
     assert.equal(round2(invoiceAfterCreditNoteAck.creditAppliedAmount || 0), 0);
     assert.equal(noteAfterCreditNoteAck, null, "The failed Credit Note must not remain posted.");

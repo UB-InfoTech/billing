@@ -35,7 +35,7 @@ test("invoice jump targets have room below the sticky navigation",()=>{
 
 test("saved invoice details separate customer credit from payments and show current account balances",()=>{
   assert.ok(orderPage.includes("const invoiceDetailSummary=buildInvoiceReviewSummary"));
-  assert.ok(orderPage.includes("Credit applied to this invoice"));
+  assert.ok(orderPage.includes("Credit Note adjustments applied"));
   assert.ok(orderPage.includes("Outstanding across customer invoices"));
   assert.ok(orderPage.includes("Credit available in customer account"));
   assert.ok(orderPage.includes("invoiceDetailSummary.creditAppliedAmount"));

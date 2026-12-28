@@ -1345,12 +1345,14 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
   let reservedReferenceId=null;
   const paymentLogId=new mongoose.Types.ObjectId();
   const bulkPaymentRequestId=new mongoose.Types.ObjectId().toString();
+  let bulkPaymentReference="";
   let paymentLogSaveAttempted=false;
 
   try{
     const {method="Cash",amountReference="",splitType="proportional",updates,paymentDate}=req.body||{};
     const amount=round2(req.body?.amount);
     const reference=String(amountReference||"").trim();
+    bulkPaymentReference=reference;
     const parsedDate=new Date(paymentDate);
 
     if(!METHODS.includes(method))throw new Error("Invalid payment method.");
@@ -1638,7 +1640,7 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
         summary:"Bulk payment failed and one or more compensation steps did not complete.",
         originalError:error?.message||error,
         invoiceIds:savedAllocations.map(item=>item.orderId),
-        paymentReference:reference,
+        paymentReference:bulkPaymentReference,
         paymentLogId,
         paymentReferenceId:reservedReferenceId,
         paymentAllocations:savedAllocations.map(item=>({

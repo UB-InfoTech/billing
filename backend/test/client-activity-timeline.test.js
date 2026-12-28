@@ -169,3 +169,68 @@ test("wallet allocation history stays with the customer whose credit was applied
  });
  assert.equal(result.activities.some(item=>item.source==="customer_wallet"),false);
 });
+
+test("shows Credit Note wallet credits, reductions and compensations as distinct customer finance activities",()=>{
+ const result=buildClientActivityTimeline({
+  client:{
+   ...client,
+   creditBalanceMutationHistory:[
+    {
+     operationId:"cn-apply",creditNoteId:"credit-note-1",invoiceId:"wallet-invoice-1",
+     action:"apply",walletDelta:10,amount:10,status:"applied",
+     reason:"Credit Note CN-01 settlement",effectiveAt:"2026-03-01T09:00:00.000Z",
+     balanceBefore:0,balanceAfter:10
+    },
+    {
+     operationId:"cn-edit",creditNoteId:"credit-note-1",invoiceId:"wallet-invoice-1",
+     action:"apply",walletDelta:2,amount:2,status:"applied",
+     reason:"Credit Note CN-01 settlement edit",effectiveAt:"2026-03-02T09:00:00.000Z",
+     balanceBefore:10,balanceAfter:12
+    },
+    {
+     operationId:"cn-cancel",creditNoteId:"credit-note-1",invoiceId:"wallet-invoice-1",
+     action:"reverse",walletDelta:-12,amount:12,status:"applied",
+     reason:"Credit Note CN-01 cancellation",effectiveAt:"2026-03-03T09:00:00.000Z",
+     balanceBefore:12,balanceAfter:0
+    },
+    {
+     operationId:"cn-compensate",creditNoteId:"credit-note-2",invoiceId:"wallet-invoice-1",
+     action:"compensate",walletDelta:-5,amount:5,status:"compensated",
+     reason:"Compensation for failed Credit Note edit",effectiveAt:"2026-03-04T09:00:00.000Z",
+     compensatesOperationId:"cn-second-edit",balanceBefore:5,balanceAfter:0
+    }
+   ]
+  },
+  orders:[{
+   _id:"wallet-invoice-1",clientId:"client-1",orderNumber:"INV-CN-01",
+   orderDate:"2026-03-01T08:00:00.000Z",status:"Pending",paymentStatus:"Unpaid",
+   dueAmount:100,paymentTerms:"30"
+  }],
+  creditNotes:[{
+   _id:"credit-note-1",clientId:"client-1",originalOrderId:"wallet-invoice-1",
+   creditNoteNumber:"CN-01",reason:"Other",status:"Cancelled",
+   totals:{grandTotal:12},settlementHistory:[]
+  },{
+   _id:"credit-note-2",clientId:"client-1",originalOrderId:"wallet-invoice-1",
+   creditNoteNumber:"CN-02",reason:"Other",status:"Posted",
+   totals:{grandTotal:5},settlementHistory:[]
+  }]
+ });
+ const entries=result.activities.filter(item=>item.source==="customer_wallet");
+ assert.equal(entries.length,4);
+ assert.deepEqual(entries.map(item=>item.type),[
+  "credit_note_wallet_compensated",
+  "credit_note_wallet_reduced",
+  "credit_note_wallet_added",
+  "credit_note_wallet_added"
+ ]);
+ assert.deepEqual(entries.map(item=>item.amount),[5,12,2,10]);
+ assert.ok(entries.every(item=>item.category==="finance"));
+ assert.ok(entries.every(item=>item.relatedOrderId==="wallet-invoice-1"));
+ assert.deepEqual(entries.map(item=>item.relatedCreditNoteId),[
+  "credit-note-2","credit-note-1","credit-note-1","credit-note-1"
+ ]);
+ assert.ok(entries[0].description.includes("Restores a prior wallet movement"));
+ assert.equal(entries[0].reference,"CN-02");
+ assert.equal(entries[0].linkedInvoice.orderNumber,"INV-CN-01");
+});

@@ -9,5 +9,11 @@ test("customer activity timeline gives wallet applications and returns clear fin
  assert.ok(panel.includes('customer_credit_reversed:"Wallet credit returned"'));
  assert.ok(panel.includes('customer_credit_applied:"bi-wallet2"'));
  assert.ok(panel.includes('customer_credit_reversed:"bi-wallet"'));
+ assert.ok(panel.includes('credit_note_wallet_added:"Credit Note wallet credit added"'));
+ assert.ok(panel.includes('credit_note_wallet_reduced:"Credit Note wallet credit reduced"'));
+ assert.ok(panel.includes('credit_note_wallet_compensated:"Credit Note wallet movement restored"'));
+ assert.ok(panel.includes('credit_note_wallet_added:"bi-wallet2"'));
+ assert.ok(panel.includes('credit_note_wallet_reduced:"bi-wallet"'));
+ assert.ok(panel.includes('credit_note_wallet_compensated:"bi-arrow-counterclockwise"'));
  assert.ok(panel.includes('{value:"finance",label:"Financial activity"}'));
 });

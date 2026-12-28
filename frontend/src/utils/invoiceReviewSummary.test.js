@@ -89,8 +89,10 @@ test("invoice review keeps customer credit available separate from credit applie
 test("invoice review includes payment details and account balances without changing invoice calculations", () => {
   assert.ok(orderPage.includes("buildInvoiceReviewSummary"));
   assert.ok(orderPage.includes("Payment records"));
-  assert.ok(orderPage.includes("Credit applied to this invoice"));
+  assert.ok(orderPage.includes("Credit Note adjustments applied"));
   assert.ok(orderPage.includes("Credit available in customer account"));
+  assert.ok(orderPage.includes("Reduces this invoice's due; separate from wallet credit."));
+  assert.ok(orderPage.includes("Available wallet credit is shown separately from Credit Note adjustments"));
   assert.ok(orderPage.includes("Outstanding across customer invoices"));
   assert.ok(orderPage.includes("orderTotals.due"));
 });

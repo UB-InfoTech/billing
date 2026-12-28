@@ -1608,7 +1608,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     const delayedLazyImage='<img class="invoice-readiness-test-asset" loading="lazy" data-invoice-background-required="true" src="'+pendingAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
     assert.ok(html.includes("</body>"),"the invoice renderer should return a complete document body");
     const previewHtml=html.replace("</body>",delayedLazyImage+"</body>");
-    const stalledRequiredImage='<img class="invoice-readiness-timeout-test-asset" loading="eager" data-invoice-background-required="true" src="'+timeoutAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
+    const stalledRequiredImage='<img class="invoice-readiness-timeout-test-asset" loading="lazy" data-invoice-background-required="true" src="'+timeoutAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
     const timeoutPreviewHtml=html.replace("</body>",stalledRequiredImage+"</body>");
     let activePreviewHtml=previewHtml;
     assert.notEqual(previewHtml,html,"the fixture must include a required lazy image that the readiness checker has to load");
@@ -1747,10 +1747,14 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     await dialog.getByRole("button",{name:"Back to designer"}).click();
     activePreviewHtml=timeoutPreviewHtml;
     const timeoutAssetRequest=page.waitForRequest(request=>request.url()===timeoutAssetUrl,{timeout:20000});
+    let timeoutAssetResponseCompleted=false;
     const timeoutAssetResponse=page.waitForResponse(response=>
       response.url()===timeoutAssetUrl&&response.status()===200,
       {timeout:20000}
-    );
+    ).then(response=>{
+      timeoutAssetResponseCompleted=true;
+      return response;
+    });
     await page.getByRole("button",{name:"Print check"}).click();
     const timeoutDialog=page.getByRole("dialog",{name:"Sample invoice print preview"});
     await timeoutDialog.waitFor({state:"visible"});
@@ -1759,6 +1763,8 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     const timeoutFinding=timeoutDialog.locator(".invoice-builder-rendered-finding-copy")
       .filter({hasText:"The invoice reference background is still loading"});
     await timeoutFinding.waitFor({state:"visible",timeout:15000});
+    assert.equal(timeoutAssetResponseCompleted,false,
+      "the required background must still be pending when the readiness timeout is reported");
     assert.equal(await timeoutDialog.locator("footer .btn-primary").isDisabled(),true,
       "a required image that exceeds the readiness timeout must keep Print disabled");
     assert.equal(await timeoutDialog.getByRole("button",{name:"Wait and recheck"}).count(),1,

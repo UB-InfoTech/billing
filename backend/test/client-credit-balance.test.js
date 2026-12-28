@@ -57,13 +57,18 @@ test("customer sync filters include the balance snapshot and summary revision", 
     createdBy: "owner-456",
     creditBalance: 75,
     creditBalanceAdjustment: 50,
-    $and: [{
-      $or: [
+    $and: [
+      { $or: [
+        { creditBalanceApplied: { $exists: false } },
+        { creditBalanceApplied: null },
+        { creditBalanceApplied: 0 }
+      ] },
+      { $or: [
         { financialSummaryVersion: { $exists: false } },
         { financialSummaryVersion: null },
         { financialSummaryVersion: 0 }
-      ]
-    }]
+      ] }
+    ]
   });
 });
 
@@ -85,6 +90,11 @@ test("customer sync filters also support legacy records missing balance fields",
       { $or: [
         { creditBalanceAdjustment: { $exists: false } },
         { creditBalanceAdjustment: null }
+      ] },
+      { $or: [
+        { creditBalanceApplied: { $exists: false } },
+        { creditBalanceApplied: null },
+        { creditBalanceApplied: 0 }
       ] },
       { $or: [
         { financialSummaryVersion: { $exists: false } },

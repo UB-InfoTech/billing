@@ -50,10 +50,13 @@ function buildArchiveOperations(client) {
       || Number.isNaN(new Date(record.effectiveAt).getTime())
     ) return [];
 
-    const update = {
-      $setOnInsert: record
-    };
-    if (eventStatus === "compensated") update.$set = { status: "compensated" };
+    const insertRecord = { ...record };
+    const update = { $setOnInsert: insertRecord };
+    if (eventStatus === "compensated") {
+      // MongoDB rejects the same path in $set and $setOnInsert.
+      delete update.$setOnInsert.status;
+      update.$set = { status: "compensated" };
+    }
     return [{
       updateOne: {
         filter: { createdBy, operationId },

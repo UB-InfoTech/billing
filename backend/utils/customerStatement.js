@@ -330,6 +330,28 @@ function buildInvoiceReceivableEvents(order = {}, creditNotes = [], sequence = {
   const paymentLedger = getPaymentLedgerEvents(order, sequence);
   entries.push(...paymentLedger.events.map(event => ({ ...event, kind: "financial" })));
 
+  for (const allocation of Array.isArray(order.customerCreditHistory) ? order.customerCreditHistory : []) {
+    const action = String(allocation?.action || "");
+    const amount = round2(allocation?.amount);
+    const date = validDate(allocation?.recordedAt) || validDate(allocation?.effectiveAt);
+    if (!date || amount < 0.005 || !["applied", "reversed"].includes(action)) continue;
+    entries.push({
+      date,
+      type: "Customer credit application",
+      kind: "financial",
+      reference: String(order.orderNumber || "Invoice"),
+      description: action === "applied"
+        ? "Customer wallet credit applied to invoice"
+        : "Customer wallet credit returned from invoice",
+      debit: action === "reversed" ? amount : 0,
+      credit: action === "applied" ? amount : 0,
+      orderId: order._id,
+      customerId: String(allocation.clientId || context.ownerAt(date) || ""),
+      customerCreditAction: action,
+      sequence: sequence.value++
+    });
+  }
+
   const statusHistory = Array.isArray(order.statusHistory) ? order.statusHistory : [];
   let previousStatus = "";
   statusHistory.forEach((entry, index) => {
@@ -389,7 +411,8 @@ function buildInvoiceReceivableEvents(order = {}, creditNotes = [], sequence = {
     Payment: 4,
     "Payment adjustment": 5,
     "Payment reversal": 6,
-    "Invoice status": 7
+    "Customer credit application": 7,
+    "Invoice status": 8
   };
   entries.sort((a, b) =>
     a.date.getTime() - b.date.getTime()
@@ -729,6 +752,25 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
     receivableEvents.push(...invoiceLedger.events.filter(
       event => String(event.customerId || "") === currentCustomerId
     ));
+    for (const allocation of Array.isArray(order.customerCreditHistory) ? order.customerCreditHistory : []) {
+      const action = String(allocation?.action || "");
+      const amount = round2(allocation?.amount);
+      const date = validDate(allocation?.recordedAt) || validDate(allocation?.effectiveAt);
+      const walletOwner = String(allocation?.clientId || ownership.ownerAt(date) || "");
+      if (!date || amount < 0.005 || walletOwner !== currentCustomerId || !["applied", "reversed"].includes(action)) continue;
+      walletEvents.push({
+        date,
+        type: "Customer credit applied to invoice",
+        reference: String(order.orderNumber || "Invoice"),
+        description: action === "applied"
+          ? "Customer wallet credit applied to invoice " + String(order.orderNumber || "")
+          : "Customer wallet credit returned from invoice " + String(order.orderNumber || ""),
+        debit: action === "applied" ? amount : 0,
+        credit: action === "reversed" ? amount : 0,
+        orderId: order._id,
+        sequence: sequence.value++
+      });
+    }
     if (invoiceLedger.reconstructedInvoice) reconstructedInvoiceHistory += 1;
     if (invoiceLedger.reconstructedPayment) reconstructedPaymentHistory += 1;
   }
@@ -889,13 +931,15 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
       creditNoteCredits: round2(periodReceivableEvents.filter(row => row.type === "Credit Note").reduce((sum, row) => sum + row.credit, 0)),
       creditNoteReversals: round2(periodReceivableEvents.filter(row => row.type === "Credit Note").reduce((sum, row) => sum + row.debit, 0)),
       creditNoteRefunds: refundCredits,
-      creditNoteRefundReversals: refundDebits
+      creditNoteRefundReversals: refundDebits,
+      customerCreditApplications: round2(periodWalletEvents.filter(row=>row.type==="Customer credit applied to invoice").reduce((sum,row)=>sum+Number(row.debit||0),0)),
+      customerCreditApplicationReversals: round2(periodWalletEvents.filter(row=>row.type==="Customer credit applied to invoice").reduce((sum,row)=>sum+Number(row.credit||0),0))
     },
     warnings,
     limitations: [
       "The first captured invoice edit records the saved pre-edit total as the starting point. Invoice edits made before audit history began cannot be reconstructed exactly.",
       "Payment additions, edits and deletions are now preserved. Changes made before this history was introduced cannot be reconstructed unless a later edit or deletion preserved the earlier saved value.",
-      "Credit Note refunds have a separate dated history and customer credit remains a separate wallet ledger; neither reduces invoice receivables."
+      "Credit Note refunds have a separate dated history. Wallet credit applied to invoices is recorded as a matching invoice credit and customer-wallet deduction; it remains separate from Credit Note adjustments."
     ],
     excludedCancelledInvoices
   };

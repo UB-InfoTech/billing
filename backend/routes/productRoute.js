@@ -443,13 +443,21 @@ router.put("/:id",auth,receiveProductImages,async(req,res)=>{
       return res.status(400).json({message:"Stock and pricing values must be valid non-negative numbers."});
     }
 
-    if(product.trackInventory&&req.body?.quantity!==undefined
-      &&Number(values.quantity)!==Number(originalValues.quantity)){
-      return res.status(409).json({message:"Stock is tracked automatically for this product. Use Stock history to add or reduce quantities so the change is recorded."});
+    const quantityChanged=req.body?.quantity!==undefined
+      &&Number(values.quantity)!==Number(originalValues.quantity);
+    const stockUnitChanged=values.stockUnit!==product.stockUnit;
+    const hasStockMovements=(quantityChanged||stockUnitChanged)
+      ?Boolean(await StockMovement.exists({productId:product._id,createdBy:owner(req)}))
+      :false;
+    if(quantityChanged&&(product.trackInventory||hasStockMovements)){
+      return res.status(409).json({
+        message:hasStockMovements
+          ?"This product already has stock history. Use Stock history to change quantities so every adjustment remains recorded."
+          :"Stock is tracked automatically for this product. Use Stock history to add or reduce quantities so the change is recorded."
+      });
     }
-    if(product.trackInventory&&values.stockUnit!==product.stockUnit){
-      const hasMovements=await StockMovement.exists({productId:product._id,createdBy:owner(req)});
-      if(hasMovements)return res.status(409).json({message:"The stock unit cannot be changed after stock movements have been recorded."});
+    if(stockUnitChanged&&hasStockMovements){
+      return res.status(409).json({message:"The stock unit cannot be changed after stock movements have been recorded."});
     }
     await applyWorkflows({resource:"products",event:"record_updated",doc:product,createdBy:owner(req)});
     if(hasConfiguredCustomCalculations(configuredFields)){

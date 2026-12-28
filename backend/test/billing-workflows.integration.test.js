@@ -2705,6 +2705,46 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(productStockLedgerAfterAck.length, 1);
     assert.equal(productStockLedgerAfterAck[0].reference, productStockReference);
 
+    // Even if inventory tracking was not toggled on, once a product has stock
+    // ledger entries its quantity and unit must be changed through Stock history.
+    const ledgerProtectedProduct=await Product.create({
+      productName:"Ledger Protected Product "+suffix,
+      productCode:"ITLEGERLOCK-"+suffix,
+      rate:10,
+      quantity:10,
+      purchasePrice:8,
+      minStock:0,
+      stockUnit:"PCS",
+      trackInventory:false,
+      createdBy:ownerId
+    });
+    const ledgerProtectedMovement=await recordStockMovement({
+      createdBy:ownerId,
+      productId:ledgerProtectedProduct._id,
+      quantityChange:2,
+      unit:"PCS",
+      sourceType:"manual",
+      movementType:"manual_adjustment",
+      reference:"ITLEGERLOCK-"+suffix,
+      note:"Initial stock history for product edit protection"
+    });
+    assert.ok(ledgerProtectedMovement.movement);
+    const directQuantityEdit=await request(`/products/${ledgerProtectedProduct._id}`,{
+      method:"PUT",
+      body:{quantity:99}
+    });
+    assert.equal(directQuantityEdit.response.status,409,JSON.stringify(directQuantityEdit.payload));
+    assert.match(directQuantityEdit.payload.message,/already has stock history/i);
+    const directStockUnitEdit=await request(`/products/${ledgerProtectedProduct._id}`,{
+      method:"PUT",
+      body:{stockUnit:"MTR"}
+    });
+    assert.equal(directStockUnitEdit.response.status,409,JSON.stringify(directStockUnitEdit.payload));
+    const ledgerProtectedAfterEdits=await Product.findOne({_id:ledgerProtectedProduct._id,createdBy:ownerId}).lean();
+    assert.equal(ledgerProtectedAfterEdits.quantity,12);
+    assert.equal(ledgerProtectedAfterEdits.stockUnit,"PCS");
+    assert.equal(ledgerProtectedAfterEdits.trackInventory,false);
+
     // A successful stock movement with a lost save acknowledgement must be
     // treated as committed rather than reversing the quantity and leaving an orphan ledger row.
     const ambiguousMovementAckProduct = await Product.create({

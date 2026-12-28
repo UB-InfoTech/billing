@@ -20,6 +20,8 @@ const FIELD_HINTS = [
   {fieldKey:"subtotal",label:"Subtotal",pattern:/\b(sub\s*total|subtotal)\b/i},
   {fieldKey:"grand_total",label:"Invoice total",pattern:/\b(grand\s*total|invoice\s*total|net\s*amount|total\s*payable)\b/i},
   {fieldKey:"amount_paid",label:"Amount paid",pattern:/\b(amount\s*paid|paid\s*amount|total\s*paid)\b/i},
+  {fieldKey:"credit_note_adjustment",label:"Credit Note adjustments applied",pattern:/\b(credit\s*note\s*(adjustments?|applied)|credit\s*note\s*credit)\b/i},
+  {fieldKey:"wallet_credit_applied",label:"Customer wallet credit applied",pattern:/\b(customer\s*wallet\s*credit|wallet\s*credit\s*applied)\b/i},
   {fieldKey:"balance_due",label:"Balance due",pattern:/\b(balance\s*due|amount\s*due|pending\s*amount)\b/i},
   {fieldKey:"bank_details",label:"Bank details",pattern:/\b(bank\s*details|bank\s*name|account\s*(no|number)|ifsc)\b/i},
   {fieldKey:"terms",label:"Terms and conditions",pattern:/\b(terms\s*(and|&)?\s*conditions|payment\s*terms)\b/i},
@@ -110,7 +112,7 @@ const FIELD_VALUE_WIDTHS={
   customer_name:30,company_name:30,customer_address:42,company_address:42,
   customer_phone:20,company_phone:20,customer_gstin:24,company_gstin:24,
   discount:20,taxable_value:20,cgst:18,sgst:18,igst:18,subtotal:20,
-  grand_total:22,amount_paid:20,balance_due:20,bank_details:40,terms:44,signature:30
+  grand_total:22,amount_paid:20,credit_note_adjustment:26,wallet_credit_applied:26,balance_due:20,bank_details:40,terms:44,signature:30
 };
 
 function inferEstimatedBlankBox(line,allLines,fieldKey){

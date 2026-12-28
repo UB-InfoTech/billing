@@ -325,7 +325,10 @@ async function reconcilePendingStockMovements({
  productIds=null,
  operationIds=null
 }={}){
- const ownerFilter=createdBy&&mongoose.isValidObjectId(createdBy)
+ if(createdBy&&!mongoose.isValidObjectId(createdBy)){
+  throw new TypeError("A valid business owner is required for stock reconciliation.");
+ }
+ const ownerFilter=createdBy
   ?new mongoose.Types.ObjectId(String(createdBy))
   :null;
  const productIdSet=Array.isArray(productIds)
@@ -345,9 +348,7 @@ async function reconcilePendingStockMovements({
  if(productIdSet)pendingFilter._id={$in:[...productIdSet].map(id=>new mongoose.Types.ObjectId(id))};
  if(operationIdSet)pendingFilter["pendingStockMutations.operationId"]={$in:[...operationIdSet]};
  const summary={productsChecked:0,pendingMovementsChecked:0,movementsRebuilt:0,markersCleared:0,failures:0};
- const cursor=Product.collection.find({
-  "pendingStockMutations.operationId":{$exists:true}
- }).batchSize(100);
+ const cursor=Product.collection.find(pendingFilter).batchSize(100);
  try{
   while(await cursor.hasNext()){
    const product=await cursor.next();

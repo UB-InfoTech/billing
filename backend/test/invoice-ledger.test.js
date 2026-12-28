@@ -180,12 +180,24 @@ test("retains original payment amount, date, method and reference after a later 
   const originalInvoice=ledger.transactions.find(row=>
     row.type==="Invoice"&&new Date(row.date)<=originalDate
   );
+  const invoiceRowsAtPayment=ledger.transactions.filter(row=>
+    (row.type==="Invoice"||row.type==="Invoice adjustment")
+    &&new Date(row.date).getTime()<=originalDate.getTime()
+  );
+  const invoiceRowsAfterEdit=ledger.transactions.filter(row=>
+    (row.type==="Invoice"||row.type==="Invoice adjustment")
+    &&new Date(row.date).getTime()<=editedDate.getTime()
+  );
   assert.equal(originalPayment.amount,40);
   assert.equal(originalPayment.credit,40);
   assert.equal(new Date(originalPayment.date).toISOString(),originalDate.toISOString());
   assert.equal(originalPayment.method,"UPI");
   assert.equal(originalPayment.reference,"REF-ORIGINAL");
   assert.equal(originalInvoice.invoiceTotal,100);
+  assert.equal(invoiceRowsAtPayment.at(-1).invoiceTotal,100,
+    "Receipt invoice total must use the amount in effect on the original payment date.");
+  assert.equal(invoiceRowsAfterEdit.at(-1).invoiceTotal,120,
+    "The financial ledger must still show the later revised invoice total.");
   assert.equal(ledger.transactions.some(row=>
     row.type==="Payment adjustment"&&row.debit===40&&row.credit===60
   ),true);

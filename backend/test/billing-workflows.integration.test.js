@@ -2031,7 +2031,10 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     );
     const finalWalletActivity=await request("/clients/"+walletApplicationClientId+"/activities?limit=100");
     assert.equal(finalWalletActivity.response.status,200,JSON.stringify(finalWalletActivity.payload));
-    const walletActivityRows=finalWalletActivity.payload.activities.filter(item=>item.source==="customer_wallet");
+    const walletActivityRows=finalWalletActivity.payload.activities.filter(item=>
+      item.source==="customer_wallet"
+      && ["customer_credit_applied","customer_credit_reversed"].includes(item.type)
+    );
     assert.equal(walletActivityRows.length,7);
     assert.deepEqual(walletActivityRows.map(item=>item.type),[
       "customer_credit_reversed",

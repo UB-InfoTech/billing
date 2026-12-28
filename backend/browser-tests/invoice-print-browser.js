@@ -1492,6 +1492,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
   assert.equal(pages.length,1,"the print-readiness fixture should use a single physical invoice page");
   const pendingAssetPng=createSolidPng(640,480,237,244,249);
   const timeoutAssetPng=createSolidPng(640,480,237,244,249);
+  let timeoutAssetRequestCount=0;
   const repairedReferencePng=createSolidPng(2100,2970,237,244,249);
   let requiredRasterShouldFail=true;
   let pendingAssetRequestStarted=false;
@@ -1525,6 +1526,8 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
         return;
       }
       if(requestPath==="/invoice-readiness-timeout.png"){
+        timeoutAssetRequestCount+=1;
+        const responseDelayMs=timeoutAssetRequestCount===1?18000:0;
         setTimeout(()=>{
           if(response.destroyed)return;
           response.writeHead(200,{
@@ -1533,7 +1536,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
             "content-length":String(timeoutAssetPng.length)
           });
           response.end(timeoutAssetPng);
-        },18000);
+        },responseDelayMs);
         return;
       }
       if(requestPath==="/invoice-readiness-corrupt.png"){

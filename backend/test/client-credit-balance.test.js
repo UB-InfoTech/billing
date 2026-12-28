@@ -94,3 +94,23 @@ test("customer sync filters also support legacy records missing balance fields",
     ]
   });
 });
+
+
+test("legacy wallet balances infer manual credit without erasing invoice allocations",()=>{
+ const state=resolveClientCreditBalance(
+  {creditBalance:65,creditBalanceApplied:35},
+  [note(100)]
+ );
+ assert.equal(state.creditBalanceAdjustment,0);
+ assert.equal(state.creditBalanceApplied,35);
+ assert.equal(state.creditBalance,65);
+});
+
+test("manual credit adjustments preserve customer credit already applied to invoices",()=>{
+ const notes=[note(100)];
+ const adjusted=applyManualCreditAdjustment(65,notes,10,0,35);
+ assert.equal(adjusted.creditBalance,75);
+ assert.equal(adjusted.creditBalanceAdjustment,10);
+ assert.equal(adjusted.creditBalanceApplied,35);
+ assert.equal(resolveClientCreditBalance(adjusted,notes).creditBalance,75);
+});

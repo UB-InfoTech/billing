@@ -2749,6 +2749,104 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(ambiguousMovementLedgerAfter.length, 1);
     assert.equal(pendingMovementProductAfter.pendingStockMutations.length, 0);
 
+    // Exercise the real stock-recovery alert path: both the Mongoose save and
+    // raw insert fallback fail, then the exact product compensation is rejected.
+    // The recovery issue must retain the pending operation ID for safe retry.
+    const failedStockRecoveryProduct = await Product.create({
+      productName:"Failed Stock Ledger Recovery "+suffix,
+      productCode:"ITSTOCKRECOVERY-"+suffix,
+      rate:10,
+      quantity:7,
+      stockUnit:"PCS",
+      createdBy:ownerId
+    });
+    const failedStockRecoveryReference="ITSTOCKRECOVERY-"+suffix;
+    const originalStockSaveForRecovery=StockMovement.prototype.save;
+    const originalStockInsertForRecovery=StockMovement.collection.insertOne;
+    const originalProductUpdateForRecovery=Product.findOneAndUpdate;
+    let stockSaveFailureInjected=false;
+    let rawStockInsertFailureInjected=false;
+    let stockQuantityRollbackFailureInjected=false;
+    StockMovement.prototype.save=function(...args){
+      if(this.reference===failedStockRecoveryReference){
+        stockSaveFailureInjected=true;
+        return Promise.reject(new Error("Injected stock movement model save failure."));
+      }
+      return originalStockSaveForRecovery.apply(this,args);
+    };
+    StockMovement.collection.insertOne=function(document,...args){
+      if(document?.reference===failedStockRecoveryReference){
+        rawStockInsertFailureInjected=true;
+        return Promise.reject(new Error("Injected raw stock movement insert failure."));
+      }
+      return originalStockInsertForRecovery.apply(this,[document,...args]);
+    };
+    Product.findOneAndUpdate=function(filter,update,options){
+      if(
+        String(filter?._id||"")===String(failedStockRecoveryProduct._id)
+        && filter?.["pendingStockMutations.operationId"]
+        && Number(update?.$inc?.quantity)<0
+        && update?.$pull?.pendingStockMutations
+      ){
+        stockQuantityRollbackFailureInjected=true;
+        return Promise.resolve(null);
+      }
+      return originalProductUpdateForRecovery.apply(this,arguments);
+    };
+
+    let failedStockRecoveryError=null;
+    try{
+      await recordStockMovement({
+        createdBy:ownerId,
+        productId:failedStockRecoveryProduct._id,
+        quantityChange:1,
+        unit:"PCS",
+        sourceType:"manual",
+        movementType:"manual_adjustment",
+        reference:failedStockRecoveryReference,
+        note:"Force stock recovery issue creation"
+      });
+    }catch(error){
+      failedStockRecoveryError=error;
+    }finally{
+      StockMovement.prototype.save=originalStockSaveForRecovery;
+      StockMovement.collection.insertOne=originalStockInsertForRecovery;
+      Product.findOneAndUpdate=originalProductUpdateForRecovery;
+    }
+
+    assert.equal(stockSaveFailureInjected,true);
+    assert.equal(rawStockInsertFailureInjected,true);
+    assert.equal(stockQuantityRollbackFailureInjected,true);
+    assert.equal(failedStockRecoveryError?.recoveryActionRequired,true);
+    assert.equal(failedStockRecoveryError?.recoveryLogged,true);
+    assert.ok(failedStockRecoveryError?.recoveryIssueId);
+    const [failedStockRecoveryIssue,failedStockRecoveryProductAfter] = await Promise.all([
+      FinancialRecoveryIssue.findOne({_id:failedStockRecoveryError.recoveryIssueId,createdBy:ownerId}).lean(),
+      Product.findOne({_id:failedStockRecoveryProduct._id,createdBy:ownerId}).select("+pendingStockMutations").lean()
+    ]);
+    assert.ok(failedStockRecoveryIssue,"A failed stock quantity rollback must create a recovery issue.");
+    assert.equal(failedStockRecoveryIssue.operation,"stock-movement");
+    assert.ok(failedStockRecoveryIssue.requestId,"The stock issue must preserve its exact operation ID.");
+    assert.equal(failedStockRecoveryProductAfter.quantity,8,"The deliberately failed inverse write leaves the recorded quantity for reconciliation.");
+    assert.equal(failedStockRecoveryProductAfter.pendingStockMutations.length,1);
+    assert.equal(failedStockRecoveryProductAfter.pendingStockMutations[0].operationId,failedStockRecoveryIssue.requestId);
+
+    const failedStockRetryResponse=await request(
+      `/financial-recovery-issues/${failedStockRecoveryIssue._id}/retry-stock-movement`,
+      {method:"POST"}
+    );
+    assert.equal(failedStockRetryResponse.response.status,200,JSON.stringify(failedStockRetryResponse.payload));
+    const [failedStockRecoveryProductAfterRetry,failedStockRecoveryLedgerAfterRetry,failedStockRecoveryIssueAfterRetry]=await Promise.all([
+      Product.findOne({_id:failedStockRecoveryProduct._id,createdBy:ownerId}).select("+pendingStockMutations").lean(),
+      StockMovement.find({productId:failedStockRecoveryProduct._id,createdBy:ownerId}).lean(),
+      FinancialRecoveryIssue.findOne({_id:failedStockRecoveryIssue._id,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(failedStockRecoveryProductAfterRetry.quantity,8,"Retry must not add or remove stock a second time.");
+    assert.equal(failedStockRecoveryProductAfterRetry.pendingStockMutations.length,0);
+    assert.equal(failedStockRecoveryLedgerAfterRetry.length,1);
+    assert.equal(failedStockRecoveryLedgerAfterRetry[0].reference,failedStockRecoveryReference);
+    assert.equal(failedStockRecoveryIssueAfterRetry.status,"Resolved");
+
     // A process may stop after the product quantity update but before writing
     // StockMovement. Reconciliation rebuilds that ledger row from the durable
     // pending marker and then removes the marker.

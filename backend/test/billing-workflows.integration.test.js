@@ -2665,6 +2665,91 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       quantity: 10,
       createdBy: ownerId
     });
+    // A Credit Note customer-credit settlement must verify and compensate a wallet
+    // mutation that commits before its standalone MongoDB acknowledgement is lost.
+    const creditNoteWalletAckInvoiceResponse = await request("/order/orders/create", {
+      method: "POST",
+      body: {
+        clientId,
+        orderDate: "2026-10-08T15:55:00.000Z",
+        paymentTerms: "30",
+        taxPercentage: 0,
+        discountRate: 0,
+        subOrders: [{ orderName: "Credit Note wallet acknowledgement item", qtyUnit: "PCS", quantity: 1, unitPrice: 100 }]
+      }
+    });
+    assert.equal(creditNoteWalletAckInvoiceResponse.response.status, 201, JSON.stringify(creditNoteWalletAckInvoiceResponse.payload));
+    const creditNoteWalletAckInvoiceId = creditNoteWalletAckInvoiceResponse.payload.order._id;
+    const creditNoteWalletAckNumber = "ITCNWALLETACK-" + suffix;
+    const creditNoteWalletAckRequestIdPrefix = "credit-note-create-";
+    const walletBeforeCreditNoteAck = await Client.findOne({ _id: clientId, createdBy: ownerId }).lean();
+    const originalClientUpdateForCreditNoteWalletAck = Client.findOneAndUpdate;
+    let creditNoteWalletAcknowledgementLost = false;
+    let creditNoteWalletOperationId = "";
+    Client.findOneAndUpdate = function (filter, update, options) {
+      const marker = update?.$push?.creditBalanceMutationHistory?.$each?.[0];
+      if (
+        !creditNoteWalletAcknowledgementLost
+        && String(filter?._id || "") === String(clientId)
+        && String(marker?.requestId || "").startsWith(creditNoteWalletAckRequestIdPrefix)
+        && marker?.action === "apply"
+      ) {
+        creditNoteWalletAcknowledgementLost = true;
+        creditNoteWalletOperationId = marker.operationId;
+        return originalClientUpdateForCreditNoteWalletAck.apply(this, arguments).then(() => {
+          throw new Error("Injected Credit Note customer-credit wallet acknowledgement loss.");
+        });
+      }
+      return originalClientUpdateForCreditNoteWalletAck.apply(this, arguments);
+    };
+
+    let creditNoteWalletAckResponse;
+    try {
+      creditNoteWalletAckResponse = await withStandaloneFallback(() => request("/credit-notes", {
+        method: "POST",
+        body: {
+          creditNoteNumber: creditNoteWalletAckNumber,
+          creditNoteDate: "2026-10-08T15:56:00.000Z",
+          reason: "Other",
+          creditMode: "AMOUNT",
+          originalOrderId: creditNoteWalletAckInvoiceId,
+          stockAffecting: false,
+          manualCredit: { taxableAmount: 10, taxRate: 0 },
+          settlement: {
+            adjustmentType: "Outstanding",
+            adjustmentAmount: 0,
+            refundAmount: 0,
+            customerCreditAmount: 10
+          }
+        }
+      }));
+    } finally {
+      Client.findOneAndUpdate = originalClientUpdateForCreditNoteWalletAck;
+    }
+
+    assert.equal(creditNoteWalletAcknowledgementLost, true, "The Credit Note customer wallet mutation must commit before acknowledgement is lost.");
+    assert.equal(creditNoteWalletAckResponse.response.status, 500, JSON.stringify(creditNoteWalletAckResponse.payload));
+    const [walletAfterCreditNoteAck, invoiceAfterCreditNoteAck, noteAfterCreditNoteAck] = await Promise.all([
+      Client.findOne({ _id: clientId, createdBy: ownerId }).lean(),
+      Order.findOne({ _id: creditNoteWalletAckInvoiceId, createdBy: ownerId }).lean(),
+      CreditNote.findOne({ createdBy: ownerId, creditNoteNumber: creditNoteWalletAckNumber }).lean()
+    ]);
+    assert.equal(round2(walletAfterCreditNoteAck.creditBalance), round2(walletBeforeCreditNoteAck.creditBalance),
+      "A committed Credit Note wallet mutation with a lost acknowledgement must be compensated.");
+    assert.ok(walletAfterCreditNoteAck.creditBalanceMutationHistory.some(event =>
+      String(event.operationId) === String(creditNoteWalletOperationId) && event.action === "apply"
+    ), "Retain the original Credit Note wallet operation in the customer audit trail.");
+    assert.ok(walletAfterCreditNoteAck.creditBalanceMutationHistory.some(event =>
+      event.action === "compensate" && String(event.compensatesOperationId) === String(creditNoteWalletOperationId)
+    ), "Record the inverse of the Credit Note wallet operation explicitly.");
+    assert.ok(
+      (walletAfterCreditNoteAck.creditBalanceCompensatedOperationIds || []).includes(creditNoteWalletOperationId),
+      "The original Credit Note wallet operation must be marked as compensated."
+    );
+    assert.equal(invoiceAfterCreditNoteAck.creditNoteCount || 0, 0);
+    assert.equal(round2(invoiceAfterCreditNoteAck.creditAppliedAmount || 0), 0);
+    assert.equal(noteAfterCreditNoteAck, null, "The failed Credit Note must not remain posted.");
+    
     const recoveryInvoiceResponse = await request("/order/orders/create", {
       method: "POST",
       body: {

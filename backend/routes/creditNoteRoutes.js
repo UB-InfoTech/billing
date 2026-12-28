@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 
 const Order = require("../models/Order2");
 const CreditNote = require("../models/CreditNote");
+const Client = require("../models/Client");
 const CreditNoteCounter = require("../models/CreditNoteCounter");
 const {getCreditNoteCounterKey,formatGeneratedCreditNoteNumber}=require("../utils/creditNoteNumbering");
 const auth = require('../middleware/auth');
@@ -791,6 +792,9 @@ router.post("/", auth, async (req, res) => {
   const rollbackFailures = [];
   let customerCreditAdded = 0;
   let customerCreditClientId = null;
+  let customerCreditMutationAttempted = false;
+  let customerCreditMutationOperationId = "";
+  let customerCreditMutationRequestId = "";
   let orderForRollback = null;
   let originalCreditApplied = 0;
   let originalCreditNoteCount = 0;
@@ -1082,16 +1086,32 @@ router.post("/", auth, async (req, res) => {
       if (!order.clientId) {
         throw new Error("Customer credit requires the invoice to have a clientId.");
       }
+      customerCreditAdded = Number(finalSettlement.customerCreditAmount);
+      customerCreditClientId = order.clientId;
+      customerCreditMutationAttempted = true;
+      customerCreditMutationOperationId = new mongoose.Types.ObjectId().toString();
+      customerCreditMutationRequestId = "credit-note-create-" + customerCreditMutationOperationId;
+      const customerCreditReason = "Credit Note " + number + " customer credit settlement";
       await applyCustomerCreditChange({
         clientId: order.clientId,
         userId,
-        amount: finalSettlement.customerCreditAmount,
+        amount: customerCreditAdded,
         session,
         notFoundMessage: "Customer for this Credit Note was not found in your account.",
-        missingBalanceMessage: "Add Client.creditBalance to your Client schema before using Customer Credit settlement."
+        missingBalanceMessage: "Add Client.creditBalance to your Client schema before using Customer Credit settlement.",
+        mutationEvent: {
+          operationId: customerCreditMutationOperationId,
+          requestId: customerCreditMutationRequestId,
+          invoiceId: order._id,
+          action: "apply",
+          amount: customerCreditAdded,
+          walletDelta: customerCreditAdded,
+          appliedDelta: 0,
+          reason: customerCreditReason,
+          actor: userId,
+          effectiveAt: new Date()
+        }
       });
-      customerCreditAdded = Number(finalSettlement.customerCreditAmount);
-      customerCreditClientId = order.clientId;
     }
 
     const nextCreditApplied = round2(
@@ -1218,6 +1238,27 @@ router.post("/", auth, async (req, res) => {
     }
 
     if (!session) {
+      // A standalone wallet write can commit before its acknowledgement is lost.
+      // Verify the durable operation marker before deciding whether to compensate.
+      if (customerCreditMutationAttempted && customerCreditAdded > 0 && customerCreditClientId) {
+        try {
+          const committedWalletMutation = await Client.findOne({
+            _id: customerCreditClientId,
+            createdBy: userId,
+            "creditBalanceMutationHistory.operationId": customerCreditMutationOperationId
+          }).select("_id").lean();
+          if (!committedWalletMutation) customerCreditAdded = 0;
+        } catch (verificationError) {
+          customerCreditAdded = 0;
+          rollbackFailures.push({
+            step: "verify-customer-credit-create",
+            entityType: "client",
+            entityId: String(customerCreditClientId),
+            message: String(verificationError?.message || verificationError)
+          });
+        }
+      }
+
       // Resolve an invoice write that may have committed before its acknowledgement was lost.
       if (orderWriteAttempted && !orderUpdated && orderForRollback?._id) {
         try {
@@ -1270,24 +1311,46 @@ router.post("/", auth, async (req, res) => {
         }
       }
       if (customerCreditAdded > 0 && customerCreditClientId) {
+        const compensationOperationId = new mongoose.Types.ObjectId().toString();
+        const compensationRequestId = "credit-note-create-compensate-" + compensationOperationId;
+        const compensationReason = "Compensation for Credit Note customer credit settlement";
+        const compensationEvent = {
+          operationId: compensationOperationId,
+          requestId: compensationRequestId,
+          invoiceId: orderForRollback?._id,
+          action: "compensate",
+          amount: customerCreditAdded,
+          walletDelta: -customerCreditAdded,
+          appliedDelta: 0,
+          reason: compensationReason,
+          actor: userId,
+          compensatesOperationId: customerCreditMutationOperationId,
+          effectiveAt: new Date()
+        };
         try {
-          const Client = require("../models/Client");
-          const restoredClient = await Client.findOneAndUpdate(
-            { _id: customerCreditClientId, createdBy: userId },
-            { $inc: { creditBalance: -customerCreditAdded, financialSummaryVersion: 1 } },
-            { new: true }
-          );
-          if (!restoredClient) {
-            rollbackFailures.push({
-              step: "restore-customer-credit",
-              entityType: "client",
-              entityId: String(customerCreditClientId || ""),
-              message: "Customer was not found or its credit balance could not be restored."
-            });
-          }
+          await applyCustomerCreditChange({
+            clientId: customerCreditClientId,
+            userId,
+            amount: -customerCreditAdded,
+            minimumBalance: customerCreditAdded,
+            insufficientBalanceMessage: "The Credit Note customer credit was used before the failed Credit Note could be restored.",
+            notFoundMessage: "Customer for this Credit Note could not be found during compensation.",
+            missingBalanceMessage: "Client.creditBalance is required to restore this Credit Note settlement.",
+            mutationEvent: compensationEvent
+          });
         } catch (rollbackError) {
-          rollbackFailures.push({ step: "restore-customer-credit", entityType: "client", entityId: String(customerCreditClientId || ""), message: String(rollbackError?.message || rollbackError) });
-          console.error("Credit note rollback could not restore customer credit:", rollbackError);
+          let compensationVerified = false;
+          try {
+            compensationVerified = Boolean(await Client.findOne({
+              _id: customerCreditClientId,
+              createdBy: userId,
+              "creditBalanceMutationHistory.operationId": compensationOperationId,
+              creditBalanceCompensatedOperationIds: customerCreditMutationOperationId
+            }).select("_id").lean());
+          } catch (verificationError) {
+            rollbackError.compensationVerificationError = verificationError;
+          }
+          if (!compensationVerified) throw rollbackError;
         }
       }
       if (appliedStockChanges.length) {

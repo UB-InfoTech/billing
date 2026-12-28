@@ -7,12 +7,17 @@ function buildArchiveOperations(client) {
   const createdBy = client?.createdBy;
   if (!mongoose.isValidObjectId(clientId) || !mongoose.isValidObjectId(createdBy)) return [];
 
-  const compensated = new Set((client.creditBalanceCompensatedOperationIds || []).map(String));
   const events = Array.isArray(client.creditBalanceMutationHistory)
     ? client.creditBalanceMutationHistory
     : [];
+  const compensated = new Set((client.creditBalanceCompensatedOperationIds || []).map(String));
+  for (const event of events) {
+    if (event?.action === "compensate" && event.compensatesOperationId) {
+      compensated.add(String(event.compensatesOperationId));
+    }
+  }
 
-  return events.flatMap(event => {
+  const operations = events.flatMap(event => {
     const operationId = String(event?.operationId || "").trim();
     const requestId = String(event?.requestId || "").trim();
     if (!operationId || !requestId || !mongoose.isValidObjectId(event?.invoiceId)) return [];
@@ -65,6 +70,21 @@ function buildArchiveOperations(client) {
       }
     }];
   });
+
+  // A compensation event remains linked to its original even after that original
+  // has aged out of the customer's 100-event cache.
+  for (const event of events) {
+    const originalOperationId = String(event?.compensatesOperationId || "").trim();
+    if (event?.action !== "compensate" || !originalOperationId) continue;
+    operations.push({
+      updateOne: {
+        filter: { createdBy, operationId: originalOperationId },
+        update: { $set: { status: "compensated" } },
+        upsert: false
+      }
+    });
+  }
+  return operations;
 }
 
 async function archiveClientWalletMutationHistory(client, { session = null } = {}) {

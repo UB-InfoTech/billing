@@ -53,9 +53,13 @@ async function applyCustomerCreditChange({
   let effectiveMinimumBalance = Number(minimumBalance || 0);
   if (mutationEvent?.action === "compensate") {
     const originalOperationId = String(mutationEvent.compensatesOperationId || "").trim();
-    const originalMutation = (client.creditBalanceMutationHistory || []).find(event =>
-      String(event.operationId || "") === originalOperationId
-    );
+    const originalMutationQuery = CustomerWalletMutation.findOne({
+      createdBy: userId,
+      clientId: client._id,
+      operationId: originalOperationId
+    });
+    if (session) originalMutationQuery.session(session);
+    const originalMutation = await originalMutationQuery.lean();
     // Never fund the reversal of a newly issued Credit Note credit from the
     // customer's pre-existing wallet funds if that issued credit was already spent.
     if (
@@ -154,8 +158,12 @@ async function applyCustomerCreditChange({
       });
       if (session) existingCompensationQuery.session(session);
       const existingCompensation = await existingCompensationQuery.select("_id").lean();
+      const compensationInRecentCache = (client.creditBalanceMutationHistory || []).some(event =>
+        String(event.compensatesOperationId || "") === originalOperationId
+      );
       if (!originalMutation || originalMutation.status === "compensated"
-        || compensatedOperationIds.includes(originalOperationId) || existingCompensation) {
+        || compensatedOperationIds.includes(originalOperationId)
+        || existingCompensation || compensationInRecentCache) {
         const conflict = new Error("The original wallet operation is not available for compensation.");
         conflict.status = 409;
         throw conflict;
@@ -177,14 +185,8 @@ async function applyCustomerCreditChange({
         conflict.status = 409;
         throw conflict;
       }
-      filter.creditBalanceCompensatedOperationIds = { $ne: originalOperationId };
-      update.$addToSet = {
-        ...(update.$addToSet || {}),
-        creditBalanceCompensatedOperationIds: originalOperationId
-      };
-    } else if (previousMutation) {
-      filter.creditBalanceCompensatedOperationIds = String(previousMutation.operationId || "");
-    } else {
+      filter["creditBalanceMutationHistory.compensatesOperationId"] = { $ne: originalOperationId };
+    } else if (!previousMutation) {
       filter["creditBalanceMutationHistory.requestId"] = { $ne: requestId };
     }
     update.$push.creditBalanceMutationHistory = {

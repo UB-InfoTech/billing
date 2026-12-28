@@ -3082,10 +3082,13 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.ok(walletAfterCreditNoteAck.creditBalanceMutationHistory.some(event =>
       event.action === "compensate" && String(event.compensatesOperationId) === String(creditNoteWalletOperationId)
     ), "Record the inverse of the Credit Note wallet operation explicitly.");
-    assert.ok(
-      (walletAfterCreditNoteAck.creditBalanceCompensatedOperationIds || []).includes(creditNoteWalletOperationId),
-      "The original Credit Note wallet operation must be marked as compensated."
-    );
+    const archivedCompensatedCreditNoteWalletOperation = await CustomerWalletMutation.findOne({
+      createdBy: ownerId,
+      clientId,
+      operationId: creditNoteWalletOperationId
+    }).lean();
+    assert.equal(archivedCompensatedCreditNoteWalletOperation.status, "compensated",
+      "The permanent ledger must retain the original operation's compensation status.");
     const originalCreditNoteWalletMarker = walletAfterCreditNoteAck.creditBalanceMutationHistory.find(event =>
       String(event.operationId) === String(creditNoteWalletOperationId)
     );

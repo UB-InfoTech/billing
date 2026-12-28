@@ -1483,7 +1483,7 @@ router.post("/", auth, async (req, res) => {
               _id: customerCreditClientId,
               createdBy: userId,
               "creditBalanceMutationHistory.operationId": compensationOperationId,
-              creditBalanceCompensatedOperationIds: customerCreditMutationOperationId
+              "creditBalanceMutationHistory.compensatesOperationId": customerCreditMutationOperationId
             }).select("_id").lean());
           } catch (verificationError) {
             rollbackError.compensationVerificationError = verificationError;

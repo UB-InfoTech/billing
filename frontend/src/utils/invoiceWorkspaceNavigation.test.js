@@ -223,3 +223,12 @@ test("customer wallet apply and return controls have compact responsive mobile s
   assert.ok(walletStyles.includes("min-height:42px;"));
   assert.ok(walletStyles.includes("font-variant-numeric:tabular-nums;"));
 });
+
+
+test("invoice wallet actions persist and replay the same idempotency key after a reload",()=>{
+  assert.ok(orderPage.includes("readPendingCustomerWalletRequest(storage,invoiceId)"));
+  assert.ok(orderPage.includes("savePendingCustomerWalletRequest(storage,invoiceId,walletRequest)"));
+  assert.ok(orderPage.includes("clearPendingCustomerWalletRequest(storage,invoiceId,walletRequestId)"));
+  assert.ok(orderPage.includes("Retry the same action and amount"));
+  assert.ok(orderPage.includes("Retry its original amount"));
+});

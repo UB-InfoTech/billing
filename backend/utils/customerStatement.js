@@ -24,7 +24,14 @@ function getCreditNoteEvents(note = {}) {
     const nextAdjustment = posted ? round2(event.adjustmentAmount) : 0;
     const nextCustomerCredit = posted ? round2(event.customerCreditAmount) : 0;
     const nextRefund = posted ? round2(event.refundAmount) : 0;
-    const refundMethod = event.refundMethod || previousRefundMethod;
+    const hasRefundMethodSnapshot = Object.prototype.hasOwnProperty.call(event, "refundMethod");
+    const refundMethod = !posted
+      ? previousRefundMethod
+      : nextRefund > 0
+        ? (hasRefundMethodSnapshot ? event.refundMethod : previousRefundMethod)
+        : previousRefundMethod;
+    const refundMethodChanged = posted && nextRefund > 0 && hasRefundMethodSnapshot
+      && (event.refundMethod || null) !== (previousRefundMethod || null);
     const result = {
       eventType: event.eventType || "legacy-snapshot", effectiveAt: event.effectiveAt,
       status: posted ? "Posted" : "Cancelled",
@@ -33,12 +40,13 @@ function getCreditNoteEvents(note = {}) {
       refundDelta: round2(nextRefund - previousRefund),
       adjustmentAmount: nextAdjustment, customerCreditAmount: nextCustomerCredit,
       refundAmount: nextRefund, refundMethod: refundMethod || null,
+      refundMethodChanged,
       reconstructed: Boolean(event.reconstructed)
     };
     previousAdjustment = nextAdjustment;
     previousCustomerCredit = nextCustomerCredit;
     previousRefund = nextRefund;
-    if (posted && nextRefund > 0 && event.refundMethod) previousRefundMethod = event.refundMethod;
+    if (posted && nextRefund > 0 && hasRefundMethodSnapshot) previousRefundMethod = event.refundMethod || null;
     return result;
   });
 }
@@ -747,15 +755,17 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
         });
       }
 
-      if (Math.abs(event.refundDelta) >= 0.005) {
+      if (Math.abs(event.refundDelta) >= 0.005 || event.refundMethodChanged) {
         refundEvents.push({
           date: event.effectiveAt,
           type: "Credit Note refund",
           reference: noteNumber,
           description: event.eventType === "cancelled" ? "Credit Note refund reversed on cancellation"
-            : event.eventType === "edited"
-              ? (event.refundDelta > 0 ? "Credit Note refund increased by edit" : "Credit Note refund reduced by edit")
-              : "Credit Note refund recorded",
+            : event.refundMethodChanged && Math.abs(event.refundDelta) < 0.005
+              ? "Credit Note refund method changed"
+              : event.eventType === "edited"
+                ? (event.refundDelta > 0 ? "Credit Note refund increased by edit" : "Credit Note refund reduced by edit")
+                : "Credit Note refund recorded",
           debit: Math.max(0, round2(-event.refundDelta)),
           credit: Math.max(0, round2(event.refundDelta)),
           creditNoteId: note._id,

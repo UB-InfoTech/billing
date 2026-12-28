@@ -3587,6 +3587,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       PaymentLog.deleteOne=originalPaymentLogDeleteForBulkRetryAck;
       PaymentReference.deleteOne=originalPaymentReferenceDeleteForBulkRetryAck;
     }
+    assert.equal(bulkRetryRevisionConflictInjected,true,"Recovery must retry after a concurrent invoice revision invalidates its stale write.");
     assert.equal(bulkRetryInvoiceAcknowledgementLost,true,"The exact invoice payment must be removed before its acknowledgement is lost.");
     assert.equal(bulkRetryLogAcknowledgementLost,true,"The batch log must be removed before its acknowledgement is lost.");
     assert.equal(bulkRetryReferenceAcknowledgementLost,true,"The reference reservation must be removed before its acknowledgement is lost.");

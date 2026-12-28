@@ -661,7 +661,7 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
   const nowDate = validDate(now) || new Date();
   if (from.getTime() > to.getTime()) throw new RangeError("Statement start date must be on or before the end date.");
 
-  const sequence = { value: 0 }, receivableEvents = [], walletEvents = [], warnings = [];
+  const sequence = { value: 0 }, receivableEvents = [], walletEvents = [], refundEvents = [], warnings = [];
   let excludedCancelledInvoices = 0, reconstructedCreditNotes = 0;
   let reconstructedInvoiceHistory = 0, reconstructedPaymentHistory = 0;
   const currentCustomerId = String(client._id || "");
@@ -722,25 +722,43 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
     const ownership = invoiceOwnershipByOrderId.get(originalOrderId);
 
     for (const event of noteEvents) {
-      const walletOwner = note.clientId
+      const accountOwner = note.clientId
         ? String(note.clientId)
         : ownership?.ownerAt(event.effectiveAt) || "";
-      const isLinkedWallet = walletOwner === currentCustomerId;
-      if (!isLinkedWallet || Math.abs(event.customerCreditDelta) < 0.005) continue;
+      if (accountOwner !== currentCustomerId) continue;
 
-      walletEvents.push({
-        date: event.effectiveAt,
-        type: "Credit Note credit",
-        reference: noteNumber,
-        description: event.eventType === "cancelled" ? "Customer credit reversed from cancelled Credit Note"
-          : event.eventType === "edited" ? "Customer credit changed by Credit Note edit"
-            : "Customer credit added from Credit Note",
-        debit: Math.max(0, round2(-event.customerCreditDelta)),
-        credit: Math.max(0, round2(event.customerCreditDelta)),
-        creditNoteId: note._id,
-        reconstructed: event.reconstructed,
-        sequence: sequence.value++
-      });
+      if (Math.abs(event.customerCreditDelta) >= 0.005) {
+        walletEvents.push({
+          date: event.effectiveAt,
+          type: "Credit Note credit",
+          reference: noteNumber,
+          description: event.eventType === "cancelled" ? "Customer credit reversed from cancelled Credit Note"
+            : event.eventType === "edited" ? "Customer credit changed by Credit Note edit"
+              : "Customer credit added from Credit Note",
+          debit: Math.max(0, round2(-event.customerCreditDelta)),
+          credit: Math.max(0, round2(event.customerCreditDelta)),
+          creditNoteId: note._id,
+          reconstructed: event.reconstructed,
+          sequence: sequence.value++
+        });
+      }
+
+      if (Math.abs(event.refundDelta) >= 0.005) {
+        refundEvents.push({
+          date: event.effectiveAt,
+          type: "Credit Note refund",
+          reference: noteNumber,
+          description: event.eventType === "cancelled" ? "Credit Note refund reversed on cancellation"
+            : event.eventType === "edited"
+              ? (event.refundDelta > 0 ? "Credit Note refund increased by edit" : "Credit Note refund reduced by edit")
+              : "Credit Note refund recorded",
+          debit: Math.max(0, round2(-event.refundDelta)),
+          credit: Math.max(0, round2(event.refundDelta)),
+          creditNoteId: note._id,
+          reconstructed: event.reconstructed,
+          sequence: sequence.value++
+        });
+      }
     }
   }
 
@@ -755,7 +773,7 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
     });
   }
 
-  sortTransactions(receivableEvents); sortTransactions(walletEvents);
+  sortTransactions(receivableEvents); sortTransactions(walletEvents); sortTransactions(refundEvents);
   const inPeriod = rows => rows.filter(row => row.date.getTime() >= from.getTime() && row.date.getTime() <= to.getTime());
   const beforePeriod = rows => rows.filter(row => row.date.getTime() < from.getTime())
     .reduce((sum, row) => sum + Number(row.debit || 0) - Number(row.credit || 0), 0);
@@ -765,18 +783,28 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
   const walletBaseBalance = round2(storedCreditBalance - walletKnownDeltas);
   const walletOpening = round2(walletBaseBalance + walletEvents.filter(row => row.date.getTime() < from.getTime())
     .reduce((sum, row) => sum + Number(row.credit || 0) - Number(row.debit || 0), 0));
+  const refundOpening = round2(refundEvents.filter(row => row.date.getTime() < from.getTime())
+    .reduce((sum, row) => sum + Number(row.credit || 0) - Number(row.debit || 0), 0));
 
   const periodReceivableEvents = inPeriod(receivableEvents), periodWalletEvents = inPeriod(walletEvents);
+  const periodRefundEvents = inPeriod(refundEvents);
   const receivableRows = calculateRunningBalance(periodReceivableEvents, receivableOpening, "debit", "credit")
     .map(row => ({ ...row, date: row.date.toISOString() }));
   const walletRows = calculateRunningBalance(periodWalletEvents, walletOpening, "credit", "debit")
+    .map(row => ({ ...row, date: row.date.toISOString() }));
+  const refundRows = calculateRunningBalance(periodRefundEvents, refundOpening, "credit", "debit")
     .map(row => ({ ...row, date: row.date.toISOString() }));
   const receivableDebits = round2(periodReceivableEvents.reduce((sum, row) => sum + Number(row.debit || 0), 0));
   const receivableCredits = round2(periodReceivableEvents.reduce((sum, row) => sum + Number(row.credit || 0), 0));
   const walletDebits = round2(periodWalletEvents.reduce((sum, row) => sum + Number(row.debit || 0), 0));
   const walletCredits = round2(periodWalletEvents.reduce((sum, row) => sum + Number(row.credit || 0), 0));
+  const refundDebits = round2(periodRefundEvents.reduce((sum, row) => sum + Number(row.debit || 0), 0));
+  const refundCredits = round2(periodRefundEvents.reduce((sum, row) => sum + Number(row.credit || 0), 0));
   const receivableClosing = round2(receivableOpening + receivableDebits - receivableCredits);
   const walletClosing = round2(walletOpening + walletCredits - walletDebits);
+  const refundClosing = round2(refundOpening + refundCredits - refundDebits);
+  const currentNetRecordedRefunds = round2(refundEvents.filter(row => row.date.getTime() <= nowDate.getTime())
+    .reduce((sum, row) => sum + Number(row.credit || 0) - Number(row.debit || 0), 0));
   const currentOutstanding = round2(receivableEvents.filter(row => row.date.getTime() <= nowDate.getTime())
     .reduce((sum, row) => sum + Number(row.debit || 0) - Number(row.credit || 0), 0));
   const storedOutstanding = round2(client.outstanding_balance);
@@ -817,6 +845,14 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
       closingBalance: walletClosing, currentBalance: storedCreditBalance,
       legacyOpeningComponent: walletBaseBalance, transactions: walletRows
     },
+    refunds: {
+      openingBalance: refundOpening,
+      recorded: refundCredits,
+      reversals: refundDebits,
+      closingBalance: refundClosing,
+      currentNetRecorded: currentNetRecordedRefunds,
+      transactions: refundRows
+    },
     totals: {
       invoiceDebits: round2(periodReceivableEvents.filter(row => row.type === "Invoice").reduce((sum, row) => sum + row.debit, 0)),
       invoiceAdjustmentDebits: round2(periodReceivableEvents.filter(row => row.type === "Invoice adjustment").reduce((sum, row) => sum + row.debit, 0)),
@@ -826,13 +862,15 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
       paymentAdjustmentCredits: round2(periodReceivableEvents.filter(row => row.type === "Payment adjustment").reduce((sum, row) => sum + row.credit, 0)),
       paymentReversalDebits: round2(periodReceivableEvents.filter(row => row.type === "Payment reversal").reduce((sum, row) => sum + row.debit, 0)),
       creditNoteCredits: round2(periodReceivableEvents.filter(row => row.type === "Credit Note").reduce((sum, row) => sum + row.credit, 0)),
-      creditNoteReversals: round2(periodReceivableEvents.filter(row => row.type === "Credit Note").reduce((sum, row) => sum + row.debit, 0))
+      creditNoteReversals: round2(periodReceivableEvents.filter(row => row.type === "Credit Note").reduce((sum, row) => sum + row.debit, 0)),
+      creditNoteRefunds: refundCredits,
+      creditNoteRefundReversals: refundDebits
     },
     warnings,
     limitations: [
       "The first captured invoice edit records the saved pre-edit total as the starting point. Invoice edits made before audit history began cannot be reconstructed exactly.",
       "Payment additions, edits and deletions are now preserved. Changes made before this history was introduced cannot be reconstructed unless a later edit or deletion preserved the earlier saved value.",
-      "Refunds and unallocated customer credit are shown in Credit Note details or the separate customer-credit ledger; they do not reduce invoice receivables."
+      "Credit Note refunds have a separate dated history and customer credit remains a separate wallet ledger; neither reduces invoice receivables."
     ],
     excludedCancelledInvoices
   };

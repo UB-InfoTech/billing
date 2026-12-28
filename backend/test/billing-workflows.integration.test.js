@@ -2762,6 +2762,8 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     });
     const interruptedStockOperationId=new mongoose.Types.ObjectId().toString();
     const interruptedStockMovementId=new mongoose.Types.ObjectId();
+    const secondInterruptedStockOperationId=new mongoose.Types.ObjectId().toString();
+    const secondInterruptedStockMovementId=new mongoose.Types.ObjectId();
     const interruptedStockRecordedAt=new Date("2026-10-08T19:00:00.000Z");
     const interruptedStockRecoveryIssue=await FinancialRecoveryIssue.create({
       createdBy:ownerId,
@@ -2776,30 +2778,67 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
         message:"Stock movement was not written before the process stopped."
       }]
     });
+    const secondInterruptedStockRecoveryIssue=await FinancialRecoveryIssue.create({
+      createdBy:ownerId,
+      operation:"stock-movement",
+      requestId:secondInterruptedStockOperationId,
+      summary:"A second interrupted stock operation needs its ledger restored.",
+      productIds:[interruptedStockProduct._id],
+      recoveryFailures:[{
+        step:"restore-stock-quantity",
+        entityType:"product",
+        entityId:String(interruptedStockProduct._id),
+        message:"Second stock movement was not written before the process stopped."
+      }]
+    });
     await Product.collection.updateOne(
       {_id:interruptedStockProduct._id,createdBy:ownerId},
-      {$push:{pendingStockMutations:{
-        operationId:interruptedStockOperationId,
-        movementId:interruptedStockMovementId,
-        quantityChange:4,
-        quantityBefore:10,
-        quantityAfter:14,
-        activateTracking:false,
-        previousTrackInventory:false,
-        previousStockUnit:"PCS",
-        previousTrackInventoryStartedAt:null,
-        previousLastStockMutationId:"",
-        productName:interruptedStockProduct.productName,
-        productCode:interruptedStockProduct.productCode,
-        movementType:"manual_adjustment",
-        sourceType:"manual",
-        sourceId:null,
-        sourceItemId:null,
-        reference:"ITSTOCKREBUILD-"+suffix,
-        unit:"PCS",
-        note:"Simulated process interruption after product update",
-        recordedAt:interruptedStockRecordedAt
-      }}}
+      {$push:{pendingStockMutations:{$each:[
+        {
+          operationId:interruptedStockOperationId,
+          movementId:interruptedStockMovementId,
+          quantityChange:4,
+          quantityBefore:10,
+          quantityAfter:14,
+          activateTracking:false,
+          previousTrackInventory:false,
+          previousStockUnit:"PCS",
+          previousTrackInventoryStartedAt:null,
+          previousLastStockMutationId:"",
+          productName:interruptedStockProduct.productName,
+          productCode:interruptedStockProduct.productCode,
+          movementType:"manual_adjustment",
+          sourceType:"manual",
+          sourceId:null,
+          sourceItemId:null,
+          reference:"ITSTOCKREBUILD-"+suffix,
+          unit:"PCS",
+          note:"Simulated process interruption after product update",
+          recordedAt:interruptedStockRecordedAt
+        },
+        {
+          operationId:secondInterruptedStockOperationId,
+          movementId:secondInterruptedStockMovementId,
+          quantityChange:2,
+          quantityBefore:12,
+          quantityAfter:14,
+          activateTracking:false,
+          previousTrackInventory:false,
+          previousStockUnit:"PCS",
+          previousTrackInventoryStartedAt:null,
+          previousLastStockMutationId:interruptedStockOperationId,
+          productName:interruptedStockProduct.productName,
+          productCode:interruptedStockProduct.productCode,
+          movementType:"manual_adjustment",
+          sourceType:"manual",
+          sourceId:null,
+          sourceItemId:null,
+          reference:"ITSTOCKREBUILD2-"+suffix,
+          unit:"PCS",
+          note:"Second simulated process interruption after product update",
+          recordedAt:interruptedStockRecordedAt
+        }
+      ]}}}
     );
 
     const manualStockResolveBeforeRetry=await request(
@@ -2819,23 +2858,47 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(stockRetryResponse.response.status,200,JSON.stringify(stockRetryResponse.payload));
     assert.match(stockRetryResponse.payload.message,/product quantity was not changed again/i);
     assert.ok(stockRetryResponse.payload.reconciliation.movementsRebuilt>=1);
-    const [rebuiltStockMovement,interruptedStockAfterReconcile] = await Promise.all([
+    const [rebuiltStockMovement,interruptedStockAfterFirstRetry,firstIssueAfterRetry,secondIssueBeforeRetry] = await Promise.all([
       StockMovement.findOne({_id:interruptedStockMovementId,createdBy:ownerId}).lean(),
-      Product.findOne({_id:interruptedStockProduct._id,createdBy:ownerId}).select("+pendingStockMutations").lean()
+      Product.findOne({_id:interruptedStockProduct._id,createdBy:ownerId}).select("+pendingStockMutations").lean(),
+      FinancialRecoveryIssue.findOne({_id:interruptedStockRecoveryIssue._id}).lean(),
+      FinancialRecoveryIssue.findOne({_id:secondInterruptedStockRecoveryIssue._id}).lean()
     ]);
-    assert.ok(rebuiltStockMovement,"Startup reconciliation must recreate the missing stock ledger entry.");
+    assert.ok(rebuiltStockMovement,"Stock recovery must recreate the missing ledger entry.");
     assert.equal(rebuiltStockMovement.quantityBefore,10);
     assert.equal(rebuiltStockMovement.quantityAfter,14);
-    assert.equal(interruptedStockAfterReconcile.quantity,14,"Reconciliation must not apply the quantity change a second time.");
-    assert.equal(interruptedStockAfterReconcile.pendingStockMutations.length,0);
+    assert.equal(interruptedStockAfterFirstRetry.quantity,14,"Recovery must not apply the quantity change a second time.");
+    assert.equal(interruptedStockAfterFirstRetry.pendingStockMutations.length,1,"A different pending operation on the same product must remain untouched.");
+    assert.equal(firstIssueAfterRetry.status,"Resolved","The exact recovered stock operation should resolve independently.");
+    assert.equal(secondIssueBeforeRetry.status,"Open","The unrelated pending operation must remain open.");
+
+    const secondStockRetryResponse=await request(
+      `/financial-recovery-issues/${secondInterruptedStockRecoveryIssue._id}/retry-stock-movement`,
+      {method:"POST"}
+    );
+    assert.equal(secondStockRetryResponse.response.status,200,JSON.stringify(secondStockRetryResponse.payload));
+    const [secondRebuiltStockMovement,interruptedStockAfterSecondRetry] = await Promise.all([
+      StockMovement.findOne({_id:secondInterruptedStockMovementId,createdBy:ownerId}).lean(),
+      Product.findOne({_id:interruptedStockProduct._id,createdBy:ownerId}).select("+pendingStockMutations").lean()
+    ]);
+    assert.ok(secondRebuiltStockMovement,"The second stock operation must be rebuilt independently.");
+    assert.equal(secondRebuiltStockMovement.quantityBefore,12);
+    assert.equal(secondRebuiltStockMovement.quantityAfter,14);
+    assert.equal(interruptedStockAfterSecondRetry.quantity,14);
+    assert.equal(interruptedStockAfterSecondRetry.pendingStockMutations.length,0);
     const otherOwnerStockRetry=await request(
       `/financial-recovery-issues/${interruptedStockRecoveryIssue._id}/retry-stock-movement`,
       {method:"POST",token:otherOwnerToken}
     );
     assert.equal(otherOwnerStockRetry.response.status,404,"Another business must not retry a stock operation it does not own.");
-    const resolvedStockRecoveryIssue=await FinancialRecoveryIssue.findOne({_id:interruptedStockRecoveryIssue._id}).lean();
+    const [resolvedStockRecoveryIssue,resolvedSecondStockRecoveryIssue]=await Promise.all([
+      FinancialRecoveryIssue.findOne({_id:interruptedStockRecoveryIssue._id}).lean(),
+      FinancialRecoveryIssue.findOne({_id:secondInterruptedStockRecoveryIssue._id}).lean()
+    ]);
     assert.equal(resolvedStockRecoveryIssue.status,"Resolved");
+    assert.equal(resolvedSecondStockRecoveryIssue.status,"Resolved");
     assert.match(resolvedStockRecoveryIssue.resolutionNote,/movement history was restored/i);
+    assert.match(resolvedSecondStockRecoveryIssue.resolutionNote,/movement history was restored/i);
 
     const otherOwnerRecoveryIssues = await request("/financial-recovery-issues?status=All", { token: otherOwnerToken });
     assert.equal(otherOwnerRecoveryIssues.response.status, 200, JSON.stringify(otherOwnerRecoveryIssues.payload));

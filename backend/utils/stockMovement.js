@@ -405,31 +405,25 @@ async function reconcilePendingStockMovements({
       {$pull:{pendingStockMutations:{operationId:entry.operationId}}}
      );
      if(cleared.matchedCount===1)summary.markersCleared+=1;
-     // Another server instance may already have removed this marker. Resolve
-     // the alert based on remaining product state, not on which instance won.
+     // Resolve this exact operation once its preallocated ledger entry exists
+     // and its own pending marker has been cleared. Other product operations
+     // may still be pending independently.
      try{
-      const remaining=await Product.collection.findOne({
-       _id:product._id,
-       createdBy:product.createdBy,
-       "pendingStockMutations.operationId":{$exists:true}
-      },{projection:{_id:1}});
-      if(!remaining){
-       await FinancialRecoveryIssue.updateMany(
-        {
-         createdBy:product.createdBy,
-         operation:"stock-movement",
-         status:"Open",
-         requestId:entry.operationId,
-         productIds:product._id
-        },
-        {$set:{
-         status:"Resolved",
-         resolutionNote:"The pending stock change was reconciled and its missing movement history was restored.",
-         resolvedAt:new Date(),
-         resolvedBy:product.createdBy
-        }}
-       );
-      }
+      await FinancialRecoveryIssue.updateMany(
+       {
+        createdBy:product.createdBy,
+        operation:"stock-movement",
+        status:"Open",
+        requestId:entry.operationId,
+        productIds:product._id
+       },
+       {$set:{
+        status:"Resolved",
+        resolutionNote:"The pending stock change was reconciled and its missing movement history was restored.",
+        resolvedAt:new Date(),
+        resolvedBy:product.createdBy
+       }}
+      );
      }catch(resolveError){
       console.error("[STOCK_MOVEMENT_RECOVERY_ISSUE_RESOLUTION_FAILED]",JSON.stringify({
        productId:String(product._id),

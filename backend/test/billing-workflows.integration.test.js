@@ -3463,6 +3463,13 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.ok(referenceAfterBlockedRetry,"Keep the original reference reserved until the batch is fully compensated.");
     assert.ok(paymentAfterBlockedRetry,"A failed retry must leave the outstanding payment visible.");
 
+    // Make stale customer totals visible: successful recovery must rebuild them
+    // from the saved invoices before it removes the recovery log and reservation.
+    await Client.updateOne(
+      {_id:clientId,createdBy:ownerId},
+      {$set:{totalPaid:99999,pendingPayments:99999,outstanding_balance:99999}}
+    );
+
     const originalOrderUpdateForBulkRetryAck=Order.findOneAndUpdate;
     const originalPaymentLogDeleteForBulkRetryAck=PaymentLog.deleteOne;
     const originalPaymentReferenceDeleteForBulkRetryAck=PaymentReference.deleteOne;
@@ -3593,12 +3600,14 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(bulkRetryReferenceAcknowledgementLost,true,"The reference reservation must be removed before its acknowledgement is lost.");
     assert.equal(bulkPaymentRetry.response.status,200,JSON.stringify(bulkPaymentRetry.payload));
     assert.match(bulkPaymentRetry.payload.message,/No new payment was processed/i);
-    const [bulkOrderOneAfterRetry,bulkOrderTwoAfterRetry,bulkLogAfterRetry,bulkReferenceAfterRetry,bulkIssueAfterRetry]=await Promise.all([
+    const [bulkOrderOneAfterRetry,bulkOrderTwoAfterRetry,bulkLogAfterRetry,bulkReferenceAfterRetry,bulkIssueAfterRetry,bulkClientAfterRetry,bulkClientInvoicesAfterRetry]=await Promise.all([
       Order.findOne({_id:fallbackInvoiceOneId,createdBy:ownerId}).lean(),
       Order.findOne({_id:fallbackInvoiceTwoId,createdBy:ownerId}).lean(),
       PaymentLog.findOne({_id:bulkRecoveryIssue.paymentLogId,userId:ownerId}).lean(),
       PaymentReference.findOne({_id:bulkRecoveryIssue.paymentReferenceId,createdBy:ownerId}).lean(),
-      FinancialRecoveryIssue.findOne({_id:bulkRecoveryIssue._id,createdBy:ownerId}).lean()
+      FinancialRecoveryIssue.findOne({_id:bulkRecoveryIssue._id,createdBy:ownerId}).lean(),
+      Client.findOne({_id:clientId,createdBy:ownerId}).lean(),
+      Order.find({clientId,createdBy:ownerId,status:{$ne:"Cancelled"}}).select("dueAmount paidAmount").lean()
     ]);
     assert.equal(round2(bulkOrderOneAfterRetry.paidAmount),50);
     assert.equal(round2(bulkOrderOneAfterRetry.dueAmount),50);
@@ -3631,6 +3640,20 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(bulkOrderTwoAfterRetry.paidAmount),50);
     assert.equal(round2(bulkOrderTwoAfterRetry.dueAmount),50);
     assert.equal(bulkOrderTwoAfterRetry.payments.length,1);
+    const expectedCustomerOutstanding=round2(
+      bulkClientInvoicesAfterRetry.reduce((sum,invoice)=>sum+Math.max(0,Number(invoice.dueAmount||0)),0)
+    );
+    const expectedCustomerPaid=round2(
+      bulkClientInvoicesAfterRetry.reduce((sum,invoice)=>sum+Number(invoice.paidAmount||0),0)
+    );
+    assert.equal(round2(bulkClientAfterRetry.outstanding_balance),expectedCustomerOutstanding,
+      "Recovery must rebuild the linked customer's outstanding balance from saved invoices.");
+    assert.equal(round2(bulkClientAfterRetry.pendingPayments),expectedCustomerOutstanding,
+      "The customer pending-payment total must match the rebuilt outstanding balance.");
+    assert.equal(round2(bulkClientAfterRetry.totalPaid),expectedCustomerPaid,
+      "The customer received-payment total must match the rebuilt invoice payments.");
+    assert.notEqual(bulkClientAfterRetry.outstanding_balance,99999,
+      "Recovery must not resolve while stale customer financial totals remain.");
     assert.equal(bulkLogAfterRetry,null);
     assert.equal(bulkReferenceAfterRetry,null);
     assert.equal(bulkIssueAfterRetry.status,"Resolved");

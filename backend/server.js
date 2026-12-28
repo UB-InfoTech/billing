@@ -152,6 +152,22 @@ async function start(){
       partialFilterExpression:{"customerCreditHistory.requestId":{$type:"string"}}
     }
   );
+  await require("./models/Order2").collection.createIndex(
+    {createdBy:1,"customerCreditHistory.operationId":1},
+    {
+      unique:true,
+      name:"unique_customer_wallet_operation_per_business",
+      partialFilterExpression:{"customerCreditHistory.operationId":{$type:"string"}}
+    }
+  );
+  await require("./models/Client").collection.createIndex(
+    {createdBy:1,"creditBalanceMutationHistory.operationId":1},
+    {
+      unique:true,
+      name:"unique_customer_wallet_operation_per_business",
+      partialFilterExpression:{"creditBalanceMutationHistory.operationId":{$type:"string"}}
+    }
+  );
   // Payment reference uniqueness is a financial-integrity constraint. Ensure
   // the unique index exists before the HTTP server can accept payment writes.
   await require("./models/PaymentReference").createIndexes();

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import api from "../axiosConfig";
+import { useNavigate } from "react-router-dom";
 import "bootstrap/dist/css/bootstrap.min.css";
 
 const PAGE_SIZE = 10;
@@ -49,6 +50,7 @@ const errorMessage = error => error?.response?.data?.message
   || "Something went wrong. Please try again.";
 
 export default function FinancialRecoveryIssues() {
+  const navigate = useNavigate();
   const [status, setStatus] = useState("Open");
   const [page, setPage] = useState(1);
   const [issues, setIssues] = useState([]);
@@ -244,7 +246,7 @@ export default function FinancialRecoveryIssues() {
                   const ids = key === "creditNoteId"
                     ? (issue[key] ? [issue[key]] : [])
                     : (Array.isArray(issue[key]) ? issue[key] : []);
-                  return ids.length ? [{ label, ids }] : [];
+                  return ids.length ? [{ key, label, ids }] : [];
                 });
 
               return (
@@ -323,7 +325,27 @@ export default function FinancialRecoveryIssues() {
                           <div key={group.label}>
                             <span className="financial-recovery-detail-label">{group.label}</span>
                             {group.ids.map(id => (
-                              <code key={String(id)} title={String(id)}>{String(id)}</code>
+                              <div className="d-flex flex-wrap align-items-center gap-2 mb-1" key={String(id)}>
+                                <code title={String(id)}>{String(id)}</code>
+                                {group.key === "creditNoteId" && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-link btn-sm p-0 text-decoration-none"
+                                    onClick={() => navigate(`/credit-notes?openCreditNote=${encodeURIComponent(String(id))}`)}
+                                  >
+                                    Open Credit Note <i className="bi bi-arrow-up-right ms-1" aria-hidden="true"></i>
+                                  </button>
+                                )}
+                                {group.key === "invoiceIds" && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-link btn-sm p-0 text-decoration-none"
+                                    onClick={() => navigate(`/orders?openInvoice=${encodeURIComponent(String(id))}`)}
+                                  >
+                                    Open invoice <i className="bi bi-arrow-up-right ms-1" aria-hidden="true"></i>
+                                  </button>
+                                )}
+                              </div>
                             ))}
                           </div>
                         ))}

@@ -1441,6 +1441,32 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       "The old receipt must retain the balance immediately after its payment."
     );
 
+    const editTimelinePaymentTwo = await request(
+      "/order/orders/" + timelineInvoiceId + "/payments/" + timelinePaymentTwoId,
+      {
+        method:"PUT",
+        body:{
+          amount:15,
+          method:"Cash",
+          amountReference:"ITTL2-EDITED-" + suffix,
+          paymentDate:"2026-10-18T09:00:00.000Z"
+        }
+      }
+    );
+    assert.equal(editTimelinePaymentTwo.response.status,200,JSON.stringify(editTimelinePaymentTwo.payload));
+    const timelineReceiptAfterOwnPaymentEdit=await request(
+      "/order/" + timelineInvoiceId + "/payments/" + timelinePaymentTwoId + "/invoice"
+    );
+    assert.equal(timelineReceiptAfterOwnPaymentEdit.response.status,200);
+    assert.match(timelineReceiptAfterOwnPaymentEdit.payload,/Total Payment Received<\/div>\s*<div class="amount">₹ 10\.00<\/div>/);
+    assert.match(timelineReceiptAfterOwnPaymentEdit.payload,/Previous Due<\/span><strong>₹ 20\.00<\/strong>/);
+    assert.match(timelineReceiptAfterOwnPaymentEdit.payload,/Balance After Payment<\/span><strong>₹ 10\.00<\/strong>/);
+    assert.match(timelineReceiptAfterOwnPaymentEdit.payload,/Payment Mode<\/span><strong>UPI<\/strong>/);
+    assert.ok(timelineReceiptAfterOwnPaymentEdit.payload.includes("ITTL2-" + suffix));
+    assert.ok(!timelineReceiptAfterOwnPaymentEdit.payload.includes("ITTL2-EDITED-" + suffix));
+    assert.ok(timelineReceiptAfterOwnPaymentEdit.payload.includes("17/10/2026"),
+      "Reprinted receipt must retain the original payment date.");
+
     // A cancelled invoice must remain visible in a statement whose period
     // ended before cancellation, while today's receivables correctly return
     // to zero. This verifies the API selects and replays statusHistory.

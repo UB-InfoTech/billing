@@ -863,6 +863,189 @@ router.get("/orders/:id/ledger",auth,async(req,res)=>{
   }
 });
 
+router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
+  const uid=userId(req);
+  const action=String(req.body?.action||"").trim().toLowerCase();
+  const amount=round2(req.body?.amount);
+  const reason=String(req.body?.reason||"").trim();
+  const transactional=isReplicaSetAvailable();
+  const session=transactional?await mongoose.startSession():null;
+  let walletUpdated=false;
+  let walletDelta=0;
+  let appliedDelta=0;
+  let orderSnapshot=null;
+  let clientId=null;
+
+  try{
+    if(!uid)return res.status(401).json({success:false,message:"Authentication required."});
+    if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({success:false,message:"Invalid invoice ID."});
+    if(!["apply","reverse"].includes(action))return res.status(400).json({success:false,message:"Choose whether to apply or reverse customer wallet credit."});
+    if(!Number.isFinite(amount)||amount<=0||amount>100000000)return res.status(400).json({success:false,message:"Enter a valid customer credit amount greater than zero."});
+    if(reason.length>160)return res.status(400).json({success:false,message:"The reason must be 160 characters or fewer."});
+
+    if(session)session.startTransaction();
+    const orderQuery=Order.findOne({_id:req.params.id,createdBy:uid});
+    if(session)orderQuery.session(session);
+    const order=await orderQuery;
+    if(!order){
+      const error=new Error("Invoice not found.");
+      error.status=404;
+      throw error;
+    }
+    if(!order.clientId)throw new Error("Link this invoice to a customer before applying customer wallet credit.");
+    orderSnapshot=order;
+    clientId=order.clientId;
+    const currentApplied=round2(order.customerCreditAppliedAmount||0);
+    const currentDue=round2(order.dueAmount||0);
+
+    if(action==="apply"){
+      if(order.status==="Cancelled"){
+        const error=new Error("Cancelled invoices cannot use customer wallet credit.");
+        error.status=409;
+        throw error;
+      }
+      if(amount>currentDue+0.000001){
+        const error=new Error("The amount cannot exceed this invoice's remaining due of ₹"+currentDue.toFixed(2)+".");
+        error.status=400;
+        throw error;
+      }
+      walletDelta=-amount;
+      appliedDelta=amount;
+    }else{
+      if(amount>currentApplied+0.000001){
+        const error=new Error("The amount cannot exceed the customer wallet credit already applied to this invoice (₹"+currentApplied.toFixed(2)+").");
+        error.status=400;
+        throw error;
+      }
+      walletDelta=amount;
+      appliedDelta=-amount;
+    }
+
+    const updatedClient=await applyCustomerCreditChange({
+      clientId:order.clientId,
+      userId:uid,
+      amount:walletDelta,
+      adjustmentDelta:0,
+      appliedDelta,
+      minimumBalance:action==="apply"?amount:0,
+      insufficientBalanceMessage:"The customer does not have enough available wallet credit.",
+      notFoundMessage:"The customer linked to this invoice could not be found.",
+      missingBalanceMessage:"Customer wallet credit is not enabled for this account.",
+      session
+    });
+    walletUpdated=true;
+
+    const effectiveAt=new Date();
+    const nextApplied=round2(currentApplied+appliedDelta);
+    const historyEvent={
+      action:action==="apply"?"applied":"reversed",
+      amount,
+      effectiveAt,
+      recordedAt:effectiveAt,
+      actor:uid,
+      clientId:order.clientId,
+      reason:reason||(action==="apply"?"Customer wallet credit applied to invoice":"Customer wallet credit returned from invoice"),
+      walletBalanceAfter:round2(updatedClient.creditBalance)
+    };
+    const invoiceFilter={
+      _id:order._id,
+      createdBy:uid,
+      status:order.status,
+      dueAmount:currentDue,
+      updatedAt:order.updatedAt
+    };
+    const customerCreditFieldIsDefaulted=typeof order.$isDefault==="function"
+      && order.$isDefault("customerCreditAppliedAmount");
+    if(customerCreditFieldIsDefaulted||order.customerCreditAppliedAmount===undefined||order.customerCreditAppliedAmount===null){
+      invoiceFilter.$and=[{$or:[
+        {customerCreditAppliedAmount:{$exists:false}},
+        {customerCreditAppliedAmount:null},
+        {customerCreditAppliedAmount:0}
+      ]}];
+    }else{
+      invoiceFilter.customerCreditAppliedAmount=currentApplied;
+    }
+
+    const updatedOrder=await Order.findOneAndUpdate(
+      invoiceFilter,
+      {
+        $set:{customerCreditAppliedAmount:nextApplied},
+        $push:{customerCreditHistory:historyEvent}
+      },
+      {new:true,runValidators:true,session:session||undefined}
+    );
+    if(!updatedOrder){
+      const conflict=new Error("The invoice changed while customer credit was being applied. Refresh the invoice and try again.");
+      conflict.status=409;
+      throw conflict;
+    }
+
+    if(session){
+      await session.commitTransaction();
+      walletUpdated=false;
+    }
+
+    try{
+      await syncClientDataSafely(order.clientId,"an invoice customer-credit allocation",uid);
+    }catch(syncError){
+      console.error("Customer summary refresh failed after wallet allocation:",syncError);
+    }
+
+    return res.json({
+      success:true,
+      message:action==="apply"?"Customer wallet credit applied to the invoice.":"Customer wallet credit returned to the customer account.",
+      order:updatedOrder,
+      customerCreditAppliedAmount:nextApplied,
+      customerCreditBalance:round2(updatedClient.creditBalance)
+    });
+  }catch(error){
+    if(session){
+      try{if(session.inTransaction())await session.abortTransaction();}catch{}
+    }else if(walletUpdated&&orderSnapshot&&clientId){
+      try{
+        await applyCustomerCreditChange({
+          clientId,
+          userId:uid,
+          amount:-walletDelta,
+          adjustmentDelta:0,
+          appliedDelta:-appliedDelta,
+          minimumBalance:walletDelta>0?amount:0,
+          insufficientBalanceMessage:"The wallet credit was used again before the failed invoice operation could be reversed.",
+          notFoundMessage:"The customer could not be found to reverse the incomplete wallet operation."
+        });
+        walletUpdated=false;
+      }catch(compensationError){
+        await recordFinancialRecoveryIssue({
+          createdBy:uid,
+          operation:"customer-wallet-application",
+          summary:"An invoice wallet allocation failed and automatic customer-balance compensation did not complete.",
+          originalError:error?.message||error,
+          invoiceIds:[orderSnapshot._id],
+          clientIds:[clientId],
+          recoveryFailures:[{
+            step:"restore-customer-wallet-balance",
+            entityType:"client",
+            entityId:String(clientId),
+            message:String(compensationError?.message||compensationError)
+          }]
+        });
+        console.error("Customer wallet allocation compensation failed:",compensationError);
+        return res.status(503).json({
+          success:false,
+          message:"The invoice and customer wallet could not be synchronized automatically. A financial recovery item has been recorded for review."
+        });
+      }
+    }
+    console.error("Invoice customer-credit allocation error:",error);
+    return res.status(error.status||(error.code===11000?409:400)).json({
+      success:false,
+      message:error.message||"Unable to update customer wallet credit for this invoice."
+    });
+  }finally{
+    if(session)await session.endSession();
+  }
+});
+
 router.put("/orders/:orderId/payments/:paymentId",auth,async(req,res)=>{
   const transactional=isReplicaSetAvailable();
   const session=transactional?await mongoose.startSession():null;

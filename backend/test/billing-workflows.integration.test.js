@@ -1595,6 +1595,9 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(reverseInvoiceAckTest.payload.customerCreditBalance),100);
 
     const blockedRecoveryRequestId="wallet-recovery-"+suffix;
+    const walletHistoryBeforeBlockedRecovery=(await Order.findOne({
+      _id:walletApplicationInvoiceId,createdBy:ownerId
+    }).select("customerCreditHistory").lean()).customerCreditHistory.length;
     await FinancialRecoveryIssue.create({
       createdBy:ownerId,
       operation:"customer-wallet-application",
@@ -1622,7 +1625,11 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(walletAfterBlockedRecovery.creditBalance),100);
     assert.equal(round2(walletAfterBlockedRecovery.creditBalanceApplied),0);
     assert.equal(round2(invoiceAfterBlockedRecovery.customerCreditAppliedAmount),0);
-    assert.equal(invoiceAfterBlockedRecovery.customerCreditHistory.length,0);
+    assert.equal(
+      invoiceAfterBlockedRecovery.customerCreditHistory.length,
+      walletHistoryBeforeBlockedRecovery,
+      "A blocked replay must not append another invoice wallet event."
+    );
 
     const walletApplyRequestId="wallet-apply-"+suffix;
     const applyWalletCredit=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{

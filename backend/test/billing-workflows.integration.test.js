@@ -3066,6 +3066,17 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(invoiceAfterCreditNoteAck.creditNoteCount || 0, 0);
     assert.equal(round2(invoiceAfterCreditNoteAck.creditAppliedAmount || 0), 0);
     assert.equal(noteAfterCreditNoteAck, null, "The failed Credit Note must not remain posted.");
+    const failedCreditNoteWalletTimeline = await request("/clients/" + clientId + "/activities?limit=500");
+    assert.equal(failedCreditNoteWalletTimeline.response.status, 200, JSON.stringify(failedCreditNoteWalletTimeline.payload));
+    const failedCreditNoteWalletRows = failedCreditNoteWalletTimeline.payload.activities.filter(activity =>
+      activity.source === "customer_wallet"
+      && activity.description.includes(creditNoteWalletAckNumber)
+    );
+    assert.deepEqual(failedCreditNoteWalletRows.map(activity => activity.type), [
+      "credit_note_wallet_compensated",
+      "credit_note_wallet_added"
+    ], "A failed Credit Note posting must remain visible as both its original wallet movement and compensation.");
+    assert.deepEqual(failedCreditNoteWalletRows.map(activity => round2(activity.amount)), [10, 10]);
     
     const recoveryInvoiceResponse = await request("/order/orders/create", {
       method: "POST",

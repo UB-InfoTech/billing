@@ -1523,6 +1523,22 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(reverseRemainingWalletCredit.payload.order.dueAmount),100);
     assert.equal(round2(reverseRemainingWalletCredit.payload.customerCreditBalance),100);
 
+    const returnedWalletInvoiceTransfer=await request("/order/orders/"+walletApplicationInvoiceId+"/update",{
+      method:"PUT",
+      body:{clientId:otherWalletCustomerId}
+    });
+    assert.equal(returnedWalletInvoiceTransfer.response.status,200,JSON.stringify(returnedWalletInvoiceTransfer.payload));
+    assert.equal(String(returnedWalletInvoiceTransfer.payload.order.clientId),String(otherWalletCustomerId));
+
+    const replayWalletApplyAfterTransfer=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
+      method:"POST",
+      body:{action:"apply",amount:60,reason:"Use customer advance credit",requestId:walletApplyRequestId}
+    });
+    assert.equal(replayWalletApplyAfterTransfer.response.status,200,JSON.stringify(replayWalletApplyAfterTransfer.payload));
+    assert.equal(replayWalletApplyAfterTransfer.payload.idempotentReplay,true);
+    assert.equal(round2(replayWalletApplyAfterTransfer.payload.customerCreditBalance),100,
+      "A replay must report the wallet balance belonging to the customer who originally funded the allocation.");
+
     const reverseExcessWalletCredit=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
       method:"POST",body:{action:"reverse",amount:1,reason:"Must exceed applied credit"}
     });

@@ -342,7 +342,7 @@ router.post("/:id/retry-bulk-payment", auth, async (req, res) => {
     const availableInvoices = await Order.find({
       _id: { $in: invoiceIds },
       createdBy
-    }).select("_id").lean();
+    }).select("_id clientId").lean();
     const availableInvoiceIds = new Set(availableInvoices.map(item => String(item._id)));
     const failures = [];
 
@@ -464,6 +464,29 @@ router.post("/:id/retry-bulk-payment", auth, async (req, res) => {
           entityId: paymentReference,
           message: "One or more invoice payment entries still use this batch reference."
         });
+      }
+    }
+
+    if (!failures.length) {
+      const clientIds = [...new Set(
+        availableInvoices
+          .map(invoice => invoice.clientId)
+          .filter(mongoose.isValidObjectId)
+          .map(clientId => String(clientId))
+      )];
+
+      for (const clientId of clientIds) {
+        try {
+          const refreshed = await syncClientData(clientId, createdBy);
+          if (!refreshed) throw new Error("The linked customer record could not be refreshed.");
+        } catch (refreshError) {
+          failures.push({
+            step: "refresh-customer-financial-summary",
+            entityType: "client",
+            entityId: clientId,
+            message: String(refreshError?.message || "Customer financial totals could not be refreshed.").slice(0, 1000)
+          });
+        }
       }
     }
 

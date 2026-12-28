@@ -97,6 +97,8 @@ function getInvoiceLedgerEvents(order = {}, customerId, sequence = { value: 0 },
     output.push({
       date, type, reference: reference || snapshot.orderNumber || String(order._id || ""),
       description, debit: round2(debit), credit: round2(credit),
+      invoiceTotal: round2(snapshot.invoiceTotal),
+      invoiceOrderDate: validDate(snapshot.orderDate)?.toISOString() || null,
       orderId: order._id, sequence: sequence.value++
     });
   };
@@ -170,11 +172,12 @@ function getPaymentLedgerEvents(order = {}, sequence = { value: 0 }) {
   const output = [];
   const knownIds = new Set(groups.keys());
   let reconstructed = false;
-  const addPayment = ({ date, type, reference, description, debit = 0, credit = 0, paymentId }) => {
+  const addPayment = ({ date, type, reference, description, debit = 0, credit = 0, paymentId, amount, method }) => {
     if (!date || (Math.abs(debit) < 0.005 && Math.abs(credit) < 0.005)) return;
     output.push({
       date, type, reference: reference || String(paymentId || ""), description,
-      debit: round2(debit), credit: round2(credit), orderId: order._id,
+      debit: round2(debit), credit: round2(credit), amount: round2(amount ?? credit),
+      method: String(method || ""), orderId: order._id,
       paymentId, sequence: sequence.value++
     });
   };
@@ -190,7 +193,7 @@ function getPaymentLedgerEvents(order = {}, sequence = { value: 0 }) {
       addPayment({
         date: baseline.paymentDate || first.effectiveAt, type: "Payment", reference: baseline.amountReference,
         description: "Payment received" + (baseline.method ? " by " + baseline.method : ""),
-        credit: baseline.amount, paymentId
+        credit: baseline.amount, amount: baseline.amount, method: baseline.method, paymentId
       });
       reconstructed = true;
     }
@@ -201,7 +204,7 @@ function getPaymentLedgerEvents(order = {}, sequence = { value: 0 }) {
         addPayment({
           date: after.paymentDate || event.effectiveAt, type: "Payment", reference: after.amountReference,
           description: "Payment received" + (after.method ? " by " + after.method : ""),
-          credit: after.amount, paymentId
+          credit: after.amount, amount: after.amount, method: after.method, paymentId
         });
       } else if (event.action === "edited" && event.before && event.after) {
         const before = normalizePaymentSnapshot(event.before), after = normalizePaymentSnapshot(event.after);
@@ -229,7 +232,7 @@ function getPaymentLedgerEvents(order = {}, sequence = { value: 0 }) {
     addPayment({
       date: snapshot.paymentDate, type: "Payment", reference: snapshot.amountReference,
       description: "Payment received" + (snapshot.method ? " by " + snapshot.method : ""),
-      credit: snapshot.amount, paymentId
+      credit: snapshot.amount, amount: snapshot.amount, method: snapshot.method, paymentId
     });
   }
   return { events: output, reconstructed };

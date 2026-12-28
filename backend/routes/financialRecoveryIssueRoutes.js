@@ -490,33 +490,42 @@ router.post("/:id/retry-bulk-payment", auth, async (req, res) => {
         createdBy,
         reference: paymentReference
       };
-      try {
-        await PaymentReference.deleteOne(referenceFilter);
-      } catch (deleteError) {
-        const stillExists = await PaymentReference.exists(referenceFilter);
-        if (stillExists) {
-          failures.push({
-            step: "release-payment-reference",
-            entityType: "paymentReference",
-            entityId: String(paymentReferenceId),
-            message: String(deleteError?.message || deleteError)
-          });
-        }
-      }
-    }
-
-    if (!failures.length) {
-      const otherReservation = await PaymentReference.findOne({
+      const existingReservation = await PaymentReference.findOne({
         createdBy,
         reference: paymentReference
       }).select("_id").lean();
-      if (otherReservation) {
+      if (existingReservation && String(existingReservation._id) !== String(paymentReferenceId)) {
         failures.push({
           step: "verify-payment-reference-release",
           entityType: "paymentReference",
-          entityId: String(otherReservation._id),
-          message: "A payment reference reservation still exists; keep the recovery issue open."
+          entityId: String(existingReservation._id),
+          message: "A different reservation now owns this reference. It was not removed."
         });
+      } else {
+        try {
+          await PaymentReference.deleteOne(referenceFilter);
+        } catch (deleteError) {
+          const stillExists = await PaymentReference.exists(referenceFilter);
+          if (stillExists) {
+            failures.push({
+              step: "release-payment-reference",
+              entityType: "paymentReference",
+              entityId: String(paymentReferenceId),
+              message: String(deleteError?.message || deleteError)
+            });
+          }
+        }
+        if (!failures.length) {
+          const originalReservationStillExists = await PaymentReference.exists(referenceFilter);
+          if (originalReservationStillExists) {
+            failures.push({
+              step: "verify-payment-reference-release",
+              entityType: "paymentReference",
+              entityId: String(paymentReferenceId),
+              message: "The original payment reference reservation is still present."
+            });
+          }
+        }
       }
     }
 

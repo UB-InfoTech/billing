@@ -135,6 +135,7 @@ test("invoice history shows invoice edits, payment changes and Credit Note settl
 test("retains original payment amount, date, method and reference after a later edit",()=>{
   const originalDate=date("2026-01-02T09:00:00.000Z");
   const editedDate=date("2026-01-05T09:00:00.000Z");
+  const invoiceEditDate=date("2026-01-06T09:00:00.000Z");
   const order={
     _id:"invoice-original-payment-snapshot",
     orderNumber:"INV-SNAPSHOT",
@@ -186,7 +187,7 @@ test("retains original payment amount, date, method and reference after a later 
   );
   const invoiceRowsAfterEdit=ledger.transactions.filter(row=>
     (row.type==="Invoice"||row.type==="Invoice adjustment")
-    &&new Date(row.date).getTime()<=editedDate.getTime()
+    &&new Date(row.date).getTime()<=invoiceEditDate.getTime()
   );
   assert.equal(originalPayment.amount,40);
   assert.equal(originalPayment.credit,40);

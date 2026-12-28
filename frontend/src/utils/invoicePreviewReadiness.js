@@ -24,6 +24,18 @@ function isRequiredInvoicePreviewAsset(element) {
     element?.getAttribute?.("data-invoice-background-required") === "true";
 }
 
+function collectUnpreparedInvoicePdfBackgroundFrames(documentRef) {
+  let frames = [];
+  try {
+    frames = Array.from(documentRef?.querySelectorAll?.(
+      'iframe[data-invoice-background-unprepared="true"]'
+    ) || []);
+  } catch {
+    return [];
+  }
+  return frames.filter(frame => isInvoicePreviewImageVisible(documentRef, frame));
+}
+
 function isInvoicePreviewImageVisible(documentRef, image) {
   if (!image) return false;
   let current = image;
@@ -191,7 +203,19 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
   const unverifiedRequired = Math.max(0, Number(readiness.unverifiedRequiredBackgroundImageCount) || 0);
   const unverifiedOptional = Math.max(0,
     (Number(readiness.unverifiedBackgroundImageCount) || 0) - unverifiedRequired);
+  const unpreparedPdfBackgrounds = Math.max(0, Number(readiness.unpreparedRequiredBackgroundCount) || 0);
 
+  if (unpreparedPdfBackgrounds) {
+    warnings.push({
+      id: "required-pdf-background-unprepared",
+      severity: "error",
+      blockId: "page-background",
+      title: "An imported PDF background is not ready to print",
+      detail: unpreparedPdfBackgrounds + " imported PDF background page" +
+        (unpreparedPdfBackgrounds === 1 ? " is" : "s are") +
+        " missing the print-ready page image. The preview is falling back to the original PDF viewer, which cannot be verified as a printable invoice background. Re-import the PDF or choose another reference before printing."
+    });
+  }
   if (failedRequiredImages) {
     warnings.push({
       id: "required-image-assets-failed",
@@ -269,7 +293,7 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
     const count = unverifiedRequired + unverifiedOptional;
     warnings.push({
       id: "css-background-assets-unverified",
-      severity: "warning",
+      severity: unverifiedRequired ? "error" : "warning",
       title: "Some CSS image assets could not be verified",
       detail: count + " CSS image asset" + (count === 1 ? " could not" : "s could not") +
         " be checked by this browser. Confirm these assets in the actual print preview."
@@ -293,6 +317,7 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
   const visibleImages = images.filter((image) => isInvoicePreviewImageVisible(documentRef, image));
   const skippedImageCount = images.length - visibleImages.length;
   const cssBackgroundImages = collectVisibleInvoiceCssBackgroundImages(documentRef);
+  const unpreparedPdfBackgroundFrames = collectUnpreparedInvoicePdfBackgroundFrames(documentRef);
   const ImageConstructor = documentRef?.defaultView?.Image;
   const backgroundStates = cssBackgroundImages.map(asset => ({
     required: asset.required,
@@ -359,6 +384,7 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
   });
   const getBackgroundCounts = () => ({
     backgroundImageCount: cssBackgroundImages.length,
+    unpreparedRequiredBackgroundCount: unpreparedPdfBackgroundFrames.length,
     pendingBackgroundImageCount: backgroundStates.filter(asset => asset.status === "pending").length,
     pendingRequiredBackgroundImageCount: backgroundStates.filter(asset => asset.required && asset.status === "pending").length,
     failedBackgroundImageCount: backgroundStates.filter(asset => asset.status === "failed").length,

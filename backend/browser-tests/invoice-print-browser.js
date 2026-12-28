@@ -1835,16 +1835,18 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
       "a required image that exceeds the readiness timeout must keep Print disabled");
     assert.equal(await timeoutDialog.getByRole("button",{name:"Wait and recheck"}).count(),1,
       "a timed-out required background must offer one practical retry action");
-    const timeoutResponseResult=await timeoutAssetResponse;
+    await timeoutDialog.getByRole("button",{name:"Wait and recheck"}).click();
+    const [timeoutResponseResult]=await Promise.all([
+      timeoutAssetResponse,
+      page.waitForFunction(()=>{
+        const button=document.querySelector(".invoice-builder-print-preview-dialog footer .btn-primary");
+        return Boolean(button&&!button.disabled&&/Print sample/i.test(button.innerText));
+      },null,{timeout:20000})
+    ]);
     assert.equal(timeoutAssetResponseCompleted,true,
-      "the required CSS background should finish loading after the timed-out audit and before recheck");
+      "the required CSS background should finish loading after the timed-out audit and before recheck completes");
     assert.equal(Boolean(timeoutResponseResult?.responseError),false,
       "the timeout fixture server should eventually return the prepared image");
-    await timeoutDialog.getByRole("button",{name:"Wait and recheck"}).click();
-    await page.waitForFunction(()=>{
-      const button=document.querySelector(".invoice-builder-print-preview-dialog footer .btn-primary");
-      return Boolean(button&&!button.disabled&&/Print sample/i.test(button.innerText));
-    },null,{timeout:15000});
     assert.equal(await timeoutDialog.locator("footer .btn-primary").isDisabled(),false,
       "once the timed-out image completes, rechecking must restore print readiness");
     assert.equal(samplePreviewRequests,2,

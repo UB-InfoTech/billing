@@ -175,7 +175,89 @@ test("flags legacy Credit Notes whose prior settlement edits cannot be reconstru
   assert.ok(statement.warnings.some(warning => warning.includes("incomplete settlement history")));
 });
 
-test("excludes cancelled invoices from receivables consistently with the customer summary", () => {
+test("replays dated invoice cancellation without erasing its earlier invoice and payment history", () => {
+  const cancelledOrder = {
+    ...order,
+    status: "Cancelled",
+    statusHistory: [
+      { status: "Pending", timestamp: date("2026-01-01T09:00:00.000Z") },
+      { status: "Cancelled", timestamp: date("2026-01-05T09:00:00.000Z") }
+    ]
+  };
+  const statement = buildCustomerStatement({
+    client: { ...client, outstanding_balance: 0 },
+    orders: [cancelledOrder],
+    creditNotes: [],
+    fromDate: date("2026-01-01T00:00:00.000Z"),
+    toDate: date("2026-01-06T00:00:00.000Z"),
+    now: date("2026-01-06T00:00:00.000Z")
+  });
+
+  assert.deepEqual(
+    statement.receivables.transactions.map(row => row.type),
+    ["Invoice", "Payment", "Payment", "Invoice status"]
+  );
+  assert.equal(statement.receivables.transactions[3].credit, 60);
+  assert.equal(statement.receivables.transactions[3].description,
+    "Invoice cancelled; outstanding balance removed");
+  assert.equal(statement.receivables.closingBalance, 0);
+  assert.equal(statement.receivables.currentOutstanding, 0);
+  assert.equal(statement.receivables.reconcilesWithCustomerSummary, true);
+  assert.equal(statement.excludedCancelledInvoices, 0);
+});
+
+test("a statement ending before invoice cancellation retains the balance that existed on that date", () => {
+  const cancelledOrder = {
+    ...order,
+    status: "Cancelled",
+    statusHistory: [
+      { status: "Pending", timestamp: date("2026-01-01T09:00:00.000Z") },
+      { status: "Cancelled", timestamp: date("2026-01-05T09:00:00.000Z") }
+    ]
+  };
+  const statement = buildCustomerStatement({
+    client: { ...client, outstanding_balance: 0 },
+    orders: [cancelledOrder],
+    creditNotes: [],
+    fromDate: date("2026-01-01T00:00:00.000Z"),
+    toDate: date("2026-01-04T23:59:59.999Z"),
+    now: date("2026-01-06T00:00:00.000Z")
+  });
+
+  assert.equal(statement.receivables.closingBalance, 60);
+  assert.equal(statement.receivables.currentOutstanding, 0);
+  assert.equal(statement.receivables.storedOutstanding, 0);
+  assert.equal(statement.receivables.reconcilesWithCustomerSummary, true);
+});
+
+test("an invoice reactivated after cancellation restores only its remaining balance", () => {
+  const reactivatedOrder = {
+    ...order,
+    status: "Pending",
+    statusHistory: [
+      { status: "Pending", timestamp: date("2026-01-01T09:00:00.000Z") },
+      { status: "Cancelled", timestamp: date("2026-01-05T09:00:00.000Z") },
+      { status: "Pending", timestamp: date("2026-01-07T09:00:00.000Z") }
+    ]
+  };
+  const statement = buildCustomerStatement({
+    client: { ...client, outstanding_balance: 60 },
+    orders: [reactivatedOrder],
+    creditNotes: [],
+    fromDate: date("2026-01-01T00:00:00.000Z"),
+    toDate: date("2026-01-08T00:00:00.000Z"),
+    now: date("2026-01-08T00:00:00.000Z")
+  });
+
+  assert.equal(statement.receivables.transactions.at(-2).debit, 60);
+  assert.equal(statement.receivables.transactions.at(-2).description,
+    "Invoice reactivated; outstanding balance restored");
+  assert.equal(statement.receivables.closingBalance, 60);
+  assert.equal(statement.receivables.currentOutstanding, 60);
+  assert.equal(statement.receivables.reconcilesWithCustomerSummary, true);
+});
+
+test("legacy cancelled invoices without a recorded cancellation date remain explicitly excluded", () => {
   const statement = buildCustomerStatement({
     client: { ...client, outstanding_balance: 0 },
     orders: [{ ...order, status: "Cancelled" }],
@@ -187,7 +269,7 @@ test("excludes cancelled invoices from receivables consistently with the custome
 
   assert.equal(statement.receivables.closingBalance, 0);
   assert.equal(statement.excludedCancelledInvoices, 1);
-  assert.ok(statement.warnings.some(warning => warning.includes("cancelled invoice")));
+  assert.ok(statement.warnings.some(warning => warning.includes("no reliable cancellation timestamp")));
 });
 
 test("rejects a date range that ends before it starts", () => {

@@ -5,13 +5,15 @@
  * competing payment or credit adjustment fail this write instead of letting
  * a pre-update snapshot overwrite the invoice's calculated financial totals.
  */
+const { getLatestPaymentDate } = require("./paymentDateSummary");
+
 function buildPaymentAppendOperation({
   orderId,
   createdBy,
   amount,
   expectedDueAmount,
   payment,
-  paymentDate,
+  existingPayments = [],
   paymentHistoryEvent
 }) {
   const normalizedAmount = Number(amount);
@@ -31,6 +33,9 @@ function buildPaymentAppendOperation({
   }
   if (!payment || typeof payment !== "object" || Array.isArray(payment)) {
     throw new TypeError("A payment record is required.");
+  }
+  if (!Array.isArray(existingPayments)) {
+    throw new TypeError("Existing payment history must be an array.");
   }
 
   const paymentAmount = Number(payment.amount);
@@ -54,7 +59,7 @@ function buildPaymentAppendOperation({
       $push: paymentHistoryEvent
         ? { payments: payment, paymentHistory: paymentHistoryEvent }
         : { payments: payment },
-      $set: { lastPaymentDate: paymentDate ?? payment.paymentDate }
+      $set: { lastPaymentDate: getLatestPaymentDate([...existingPayments, payment]) }
     },
     options: { new: true, runValidators: true }
   };

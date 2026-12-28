@@ -224,16 +224,24 @@ test("shows failed invoice-wallet writes in the customer timeline without duplic
    }]
   }]
  });
- const walletRows=result.activities.filter(item=>item.source==="customer_wallet");
- assert.equal(walletRows.length,2);
- assert.deepEqual(walletRows.map(item=>item.type),[
+ const failedWalletRows=result.activities.filter(item=>
+  item.source==="customer_wallet"
+  && ["customer_wallet_mutation_compensated","customer_wallet_mutation_reduced"].includes(item.type)
+ );
+ const successfulInvoiceWalletRows=result.activities.filter(item=>
+  item.source==="customer_wallet"&&item.type==="customer_credit_applied"
+ );
+ assert.equal(failedWalletRows.length,2);
+ assert.deepEqual(failedWalletRows.map(item=>item.type),[
   "customer_wallet_mutation_compensated",
   "customer_wallet_mutation_reduced"
  ]);
- assert.deepEqual(walletRows.map(item=>item.amount),[10,10]);
- assert.ok(walletRows.every(item=>item.reference==="INV-WALLET-01"));
- assert.ok(walletRows.every(item=>item.relatedOrderId==="wallet-invoice-1"));
- assert.ok(walletRows.every(item=>item.linkedInvoice?.orderNumber==="INV-WALLET-01"));
+ assert.deepEqual(failedWalletRows.map(item=>item.amount),[10,10]);
+ assert.ok(failedWalletRows.every(item=>item.reference==="INV-WALLET-01"));
+ assert.ok(failedWalletRows.every(item=>item.relatedOrderId==="wallet-invoice-1"));
+ assert.ok(failedWalletRows.every(item=>item.linkedInvoice?.orderNumber==="INV-WALLET-01"));
+ assert.equal(successfulInvoiceWalletRows.length,1,
+  "The successful invoice allocation must remain visible once through invoice history, not twice through the wallet ledger.");
 });
 
 test("shows Credit Note wallet credits, reductions and compensations as distinct customer finance activities",()=>{

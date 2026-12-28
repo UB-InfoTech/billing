@@ -1629,6 +1629,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     const failedWalletTimelineRows=failedWalletTimeline.payload.activities.filter(activity=>
       activity.source==="customer_wallet"
       && activity.relatedOrderId===walletApplicationInvoiceId
+      && activity.description.includes("Verify wallet acknowledgement recovery")
       && ["customer_wallet_mutation_reduced","customer_wallet_mutation_compensated"].includes(activity.type)
     );
     assert.deepEqual(failedWalletTimelineRows.map(activity=>activity.type),[

@@ -2885,6 +2885,20 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.ok((creditNoteAckClientAfter.creditBalanceMutationHistory || []).some(event =>
       event.action === "reverse" && String(event.creditNoteId) === String(creditNoteAckId) && round2(event.amount) === 12
     ), "A committed cancellation wallet movement must be present exactly once.");
+    const creditNoteAckTimeline = await request("/clients/" + creditNoteAckClientId + "/activities?limit=100");
+    assert.equal(creditNoteAckTimeline.response.status, 200, JSON.stringify(creditNoteAckTimeline.payload));
+    const creditNoteWalletTimelineRows = creditNoteAckTimeline.payload.activities.filter(activity =>
+      activity.source === "customer_wallet" && activity.reference === creditNoteAckNumber
+    );
+    assert.deepEqual(creditNoteWalletTimelineRows.map(activity => activity.type), [
+      "credit_note_wallet_reduced",
+      "credit_note_wallet_added",
+      "credit_note_wallet_added"
+    ], "The customer timeline must show the Credit Note's issue, edit and cancellation wallet movements.");
+    assert.deepEqual(creditNoteWalletTimelineRows.map(activity => round2(activity.amount)), [12, 2, 10]);
+    assert.ok(creditNoteWalletTimelineRows.every(activity =>
+      String(activity.relatedCreditNoteId) === String(creditNoteAckId)
+    ));
 
     const recoveryProduct = await Product.create({
       productName: "Recovery Product " + suffix,

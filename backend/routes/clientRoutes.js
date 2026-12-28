@@ -640,7 +640,7 @@ router.get("/:id/transactions",auth,async(req,res)=>{
 router.get("/:id/activities",auth,async(req,res)=>{
  try{
   if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({message:"Invalid client ID."});
-  const client=await Client.findOne({_id:req.params.id,createdBy:owner(req)}).select("_id name companyName createdAt creditBalanceHistory").lean();
+  const client=await Client.findOne({_id:req.params.id,createdBy:owner(req)}).select("_id name companyName createdAt creditBalanceHistory creditBalanceMutationHistory").lean();
   if(!client)return res.status(404).json({message:"Client not found."});
   const rawLimit=Number(req.query.limit||150);
   const limit=Number.isFinite(rawLimit)?Math.min(500,Math.max(1,Math.floor(rawLimit))):150;

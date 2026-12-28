@@ -25,6 +25,7 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
    canUpdateStatus:Boolean(entry.canUpdateStatus),
    dealId:entry.dealId?String(entry.dealId):"",
    relatedOrderId:entry.relatedOrderId?String(entry.relatedOrderId):"",
+   relatedCreditNoteId:entry.relatedCreditNoteId?String(entry.relatedCreditNoteId):"",
    linkedInvoice:entry.linkedInvoice?{
     _id:String(entry.linkedInvoice._id||""),
     orderNumber:String(entry.linkedInvoice.orderNumber||""),
@@ -226,6 +227,51 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
    description:reference+" · "+String(creditNote.reason||""),
    occurredAt:creditNote.creditNoteDate||creditNote.createdAt,reference,
    amount:creditNote.totals?.grandTotal,status:creditNote.status
+  });
+ }
+ const creditNoteById=new Map(creditNotes.map(note=>[String(note._id),note]));
+ for(const walletMutation of Array.isArray(client?.creditBalanceMutationHistory)?client.creditBalanceMutationHistory:[]){
+  if(!walletMutation?.creditNoteId)continue;
+  const creditNote=creditNoteById.get(String(walletMutation.creditNoteId));
+  const operation=String(walletMutation.action||"");
+  const walletDelta=round2(walletMutation.walletDelta);
+  if(!["apply","reverse","compensate"].includes(operation)||Math.abs(walletDelta)<0.005)continue;
+  const reference=String(creditNote?.creditNoteNumber||"Credit Note");
+  const invoice=walletMutation.invoiceId?orderById.get(String(walletMutation.invoiceId)):null;
+  const isCompensation=operation==="compensate";
+  const title=isCompensation
+   ?"Credit Note wallet movement restored"
+   :walletDelta>0
+    ?"Credit Note customer credit added"
+    :"Credit Note customer credit reduced";
+  const type=isCompensation
+   ?"credit_note_wallet_compensated"
+   :walletDelta>0
+    ?"credit_note_wallet_added"
+    :"credit_note_wallet_reduced";
+  add({
+   id:"credit-note-wallet-"+String(walletMutation.operationId||walletMutation._id||entries.length),
+   source:"customer_wallet",
+   sourceId:walletMutation.invoiceId||walletMutation.creditNoteId,
+   type,
+   category:"finance",
+   title,
+   description:[reference,walletMutation.reason,isCompensation?"Restores a prior wallet movement":""].filter(Boolean).join(" · "),
+   occurredAt:walletMutation.effectiveAt,
+   reference,
+   amount:Math.abs(walletDelta),
+   status:walletMutation.status||operation,
+   relatedOrderId:walletMutation.invoiceId,
+   relatedCreditNoteId:walletMutation.creditNoteId,
+   linkedInvoice:invoice?{
+    _id:invoice._id,
+    orderNumber:invoice.orderNumber,
+    status:invoice.status,
+    paymentStatus:invoice.paymentStatus,
+    dueAmount:invoice.dueAmount,
+    date:invoice.orderDate||invoice.createdAt,
+    paymentTerms:invoice.paymentTerms||"30"
+   }:null
   });
  }
  for(const expense of expenses)add({

@@ -6,7 +6,7 @@ const PAGE_DIMENSIONS_MM={
 const HEADER_HEIGHT_MM=9;
 const MIN_ROW_HEIGHT_MM=9;
 const SAFETY_GAP_MM=3;
-const CLOSING_FIELD_KEYS=new Set(["amount_words","amount_paid","balance_due","bank_details","terms","signature"]);
+const CLOSING_FIELD_KEYS=new Set(["amount_words","amount_paid","credit_note_adjustment","wallet_credit_applied","balance_due","bank_details","terms","signature"]);
 const {buildInvoiceLineFinancials,getMeasuredMetres}=require("./orderLineFinancials");
 const DEFAULT_ITEM_COLUMNS=[
   {key:"sr",label:"Sr",width:5,visible:true,order:0},

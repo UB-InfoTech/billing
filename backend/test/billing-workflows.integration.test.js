@@ -3431,8 +3431,10 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     Order.findOneAndUpdate=function(filter,update,options){
       if(
         String(filter?._id||"")===String(fallbackInvoiceOneId)
-        && filter?.payments?.$elemMatch?.amountReference===bulkRecoveryReference
-        && update?.$pull?.payments
+        && (
+          (filter?.payments?.$elemMatch?.amountReference===bulkRecoveryReference && update?.$pull?.payments)
+          || (update?.$push?.paymentHistory?.action==="deleted" && Array.isArray(update?.$set?.payments))
+        )
       ){
         blockedBulkRetryAttempted=true;
         return Promise.resolve(null);
@@ -3464,15 +3466,90 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     const originalOrderUpdateForBulkRetryAck=Order.findOneAndUpdate;
     const originalPaymentLogDeleteForBulkRetryAck=PaymentLog.deleteOne;
     const originalPaymentReferenceDeleteForBulkRetryAck=PaymentReference.deleteOne;
+    const recoveryAllocationOne=bulkRecoveryIssue.paymentAllocations.find(
+      item=>String(item.invoiceId)===String(fallbackInvoiceOneId)
+    );
+    assert.ok(recoveryAllocationOne,"The recovery issue must retain the exact first invoice allocation.");
+    let bulkRetryRevisionConflictInjected=false;
     let bulkRetryInvoiceAcknowledgementLost=false;
     let bulkRetryLogAcknowledgementLost=false;
     let bulkRetryReferenceAcknowledgementLost=false;
-    Order.findOneAndUpdate=function(filter,update,options){
-      if(
-        !bulkRetryInvoiceAcknowledgementLost
+    Order.findOneAndUpdate=async function(filter,update,options){
+      const isRecoveryPaymentRemoval=
+        String(filter?._id||"")===String(fallbackInvoiceOneId)
+        && update?.$push?.paymentHistory?.action==="deleted"
+        && Array.isArray(update?.$set?.payments);
+      const isLegacyRecoveryPaymentRemoval=
+        String(filter?._id||"")===String(fallbackInvoiceOneId)
         && filter?.payments?.$elemMatch?.amountReference===bulkRecoveryReference
-        && update?.$pull?.payments
-      ){
+        && update?.$pull?.payments;
+      if(isRecoveryPaymentRemoval&&!bulkRetryRevisionConflictInjected){
+        bulkRetryRevisionConflictInjected=true;
+        const invoiceBeforeConcurrentEdit=await Order.findOne({
+          _id:fallbackInvoiceOneId,createdBy:ownerId
+        }).lean();
+        const retainedPayment=(invoiceBeforeConcurrentEdit.payments||[]).find(
+          payment=>String(payment._id)!==String(recoveryAllocationOne.paymentId)
+        );
+        assert.ok(retainedPayment,"The invoice must retain its original payment while the batch allocation is recovered.");
+        const concurrentPaymentDate=new Date("2026-12-31T23:59:00.000Z");
+        const revisedRetainedPayment={
+          ...retainedPayment,
+          paymentDate:concurrentPaymentDate
+        };
+        const concurrentEdit=await originalOrderUpdateForBulkRetryAck.call(
+          this,
+          {
+            _id:fallbackInvoiceOneId,
+            createdBy:ownerId,
+            updatedAt:invoiceBeforeConcurrentEdit.updatedAt,
+            dueAmount:invoiceBeforeConcurrentEdit.dueAmount
+          },
+          {
+            $set:{
+              payments:(invoiceBeforeConcurrentEdit.payments||[]).map(payment=>
+                String(payment._id)===String(retainedPayment._id)
+                  ?revisedRetainedPayment
+                  :payment
+              ),
+              lastPaymentDate:concurrentPaymentDate
+            },
+            $push:{
+              paymentHistory:{
+                action:"edited",
+                paymentId:retainedPayment._id,
+                effectiveAt:concurrentPaymentDate,
+                recordedAt:concurrentPaymentDate,
+                actor:ownerId,
+                before:{
+                  amount:retainedPayment.amount,
+                  paymentDate:retainedPayment.paymentDate,
+                  method:retainedPayment.method,
+                  amountReference:retainedPayment.amountReference,
+                  processedBy:retainedPayment.processedBy||null
+                },
+                after:{
+                  amount:revisedRetainedPayment.amount,
+                  paymentDate:revisedRetainedPayment.paymentDate,
+                  method:revisedRetainedPayment.method,
+                  amountReference:revisedRetainedPayment.amountReference,
+                  processedBy:revisedRetainedPayment.processedBy||null
+                }
+              }
+            }
+          },
+          {new:true}
+        );
+        assert.ok(concurrentEdit,"The simulated concurrent payment edit must commit.");
+        assert.notEqual(
+          new Date(concurrentEdit.updatedAt).getTime(),
+          new Date(invoiceBeforeConcurrentEdit.updatedAt).getTime(),
+          "A concurrent invoice edit must advance the revision used by recovery."
+        );
+        // The stale recovery write must now fail its updatedAt compare-and-swap.
+        return originalOrderUpdateForBulkRetryAck.apply(this,arguments);
+      }
+      if((isRecoveryPaymentRemoval||isLegacyRecoveryPaymentRemoval)&&!bulkRetryInvoiceAcknowledgementLost){
         bulkRetryInvoiceAcknowledgementLost=true;
         return originalOrderUpdateForBulkRetryAck.apply(this,arguments).then(()=>{
           throw new Error("Injected bulk retry invoice cleanup acknowledgement loss.");
@@ -3525,6 +3602,20 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(bulkOrderOneAfterRetry.paidAmount),50);
     assert.equal(round2(bulkOrderOneAfterRetry.dueAmount),50);
     assert.equal(bulkOrderOneAfterRetry.payments.length,1);
+    if(bulkRetryRevisionConflictInjected){
+      assert.equal(
+        bulkOrderOneAfterRetry.lastPaymentDate?.toISOString(),
+        "2026-12-31T23:59:00.000Z",
+        "A concurrent edit to the retained payment must survive recovery's retry."
+      );
+      const recoveredPaymentHistory=(bulkOrderOneAfterRetry.paymentHistory||[]).filter(
+        event=>String(event.paymentId)===String(recoveryAllocationOne.paymentId)
+      );
+      assert.ok(recoveredPaymentHistory.some(event=>event.action==="added"),
+        "Keep the original payment event in the invoice audit trail.");
+      assert.ok(recoveredPaymentHistory.some(event=>event.action==="deleted"),
+        "Record a compensating deletion instead of erasing the payment audit trail.");
+    }
     const remainingBulkPaymentDates=(bulkOrderOneAfterRetry.payments||[])
       .map(payment=>new Date(payment.paymentDate||payment.createdAt))
       .filter(date=>!Number.isNaN(date.getTime()));

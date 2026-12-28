@@ -308,6 +308,28 @@ function buildInvoiceReceivableEvents(order = {}, creditNotes = [], sequence = {
   const paymentLedger = getPaymentLedgerEvents(order, sequence);
   entries.push(...paymentLedger.events.map(event => ({ ...event, kind: "financial" })));
 
+  const statusHistory = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+  let previousStatus = "";
+  statusHistory.forEach((entry, index) => {
+    const status = String(entry?.status || "").trim();
+    const date = validDate(entry?.timestamp);
+    if (!status || !date) return;
+    const changed = index > 0 && status !== previousStatus;
+    const initiallyCancelled = index === 0 && status === "Cancelled";
+    previousStatus = status;
+    if (!changed && !initiallyCancelled) return;
+    entries.push({
+      date,
+      type: "Invoice status",
+      kind: "status",
+      status,
+      description: status === "Cancelled"
+        ? "Invoice cancelled; outstanding balance removed"
+        : "Invoice reactivated; outstanding balance restored",
+      sequence: sequence.value++
+    });
+  });
+
   let reconstructedCreditNotes = 0;
   for (const note of Array.isArray(creditNotes) ? creditNotes : []) {
     const noteEvents = getCreditNoteEvents(note);
@@ -344,7 +366,8 @@ function buildInvoiceReceivableEvents(order = {}, creditNotes = [], sequence = {
     "Credit Note": 3,
     Payment: 4,
     "Payment adjustment": 5,
-    "Payment reversal": 6
+    "Payment reversal": 6,
+    "Invoice status": 7
   };
   entries.sort((a, b) =>
     a.date.getTime() - b.date.getTime()
@@ -357,6 +380,8 @@ function buildInvoiceReceivableEvents(order = {}, creditNotes = [], sequence = {
   let currentOwner = baseline.clientId;
   let invoiceTotal = baseline.invoiceTotal;
   let balance = 0;
+  let cancelledBalance = 0;
+  let isCancelled = false;
   const addLine = (ownerId, event, debit, credit, description) => {
     if (!ownerId || (Math.abs(debit) < 0.005 && Math.abs(credit) < 0.005)) return;
     output.push({
@@ -376,44 +401,87 @@ function buildInvoiceReceivableEvents(order = {}, creditNotes = [], sequence = {
       continue;
     }
 
-    if (event.kind === "invoice") {
-      const nextTotal = event.next.invoiceTotal;
-      const nextOwner = event.hasNextOwner ? event.next.clientId : currentOwner;
-      const delta = round2(nextTotal - invoiceTotal);
-      if (nextOwner !== currentOwner) {
-        const nextBalance = round2(balance + delta);
+    if (event.kind === "status") {
+      if (event.status === "Cancelled" && !isCancelled) {
+        cancelledBalance = balance;
         addLine(
           currentOwner,
           event,
           Math.max(0, -balance),
           Math.max(0, balance),
-          "Invoice transferred to another customer"
+          "Invoice cancelled; outstanding balance removed"
         );
-        addLine(
-          nextOwner,
-          event,
-          Math.max(0, nextBalance),
-          Math.max(0, -nextBalance),
-          "Invoice received from another customer"
-        );
-        currentOwner = nextOwner;
-        balance = nextBalance;
-      } else {
+        balance = 0;
+        isCancelled = true;
+      } else if (event.status !== "Cancelled" && isCancelled) {
+        balance = cancelledBalance;
         addLine(
           currentOwner,
           event,
-          Math.max(0, delta),
-          Math.max(0, -delta),
-          "Invoice total revised"
+          Math.max(0, balance),
+          Math.max(0, -balance),
+          "Invoice reactivated; outstanding balance restored"
         );
-        balance = round2(balance + delta);
+        cancelledBalance = 0;
+        isCancelled = false;
+      }
+      continue;
+    }
+
+    if (event.kind === "invoice") {
+      const nextTotal = event.next.invoiceTotal;
+      const nextOwner = event.hasNextOwner ? event.next.clientId : currentOwner;
+      const delta = round2(nextTotal - invoiceTotal);
+      const currentBalance = isCancelled ? cancelledBalance : balance;
+      if (nextOwner !== currentOwner) {
+        const nextBalance = round2(currentBalance + delta);
+        if (!isCancelled) {
+          addLine(
+            currentOwner,
+            event,
+            Math.max(0, -currentBalance),
+            Math.max(0, currentBalance),
+            "Invoice transferred to another customer"
+          );
+          addLine(
+            nextOwner,
+            event,
+            Math.max(0, nextBalance),
+            Math.max(0, -nextBalance),
+            "Invoice received from another customer"
+          );
+        }
+        currentOwner = nextOwner;
+        if (isCancelled) cancelledBalance = nextBalance;
+        else balance = nextBalance;
+      } else {
+        if (!isCancelled) {
+          addLine(
+            currentOwner,
+            event,
+            Math.max(0, delta),
+            Math.max(0, -delta),
+            "Invoice total revised"
+          );
+          balance = round2(balance + delta);
+        } else {
+          cancelledBalance = round2(cancelledBalance + delta);
+        }
       }
       invoiceTotal = nextTotal;
       continue;
     }
 
-    addLine(currentOwner, event, Number(event.debit || 0), Number(event.credit || 0), event.description);
-    balance = round2(balance + Number(event.debit || 0) - Number(event.credit || 0));
+    const eventDebit = Number(event.debit || 0);
+    const eventCredit = Number(event.credit || 0);
+    if (isCancelled) {
+      // Keep the parked balance accurate without showing receivables while the
+      // invoice is void. This matters if an authorised user later reactivates it.
+      cancelledBalance = round2(cancelledBalance + eventDebit - eventCredit);
+    } else {
+      addLine(currentOwner, event, eventDebit, eventCredit, event.description);
+      balance = round2(balance + eventDebit - eventCredit);
+    }
   }
 
   return {
@@ -617,7 +685,15 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
     const orderId = String(order._id);
     const ownership = getInvoiceHistoryContext(order);
     invoiceOwnershipByOrderId.set(orderId, ownership);
-    if (order.status === "Cancelled") {
+    const hasDatedCancellation = Array.isArray(order.statusHistory)
+      && order.statusHistory.some((entry, index) =>
+        entry?.status === "Cancelled"
+        && validDate(entry?.timestamp)
+        && (index > 0 || order.statusHistory.length === 1)
+      );
+    if (order.status === "Cancelled" && !hasDatedCancellation) {
+      // Legacy cancelled invoices without a reliable transition timestamp
+      // stay excluded so an unknown cancellation date is never invented.
       excludedCancelledInvoices += 1;
       continue;
     }
@@ -720,7 +796,7 @@ function buildCustomerStatement({ client = {}, orders = [], creditNotes = [], fr
     "Some manual customer-credit adjustments pre-date detailed history. The undated amount is included in the opening customer-credit balance."
   );
   if (excludedCancelledInvoices > 0) warnings.push(
-    excludedCancelledInvoices + " cancelled invoice(s) are excluded from the receivables balance, consistent with the customer account summary."
+    excludedCancelledInvoices + " legacy cancelled invoice(s) have no reliable cancellation timestamp and are excluded from dated receivables history."
   );
   if (Math.abs(balanceDifference) >= 0.01) warnings.push(
     "The reconstructed receivables balance differs from the saved customer outstanding total by "

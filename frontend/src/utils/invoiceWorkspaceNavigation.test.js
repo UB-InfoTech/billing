@@ -199,3 +199,16 @@ test("invoice list actions and overflow menu meet phone touch targets",()=>{
   assert.ok(mobileActions.includes(".invoice-row-more-menu button{"));
   assert.ok(mobileActions.includes("outline:3px solid #2563eb;"));
 });
+
+
+test("invoice workspace lets staff apply and return available customer wallet credit",()=>{
+  assert.ok(orderPage.includes('id="invoice-customer-wallet-amount"'));
+  assert.ok(orderPage.includes("Wallet credit applied to this invoice"));
+  assert.ok(orderPage.includes("Apply wallet credit"));
+  assert.ok(orderPage.includes("Return to wallet"));
+  assert.ok(orderPage.includes('submitCustomerWalletCredit("apply")'));
+  assert.ok(orderPage.includes('submitCustomerWalletCredit("reverse")'));
+  assert.ok(orderPage.includes("/customer-credit"));
+  assert.ok(orderPage.includes("Available wallet credit is separate from Credit Note adjustments."));
+  assert.ok(orderPage.includes("customerWalletRequestRef.current+=1;"));
+});

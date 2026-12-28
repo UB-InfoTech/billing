@@ -79,7 +79,7 @@ function parseDeclarations(ruleBody) {
 function isZeroCssLength(value) {
   const match = String(value || "").trim().match(/^([+-]?(?:\d+\.?\d*|\.\d+))(?:([a-z%]+))?$/i);
   if (!match || Number(match[1]) !== 0) return false;
-  return !match[2] || ["px", "mm", "cm", "in", "pt", "pc", "%"].includes(match[2].toLowerCase());
+  return !match[2] || ["px", "mm", "cm", "in", "pt", "pc", "q", "%"].includes(match[2].toLowerCase());
 }
 
 function arePageMarginsZero(declarations) {

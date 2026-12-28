@@ -32,6 +32,20 @@ test("valid A4 portrait print rules pass the stylesheet audit", () => {
   );
 });
 
+test("zero quarter-millimetre page margins are accepted as valid zero CSS lengths", () => {
+  const css = validPrintCss.replace(
+    "margin: 0;",
+    "margin: 0q; margin-left: 0Q;"
+  );
+  assert.deepEqual(
+    analyzeInvoicePrintStyles({ available: true, cssText: css }, {
+      pageSize: "A4",
+      orientation: "portrait"
+    }),
+    []
+  );
+});
+
 test("conditional @page rules inherit global paper size and margins when they omit those descriptors", () => {
   const css = validPrintCss.replace(
     "@page { size: A4 portrait; margin: 0; }",

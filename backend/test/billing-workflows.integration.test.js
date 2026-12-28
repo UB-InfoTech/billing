@@ -2433,12 +2433,12 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
           reason: "Sales Return",
           creditMode: "ITEM",
           stockAffecting: true,
-          items: [{ sourceSubOrderId: stockSubOrderId, quantity: 1 }],
+          items: [{ sourceSubOrderId: stockSubOrderId, quantity: 2 }],
           settlement: {
             adjustmentType: "Outstanding",
             adjustmentAmount: 0,
             refundAmount: 0,
-            customerCreditAmount: 10
+            customerCreditAmount: 20
           },
           note: "Injected edit failure"
         }
@@ -2465,10 +2465,14 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(clientAfterEditFailure.creditBalance), 20);
     assert.equal(round2(clientAfterEditFailure.creditBalanceAdjustment), 10);
     assert.ok((clientAfterEditFailure.creditBalanceMutationHistory || []).some(event =>
+      event.action === "apply" && String(event.creditNoteId) === String(standalonePostedId) && round2(event.amount) === 10
+    ), "The failed edit must first record the additional wallet credit.");
+    assert.ok((clientAfterEditFailure.creditBalanceMutationHistory || []).some(event =>
       event.action === "compensate"
       && String(event.creditNoteId) === String(standalonePostedId)
       && event.compensatesOperationId
-    ), "A failed Credit Note edit must be restored through a linked compensation marker.");
+      && round2(event.walletDelta) === -10
+    ), "A failed Credit Note edit must be restored through a linked inverse movement.");
 
     // A Credit Note update may commit before its acknowledgement is lost.
     const originalNoteUpdateForAmbiguousEdit = CreditNote.findOneAndUpdate;
@@ -2566,6 +2570,12 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(orderAfterCancelInvoiceAck.creditAppliedAmount || 0), 0);
     assert.equal(round2(orderAfterCancelInvoiceAck.dueAmount), 20);
     assert.equal(round2(clientAfterCancelInvoiceAck.creditBalance), 20);
+    assert.ok((clientAfterCancelInvoiceAck.creditBalanceMutationHistory || []).some(event =>
+      event.action === "reverse" && String(event.creditNoteId) === String(standalonePostedId)
+    ), "Cancellation must record its wallet reversal before the invoice acknowledgement can be lost.");
+    assert.ok((clientAfterCancelInvoiceAck.creditBalanceMutationHistory || []).some(event =>
+      event.action === "compensate" && String(event.creditNoteId) === String(standalonePostedId)
+    ), "A rolled-back cancellation must restore the wallet through a linked compensation marker.");
 
     // A cancellation status write may commit before its acknowledgement is lost.
     const originalNoteUpdateForCancelAck = CreditNote.findOneAndUpdate;

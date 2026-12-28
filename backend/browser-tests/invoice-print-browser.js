@@ -1629,8 +1629,11 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
     const delayedLazyImage='<img class="invoice-readiness-test-asset" loading="lazy" data-invoice-background-required="true" src="'+pendingAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
     assert.ok(html.includes("</body>"),"the invoice renderer should return a complete document body");
     const previewHtml=html.replace("</body>",delayedLazyImage+"</body>");
-    const stalledRequiredImage='<img class="invoice-readiness-timeout-test-asset" loading="lazy" data-invoice-background-required="true" src="'+timeoutAssetUrl+'" alt="" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:1;pointer-events:none">';
-    const timeoutPreviewHtml=html.replace("</body>",stalledRequiredImage+"</body>");
+    const stalledRequiredBackground='<div class="invoice-readiness-timeout-test-background" data-invoice-print-required="true" style="position:absolute;left:0;top:0;width:1px;height:1px;opacity:1;background-image:url(\''+timeoutAssetUrl+'\')"></div>';
+    const timeoutPreviewHtml=html.replace(
+      '<div class="design-content-area">',
+      stalledRequiredBackground+'<div class="design-content-area">'
+    );
     let activePreviewHtml=previewHtml;
     assert.notEqual(previewHtml,html,"the fixture must include a required lazy image that the readiness checker has to load");
 
@@ -1787,7 +1790,7 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
       const diagnostics=await timeoutDialog.evaluate(dialog=>{
         const frame=dialog.querySelector('iframe[title="Rendered invoice print preview"]');
         const documentRef=frame?.contentDocument;
-        const image=documentRef?.querySelector(".invoice-readiness-timeout-test-asset");
+        const image=documentRef?.querySelector(".invoice-readiness-timeout-test-background");
         const button=dialog.querySelector("footer .btn-primary");
         return {
           printButtonText:button?.innerText||"",
@@ -1799,11 +1802,10 @@ window.__invoiceBuilderPrintReadinessFixture={root,getLatestDesign:()=>latestDes
           })),
           image:{
             exists:Boolean(image),
-            complete:Boolean(image?.complete),
-            naturalWidth:image?.naturalWidth||0,
-            naturalHeight:image?.naturalHeight||0,
-            loading:image?.loading||"",
-            source:image?.currentSrc||image?.src||""
+            backgroundImage:documentRef&&image
+              ?documentRef.defaultView?.getComputedStyle?.(image)?.backgroundImage||""
+              :"",
+            source:image?.style?.backgroundImage||""
           },
           pageCount:documentRef?.querySelectorAll(".design-sheet").length||0
         };

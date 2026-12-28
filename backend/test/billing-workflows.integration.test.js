@@ -138,6 +138,37 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(persistedFallbackRecoveryIssue.status, "Open");
     assert.equal(persistedFallbackRecoveryIssue.recoveryFailures[0].step, "remove-invoice-payment");
 
+    // If MongoDB commits the issue but the acknowledgement is lost, the
+    // fallback insert hits the same _id and must recover that one saved record.
+    const originalRecoveryCreate = FinancialRecoveryIssue.create;
+    let ambiguousRecoveryIssue;
+    FinancialRecoveryIssue.create = async function (...args) {
+      await originalRecoveryCreate.apply(this, args);
+      throw new Error("Injected lost acknowledgement after MongoDB committed the recovery issue.");
+    };
+    try {
+      ambiguousRecoveryIssue = await recordFinancialRecoveryIssue({
+        createdBy: ownerId,
+        operation: "credit-note-edit",
+        summary: "Verify recovery logging after an ambiguous write acknowledgement.",
+        originalError: "Injected lost acknowledgement.",
+        invoiceIds: [],
+        recoveryFailures: [{
+          step: "restore-credit-note",
+          entityType: "credit-note",
+          entityId: "000000000000000000000002",
+          message: "Acknowledgement recovery test."
+        }]
+      });
+    } finally {
+      FinancialRecoveryIssue.create = originalRecoveryCreate;
+    }
+    assert.ok(ambiguousRecoveryIssue?._id, "An already-committed issue must be recognized after an ambiguous acknowledgement.");
+    assert.equal(await FinancialRecoveryIssue.countDocuments({
+      _id: ambiguousRecoveryIssue._id,
+      createdBy: ownerId
+    }), 1, "Ambiguous acknowledgement handling must not duplicate the recovery issue.");
+
     const suffix = crypto.randomBytes(5).toString("hex").toUpperCase();
     paymentReference = `ITPAY-${suffix}`;
     const createdClient = await request("/clients", {

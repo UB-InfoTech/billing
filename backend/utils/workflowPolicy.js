@@ -2,7 +2,7 @@ const ORDER_STATUSES=["Pending","In Process","Completed","Cancelled","Dispatched
 const PROTECTED_FIELDS=new Set([
  "_id","id","__v","createdBy","customFields","status","statusHistory","payments","paymentHistory",
  "lastPaymentDate","paymentStatus","paidAmount","dueAmount","discountAmount","taxAmount","totalCost",
- "totalAmount","finalRevenue","roundOffFinalRevenue","roundOff","creditAppliedAmount","creditNoteCount",
+ "totalAmount","finalRevenue","roundOffFinalRevenue","roundOff","creditAppliedAmount","customerCreditAppliedAmount","customerCreditHistory","creditNoteCount",
  "creditBalance","creditBalanceAdjustment","outstanding_balance","pendingPayments","totalPaid","totalRevenue",
  "orderCount","lastOrderDate","averageOrderValue","preferredProducts","orderFrequency","ewbDetails"
 ]);

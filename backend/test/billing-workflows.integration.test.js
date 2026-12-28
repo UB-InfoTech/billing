@@ -1309,6 +1309,41 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(walletApplicationInvoiceResponse.response.status,201,JSON.stringify(walletApplicationInvoiceResponse.payload));
     const walletApplicationInvoiceId=walletApplicationInvoiceResponse.payload.order._id;
 
+    // Verify the standalone deployment compensation path. The first write
+    // deducts wallet credit, then the invoice compare-and-set is forced to
+    // fail. The customer wallet must be restored with no invoice audit row.
+    const originalOrderFindOneAndUpdate=Order.findOneAndUpdate;
+    let failWalletInvoiceWrite=true;
+    Order.findOneAndUpdate=function(filter,update,options){
+      if(
+        failWalletInvoiceWrite
+        && String(filter?._id||"")===String(walletApplicationInvoiceId)
+        && update?.$push?.customerCreditHistory
+      ){
+        failWalletInvoiceWrite=false;
+        return Promise.resolve(null);
+      }
+      return originalOrderFindOneAndUpdate.call(this,filter,update,options);
+    };
+    let compensatedWalletApplication;
+    try{
+      compensatedWalletApplication=await withStandaloneFallback(()=>request(
+        "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",
+        {method:"POST",body:{action:"apply",amount:10,reason:"Verify standalone compensation"}}
+      ));
+    }finally{
+      Order.findOneAndUpdate=originalOrderFindOneAndUpdate;
+    }
+    assert.equal(compensatedWalletApplication.response.status,409,JSON.stringify(compensatedWalletApplication.payload));
+    const [walletAfterCompensation,invoiceAfterCompensation]=await Promise.all([
+      Client.findOne({_id:walletApplicationClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:walletApplicationInvoiceId,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(round2(walletAfterCompensation.creditBalance),100);
+    assert.equal(round2(walletAfterCompensation.creditBalanceApplied),0);
+    assert.equal(round2(invoiceAfterCompensation.customerCreditAppliedAmount),0);
+    assert.equal(invoiceAfterCompensation.customerCreditHistory.length,0);
+
     const applyWalletCredit=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
       method:"POST",
       body:{action:"apply",amount:60,reason:"Use customer advance credit"}

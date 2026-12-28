@@ -280,8 +280,7 @@ function applyManualCreditAdjustment(currentBalance, creditNotes, amount, curren
 
   return {
     creditBalance: nextBalance,
-    creditBalanceAdjustment: round2(currentManualComponent + adjustment),
-    creditBalanceApplied: Math.max(0, round2(currentAppliedBalance))
+    creditBalanceAdjustment: round2(currentManualComponent + adjustment)
   };
 }
 

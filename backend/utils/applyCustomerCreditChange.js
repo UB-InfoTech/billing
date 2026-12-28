@@ -109,7 +109,6 @@ async function applyCustomerCreditChange({
     }
     const previousMutationQuery = CustomerWalletMutation.findOne({
       createdBy: userId,
-      clientId: client._id,
       requestId
     }).sort({ createdAt: -1, _id: -1 });
     if (session) previousMutationQuery.session(session);
@@ -130,6 +129,7 @@ async function applyCustomerCreditChange({
         && Math.round(Number(left) * 100) === Math.round(Number(right) * 100)
       );
       const matchesCompensatedRequest = mutationEvent.action !== "compensate"
+        && String(previousMutation.clientId || "") === String(client._id)
         && String(previousMutation.invoiceId || "") === String(mutationEvent.invoiceId || "")
         && String(previousMutation.creditNoteId || "") === String(mutationEvent.creditNoteId || "")
         && String(previousMutation.action || "") === String(mutationEvent.action || "")
@@ -176,6 +176,7 @@ async function applyCustomerCreditChange({
       const sameWalletDocument = String(originalMutation.invoiceId || "") === String(mutationEvent.invoiceId || "")
         && String(originalMutation.creditNoteId || "") === String(mutationEvent.creditNoteId || "");
       const exactInverse = originalMutation.action !== "compensate"
+        && String(originalMutation.clientId || "") === String(client._id)
         && toMinorUnits(mutationEvent.amount) === toMinorUnits(originalMutation.amount)
         && toMinorUnits(mutationEvent.walletDelta) === -toMinorUnits(originalMutation.walletDelta)
         && toMinorUnits(mutationEvent.appliedDelta) === -toMinorUnits(originalMutation.appliedDelta)

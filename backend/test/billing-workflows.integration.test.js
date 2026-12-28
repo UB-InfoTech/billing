@@ -1651,6 +1651,29 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(walletAfterMismatchedRetries.creditBalance),100,
       "A compensated request ID must not be reused with a different amount or reason.");
     assert.equal(round2(walletAfterMismatchedRetries.creditBalanceApplied),0);
+    await assert.rejects(() => applyCustomerCreditChange({
+      clientId,
+      userId: ownerId,
+      amount: 10,
+      mutationEvent: {
+        operationId: new mongoose.Types.ObjectId().toString(),
+        requestId: walletAckRequestId,
+        invoiceId: walletApplicationInvoiceId,
+        action: "apply",
+        amount: 10,
+        walletDelta: 10,
+        appliedDelta: 0,
+        reason: "Verify wallet acknowledgement recovery",
+        actor: ownerId,
+        effectiveAt: new Date()
+      }
+    }), error => error.status === 409 && /different invoice operation/i.test(error.message));
+    const walletAfterCrossCustomerRequestReuse=await Client.findOne({
+      _id:clientId,createdBy:ownerId
+    }).lean();
+    assert.equal(round2(walletAfterCrossCustomerRequestReuse.creditBalance),0,
+      "A wallet request ID must not be transferred to another customer's account.");
+
     const retrySameWalletRequest=await request(
       "/order/orders/"+walletApplicationInvoiceId+"/customer-credit",
       {method:"POST",body:{

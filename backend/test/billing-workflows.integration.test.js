@@ -140,7 +140,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
 
     // If MongoDB commits the issue but the acknowledgement is lost, the
     // fallback insert hits the same _id and must recover that one saved record.
-    const originalRecoveryCreate = FinancialRecoveryIssue.create;
+    const originalRecoveryCreateAfterCommit = FinancialRecoveryIssue.create;
     let ambiguousRecoveryIssue;
     FinancialRecoveryIssue.create = async function (...args) {
       await originalRecoveryCreate.apply(this, args);
@@ -161,7 +161,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
         }]
       });
     } finally {
-      FinancialRecoveryIssue.create = originalRecoveryCreate;
+      FinancialRecoveryIssue.create = originalRecoveryCreateAfterCommit;
     }
     assert.ok(ambiguousRecoveryIssue?._id, "An already-committed issue must be recognized after an ambiguous acknowledgement.");
     assert.equal(await FinancialRecoveryIssue.countDocuments({

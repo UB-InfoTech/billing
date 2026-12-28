@@ -17,7 +17,7 @@ const PaymentLog = require("../models/PaymentLog2");
 const CreditNoteCounter = require("../models/CreditNoteCounter");
 const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
 const StockMovement = require("../models/StockMovement");
-const {recordStockMovement}=require("../utils/stockMovement");
+const {recordStockMovement,reconcilePendingStockMovements}=require("../utils/stockMovement");
 const {recordFinancialRecoveryIssue} = require("../utils/financialRecovery");
 const {syncClientData}=require("../utils/syncClientData");
 
@@ -2748,6 +2748,61 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(ambiguousMovementProductAfter.quantity, 8);
     assert.equal(ambiguousMovementLedgerAfter.length, 1);
     assert.equal(pendingMovementProductAfter.pendingStockMutations.length, 0);
+
+    // A process may stop after the product quantity update but before writing
+    // StockMovement. Reconciliation rebuilds that ledger row from the durable
+    // pending marker and then removes the marker.
+    const interruptedStockProduct = await Product.create({
+      productName:"Interrupted Stock Reconciliation "+suffix,
+      productCode:"ITSTOCKREBUILD-"+suffix,
+      rate:10,
+      quantity:14,
+      stockUnit:"PCS",
+      createdBy:ownerId
+    });
+    const interruptedStockOperationId=new mongoose.Types.ObjectId().toString();
+    const interruptedStockMovementId=new mongoose.Types.ObjectId();
+    const interruptedStockRecordedAt=new Date("2026-10-08T19:00:00.000Z");
+    await Product.collection.updateOne(
+      {_id:interruptedStockProduct._id,createdBy:ownerId},
+      {$push:{pendingStockMutations:{
+        operationId:interruptedStockOperationId,
+        movementId:interruptedStockMovementId,
+        quantityChange:4,
+        quantityBefore:10,
+        quantityAfter:14,
+        activateTracking:false,
+        previousTrackInventory:false,
+        previousStockUnit:"PCS",
+        previousTrackInventoryStartedAt:null,
+        previousLastStockMutationId:"",
+        productName:interruptedStockProduct.productName,
+        productCode:interruptedStockProduct.productCode,
+        movementType:"manual_adjustment",
+        sourceType:"manual",
+        sourceId:null,
+        sourceItemId:null,
+        reference:"ITSTOCKREBUILD-"+suffix,
+        unit:"PCS",
+        note:"Simulated process interruption after product update",
+        recordedAt:interruptedStockRecordedAt
+      }}}
+    );
+
+    const stockReconciliation=reconcilePendingStockMovements
+      ?await reconcilePendingStockMovements()
+      :null;
+    assert.ok(stockReconciliation,"Stock startup reconciliation must be available to repair interrupted stock operations.");
+    assert.ok(stockReconciliation.movementsRebuilt>=1);
+    const [rebuiltStockMovement,interruptedStockAfterReconcile] = await Promise.all([
+      StockMovement.findOne({_id:interruptedStockMovementId,createdBy:ownerId}).lean(),
+      Product.findOne({_id:interruptedStockProduct._id,createdBy:ownerId}).select("+pendingStockMutations").lean()
+    ]);
+    assert.ok(rebuiltStockMovement,"Startup reconciliation must recreate the missing stock ledger entry.");
+    assert.equal(rebuiltStockMovement.quantityBefore,10);
+    assert.equal(rebuiltStockMovement.quantityAfter,14);
+    assert.equal(interruptedStockAfterReconcile.quantity,14,"Reconciliation must not apply the quantity change a second time.");
+    assert.equal(interruptedStockAfterReconcile.pendingStockMutations.length,0);
 
     const otherOwnerRecoveryIssues = await request("/financial-recovery-issues?status=All", { token: otherOwnerToken });
     assert.equal(otherOwnerRecoveryIssues.response.status, 200, JSON.stringify(otherOwnerRecoveryIssues.payload));

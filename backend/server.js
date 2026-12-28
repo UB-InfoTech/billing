@@ -155,6 +155,18 @@ async function start(){
   // Payment reference uniqueness is a financial-integrity constraint. Ensure
   // the unique index exists before the HTTP server can accept payment writes.
   await require("./models/PaymentReference").createIndexes();
+  await require("./models/Product").collection.createIndex(
+    {"pendingStockMutations.operationId":1},
+    {name:"pending_stock_mutation_recovery"}
+  );
+  try{
+    const stockRecovery=await require("./utils/stockMovement").reconcilePendingStockMovements();
+    if(stockRecovery.pendingMovementsChecked){
+      console.log("Stock movement startup reconciliation:",JSON.stringify(stockRecovery));
+    }
+  }catch(error){
+    console.error("Stock movement startup reconciliation could not finish:",error);
+  }
   console.log("MongoDB Connected");
   app.listen(PORT,()=>console.log("Server running on port "+PORT));
 }

@@ -9,7 +9,18 @@ const pendingStockMutationSchema=new mongoose.Schema({
   previousTrackInventory:{type:Boolean,default:false},
   previousStockUnit:{type:String,enum:["PCS","MTR"],default:"PCS"},
   previousTrackInventoryStartedAt:{type:Date,default:null},
-  previousLastStockMutationId:{type:String,default:"",maxlength:64}
+  previousLastStockMutationId:{type:String,default:"",maxlength:64},
+  movementId:{type:mongoose.Schema.Types.ObjectId,required:true},
+  productName:{type:String,default:"",trim:true},
+  productCode:{type:String,default:"",trim:true},
+  movementType:{type:String,enum:["purchase_received","purchase_cancelled","invoice_sale","invoice_cancelled","credit_note_return","credit_note_reversal","manual_adjustment"],required:true},
+  sourceType:{type:String,enum:["purchase","invoice","credit_note","manual"],required:true},
+  sourceId:{type:mongoose.Schema.Types.ObjectId,default:null},
+  sourceItemId:{type:mongoose.Schema.Types.ObjectId,default:null},
+  reference:{type:String,default:"",trim:true,maxlength:120},
+  unit:{type:String,enum:["PCS","MTR"],required:true},
+  note:{type:String,default:"",trim:true,maxlength:500},
+  recordedAt:{type:Date,required:true}
 },{_id:false});
 
 const ProductSchema=new mongoose.Schema({

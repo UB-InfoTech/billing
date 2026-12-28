@@ -135,6 +135,7 @@ async function recordStockMovement({
  const filter={_id:productId,createdBy};
  const operationId=new mongoose.Types.ObjectId().toString();
  const movementId=new mongoose.Types.ObjectId();
+ const movementRecordedAt=new Date();
  let current=null,updated=null,entry=null;
  for(let attempt=0;attempt<5;attempt+=1){
   current=await readProductForStockMutation(filter,session);
@@ -161,7 +162,18 @@ async function recordStockMovement({
    previousTrackInventory:Boolean(current.trackInventory),
    previousStockUnit:current.stockUnit||"PCS",
    previousTrackInventoryStartedAt:current.trackInventoryStartedAt||null,
-   previousLastStockMutationId:current.lastStockMutationId||""
+   previousLastStockMutationId:current.lastStockMutationId||"",
+   movementId,
+   productName:current.productName||"",
+   productCode:current.productCode||"",
+   movementType,
+   sourceType,
+   sourceId,
+   sourceItemId,
+   reference:String(reference||"").slice(0,120),
+   unit,
+   note:String(note||"").slice(0,500),
+   recordedAt:movementRecordedAt
   };
   const atomicFilter=stockQuantitySnapshotFilter({...filter},current);
   const update={$push:{pendingStockMutations:entry}};
@@ -220,22 +232,24 @@ async function recordStockMovement({
  }
  if(!updated)throw stockError("Stock changed while it was being updated. Refresh and try again.",409);
 
- const movementRecordedAt=new Date();
  const movement=new StockMovement({
   _id:movementId,
   productId:updated._id,
-  productName:current.productName||"",
-  productCode:current.productCode||"",
-  movementType,sourceType,sourceId,sourceItemId,
-  reference:String(reference||"").slice(0,120),
-  unit,
+  productName:entry.productName,
+  productCode:entry.productCode,
+  movementType:entry.movementType,
+  sourceType:entry.sourceType,
+  sourceId:entry.sourceId,
+  sourceItemId:entry.sourceItemId,
+  reference:entry.reference,
+  unit:entry.unit,
   quantityChange:entry.quantityChange,
   quantityBefore:entry.quantityBefore,
   quantityAfter:entry.quantityAfter,
-  note:String(note||"").slice(0,500),
+  note:entry.note,
   createdBy,
-  createdAt:movementRecordedAt,
-  updatedAt:movementRecordedAt
+  createdAt:entry.recordedAt,
+  updatedAt:entry.recordedAt
  });
  try{
   await movement.validate();
@@ -302,6 +316,95 @@ async function recordStockMovement({
  }
  await removePendingStockMutation(productId,createdBy,operationId,session);
  return {movement,product:updated};
+}
+
+async function reconcilePendingStockMovements(){
+ const summary={productsChecked:0,pendingMovementsChecked:0,movementsRebuilt:0,markersCleared:0,failures:0};
+ const cursor=Product.collection.find({
+  "pendingStockMutations.operationId":{$exists:true}
+ }).batchSize(100);
+ try{
+  while(await cursor.hasNext()){
+   const product=await cursor.next();
+   summary.productsChecked+=1;
+   for(const entry of Array.isArray(product.pendingStockMutations)?product.pendingStockMutations:[]){
+    summary.pendingMovementsChecked+=1;
+    try{
+     if(!entry.movementId||!entry.operationId)throw new Error("The pending stock marker is missing its operation or movement ID.");
+     const movementFilter={_id:entry.movementId,createdBy:product.createdBy};
+     let existing=await StockMovement.collection.findOne(movementFilter);
+     if(existing){
+      if(String(existing.productId)!==String(product._id))throw new Error("The saved stock movement ID belongs to a different product.");
+     }else{
+      const record={
+       _id:entry.movementId,
+       productId:product._id,
+       productName:String(entry.productName||product.productName||""),
+       productCode:String(entry.productCode||product.productCode||""),
+       movementType:entry.movementType,
+       sourceType:entry.sourceType,
+       sourceId:entry.sourceId||null,
+       sourceItemId:entry.sourceItemId||null,
+       reference:String(entry.reference||""),
+       unit:entry.unit,
+       quantityChange:Number(entry.quantityChange),
+       quantityBefore:Number(entry.quantityBefore),
+       quantityAfter:Number(entry.quantityAfter),
+       note:String(entry.note||""),
+       createdBy:product.createdBy,
+       createdAt:entry.recordedAt||new Date(),
+       updatedAt:entry.recordedAt||new Date()
+      };
+      const candidate=new StockMovement(record);
+      await candidate.validate();
+      try{
+       await StockMovement.collection.insertOne(record);
+       summary.movementsRebuilt+=1;
+      }catch(insertError){
+       if(Number(insertError?.code)!==11000)throw insertError;
+       existing=await StockMovement.collection.findOne(movementFilter);
+       if(!existing||String(existing.productId)!==String(product._id)){
+        throw new Error("The stock movement insert reported a duplicate ID, but the matching saved movement could not be verified.");
+       }
+      }
+     }
+     const cleared=await Product.collection.updateOne(
+      {
+       _id:product._id,
+       createdBy:product.createdBy,
+       "pendingStockMutations.operationId":entry.operationId
+      },
+      {$pull:{pendingStockMutations:{operationId:entry.operationId}}}
+     );
+     if(cleared.matchedCount===1)summary.markersCleared+=1;
+    }catch(error){
+     summary.failures+=1;
+     console.error("[STOCK_MOVEMENT_STARTUP_RECONCILIATION_FAILED]",JSON.stringify({
+      productId:String(product._id),
+      operationId:String(entry.operationId||""),
+      movementId:String(entry.movementId||""),
+      error:String(error?.message||error)
+     }));
+     await recordFinancialRecoveryIssue({
+      createdBy:product.createdBy,
+      operation:"stock-movement",
+      summary:"An interrupted stock update could not be reconstructed automatically during startup.",
+      originalError:error?.message||error,
+      productIds:[product._id],
+      recoveryFailures:[{
+       step:"reconcile-pending-stock-movement",
+       entityType:"product",
+       entityId:String(product._id),
+       message:String(error?.message||error)
+      }]
+     });
+    }
+   }
+  }
+ }finally{
+  await cursor.close();
+ }
+ return summary;
 }
 
 async function undoStockMovement(movement,createdBy){
@@ -420,6 +523,6 @@ async function synchronizeInvoiceStock({createdBy,order,session=null}){
 }
 
 module.exports={
- stockError,movementQuantity,recordStockMovement,undoStockMovement,
+ stockError,movementQuantity,recordStockMovement,reconcilePendingStockMovements,undoStockMovement,
  rollbackStockMovements,synchronizeInvoiceStock
 };

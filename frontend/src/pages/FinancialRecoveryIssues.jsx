@@ -26,7 +26,8 @@ const STEP_LABELS = {
   "release-payment-reference": "Release the payment reference",
   "refresh-customer-financial-summary": "Refresh customer financial totals",
   "restore-customer-wallet-balance": "Restore customer wallet balance",
-  "restore-stock-quantity": "Restore product quantity"
+  "restore-stock-quantity": "Restore product quantity",
+  "reconcile-pending-stock-movement": "Rebuild stock movement history"
 };
 
 const RECORD_LABELS = {

@@ -206,7 +206,7 @@ export default function ClientBillingPanel({clientId,apiBase,client=null,onClien
     <div><span>Outstanding balance</span><strong>{money(summary.outstanding)}</strong><small>{money(summary.overdueAmount)} overdue across {summary.overdueInvoiceCount.toLocaleString("en-IN")} invoices</small></div>
     <div><span>Available customer credit</span><strong>{money(summary.availableCredit)}</strong><small>{summary.activeCreditNoteCount.toLocaleString("en-IN")} active credit notes</small></div>
    </div>
-   {error&&<div className="alert alert-warning py-2 mx-3 mt-3 mb-0" role="alert">{error}</div>}
+   {error&&transactions.length>0&&<div className="alert alert-warning py-2 mx-3 mt-3 mb-0" role="alert">Could not refresh billing history. Showing the previously loaded records. {error}</div>}
    {receiptError&&<div className="alert alert-warning py-2 mx-3 mt-3 mb-0" role="alert">{receiptError}</div>}
    {collectionReminderSuccess&&<div className="alert alert-success py-2 mx-3 mt-3 mb-0 d-flex align-items-center justify-content-between gap-2" role="status">
     <span>{collectionReminderSuccess} No message has been sent to the customer.</span>
@@ -225,7 +225,15 @@ export default function ClientBillingPanel({clientId,apiBase,client=null,onClien
      {search&&<button type="button" aria-label="Clear billing search" onClick={()=>setSearch("")}><i className="bi bi-x-lg" aria-hidden="true"></i></button>}
     </label>
    </div>
-   {loading?<div className="client-billing-state"><span className="spinner-border spinner-border-sm me-2"></span>Loading billing history...</div>
+   {loading&&!transactions.length?<div className="client-billing-state"><span className="spinner-border spinner-border-sm me-2"></span>Loading billing history...</div>
+    :error&&!transactions.length?<div className="client-billing-empty client-billing-error-state" role="alert">
+      <span><i className="bi bi-exclamation-triangle" aria-hidden="true"></i></span>
+      <strong>Billing history could not be loaded</strong>
+      <p>{error} Check your connection and try again.</p>
+      <button type="button" className="btn btn-sm btn-primary mt-2" onClick={load} disabled={loading}>
+       <i className="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Try again
+      </button>
+     </div>
     :!visible.length?<div className="client-billing-empty">
       <span><i className={transactions.length?"bi bi-search":"bi bi-receipt"}></i></span>
       <strong>{transactions.length?"No matching billing records":"No billing records yet"}</strong>

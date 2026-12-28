@@ -9,7 +9,7 @@ const auth = require('../middleware/auth');
 const { syncClientDataSafely } = require("../utils/syncClientData");
 const { exceedsCurrencyLimit, meetsCurrencyTarget } = require("../utils/currencyValidation");
 const { buildInvoiceCreditWriteFilter, buildPreviouslyCreditedFilter } = require("../utils/creditNoteConcurrency");
-const { buildClientCreditBalanceMutation } = require("../utils/clientCreditBalance");
+const { applyCustomerCreditChange } = require("../utils/applyCustomerCreditChange");
 const { recordFinancialRecoveryIssue } = require("../utils/financialRecovery");
 const { createSettlementHistoryEvent, appendSettlementHistoryEvent } = require("../utils/creditNoteSettlementHistory");
 const { prepareCreditNoteCustomFields, plainCustomFields } = require("../utils/creditNoteFormValidation");
@@ -92,68 +92,6 @@ function isReplicaSetAvailable() {
   return Object.values(topology.servers || {}).some(
     (server) => server.type === "RSPrimary" || server.type === "RSSecondary" || server.type === "Mongos"
   );
-}
-
-async function applyCustomerCreditChange({
-  clientId,
-  userId,
-  amount,
-  adjustmentDelta = 0,
-  minimumBalance = 0,
-  insufficientBalanceMessage,
-  notFoundMessage = "Customer for this Credit Note was not found in your account.",
-  missingBalanceMessage = "Client.creditBalance is required for customer credit settlement.",
-  session = null
-}) {
-  if (!clientId) throw new Error("Customer credit requires a client.");
-
-  const Client = require("../models/Client");
-  if (!Client.schema.path("creditBalance")) throw new Error(missingBalanceMessage);
-
-  const clientQuery = Client.findOne({ _id: clientId, createdBy: userId })
-    .select("creditBalance creditBalanceAdjustment createdBy +financialSummaryVersion");
-  if (session) clientQuery.session(session);
-  const client = await clientQuery.lean();
-  if (!client) throw new Error(notFoundMessage);
-
-  let postedNotes = [];
-  const hasStoredAdjustment = client.creditBalanceAdjustment !== undefined
-    && client.creditBalanceAdjustment !== null
-    && Number.isFinite(Number(client.creditBalanceAdjustment));
-  if (!hasStoredAdjustment) {
-    const postedNotesQuery = CreditNote.find({
-      clientId: client._id,
-      createdBy: userId,
-      status: "Posted"
-    }).select("settlement.customerCreditAmount");
-    if (session) postedNotesQuery.session(session);
-    postedNotes = await postedNotesQuery.lean();
-  }
-
-  const mutation = buildClientCreditBalanceMutation({
-    client,
-    creditNotes: postedNotes,
-    amount,
-    adjustmentDelta,
-    minimumBalance,
-    insufficientBalanceMessage
-  });
-
-  const updateOptions = { new: true, runValidators: true };
-  if (session) updateOptions.session = session;
-  const updatedClient = await Client.findOneAndUpdate(
-    mutation.filter,
-    mutation.update,
-    updateOptions
-  );
-  if (!updatedClient) {
-    const conflict = new Error(
-      "The customer balance changed while this operation was being processed. Refresh and try again."
-    );
-    conflict.status = 409;
-    throw conflict;
-  }
-  return updatedClient;
 }
 
 function invoiceBilledQty(sub) {

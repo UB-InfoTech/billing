@@ -89,6 +89,20 @@ test("customer billing search and summary remain responsive",()=>{
  assert.ok(styles.includes("@media(max-width:600px)"));
 });
 
+test("billing history load errors do not masquerade as an empty customer account",()=>{
+ assert.ok(panel.includes("{loading&&!transactions.length?"),
+  "an initial load shows a loading state without implying that the customer has no invoices");
+ assert.ok(panel.includes(":error&&!transactions.length?<div className=\"client-billing-empty client-billing-error-state\""),
+  "an initial request failure gets its own error state instead of the no-records state");
+ assert.ok(panel.includes("Billing history could not be loaded"));
+ assert.ok(panel.includes("onClick={load} disabled={loading}"),
+  "the error state provides an explicit retry action");
+ assert.ok(panel.includes("error&&transactions.length>0"),
+  "a failed refresh keeps previously loaded transactions visible with a warning");
+ assert.ok(panel.includes("Showing the previously loaded records."),
+  "the customer can distinguish stale-but-visible records from an empty account");
+});
+
 test("invoice due date is calculated from the invoice date and configured payment terms",()=>{
  const now=new Date(2026,11,12,12);
  const thirtyDay=getClientInvoiceDueStatus({

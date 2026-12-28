@@ -110,6 +110,7 @@ const customerCreditHistorySchema=new mongoose.Schema({
   action:{type:String,enum:["applied","reversed"],required:true},
   amount:{type:Number,required:true,min:0},
   requestId:{type:String,trim:true,default:undefined,maxlength:100},
+  operationId:{type:String,trim:true,default:undefined,maxlength:64},
   effectiveAt:{type:Date,required:true},
   recordedAt:{type:Date,default:Date.now},
   actor:{type:mongoose.Schema.Types.ObjectId,ref:"User",default:null},
@@ -193,6 +194,14 @@ orderSchema.index(
     unique:true,
     name:"unique_customer_wallet_request_per_business",
     partialFilterExpression:{"customerCreditHistory.requestId":{$type:"string"}}
+  }
+);
+orderSchema.index(
+  {createdBy:1,"customerCreditHistory.operationId":1},
+  {
+    unique:true,
+    name:"unique_customer_wallet_operation_per_business",
+    partialFilterExpression:{"customerCreditHistory.operationId":{$type:"string"}}
   }
 );
 orderSchema.index({createdBy:1,"subOrders.productId":1,orderDate:-1});

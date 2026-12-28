@@ -2470,6 +2470,61 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     const recoveryInvoiceId = recoveryInvoiceResponse.payload.order._id;
     const recoverySubOrderId = recoveryInvoiceResponse.payload.order.subOrders[0]._id;
 
+    // The invoice credit write can commit before the create route receives its acknowledgement.
+    const ambiguousCreateInvoiceNumber = "ITACKORDER-" + suffix;
+    const ambiguousCreateInvoiceBefore = await Order.findOne({ _id: recoveryInvoiceId, createdBy: ownerId }).lean();
+    const originalOrderUpdateForAmbiguousCreate = Order.findOneAndUpdate;
+    let ambiguousCreateInvoiceAcknowledgementLost = false;
+    Order.findOneAndUpdate = function (filter, update, options) {
+      if (
+        !ambiguousCreateInvoiceAcknowledgementLost
+        && String(filter?._id || "") === String(recoveryInvoiceId)
+        && Number(update?.$inc?.creditNoteCount) === 1
+      ) {
+        ambiguousCreateInvoiceAcknowledgementLost = true;
+        return originalOrderUpdateForAmbiguousCreate.apply(this, arguments).then(() => {
+          throw new Error("Injected Credit Note create invoice acknowledgement loss.");
+        });
+      }
+      return originalOrderUpdateForAmbiguousCreate.apply(this, arguments);
+    };
+
+    let ambiguousCreateInvoiceResponse;
+    try {
+      ambiguousCreateInvoiceResponse = await withStandaloneFallback(() => request("/credit-notes", {
+        method: "POST",
+        body: {
+          creditNoteNumber: ambiguousCreateInvoiceNumber,
+          creditNoteDate: "2026-10-08T16:10:00.000Z",
+          reason: "Sales Return",
+          creditMode: "ITEM",
+          originalOrderId: recoveryInvoiceId,
+          stockAffecting: false,
+          items: [{ sourceSubOrderId: recoverySubOrderId, quantity: 1 }],
+          settlement: {
+            adjustmentType: "Outstanding",
+            adjustmentAmount: 0,
+            refundAmount: 10,
+            refundMethod: "Cash",
+            customerCreditAmount: 0
+          }
+        }
+      }));
+    } finally {
+      Order.findOneAndUpdate = originalOrderUpdateForAmbiguousCreate;
+    }
+
+    assert.equal(ambiguousCreateInvoiceAcknowledgementLost, true, "The invoice credit update must commit before its acknowledgement is lost.");
+    assert.equal(ambiguousCreateInvoiceResponse.response.status, 400, JSON.stringify(ambiguousCreateInvoiceResponse.payload));
+    const [ambiguousCreateInvoiceAfter, ambiguousCreateNoteAfter] = await Promise.all([
+      Order.findOne({ _id: recoveryInvoiceId, createdBy: ownerId }).lean(),
+      CreditNote.findOne({ createdBy: ownerId, creditNoteNumber: ambiguousCreateInvoiceNumber }).lean()
+    ]);
+    assert.equal(ambiguousCreateNoteAfter, null, "A Credit Note must not be created after its invoice update reports an ambiguous failure.");
+    assert.equal(ambiguousCreateInvoiceAfter.creditNoteCount || 0, ambiguousCreateInvoiceBefore.creditNoteCount || 0);
+    assert.equal(round2(ambiguousCreateInvoiceAfter.creditAppliedAmount || 0), round2(ambiguousCreateInvoiceBefore.creditAppliedAmount || 0));
+    assert.equal(round2(ambiguousCreateInvoiceAfter.dueAmount), round2(ambiguousCreateInvoiceBefore.dueAmount));
+
     // Simulate a committed Credit Note insert followed by a lost write acknowledgement.
     // Standalone compensation must remove the inserted note even though save() rejects.
     const ambiguousCreditNoteNumber = "ITACKCN-" + suffix;

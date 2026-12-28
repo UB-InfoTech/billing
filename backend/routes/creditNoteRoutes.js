@@ -786,7 +786,10 @@ router.post("/", auth, async (req, res) => {
   let orderForRollback = null;
   let originalCreditApplied = 0;
   let originalCreditNoteCount = 0;
+  let previousOrderMutationId = "";
+  let orderWriteAttempted = false;
   let orderUpdated = false;
+  const creditNoteId = new mongoose.Types.ObjectId();
   let orderAfterWrite = null;
   let noteSavedId = null;
 
@@ -821,9 +824,11 @@ router.post("/", auth, async (req, res) => {
       isNewRecord:true
     });
 
-    const order = await Order.findOne({ _id: originalOrderId, createdBy: userId }).session(session);
+    const order = await Order.findOne({ _id: originalOrderId, createdBy: userId })
+      .select("+creditNoteMutationId").session(session);
     if (!order) throw new Error("Original invoice not found.");
     orderForRollback = order;
+    previousOrderMutationId = order.creditNoteMutationId || "";
     originalCreditApplied = Number(order.creditAppliedAmount || 0);
     originalCreditNoteCount = Number(order.creditNoteCount || 0);
 
@@ -986,7 +991,6 @@ router.post("/", auth, async (req, res) => {
     );
 
     const shouldAffectStock = Boolean(stockAffecting);
-    const creditNoteId = new mongoose.Types.ObjectId();
     let inventoryStatus = "Not Applicable";
     const inventoryMovements = [];
 
@@ -1086,10 +1090,14 @@ router.post("/", auth, async (req, res) => {
       Number(order.creditAppliedAmount || 0) +
         finalSettlement.adjustmentAmount
     );
+    orderWriteAttempted = true;
     const updatedOrder = await Order.findOneAndUpdate(
       buildInvoiceCreditWriteFilter(order, userId),
       {
-        $set: { creditAppliedAmount: nextCreditApplied },
+        $set: {
+          creditAppliedAmount: nextCreditApplied,
+          creditNoteMutationId: String(creditNoteId)
+        },
         $inc: { creditNoteCount: 1 },
       },
       { new: true, runValidators: true, session }
@@ -1202,6 +1210,24 @@ router.post("/", auth, async (req, res) => {
     }
 
     if (!session) {
+      // Resolve an invoice write that may have committed before its acknowledgement was lost.
+      if (orderWriteAttempted && !orderUpdated && orderForRollback?._id) {
+        try {
+          orderAfterWrite = await Order.findOne({
+            _id: orderForRollback._id,
+            createdBy: userId,
+            creditNoteMutationId: String(creditNoteId)
+          }).select("+creditNoteMutationId").lean();
+          orderUpdated = Boolean(orderAfterWrite);
+        } catch (lookupError) {
+          rollbackFailures.push({
+            step: "verify-credit-note-invoice-create",
+            entityType: "invoice",
+            entityId: String(orderForRollback._id),
+            message: String(lookupError?.message || lookupError)
+          });
+        }
+      }
       // Standalone MongoDB does not support multi-document transactions. Undo
       // only the changes made by this request if a later write fails.
       if (noteSavedId) {
@@ -1215,8 +1241,15 @@ router.post("/", auth, async (req, res) => {
       if (orderUpdated && orderForRollback) {
         try {
           const restoredOrder = await Order.findOneAndUpdate(
-            buildInvoiceCreditWriteFilter(orderAfterWrite, userId),
-            { $set: { creditAppliedAmount: originalCreditApplied, creditNoteCount: originalCreditNoteCount } },
+            {
+              ...buildInvoiceCreditWriteFilter(orderAfterWrite, userId),
+              creditNoteMutationId: String(creditNoteId)
+            },
+            { $set: {
+              creditAppliedAmount: originalCreditApplied,
+              creditNoteCount: originalCreditNoteCount,
+              creditNoteMutationId: previousOrderMutationId
+            } },
             { new: true, runValidators: true }
           );
           if (!restoredOrder) {

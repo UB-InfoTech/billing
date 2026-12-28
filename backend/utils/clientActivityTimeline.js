@@ -242,7 +242,10 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
   const walletDelta=round2(walletMutation.walletDelta);
   if(!["apply","reverse","compensate"].includes(operation)||Math.abs(walletDelta)<0.005)continue;
   const reasonText=String(walletMutation.reason||"");
-  const referenceFromReason=reasonText.match(/Credit Note\\s+([^\\s·]+)/i)?.[1]||"";
+  const referenceMarker=reasonText.lastIndexOf("Credit Note ");
+  const referenceFromReason=referenceMarker>=0
+   ?reasonText.slice(referenceMarker+12).split(/[ ·]/)[0]
+   :"";
   const reference=String(creditNote?.creditNoteNumber||walletMutation.creditNoteNumber||referenceFromReason||"Credit Note");
   const invoice=walletMutation.invoiceId?orderById.get(String(walletMutation.invoiceId)):null;
   const isCompensation=operation==="compensate";

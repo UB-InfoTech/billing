@@ -21,6 +21,7 @@ export function buildInvoiceReviewSummary({
   payments = [],
   paidAmount = 0,
   creditAppliedAmount = 0,
+  customerCreditAppliedAmount = 0,
   dueAmount = 0
 } = {}) {
   const paymentEntries = (Array.isArray(payments) ? payments : [])
@@ -69,6 +70,7 @@ export function buildInvoiceReviewSummary({
       ? Math.abs(paymentEntryTotal - normalizedPaidAmount) <= 0.01
       : null,
     creditAppliedAmount: roundMoney(creditAppliedAmount),
+    customerCreditAppliedAmount: roundMoney(customerCreditAppliedAmount),
     dueAmount: roundMoney(dueAmount),
     customerCreditBalance: optionalMoney(customer, "creditBalance"),
     customerOutstandingBalance: optionalMoney(customer, "outstanding_balance")

@@ -885,7 +885,7 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
     if(!["apply","reverse"].includes(action))return res.status(400).json({success:false,message:"Choose whether to apply or reverse customer wallet credit."});
     if(!Number.isFinite(amount)||amount<=0||amount>100000000)return res.status(400).json({success:false,message:"Enter a valid customer credit amount greater than zero."});
     if(reason.length>160)return res.status(400).json({success:false,message:"The reason must be 160 characters or fewer."});
-    if(req.body?.requestId!==undefined&&(!requestId||!/^[A-Za-z0-9._:-]{8,100}$/.test(requestId))){
+    if(req.body?.requestId!==undefined&&(!suppliedRequestId||!/^[A-Za-z0-9._:-]{8,100}$/.test(suppliedRequestId))){
       return res.status(400).json({success:false,message:"The wallet request ID must be 8 to 100 safe characters."});
     }
 

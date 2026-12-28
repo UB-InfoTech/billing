@@ -1819,11 +1819,17 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     const finalWalletActivity=await request("/clients/"+walletApplicationClientId+"/activities?limit=100");
     assert.equal(finalWalletActivity.response.status,200,JSON.stringify(finalWalletActivity.payload));
     const walletActivityRows=finalWalletActivity.payload.activities.filter(item=>item.source==="customer_wallet");
-    assert.equal(walletActivityRows.length,3);
+    assert.equal(walletActivityRows.length,7);
     assert.deepEqual(walletActivityRows.map(item=>item.type),[
-      "customer_credit_reversed","customer_credit_reversed","customer_credit_applied"
+      "customer_credit_reversed",
+      "customer_credit_reversed",
+      "customer_credit_applied",
+      "customer_credit_reversed",
+      "customer_credit_applied",
+      "customer_credit_reversed",
+      "customer_credit_applied"
     ]);
-    assert.deepEqual(walletActivityRows.map(item=>round2(item.amount)),[40,20,60]);
+    assert.deepEqual(walletActivityRows.map(item=>round2(item.amount)),[40,20,60,10,10,10,10]);
     assert.ok(walletActivityRows.every(item=>item.reference===walletApplicationInvoiceResponse.payload.order.orderNumber));
 
     // A Credit Note posted after a payment must not rewrite the earlier receipt.

@@ -212,3 +212,14 @@ test("invoice workspace lets staff apply and return available customer wallet cr
   assert.ok(orderPage.includes("Available wallet credit is separate from Credit Note adjustments."));
   assert.ok(orderPage.includes("customerWalletRequestRef.current+=1;"));
 });
+
+
+test("customer wallet apply and return controls have compact responsive mobile styling",()=>{
+  const walletStyles=stylesheet.slice(stylesheet.indexOf(".invoice-workspace-credit-actions{"));
+  assert.ok(walletStyles.includes("display:grid;"));
+  assert.ok(walletStyles.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));
+  assert.ok(walletStyles.includes("@media(max-width:420px)"));
+  assert.ok(walletStyles.includes("grid-template-columns:minmax(0,1fr)"));
+  assert.ok(walletStyles.includes("min-height:42px;"));
+  assert.ok(walletStyles.includes("font-variant-numeric:tabular-nums;"));
+});

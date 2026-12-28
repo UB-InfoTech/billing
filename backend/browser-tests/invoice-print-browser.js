@@ -1560,7 +1560,6 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     const pendingAssetUrl=assetServerUrl+"/invoice-readiness-pending.png";
     const missingPdfUrl=assetServerUrl+"/invoice-readiness-missing.pdf";
     const recoverableRasterUrl=assetServerUrl+"/invoice-readiness-recoverable.png";
-    const repairedRasterUrl=assetServerUrl+"/invoice-readiness-repaired.png";
     const pdfFallbackTemplate={
       ...template,
       background:{
@@ -1747,7 +1746,7 @@ window.__invoiceBuilderPrintReadinessFixture={root};
     await brokenRasterResponse;
     await brokenRasterDialog.locator(".invoice-builder-rendered-audit").waitFor({state:"visible",timeout:20000});
     const brokenRasterFinding=brokenRasterDialog.locator(".invoice-builder-rendered-finding-copy")
-      .filter({hasText:"A required invoice image could not be loaded"});
+      .filter({hasText:"The invoice reference background could not be loaded"});
     await brokenRasterFinding.waitFor({state:"visible"});
     assert.equal(await brokenRasterDialog.locator("footer .btn-primary").isDisabled(),true,
       "an HTTP 404 for a required PDF raster companion must block the real print action");

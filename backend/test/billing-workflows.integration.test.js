@@ -1384,6 +1384,22 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(applyWalletCredit.payload.order.dueAmount),40);
     assert.equal(round2(applyWalletCredit.payload.customerCreditBalance),40);
 
+    const otherWalletCustomerResponse=await request("/clients",{
+      method:"POST",
+      body:{name:"Different wallet owner "+suffix,companyName:"Different wallet owner business "+suffix,phone:"9999999994"}
+    });
+    assert.equal(otherWalletCustomerResponse.response.status,201,JSON.stringify(otherWalletCustomerResponse.payload));
+    const otherWalletCustomerId=otherWalletCustomerResponse.payload._id;
+    const blockedWalletInvoiceTransfer=await request("/order/orders/"+walletApplicationInvoiceId+"/update",{
+      method:"PUT",
+      body:{clientId:otherWalletCustomerId}
+    });
+    assert.equal(blockedWalletInvoiceTransfer.response.status,409,JSON.stringify(blockedWalletInvoiceTransfer.payload));
+    assert.match(blockedWalletInvoiceTransfer.payload.message,/before changing its customer/i);
+    const invoiceAfterBlockedWalletTransfer=await Order.findOne({_id:walletApplicationInvoiceId,createdBy:ownerId}).lean();
+    assert.equal(String(invoiceAfterBlockedWalletTransfer.clientId),String(walletApplicationClientId));
+    assert.equal(round2(invoiceAfterBlockedWalletTransfer.customerCreditAppliedAmount),60);
+
     const duplicateWalletApply=await request("/order/orders/"+walletApplicationInvoiceId+"/customer-credit",{
       method:"POST",
       body:{action:"apply",amount:60,reason:"Use customer advance credit",requestId:walletApplyRequestId}

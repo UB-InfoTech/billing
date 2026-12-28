@@ -189,19 +189,19 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
   const warnings = [];
   const failedRequiredImages = Math.max(0, Number(readiness.failedRequiredImageCount) || 0);
   const failedRequiredBackgroundImages = Math.min(
-    failedRequiredImages, Math.max(0, Number(readiness.failedRequiredBackgroundImageCount) || 0)
+    failedRequiredImages, Math.max(0, Number(readiness.failedRequiredBackgroundElementCount) || 0)
   );
   const failedNonBackgroundRequiredImages = Math.max(0, failedRequiredImages - failedRequiredBackgroundImages);
   const failedOptionalImages = Math.max(0, Number(readiness.failedImageCount) - failedRequiredImages || 0);
   const unverifiedRequiredImages = Math.max(0, Number(readiness.unverifiedRequiredImageCount) || 0);
   const unverifiedRequiredBackgroundImages = Math.min(
-    unverifiedRequiredImages, Math.max(0, Number(readiness.unverifiedRequiredBackgroundImageCount) || 0)
+    unverifiedRequiredImages, Math.max(0, Number(readiness.unverifiedRequiredBackgroundElementCount) || 0)
   );
   const unverifiedNonBackgroundRequiredImages = Math.max(0, unverifiedRequiredImages - unverifiedRequiredBackgroundImages);
   const unverifiedOptionalImages = Math.max(0, Number(readiness.unverifiedImageCount) - unverifiedRequiredImages || 0);
   const pendingRequiredImages = Math.max(0, Number(readiness.pendingRequiredImageCount) || 0);
   const pendingRequiredBackgroundImages = Math.min(
-    pendingRequiredImages, Math.max(0, Number(readiness.pendingRequiredBackgroundImageCount) || 0)
+    pendingRequiredImages, Math.max(0, Number(readiness.pendingRequiredBackgroundElementCount) || 0)
   );
   const pendingNonBackgroundRequiredImages = Math.max(0, pendingRequiredImages - pendingRequiredBackgroundImages);
   const pendingImages = Math.max(0, Number(readiness.pendingImageCount) || 0);
@@ -426,16 +426,16 @@ export async function waitForInvoicePreviewAssets(documentRef, options = {}) {
   const getImageCounts = () => ({
     failedImageCount: imageStates.filter(image => image.status === "failed").length,
     failedRequiredImageCount: imageStates.filter(image => image.required && image.status === "failed").length,
-    failedRequiredBackgroundImageCount: imageStates.filter(image =>
+    failedRequiredBackgroundElementCount: imageStates.filter(image =>
       image.required && image.backgroundRequired && image.status === "failed"
     ).length,
     pendingRequiredImageCount: imageStates.filter(image => image.required && image.status === "pending").length,
-    pendingRequiredBackgroundImageCount: imageStates.filter(image =>
+    pendingRequiredBackgroundElementCount: imageStates.filter(image =>
       image.required && image.backgroundRequired && image.status === "pending"
     ).length,
     unverifiedImageCount: imageStates.filter(image => image.status === "unverified").length,
     unverifiedRequiredImageCount: imageStates.filter(image => image.required && image.status === "unverified").length,
-    unverifiedRequiredBackgroundImageCount: imageStates.filter(image =>
+    unverifiedRequiredBackgroundElementCount: imageStates.filter(image =>
       image.required && image.backgroundRequired && image.status === "unverified"
     ).length
   });

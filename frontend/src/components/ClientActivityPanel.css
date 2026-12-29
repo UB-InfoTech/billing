@@ -125,6 +125,8 @@
 .client-activity-pagination span{color:#718197;font-size:12px;font-weight:600}
 .client-activity-history-note{max-width:900px;margin:8px auto 0;color:#7a899a;font-size:11px;text-align:center}
 @media(max-width:900px){
+ .client-activity-pagination{flex-wrap:wrap;gap:7px}
+ .client-activity-pagination button{padding:6px 8px;font-size:11px}
  .client-profile-header{grid-template-columns:1fr auto;gap:10px}
  .client-profile-back{grid-column:1/-1;justify-self:start;border:0;padding:3px;background:transparent}
  .client-profile-identity{grid-column:1;grid-row:2}

@@ -25,6 +25,8 @@ test("customer activity timeline gives wallet applications and returns clear fin
  assert.ok(panel.includes("setCursorHistory"));
  assert.ok(panel.includes("Older activity"));
  assert.ok(panel.includes("Newer activity"));
+ assert.ok(panel.includes("previousClientIdRef"));
+ assert.ok(panel.includes("setHistoryWindowLimited(false)"));
  assert.ok(!panel.includes("Math.min(5000,current+500)"));
  assert.ok(!panel.includes("Showing the latest 5,000 activities"));
 });

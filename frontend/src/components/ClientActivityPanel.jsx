@@ -119,13 +119,27 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  const [showPastDate,setShowPastDate]=useState(false);
  const activityRequestTrackerRef=useRef(null);
  const mountedRef=useRef(false);
+ const previousClientIdRef=useRef(clientId);
  if(!activityRequestTrackerRef.current)activityRequestTrackerRef.current=createRequestVersionTracker();
+
+ useEffect(()=>{
+  if(previousClientIdRef.current===clientId)return;
+  previousClientIdRef.current=clientId;
+  setFilter("all");
+  setActivityCursor("");
+  setCursorHistory([]);
+  setNextCursor("");
+  setHistoryWindowLimited(false);
+  setPageNumber(1);
+ },[clientId]);
 
  const loadActivities=useCallback(async()=>{
   if(!clientId||!mountedRef.current)return;
   const requestVersion=activityRequestTrackerRef.current.next();
   setLoading(true);
   setError("");
+  setNextCursor("");
+  setHistoryWindowLimited(false);
   try{
    const response=await axios.get(apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities",{
     headers:{"x-auth-token":localStorage.getItem("token")||""},

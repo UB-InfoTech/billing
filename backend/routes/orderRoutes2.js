@@ -1626,7 +1626,8 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
         orderId:item.order._id,
         createdBy:userId(req),
         paymentId,
-        appliedAmount:item.appliedAmount
+        appliedAmount:item.appliedAmount,
+        paymentSnapshot:paymentAuditSnapshot(paymentData)
       });
       const updatedOrder=await paymentWrite;
       if(!updatedOrder){
@@ -1780,7 +1781,8 @@ router.put("/orders/payments/bulk",auth,async(req,res)=>{
         paymentAllocations:savedAllocations.map(item=>({
           invoiceId:item.orderId,
           paymentId:item.paymentId,
-          appliedAmount:item.appliedAmount
+          appliedAmount:item.appliedAmount,
+          paymentSnapshot:item.paymentSnapshot
         })),
         recoveryFailures:rollbackFailures
       });

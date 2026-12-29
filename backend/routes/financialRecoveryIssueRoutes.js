@@ -11,9 +11,31 @@ const PaymentReference = require("../models/PaymentReference");
 const { syncClientData } = require("../utils/syncClientData");
 const { reconcilePendingStockMovements } = require("../utils/stockMovement");
 const { buildPaymentArrayMutationOperation, paymentAuditSnapshot } = require("../utils/paymentArrayMutation");
+const {
+  isValidBulkPaymentRecoveryAllocation,
+  hasUniqueBulkPaymentRecoveryAllocations,
+  matchesBulkPaymentRecoveryAllocation
+} = require("../utils/bulkPaymentRecoverySafety");
 
 const router = express.Router();
 const ownerId = req => req.user?._id || req.user?.id || req.user?.userId;
+
+function hasCompleteBulkPaymentRecoveryData(issue = {}) {
+  const paymentReference = String(issue.paymentReference || "").trim();
+  const allocations = Array.isArray(issue.paymentAllocations) ? issue.paymentAllocations : [];
+  return Boolean(
+    paymentReference
+    && mongoose.isValidObjectId(issue.paymentLogId)
+    && mongoose.isValidObjectId(issue.paymentReferenceId)
+    && hasUniqueBulkPaymentRecoveryAllocations(allocations)
+    && allocations.every(allocation =>
+      mongoose.isValidObjectId(allocation.invoiceId)
+      && mongoose.isValidObjectId(allocation.paymentId)
+      && isValidBulkPaymentRecoveryAllocation(allocation)
+      && String(allocation.paymentSnapshot.amountReference || "") === paymentReference
+    )
+  );
+}
 
 router.get("/", auth, async (req, res) => {
   try {
@@ -42,7 +64,10 @@ router.get("/", auth, async (req, res) => {
     ]);
 
     return res.json({
-      issues,
+      issues: issues.map(issue => ({
+        ...issue,
+        canRetryBulkPayment: issue.operation === "bulk-payment" && hasCompleteBulkPaymentRecoveryData(issue)
+      })),
       pagination: {
         page,
         limit,
@@ -326,15 +351,9 @@ router.post("/:id/retry-bulk-payment", auth, async (req, res) => {
     const paymentLogId = issue.paymentLogId;
     const paymentReferenceId = issue.paymentReferenceId;
     const allocations = Array.isArray(issue.paymentAllocations) ? issue.paymentAllocations : [];
-    if (
-      !paymentReference
-      || !mongoose.isValidObjectId(paymentLogId)
-      || !mongoose.isValidObjectId(paymentReferenceId)
-      || !allocations.length
-      || allocations.some(item => !mongoose.isValidObjectId(item.invoiceId) || !mongoose.isValidObjectId(item.paymentId))
-    ) {
+    if (!hasCompleteBulkPaymentRecoveryData(issue)) {
       return res.status(409).json({
-        message: "This older recovery issue does not contain the exact batch payment references needed for safe automatic cleanup. Keep it open for manual review."
+        message: "This recovery issue does not contain a complete original payment snapshot for every batch allocation. Review the affected invoices and payment history manually; no further payment was removed."
       });
     }
 
@@ -390,6 +409,10 @@ router.post("/:id/retry-bulk-payment", auth, async (req, res) => {
             && String(payment.amountReference || "") === paymentReference
           );
           if (!paymentToRemove) continue;
+          if (!matchesBulkPaymentRecoveryAllocation(paymentToRemove, allocation, paymentReference)) {
+            lastError = new Error("The saved payment details no longer match the original batch entry. This payment was left unchanged for manual review.");
+            break;
+          }
 
           const remainingPayments = (current.payments || []).filter(
             payment => String(payment._id) !== paymentId
@@ -641,12 +664,12 @@ router.patch("/:id/resolve", auth, async (req, res) => {
     }
 
     const openIssue = await FinancialRecoveryIssue.findOne({ _id: req.params.id, createdBy, status: "Open" })
-      .select("operation productIds requestId paymentAllocations")
+      .select("operation productIds requestId paymentAllocations paymentReference paymentLogId paymentReferenceId")
       .lean();
     if (openIssue?.operation === "customer-summary-sync") {
       return res.status(409).json({ message: "Use Refresh customer totals to rebuild this summary before closing the issue." });
     }
-    if (openIssue?.operation === "bulk-payment" && (openIssue.paymentAllocations || []).length) {
+    if (openIssue?.operation === "bulk-payment" && hasCompleteBulkPaymentRecoveryData(openIssue)) {
       return res.status(409).json({
         message: "Use Retry bulk payment cleanup to remove the exact incomplete payment entries before closing this issue."
       });

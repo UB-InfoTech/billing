@@ -3,7 +3,8 @@ const mongoose = require("mongoose");
 const bulkPaymentAllocationSchema = new mongoose.Schema({
   invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: "Order2", required: true },
   paymentId: { type: mongoose.Schema.Types.ObjectId, required: true },
-  appliedAmount: { type: Number, required: true, min: 0.01 }
+  appliedAmount: { type: Number, required: true, min: 0.01 },
+  paymentSnapshot: { type: mongoose.Schema.Types.Mixed, default: null }
 }, { _id: false });
 
 const recoveryFailureSchema = new mongoose.Schema({

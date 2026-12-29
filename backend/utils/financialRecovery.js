@@ -60,7 +60,10 @@ async function recordFinancialRecoveryIssue(input = {}) {
         .map(item => ({
           invoiceId: item.invoiceId,
           paymentId: item.paymentId,
-          appliedAmount: Math.round((Number(item.appliedAmount) + Number.EPSILON) * 100) / 100
+          appliedAmount: Math.round((Number(item.appliedAmount) + Number.EPSILON) * 100) / 100,
+          paymentSnapshot: item.paymentSnapshot && typeof item.paymentSnapshot === "object" && !Array.isArray(item.paymentSnapshot)
+            ? item.paymentSnapshot
+            : null
         }))
         .filter(item => Number.isFinite(item.appliedAmount) && item.appliedAmount > 0),
       creditNoteId: mongoose.isValidObjectId(input.creditNoteId) ? input.creditNoteId : null,

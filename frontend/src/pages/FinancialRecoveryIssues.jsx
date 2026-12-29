@@ -300,7 +300,10 @@ export default function FinancialRecoveryIssues() {
               const isExpanded = expandedIssue === issue._id;
               const isCustomerSummaryIssue = issue.operation === "customer-summary-sync";
               const isStockMovementIssue = issue.operation === "stock-movement";
-              const isBulkPaymentIssue = issue.operation === "bulk-payment" && (issue.paymentAllocations || []).length > 0;
+              const isBulkPaymentIssue = issue.canRetryBulkPayment === true;
+              const isLegacyBulkPaymentIssue = issue.operation === "bulk-payment"
+                && (issue.paymentAllocations || []).length > 0
+                && !isBulkPaymentIssue;
               const isRetryingThisIssue = retryingIssueId === issue._id;
               const recordGroups = Object.entries(RECORD_LABELS)
                 .flatMap(([key, label]) => {
@@ -371,7 +374,13 @@ export default function FinancialRecoveryIssues() {
 
                   {isBulkPaymentIssue && (
                     <p className="small text-secondary mb-3">
-                      This removes only the exact invoice payment entries, batch log and reserved reference from the failed batch. It does not collect or process another payment.
+                      This removes only the original invoice payment entries that still match their saved details, along with the batch log and reserved reference. It does not collect or process another payment.
+                    </p>
+                  )}
+
+                  {isLegacyBulkPaymentIssue && (
+                    <p className="small text-secondary mb-3">
+                      This older batch alert does not contain the complete original payment details needed for safe automatic cleanup. Review the affected invoices and payment history, then record the reconciliation below.
                     </p>
                   )}
 

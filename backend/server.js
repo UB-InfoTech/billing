@@ -141,7 +141,11 @@ async function start(){
   if(!process.env.MONGO_URI)throw new Error("MONGO_URI is required.");
   if(!process.env.JWT_SECRET)throw new Error("JWT_SECRET is required.");
   await mongoose.connect(process.env.MONGO_URI,{serverSelectionTimeoutMS:10000});
-  await require("./models/CustomerWalletMutation").createIndexes();
+  await Promise.all([
+    require("./models/CustomerWalletMutation").createIndexes(),
+    require("./models/ClientActivityEvent").createIndexes(),
+    require("./models/ClientActivityFeedSnapshot").createIndexes()
+  ]);
   const walletLedgerBackfill=await require("./utils/customerWalletMutationLedger").backfillLegacyCustomerWalletMutations();
   if(walletLedgerBackfill.eventsArchived){
     console.log("Customer wallet audit ledger backfill:",JSON.stringify(walletLedgerBackfill));

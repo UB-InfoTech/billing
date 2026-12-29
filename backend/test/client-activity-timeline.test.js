@@ -443,3 +443,31 @@ test("activity history reports a hard source-window cap only when expansion is e
  assert.equal(result.expandCursor,null);
  assert.equal(result.historyWindowLimitReached,true);
 });
+
+
+test("timeline builder can materialize all matching events without a display-page limit",()=>{
+ const result=buildClientActivityTimeline({
+  client:{_id:"materialized-client"},
+  manualActivities:Array.from({length:7},(_,index)=>({
+   _id:"materialized-"+index,type:"call",subject:"Activity "+index,
+   occurredAt:new Date(Date.UTC(2026,7,1,0,index))
+  })),
+  limit:1,includeAll:true
+ });
+ assert.equal(result.activities.length,7);
+ assert.equal(result.total,7);
+});
+
+test("customer activity cursor round-trips an opaque snapshot identifier",()=>{
+ const cursor=encodeClientActivityCursor({
+  asOf:new Date("2026-08-02T00:00:00.000Z"),
+  beforeAt:new Date("2026-08-01T00:01:00.000Z"),
+  beforeId:"manual-abc123",sourceWindow:1000,
+  categoryFilter:"interaction",activityMode:"activities",
+  snapshotId:"snapshot-1234-abcd"
+ });
+ const decoded=decodeClientActivityCursor(cursor);
+ assert.equal(decoded.snapshotId,"snapshot-1234-abcd");
+ assert.equal(decoded.categoryFilter,"interaction");
+ assert.equal(decoded.activityMode,"activities");
+});

@@ -9,6 +9,7 @@ const ClientActivity=require("../models/ClientActivity");
 const Deal=require("../models/Deal");
 const DealActivity=require("../models/DealActivity");
 const {buildClientActivityTimeline,decodeClientActivityCursor,ACTIVITY_SOURCE_WINDOW_MAX}=require("../utils/clientActivityTimeline");
+const {createClientActivitySnapshot,readClientActivitySnapshotPage}=require("../utils/clientActivityFeedStore");
 const Expense=require("../models/Expense");
 const CalendarEvent=require("../models/Calendar");
 const {buildClientCreditBalanceMutation}=require("../utils/clientCreditBalance");
@@ -659,6 +660,13 @@ router.get("/:id/activities",auth,async(req,res)=>{
   }
   cursorState.categoryFilter=categoryFilter;
   cursorState.activityMode=activityMode;
+  if(cursorState.snapshotId){
+   const snapshotPage=await readClientActivitySnapshotPage({
+    createdBy:owner(req),clientId:client._id,cursorState,limit
+   });
+   if(!snapshotPage)return res.status(410).json({message:"This activity page has expired. Refresh the history to continue."});
+   return res.json(snapshotPage);
+  }
   const sourceLimit=Math.min(ACTIVITY_SOURCE_WINDOW_MAX,cursorState.sourceWindow);
   const walletLimit=Math.max(5000,sourceLimit);
   const [manualActivities,orders,expenses,calendarEvents,deals,walletMutations]=await Promise.all([
@@ -706,10 +714,21 @@ router.get("/:id/activities",auth,async(req,res)=>{
    (includeDealActivities&&dealActivities.length===sourceLimit)||
    (includeWallet&&walletMutations.length===walletLimit)
   );
-  return res.json(buildClientActivityTimeline({
-   client,manualActivities,orders,creditNotes,expenses,calendarEvents,deals,dealActivities,walletMutations,limit,
-   sourceTruncated,cursorState
-  }));
+  const builtTimeline=buildClientActivityTimeline({
+   client,manualActivities,orders,creditNotes,expenses,calendarEvents,deals,dealActivities,walletMutations,
+   limit:1,sourceTruncated,cursorState,includeAll:true
+  });
+  const snapshot=await createClientActivitySnapshot({
+   createdBy:owner(req),clientId:client._id,activities:builtTimeline.activities,
+   sourceWindow,sourceTruncated
+  });
+  const snapshotPage=await readClientActivitySnapshotPage({
+   createdBy:owner(req),clientId:client._id,
+   cursorState:{...cursorState,snapshotId:snapshot.snapshotId,beforeAt:null,beforeId:""},
+   limit
+  });
+  if(!snapshotPage)return res.status(500).json({message:"The customer activity history could not be prepared."});
+  return res.json(snapshotPage);
  }catch(error){
   console.error("Client activity timeline error:",error);
   return res.status(500).json({message:"Unable to load this customer's activity."});

@@ -14,7 +14,7 @@ test("customer activity snapshots provide stable tenant-scoped keyset pages",{
  const createdBy=new mongoose.Types.ObjectId();
  const anotherOwner=new mongoose.Types.ObjectId();
  const clientId=new mongoose.Types.ObjectId();
- const now=new Date("2026-08-10T12:00:00.000Z");
+ const now=new Date();
  let snapshot;
  try{
   await mongoose.connect(mongoUri,{serverSelectionTimeoutMS:10000});

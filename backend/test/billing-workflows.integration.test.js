@@ -5065,6 +5065,24 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       method:"PATCH",
       body:{resolutionNote:"I checked the customer and invoice records."}
     });
+
+    const walletRecoveryIssueList=await request("/financial-recovery-issues?status=Open");
+    assert.equal(walletRecoveryIssueList.response.status,200,JSON.stringify(walletRecoveryIssueList.payload));
+    const walletRecoveryListedIssue=walletRecoveryIssueList.payload.issues.find(issue=>String(issue._id)===String(walletRecoveryIssue._id));
+    assert.equal(walletRecoveryListedIssue?.canRetryCustomerWallet,true,
+      "The issue list should offer automatic reconciliation when exact invoice, customer and request references are present.");
+    const incompleteWalletRecoveryIssue=await FinancialRecoveryIssue.create({
+      createdBy:ownerId,
+      operation:"customer-wallet-application",
+      summary:"Wallet recovery alert with incomplete references.",
+      invoiceIds:[walletRecoveryInvoiceId],
+      clientIds:[]
+    });
+    const incompleteWalletRecoveryList=await request("/financial-recovery-issues?status=Open");
+    const incompleteWalletRecoveryListedIssue=incompleteWalletRecoveryList.payload.issues.find(issue=>String(issue._id)===String(incompleteWalletRecoveryIssue._id));
+    assert.equal(incompleteWalletRecoveryListedIssue?.canRetryCustomerWallet,false,
+      "An issue missing its exact customer and request must not advertise automatic reconciliation.");
+
     assert.equal(walletRecoveryManualResolve.response.status,409,
       "A wallet recovery issue must not be closed with a note alone.");
     const hiddenWalletRecoveryRetry=await request(

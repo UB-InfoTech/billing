@@ -318,6 +318,7 @@ export default function FinancialRecoveryIssues() {
               const isExpanded = expandedIssue === issue._id;
               const isCustomerSummaryIssue = issue.operation === "customer-summary-sync";
               const isCustomerWalletIssue = issue.operation === "customer-wallet-application";
+              const canRetryCustomerWallet = issue.canRetryCustomerWallet === true;
               const isStockMovementIssue = issue.operation === "stock-movement";
               const isBulkPaymentIssue = issue.canRetryBulkPayment === true;
               const isLegacyBulkPaymentIssue = issue.operation === "bulk-payment" && !isBulkPaymentIssue;
@@ -352,7 +353,7 @@ export default function FinancialRecoveryIssues() {
                         Reported {moneySafeDate(issue.createdAt)}
                       </div>
                     </div>
-                    {issue.status === "Open" && (
+                    {issue.status === "Open" && (!isCustomerWalletIssue || canRetryCustomerWallet) && (
                       <button
                         type="button"
                         className="btn btn-outline-primary btn-sm financial-recovery-review-button"
@@ -381,10 +382,15 @@ export default function FinancialRecoveryIssues() {
                     )}
                   </div>
 
-                  {isCustomerWalletIssue && (
+                  {isCustomerWalletIssue && canRetryCustomerWallet && (
                     <p className="small text-secondary mb-3">
-                      This checks the saved wallet history against the linked invoice. If the invoice did not receive the allocation, the exact wallet movement is reversed once. If the records are incomplete or disagree, the alert stays open for manual review.
+                      This checks the saved wallet history against the linked invoice. If the invoice did not receive the allocation, the exact wallet movement is reversed once. If the records disagree, the alert stays open for manual review.
                     </p>
+                  )}
+                  {isCustomerWalletIssue && !canRetryCustomerWallet && (
+                    <div className="alert alert-warning py-2 small mb-3" role="status">
+                      This alert is missing one exact invoice, customer or request reference. Automatic reconciliation is unavailable. Review the linked records and contact support before changing the customer balance.
+                    </div>
                   )}
 
                   {isCustomerSummaryIssue && (

@@ -33,3 +33,10 @@ test("customer wallet recovery offers ledger-verified reconciliation instead of 
  assert.ok(recoveryPage.includes("Reconcile customer wallet"));
  assert.ok(recoveryPage.includes("If the records are incomplete or disagree, the alert stays open for manual review."));
 });
+
+
+test("customer wallet recovery only offers automatic reconciliation when exact record references are available",()=>{
+ assert.ok(recoveryPage.includes("issue.canRetryCustomerWallet === true"));
+ assert.ok(recoveryPage.includes("(!isCustomerWalletIssue || canRetryCustomerWallet)"));
+ assert.ok(recoveryPage.includes("Automatic reconciliation is unavailable."));
+});

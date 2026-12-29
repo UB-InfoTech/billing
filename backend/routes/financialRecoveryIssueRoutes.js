@@ -42,6 +42,20 @@ function hasCompleteBulkPaymentRecoveryData(issue = {}) {
   );
 }
 
+
+function hasCompleteCustomerWalletRecoveryData(issue = {}) {
+  const requestId = String(issue.requestId || "").trim();
+  const invoiceIds = Array.isArray(issue.invoiceIds) ? issue.invoiceIds : [];
+  const clientIds = Array.isArray(issue.clientIds) ? issue.clientIds : [];
+  return Boolean(
+    /^[A-Za-z0-9._:-]{8,100}$/.test(requestId)
+    && invoiceIds.length === 1
+    && clientIds.length === 1
+    && mongoose.isValidObjectId(invoiceIds[0])
+    && mongoose.isValidObjectId(clientIds[0])
+  );
+}
+
 router.get("/", auth, async (req, res) => {
   try {
     const createdBy = ownerId(req);
@@ -79,7 +93,8 @@ router.get("/", auth, async (req, res) => {
     return res.json({
       issues: issuesWithCreditNoteStatus.map(issue => ({
         ...issue,
-        canRetryBulkPayment: issue.operation === "bulk-payment" && hasCompleteBulkPaymentRecoveryData(issue)
+        canRetryBulkPayment: issue.operation === "bulk-payment" && hasCompleteBulkPaymentRecoveryData(issue),
+        canRetryCustomerWallet: issue.operation === "customer-wallet-application" && hasCompleteCustomerWalletRecoveryData(issue)
       })),
       pagination: {
         page,

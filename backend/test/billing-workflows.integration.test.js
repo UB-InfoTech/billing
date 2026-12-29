@@ -5112,6 +5112,83 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(duplicateWalletRecoveryRetry.response.status,200,
       "Repeating reconciliation must not apply a second wallet movement.");
 
+
+    // A wallet operation that already appears exactly on the invoice must be
+    // verified as complete, not compensated a second time during recovery.
+    const walletConfirmedClientResponse=await request("/clients",{
+      method:"POST",
+      body:{
+        name:"Wallet Confirmed Customer "+suffix,
+        companyName:"Wallet Confirmed Business "+suffix,
+        phone:"9999999906"
+      }
+    });
+    assert.equal(walletConfirmedClientResponse.response.status,201,JSON.stringify(walletConfirmedClientResponse.payload));
+    const walletConfirmedClientId=walletConfirmedClientResponse.payload._id;
+    const walletConfirmedOpening=await request("/clients/"+walletConfirmedClientId+"/credit",{
+      method:"PUT",body:{amount:30,reason:"Confirmed wallet opening balance"}
+    });
+    assert.equal(walletConfirmedOpening.response.status,200,JSON.stringify(walletConfirmedOpening.payload));
+    const walletConfirmedInvoiceResponse=await request("/order/orders/create",{
+      method:"POST",
+      body:{
+        clientId:walletConfirmedClientId,
+        orderDate:"2026-10-20T11:00:00.000Z",
+        paymentTerms:"30",
+        taxPercentage:0,
+        discountRate:0,
+        subOrders:[{orderName:"Confirmed wallet invoice",qtyUnit:"PCS",quantity:1,unitPrice:100}]
+      }
+    });
+    assert.equal(walletConfirmedInvoiceResponse.response.status,201,JSON.stringify(walletConfirmedInvoiceResponse.payload));
+    const walletConfirmedInvoiceId=walletConfirmedInvoiceResponse.payload.order._id;
+    const walletConfirmedRequestId="wallet-confirmed-"+suffix;
+    const walletConfirmedApply=await request("/order/orders/"+walletConfirmedInvoiceId+"/customer-credit",{
+      method:"POST",
+      body:{
+        action:"apply",
+        amount:8,
+        reason:"Confirmed customer wallet allocation",
+        requestId:walletConfirmedRequestId
+      }
+    });
+    assert.equal(walletConfirmedApply.response.status,200,JSON.stringify(walletConfirmedApply.payload));
+    const walletConfirmedIssue=await FinancialRecoveryIssue.create({
+      createdBy:ownerId,
+      operation:"customer-wallet-application",
+      requestId:walletConfirmedRequestId,
+      summary:"The saved wallet and invoice operation needs acknowledgement verification.",
+      invoiceIds:[walletConfirmedInvoiceId],
+      clientIds:[walletConfirmedClientId]
+    });
+    const confirmedWalletRetry=await request(
+      "/financial-recovery-issues/"+walletConfirmedIssue._id+"/retry-customer-wallet",
+      {method:"POST"}
+    );
+    assert.equal(confirmedWalletRetry.response.status,200,JSON.stringify(confirmedWalletRetry.payload));
+    assert.equal(confirmedWalletRetry.payload.issue.status,"Resolved");
+    const [walletConfirmedClientAfter,walletConfirmedInvoiceAfter,walletConfirmedOriginalLedger,walletConfirmedCompensation]=await Promise.all([
+      Client.findOne({_id:walletConfirmedClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:walletConfirmedInvoiceId,createdBy:ownerId}).lean(),
+      CustomerWalletMutation.findOne({createdBy:ownerId,requestId:walletConfirmedRequestId}).lean(),
+      CustomerWalletMutation.findOne({createdBy:ownerId,compensatesOperationId:{$exists:true,$ne:""}}).lean()
+    ]);
+    assert.equal(round2(walletConfirmedClientAfter.creditBalance),22,
+      "A confirmed wallet allocation must not return money to the customer twice.");
+    assert.equal(round2(walletConfirmedClientAfter.creditBalanceApplied),8);
+    assert.equal(round2(walletConfirmedInvoiceAfter.customerCreditAppliedAmount),8);
+    assert.equal(walletConfirmedInvoiceAfter.customerCreditHistory.filter(event=>event.requestId===walletConfirmedRequestId).length,1);
+    assert.equal(walletConfirmedOriginalLedger.status,"applied");
+    assert.equal(
+      await CustomerWalletMutation.countDocuments({
+        createdBy:ownerId,
+        clientId:walletConfirmedClientId,
+        compensatesOperationId:walletConfirmedOriginalLedger.operationId
+      }),
+      0,
+      "A confirmed invoice allocation must not create a compensation."
+    );
+
     // If an invoice contains a request marker that does not exactly match the
     // permanent wallet operation, leave the alert open and never compensate.
     const walletMismatchClientResponse=await request("/clients",{

@@ -4995,16 +4995,6 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
 
 
 
-  } finally {
-    if (server) await new Promise(resolve => server.close(resolve));
-    if (mongoose.connection.readyState === 1 && ownerId) {
-      await Promise.all([
-        CreditNote.deleteMany({ createdBy: ownerId }),
-        Order.deleteMany({ createdBy: ownerId }),
-        Client.deleteMany({ createdBy: ownerId }),
-        Product.deleteMany({ createdBy: ownerId }),
-        Profile.deleteMany({ createdBy: String(ownerId) }),
-
     // Wallet recovery verifies the exact permanent ledger event against the
     // invoice. If the invoice write never happened, it applies one exact inverse
     // and closes the alert only after customer totals are refreshed.
@@ -5171,7 +5161,6 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       Client.findOne({_id:walletConfirmedClientId,createdBy:ownerId}).lean(),
       Order.findOne({_id:walletConfirmedInvoiceId,createdBy:ownerId}).lean(),
       CustomerWalletMutation.findOne({createdBy:ownerId,requestId:walletConfirmedRequestId}).lean(),
-      CustomerWalletMutation.findOne({createdBy:ownerId,compensatesOperationId:{$exists:true,$ne:""}}).lean()
     ]);
     assert.equal(round2(walletConfirmedClientAfter.creditBalance),22,
       "A confirmed wallet allocation must not return money to the customer twice.");
@@ -5272,6 +5261,18 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(round2(walletMismatchClientAfter.creditBalanceApplied),5);
     assert.equal(walletMismatchIssueAfter.status,"Open",
       "Mismatched financial records must remain available for manual review.");
+
+
+
+  } finally {
+    if (server) await new Promise(resolve => server.close(resolve));
+    if (mongoose.connection.readyState === 1 && ownerId) {
+      await Promise.all([
+        CreditNote.deleteMany({ createdBy: ownerId }),
+        Order.deleteMany({ createdBy: ownerId }),
+        Client.deleteMany({ createdBy: ownerId }),
+        Product.deleteMany({ createdBy: ownerId }),
+        Profile.deleteMany({ createdBy: String(ownerId) }),
 
         FinancialRecoveryIssue.deleteMany({ createdBy: ownerId }),
         CustomerWalletMutation.deleteMany({ createdBy: ownerId }),

@@ -5178,6 +5178,107 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       "A confirmed invoice allocation must not create a compensation."
     );
 
+
+    // A failed reversal must not be undone from unrelated customer funds after
+    // the restored wallet amount has been spent or reduced in the meantime.
+    const walletInsufficientClientResponse=await request("/clients",{
+      method:"POST",
+      body:{
+        name:"Wallet Recovery Minimum Customer "+suffix,
+        companyName:"Wallet Recovery Minimum Business "+suffix,
+        phone:"9999999905"
+      }
+    });
+    assert.equal(walletInsufficientClientResponse.response.status,201,JSON.stringify(walletInsufficientClientResponse.payload));
+    const walletInsufficientClientId=walletInsufficientClientResponse.payload._id;
+    const walletInsufficientOpening=await request("/clients/"+walletInsufficientClientId+"/credit",{
+      method:"PUT",body:{amount:20,reason:"Wallet reversal recovery opening balance"}
+    });
+    assert.equal(walletInsufficientOpening.response.status,200,JSON.stringify(walletInsufficientOpening.payload));
+    const walletInsufficientInvoiceResponse=await request("/order/orders/create",{
+      method:"POST",
+      body:{
+        clientId:walletInsufficientClientId,
+        orderDate:"2026-10-20T12:00:00.000Z",
+        paymentTerms:"30",
+        taxPercentage:0,
+        discountRate:0,
+        subOrders:[{orderName:"Wallet reversal recovery invoice",qtyUnit:"PCS",quantity:1,unitPrice:100}]
+      }
+    });
+    assert.equal(walletInsufficientInvoiceResponse.response.status,201,JSON.stringify(walletInsufficientInvoiceResponse.payload));
+    const walletInsufficientInvoiceId=walletInsufficientInvoiceResponse.payload.order._id;
+    const walletInsufficientInitialApply=await request(
+      "/order/orders/"+walletInsufficientInvoiceId+"/customer-credit",
+      {method:"POST",body:{
+        action:"apply",
+        amount:5,
+        reason:"Initial wallet credit allocation",
+        requestId:"wallet-minimum-initial-"+suffix
+      }}
+    );
+    assert.equal(walletInsufficientInitialApply.response.status,200,JSON.stringify(walletInsufficientInitialApply.payload));
+    const walletInsufficientRequestId="wallet-minimum-reverse-"+suffix;
+    const walletInsufficientOperationId=new mongoose.Types.ObjectId().toString();
+    await applyCustomerCreditChange({
+      clientId:walletInsufficientClientId,
+      userId:ownerId,
+      amount:5,
+      adjustmentDelta:0,
+      appliedDelta:-5,
+      mutationEvent:{
+        operationId:walletInsufficientOperationId,
+        requestId:walletInsufficientRequestId,
+        invoiceId:walletInsufficientInvoiceId,
+        action:"reverse",
+        amount:5,
+        walletDelta:5,
+        appliedDelta:-5,
+        reason:"Simulated wallet return before a failed invoice write",
+        actor:ownerId,
+        effectiveAt:new Date()
+      }
+    });
+    const walletInsufficientReduction=await request("/clients/"+walletInsufficientClientId+"/credit",{
+      method:"PUT",
+      body:{amount:-10,reason:"Customer used part of the returned wallet credit"}
+    });
+    assert.equal(walletInsufficientReduction.response.status,200,JSON.stringify(walletInsufficientReduction.payload));
+    assert.equal(round2(walletInsufficientReduction.payload.creditBalance),10);
+    const walletInsufficientIssue=await FinancialRecoveryIssue.create({
+      createdBy:ownerId,
+      operation:"customer-wallet-application",
+      requestId:walletInsufficientRequestId,
+      summary:"A customer wallet reversal did not finish on its invoice.",
+      invoiceIds:[walletInsufficientInvoiceId],
+      clientIds:[walletInsufficientClientId],
+      recoveryFailures:[{
+        step:"restore-customer-wallet-balance",
+        entityType:"client",
+        entityId:String(walletInsufficientClientId),
+        message:"The invoice reversal was not saved."
+      }]
+    });
+    const walletInsufficientRetry=await request(
+      "/financial-recovery-issues/"+walletInsufficientIssue._id+"/retry-customer-wallet",
+      {method:"POST"}
+    );
+    assert.equal(walletInsufficientRetry.response.status,503,JSON.stringify(walletInsufficientRetry.payload));
+    const [walletInsufficientClientAfter,walletInsufficientInvoiceAfter,walletInsufficientIssueAfter,walletInsufficientCompensation]=await Promise.all([
+      Client.findOne({_id:walletInsufficientClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:walletInsufficientInvoiceId,createdBy:ownerId}).lean(),
+      FinancialRecoveryIssue.findOne({_id:walletInsufficientIssue._id,createdBy:ownerId}).lean(),
+      CustomerWalletMutation.findOne({createdBy:ownerId,compensatesOperationId:walletInsufficientOperationId}).lean()
+    ]);
+    assert.equal(round2(walletInsufficientClientAfter.creditBalance),10,
+      "A failed inverse must not take funds below the original post-reversal checkpoint.");
+    assert.equal(round2(walletInsufficientClientAfter.creditBalanceApplied),0);
+    assert.equal(round2(walletInsufficientInvoiceAfter.customerCreditAppliedAmount),5);
+    assert.equal(walletInsufficientIssueAfter.status,"Open",
+      "A wallet recovery that would use unrelated customer funds must remain open.");
+    assert.equal(walletInsufficientCompensation,null,
+      "A rejected minimum-balance compensation must not create a misleading ledger event.");
+
     // If an invoice contains a request marker that does not exactly match the
     // permanent wallet operation, leave the alert open and never compensate.
     const walletMismatchClientResponse=await request("/clients",{

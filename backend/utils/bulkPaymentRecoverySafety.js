@@ -38,8 +38,11 @@ function hasUniqueBulkPaymentRecoveryAllocations(allocations) {
   return true;
 }
 
-function normalizeSnapshotValue(value) {
+function normalizeSnapshotValue(value, propertyName = "") {
   if (value === null || value === undefined) return null;
+  if (propertyName === "processedBy" && value) {
+    return { $objectId: String(value) };
+  }
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? "__invalid_date__" : { $date: value.toISOString() };
   }
@@ -50,10 +53,10 @@ function normalizeSnapshotValue(value) {
   if (value instanceof Map) {
     return normalizeSnapshotValue(Object.fromEntries(value.entries()));
   }
-  if (Array.isArray(value)) return value.map(normalizeSnapshotValue);
+  if (Array.isArray(value)) return value.map(item => normalizeSnapshotValue(item));
   if (typeof value === "object") {
     return Object.keys(value).sort().reduce((result, key) => {
-      result[key] = normalizeSnapshotValue(value[key]);
+      result[key] = normalizeSnapshotValue(value[key], key);
       return result;
     }, {});
   }

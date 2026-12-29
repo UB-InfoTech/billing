@@ -74,3 +74,16 @@ test("duplicate payment IDs cannot be retried as separate allocations", () => {
   assert.equal(hasUniqueBulkPaymentRecoveryAllocations([first]), true);
   assert.equal(hasUniqueBulkPaymentRecoveryAllocations([]), false);
 });
+
+test("payment processor IDs compare consistently before and after MongoDB ObjectId casting", () => {
+  const item = allocation();
+  const storedPayment = payment(item);
+  storedPayment.processedBy = {
+    toHexString: () => "cccccccccccccccccccccccc",
+    toString: () => "cccccccccccccccccccccccc"
+  };
+  assert.equal(
+    matchesBulkPaymentRecoveryAllocation(storedPayment, item, "BATCH-2026-001"),
+    true
+  );
+});

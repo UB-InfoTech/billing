@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const auth = require("../middleware/auth");
 const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
+const CreditNote = require("../models/CreditNote");
 const Order = require("../models/Order2");
 const Client = require("../models/Client");
 const Product = require("../models/Product");
@@ -16,6 +17,7 @@ const {
   hasUniqueBulkPaymentRecoveryAllocations,
   matchesBulkPaymentRecoveryAllocation
 } = require("../utils/bulkPaymentRecoverySafety");
+const { annotateCreditNoteRecoveryIssues } = require("../utils/creditNoteRecoveryDisplay");
 
 const router = express.Router();
 const ownerId = req => req.user?._id || req.user?.id || req.user?.userId;
@@ -63,8 +65,16 @@ router.get("/", auth, async (req, res) => {
       FinancialRecoveryIssue.countDocuments(filter)
     ]);
 
+    const creditNoteIds = [...new Set(issues
+      .map(issue => String(issue.creditNoteId || ""))
+      .filter(mongoose.isValidObjectId))];
+    const savedCreditNotes = creditNoteIds.length
+      ? await CreditNote.find({ _id: { $in: creditNoteIds }, createdBy }).select("_id").lean()
+      : [];
+    const issuesWithCreditNoteStatus = annotateCreditNoteRecoveryIssues(issues, savedCreditNotes);
+
     return res.json({
-      issues: issues.map(issue => ({
+      issues: issuesWithCreditNoteStatus.map(issue => ({
         ...issue,
         canRetryBulkPayment: issue.operation === "bulk-payment" && hasCompleteBulkPaymentRecoveryData(issue)
       })),

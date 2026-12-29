@@ -393,6 +393,14 @@ export default function FinancialRecoveryIssues() {
                     </div>
                   )}
 
+                  {issue.creditNoteId && issue.creditNoteExists === false && (
+                    <div className="alert alert-warning py-2" role="status">
+                      {issue.operation === "credit-note-create"
+                        ? "The Credit Note was not saved. Use the linked invoice and customer records to reconcile the failed posting; this reference cannot be opened as a saved Credit Note."
+                        : "No matching saved Credit Note exists in this business account. Check the linked invoice and customer records before recording the reconciliation."}
+                    </div>
+                  )}
+
                   {Array.isArray(issue.recoveryFailures) && issue.recoveryFailures.length > 0 && (
                     <div className="financial-recovery-failures">
                       <div className="financial-recovery-detail-label mb-2">Steps needing attention</div>
@@ -430,7 +438,7 @@ export default function FinancialRecoveryIssues() {
                                     Open customer <i className="bi bi-arrow-up-right ms-1" aria-hidden="true"></i>
                                   </button>
                                 )}
-                                {group.key === "creditNoteId" && (
+                                {group.key === "creditNoteId" && issue.creditNoteExists === true && (
                                   <button
                                     type="button"
                                     className="btn btn-link btn-sm p-0 text-decoration-none"
@@ -438,6 +446,9 @@ export default function FinancialRecoveryIssues() {
                                   >
                                     Open Credit Note <i className="bi bi-arrow-up-right ms-1" aria-hidden="true"></i>
                                   </button>
+                                )}
+                                {group.key === "creditNoteId" && issue.creditNoteExists === false && (
+                                  <span className="small text-secondary">No saved Credit Note</span>
                                 )}
                                 {group.key === "invoiceIds" && (
                                   <button

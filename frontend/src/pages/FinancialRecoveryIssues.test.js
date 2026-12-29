@@ -16,3 +16,11 @@ test("bulk payment recovery exposes automatic retry only when the server confirm
  assert.ok(recoveryPage.includes('const isLegacyBulkPaymentIssue = issue.operation === "bulk-payment" && !isBulkPaymentIssue;'));
  assert.ok(recoveryPage.includes("complete original payment details needed for safe automatic cleanup"));
 });
+
+
+test("financial recovery does not offer a dead Credit Note link when the attempted record was never saved",()=> {
+ assert.ok(recoveryPage.includes("issue.creditNoteExists === true"));
+ assert.ok(recoveryPage.includes("issue.creditNoteExists === false"));
+ assert.ok(recoveryPage.includes("The Credit Note was not saved"));
+ assert.ok(recoveryPage.includes("No saved Credit Note"));
+});

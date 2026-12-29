@@ -11,6 +11,7 @@ const { syncClientDataSafely } = require("../utils/syncClientData");
 const { exceedsCurrencyLimit, meetsCurrencyTarget } = require("../utils/currencyValidation");
 const { buildInvoiceCreditWriteFilter, buildPreviouslyCreditedFilter } = require("../utils/creditNoteConcurrency");
 const { applyCustomerCreditChange } = require("../utils/applyCustomerCreditChange");
+const { buildCreditNoteWalletCompensationVerificationFilter } = require("../utils/creditNoteWalletVerification");
 const { recordFinancialRecoveryIssue } = require("../utils/financialRecovery");
 const { createSettlementHistoryEvent, appendSettlementHistoryEvent } = require("../utils/creditNoteSettlementHistory");
 const { prepareCreditNoteCustomFields, plainCustomFields } = require("../utils/creditNoteFormValidation");
@@ -232,12 +233,13 @@ async function compensateCreditNoteWalletMutation(change, userId, context) {
   } catch (error) {
     let verified = false;
     try {
-      verified = Boolean(await Client.findOne({
-        _id: change.clientId,
+      const verificationFilter = buildCreditNoteWalletCompensationVerificationFilter({
+        clientId: change.clientId,
         createdBy: userId,
-        "creditBalanceMutationHistory.operationId": operationId,
-        creditBalanceCompensatedOperationIds: change.operationId
-      }).select("_id").lean());
+        operationId,
+        compensatesOperationId: change.operationId
+      });
+      verified = Boolean(await Client.findOne(verificationFilter).select("_id").lean());
     } catch (verificationError) {
       error.creditNoteWalletVerificationError = verificationError;
     }

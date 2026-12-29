@@ -24,3 +24,12 @@ test("financial recovery does not offer a dead Credit Note link when the attempt
  assert.ok(recoveryPage.includes("The Credit Note was not saved"));
  assert.ok(recoveryPage.includes("No saved Credit Note"));
 });
+
+
+test("customer wallet recovery offers ledger-verified reconciliation instead of manual closure",()=>{
+ assert.ok(recoveryPage.includes('issue.operation === "customer-wallet-application"'));
+ assert.ok(recoveryPage.includes("retryCustomerWallet(issue)"));
+ assert.ok(recoveryPage.includes("/retry-customer-wallet"));
+ assert.ok(recoveryPage.includes("Reconcile customer wallet"));
+ assert.ok(recoveryPage.includes("If the records are incomplete or disagree, the alert stays open for manual review."));
+});

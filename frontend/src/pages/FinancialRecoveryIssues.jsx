@@ -30,6 +30,7 @@ const STEP_LABELS = {
   "release-payment-reference": "Release the payment reference",
   "refresh-customer-financial-summary": "Refresh customer financial totals",
   "restore-customer-wallet-balance": "Restore customer wallet balance",
+  "reconcile-customer-wallet-operation": "Reconcile customer wallet operation",
   "restore-stock-quantity": "Restore product quantity",
   "verify-stock-movement": "Verify stock movement history",
   "reconcile-pending-stock-movement": "Rebuild stock movement history"
@@ -182,6 +183,23 @@ export default function FinancialRecoveryIssues() {
     }
   };
 
+  const retryCustomerWallet = async issue => {
+    setRetryingIssueId(issue._id);
+    setRetryError({ issueId: "", message: "" });
+    setNotice("");
+    try {
+      await api.post("/api/financial-recovery-issues/" + encodeURIComponent(issue._id) + "/retry-customer-wallet");
+      setNotice("The customer wallet and linked invoice have been checked and reconciled. The recovery alert is resolved.");
+      setExpandedIssue("");
+      setResolutionNote("");
+      setRefreshToken(value => value + 1);
+    } catch (retryFailure) {
+      setRetryError({ issueId: issue._id, message: errorMessage(retryFailure) });
+    } finally {
+      setRetryingIssueId("");
+    }
+  };
+
   const resolveIssue = async event => {
     event.preventDefault();
     const note = resolutionNote.trim();
@@ -299,6 +317,7 @@ export default function FinancialRecoveryIssues() {
             {issues.map(issue => {
               const isExpanded = expandedIssue === issue._id;
               const isCustomerSummaryIssue = issue.operation === "customer-summary-sync";
+              const isCustomerWalletIssue = issue.operation === "customer-wallet-application";
               const isStockMovementIssue = issue.operation === "stock-movement";
               const isBulkPaymentIssue = issue.canRetryBulkPayment === true;
               const isLegacyBulkPaymentIssue = issue.operation === "bulk-payment" && !isBulkPaymentIssue;
@@ -337,19 +356,23 @@ export default function FinancialRecoveryIssues() {
                       <button
                         type="button"
                         className="btn btn-outline-primary btn-sm financial-recovery-review-button"
-                        onClick={() => isCustomerSummaryIssue
-                          ? retryCustomerSummary(issue)
-                          : isStockMovementIssue
-                            ? retryStockMovement(issue)
-                            : isBulkPaymentIssue
-                              ? retryBulkPayment(issue)
-                              : startResolve(issue)}
+                        onClick={() => isCustomerWalletIssue
+                          ? retryCustomerWallet(issue)
+                          : isCustomerSummaryIssue
+                            ? retryCustomerSummary(issue)
+                            : isStockMovementIssue
+                              ? retryStockMovement(issue)
+                              : isBulkPaymentIssue
+                                ? retryBulkPayment(issue)
+                                : startResolve(issue)}
                         disabled={isRetryingThisIssue}
-                        aria-expanded={isCustomerSummaryIssue || isStockMovementIssue || isBulkPaymentIssue ? undefined : isExpanded}
+                        aria-expanded={isCustomerWalletIssue || isCustomerSummaryIssue || isStockMovementIssue || isBulkPaymentIssue ? undefined : isExpanded}
                       >
-                        {isCustomerSummaryIssue
-                          ? (isRetryingThisIssue ? "Refreshing totals…" : "Refresh customer totals")
-                          : isStockMovementIssue
+                        {isCustomerWalletIssue
+                          ? (isRetryingThisIssue ? "Reconciling wallet…" : "Reconcile customer wallet")
+                          : isCustomerSummaryIssue
+                            ? (isRetryingThisIssue ? "Refreshing totals…" : "Refresh customer totals")
+                            : isStockMovementIssue
                             ? (isRetryingThisIssue ? "Restoring stock history…" : "Retry stock recovery")
                             : isBulkPaymentIssue
                               ? (isRetryingThisIssue ? "Cleaning up batch…" : "Retry bulk payment cleanup")
@@ -357,6 +380,12 @@ export default function FinancialRecoveryIssues() {
                       </button>
                     )}
                   </div>
+
+                  {isCustomerWalletIssue && (
+                    <p className="small text-secondary mb-3">
+                      This checks the saved wallet history against the linked invoice. If the invoice did not receive the allocation, the exact wallet movement is reversed once. If the records are incomplete or disagree, the alert stays open for manual review.
+                    </p>
+                  )}
 
                   {isCustomerSummaryIssue && (
                     <p className="small text-secondary mb-3">

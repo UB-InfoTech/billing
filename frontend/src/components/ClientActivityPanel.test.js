@@ -20,7 +20,9 @@ test("customer activity timeline gives wallet applications and returns clear fin
  assert.ok(panel.includes('customer_wallet_mutation_compensated:"Customer wallet movement restored"'));
  assert.ok(panel.includes('{value:"finance",label:"Financial activity"}'));
  assert.ok(panel.includes("ACTIVITY_PAGE_SIZE=100"));
- assert.ok(panel.includes("params:{limit:ACTIVITY_PAGE_SIZE"));
+ assert.ok(panel.includes("limit:ACTIVITY_PAGE_SIZE"));
+ assert.ok(panel.includes("category:filter"));
+ assert.ok(panel.includes("mode,"));
  assert.ok(panel.includes("setActivityCursor(nextCursor)"));
  assert.ok(panel.includes("setCursorHistory"));
  assert.ok(panel.includes("Older activity"));

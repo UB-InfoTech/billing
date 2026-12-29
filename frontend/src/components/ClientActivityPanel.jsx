@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
+import React,{useCallback,useEffect,useRef,useState} from "react";
 import {createRequestVersionTracker} from "../utils/requestVersion";
 import {createInFlightRequestGate} from "../utils/inFlightRequestGate";
 import {getFollowUpDueState} from "../utils/followUpDueState";
@@ -119,12 +119,12 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  const [showPastDate,setShowPastDate]=useState(false);
  const activityRequestTrackerRef=useRef(null);
  const mountedRef=useRef(false);
- const previousClientIdRef=useRef(clientId);
+ const previousViewRef=useRef({clientId,mode});
  if(!activityRequestTrackerRef.current)activityRequestTrackerRef.current=createRequestVersionTracker();
 
  useEffect(()=>{
-  if(previousClientIdRef.current===clientId)return;
-  previousClientIdRef.current=clientId;
+  if(previousViewRef.current.clientId===clientId&&previousViewRef.current.mode===mode)return;
+  previousViewRef.current={clientId,mode};
   setFilter("all");
   setActivityCursor("");
   setCursorHistory([]);
@@ -143,7 +143,12 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   try{
    const response=await axios.get(apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities",{
     headers:{"x-auth-token":localStorage.getItem("token")||""},
-    params:{limit:ACTIVITY_PAGE_SIZE,...(activityCursor?{cursor:activityCursor}:{})}
+    params:{
+     limit:ACTIVITY_PAGE_SIZE,
+     category:filter,
+     mode,
+     ...(activityCursor?{cursor:activityCursor}:{})
+    }
    });
    if(!activityRequestTrackerRef.current.isCurrent(requestVersion))return;
    setActivities(Array.isArray(response.data?.activities)?response.data.activities:[]);
@@ -156,7 +161,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   }finally{
    if(activityRequestTrackerRef.current.isCurrent(requestVersion))setLoading(false);
   }
- },[activityCursor,apiBase,clientId]);
+ },[activityCursor,apiBase,clientId,filter,mode]);
 
  useEffect(()=>{
   mountedRef.current=true;
@@ -187,13 +192,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   setActivityCursor("");
   setPageNumber(1);
  };
- const visibleActivities=useMemo(()=>{
-  const source=mode==="activities"
-   ?activities.filter(item=>item.type!=="note"&&["interaction","follow_up"].includes(item.category))
-   :activities;
-  if(filter==="all")return source;
-  return source.filter(item=>item.category===filter);
- },[activities,filter,mode]);
+ const visibleActivities=activities;
 
  const resetComposer=()=>{
   setSubject("");

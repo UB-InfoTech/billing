@@ -330,6 +330,8 @@ test("customer activity cursors keep stable, non-overlapping pages in newest-fir
  const decoded=decodeClientActivityCursor(first.nextCursor);
  assert.ok(decoded);
  assert.equal(decoded.beforeId,first.activities[2].id);
+ assert.equal(decoded.categoryFilter,"all");
+ assert.equal(decoded.activityMode,"timeline");
  const second=buildClientActivityTimeline({
   client:{_id:"cursor-client",createdAt:"2026-05-31T00:00:00.000Z"},
   manualActivities:activities,
@@ -362,4 +364,30 @@ test("customer activity cursors reject malformed and out-of-range windows",()=>{
   sourceWindow:999999
  });
  assert.equal(decodeClientActivityCursor(invalidWindow),null);
+});
+
+
+test("customer activity pages apply category and activity-only filters before pagination",()=>{
+ const result=buildClientActivityTimeline({
+  client:{_id:"filter-client"},
+  manualActivities:[
+   {_id:"filter-call",type:"call",subject:"Call",occurredAt:"2026-06-01T10:00:00.000Z"},
+   {_id:"filter-note",type:"note",subject:"Note",occurredAt:"2026-06-01T09:00:00.000Z"},
+   {_id:"filter-followup",type:"follow_up",subject:"Reminder",occurredAt:"2026-06-01T08:00:00.000Z"}
+  ],
+  orders:[{
+   _id:"filter-order",clientId:"filter-client",orderNumber:"INV-FILTER",
+   createdAt:"2026-06-01T11:00:00.000Z"
+  }],
+  limit:10,
+  categoryFilter:"interaction",
+  cursorState:{
+   version:1,asOf:new Date("2026-06-02T00:00:00.000Z"),beforeAt:null,beforeId:"",
+   sourceWindow:ACTIVITY_SOURCE_WINDOW_START,categoryFilter:"interaction",activityMode:"activities"
+  }
+ });
+ assert.ok(result.activities.length>=1);
+ assert.ok(result.activities.every(item=>item.category==="interaction"));
+ assert.ok(result.activities.every(item=>item.type!=="note"));
+ assert.ok(result.activities.every(item=>["call","follow_up","calendar_event"].includes(item.type)));
 });

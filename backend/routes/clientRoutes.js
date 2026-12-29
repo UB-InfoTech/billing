@@ -645,9 +645,20 @@ router.get("/:id/activities",auth,async(req,res)=>{
   if(!client)return res.status(404).json({message:"Client not found."});
   const rawLimit=Number(req.query.limit||100);
   const limit=Number.isFinite(rawLimit)?Math.min(200,Math.max(1,Math.floor(rawLimit))):100;
+  const categoryFilter=String(req.query.category||"all");
+  const activityMode=String(req.query.mode||"timeline");
+  const allowedFilters=["all","interaction","billing","opportunity","follow_up","finance"];
+  if(!allowedFilters.includes(categoryFilter)||!["timeline","activities"].includes(activityMode)){
+   return res.status(400).json({message:"Choose a valid activity view."});
+  }
   const cursorValue=String(req.query.cursor||"");
   const cursorState=decodeClientActivityCursor(cursorValue);
   if(!cursorState)return res.status(400).json({message:"This activity page has expired. Refresh the history to continue."});
+  if(cursorValue&&(cursorState.categoryFilter!==categoryFilter||cursorState.activityMode!==activityMode)){
+   return res.status(400).json({message:"The activity filter changed. Refresh the history to continue."});
+  }
+  cursorState.categoryFilter=categoryFilter;
+  cursorState.activityMode=activityMode;
   const sourceLimit=Math.min(ACTIVITY_SOURCE_WINDOW_MAX,cursorState.sourceWindow);
   const walletLimit=Math.max(5000,sourceLimit);
   const [manualActivities,orders,expenses,calendarEvents,deals,walletMutations]=await Promise.all([

@@ -491,3 +491,17 @@ test("activity events with the same time use stable binary ID ordering across pa
   ["manual-event-B","manual-event-A","manual-event-2","manual-event-10"]
  );
 });
+
+
+test("customer activity cursors reject invalid category and mode values",()=>{
+ const valid=encodeClientActivityCursor({
+  asOf:new Date("2026-08-02T00:00:00.000Z"),beforeAt:null,beforeId:"",
+  sourceWindow:ACTIVITY_SOURCE_WINDOW_START,categoryFilter:"interaction",
+  activityMode:"activities",snapshotId:"snapshot-1234"
+ });
+ const parse=token=>JSON.parse(Buffer.from(token,"base64url").toString("utf8"));
+ const invalidCategory=Buffer.from(JSON.stringify({...parse(valid),categoryFilter:"financial"}),"utf8").toString("base64url");
+ const invalidMode=Buffer.from(JSON.stringify({...parse(valid),activityMode:"admin"}),"utf8").toString("base64url");
+ assert.equal(decodeClientActivityCursor(invalidCategory),null);
+ assert.equal(decodeClientActivityCursor(invalidMode),null);
+});

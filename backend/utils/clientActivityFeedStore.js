@@ -7,7 +7,7 @@ const SNAPSHOT_TTL_MS=2*60*60*1000;
 const EVENT_INSERT_BATCH_SIZE=500;
 
 async function createClientActivitySnapshot({
- createdBy,clientId,activities=[],sourceWindow,sourceTruncated=false,now=new Date()
+ createdBy,clientId,activities=[],sourceWindow,categoryFilter="all",activityMode="timeline",sourceTruncated=false,now=new Date()
 }){
  const snapshotId=crypto.randomUUID();
  const expiresAt=new Date(now.getTime()+SNAPSHOT_TTL_MS);
@@ -20,6 +20,7 @@ async function createClientActivitySnapshot({
  }
  const snapshot=await ClientActivityFeedSnapshot.create({
   createdBy,clientId,snapshotId,status:"building",sourceWindow,
+  categoryFilter,activityMode,
   sourceTruncated:Boolean(sourceTruncated),totalEvents:deduplicated.size,expiresAt
  });
  const rows=[...deduplicated.values()].map(activity=>({
@@ -32,10 +33,11 @@ async function createClientActivitySnapshot({
   for(let index=0;index<rows.length;index+=EVENT_INSERT_BATCH_SIZE){
    await ClientActivityEvent.insertMany(rows.slice(index,index+EVENT_INSERT_BATCH_SIZE),{ordered:true});
   }
-  await ClientActivityFeedSnapshot.updateOne(
+  const published=await ClientActivityFeedSnapshot.updateOne(
    {_id:snapshot._id,status:"building"},
    {$set:{status:"ready",totalEvents:rows.length}}
   );
+  if(published.matchedCount!==1)throw new Error("Customer activity snapshot could not be published.");
   return {...snapshot.toObject(),status:"ready",totalEvents:rows.length};
  }catch(error){
   await Promise.allSettled([
@@ -53,6 +55,8 @@ async function readClientActivitySnapshotPage({createdBy,clientId,cursorState,li
   createdBy,clientId,snapshotId,status:"ready",expiresAt:{$gt:now}
  }).lean();
  if(!snapshot)return null;
+ if(snapshot.categoryFilter!==cursorState.categoryFilter||snapshot.activityMode!==cursorState.activityMode)return null;
+ if(Number(snapshot.sourceWindow)!==Number(cursorState.sourceWindow))return null;
 
  const query={createdBy,clientId,snapshotId,expiresAt:{$gt:now}};
  const beforeAt=cursorState.beforeAt?new Date(cursorState.beforeAt):null;

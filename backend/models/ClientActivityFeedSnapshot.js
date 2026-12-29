@@ -6,6 +6,8 @@ const clientActivityFeedSnapshotSchema=new mongoose.Schema({
  snapshotId:{type:String,required:true,trim:true,maxlength:64},
  status:{type:String,enum:["building","ready"],default:"building",required:true},
  sourceWindow:{type:Number,required:true,min:1},
+ categoryFilter:{type:String,enum:["all","interaction","billing","opportunity","follow_up","finance"],required:true},
+ activityMode:{type:String,enum:["timeline","activities"],required:true},
  sourceTruncated:{type:Boolean,default:false},
  totalEvents:{type:Number,default:0,min:0},
  expiresAt:{type:Date,required:true}

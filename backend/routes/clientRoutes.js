@@ -722,7 +722,7 @@ router.get("/:id/activities",auth,async(req,res)=>{
   });
   const snapshot=await createClientActivitySnapshot({
    createdBy:owner(req),clientId:client._id,activities:builtTimeline.activities,
-   sourceWindow,sourceTruncated
+   sourceWindow,categoryFilter,activityMode,sourceTruncated
   });
   const snapshotPage=await readClientActivitySnapshotPage({
    createdBy:owner(req),clientId:client._id,

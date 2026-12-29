@@ -20,7 +20,7 @@ test("customer activity snapshots provide stable tenant-scoped keyset pages",{
   await mongoose.connect(mongoUri,{serverSelectionTimeoutMS:10000});
   await Promise.all([ClientActivityFeedSnapshot.init(),ClientActivityEvent.init()]);
   snapshot=await createClientActivitySnapshot({
-   createdBy,clientId,sourceWindow:1000,sourceTruncated:true,now,
+   createdBy,clientId,sourceWindow:1000,categoryFilter:"all",activityMode:"timeline",sourceTruncated:true,now,
    activities:[
     {id:"manual-event-2",source:"manual",type:"call",category:"interaction",title:"Event 2",occurredAt:now},
     {id:"manual-event-A",source:"manual",type:"call",category:"interaction",title:"Event A",occurredAt:now},
@@ -52,6 +52,14 @@ test("customer activity snapshots provide stable tenant-scoped keyset pages",{
    createdBy:anotherOwner,clientId,limit:2,now,cursorState:decoded
   });
   assert.equal(anotherTenantPage,null);
+  const mismatchedFilter=await readClientActivitySnapshotPage({
+   createdBy,clientId,limit:2,now,cursorState:{...decoded,categoryFilter:"finance"}
+  });
+  assert.equal(mismatchedFilter,null,"A cursor must not switch the category of its saved snapshot.");
+  const mismatchedMode=await readClientActivitySnapshotPage({
+   createdBy,clientId,limit:2,now,cursorState:{...decoded,activityMode:"activities"}
+  });
+  assert.equal(mismatchedMode,null,"A cursor must not switch the mode of its saved snapshot.");
   const expired=await readClientActivitySnapshotPage({
    createdBy,clientId,limit:2,
    now:new Date(now.getTime()+3*60*60*1000),cursorState:decoded

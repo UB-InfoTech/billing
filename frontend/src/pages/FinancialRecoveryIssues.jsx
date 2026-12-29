@@ -301,9 +301,7 @@ export default function FinancialRecoveryIssues() {
               const isCustomerSummaryIssue = issue.operation === "customer-summary-sync";
               const isStockMovementIssue = issue.operation === "stock-movement";
               const isBulkPaymentIssue = issue.canRetryBulkPayment === true;
-              const isLegacyBulkPaymentIssue = issue.operation === "bulk-payment"
-                && (issue.paymentAllocations || []).length > 0
-                && !isBulkPaymentIssue;
+              const isLegacyBulkPaymentIssue = issue.operation === "bulk-payment" && !isBulkPaymentIssue;
               const isRetryingThisIssue = retryingIssueId === issue._id;
               const recordGroups = Object.entries(RECORD_LABELS)
                 .flatMap(([key, label]) => {
@@ -380,7 +378,7 @@ export default function FinancialRecoveryIssues() {
 
                   {isLegacyBulkPaymentIssue && (
                     <p className="small text-secondary mb-3">
-                      This older batch alert does not contain the complete original payment details needed for safe automatic cleanup. Review the affected invoices and payment history, then record the reconciliation below.
+                      This batch alert does not contain the complete original payment details needed for safe automatic cleanup. Review the affected invoices and payment history, then record the reconciliation below. No payment is automatically removed.
                     </p>
                   )}
 

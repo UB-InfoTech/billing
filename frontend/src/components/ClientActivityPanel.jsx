@@ -108,7 +108,9 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  const [activityCursor,setActivityCursor]=useState("");
  const [cursorHistory,setCursorHistory]=useState([]);
  const [nextCursor,setNextCursor]=useState("");
+ const [expandCursor,setExpandCursor]=useState("");
  const [historyWindowLimited,setHistoryWindowLimited]=useState(false);
+ const [historyWindowLimitReached,setHistoryWindowLimitReached]=useState(false);
  const [refreshVersion,setRefreshVersion]=useState(0);
  const [showComposer,setShowComposer]=useState(false);
  const [type,setType]=useState(mode==="activities"?"call":"note");
@@ -129,7 +131,9 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   setActivityCursor("");
   setCursorHistory([]);
   setNextCursor("");
+  setExpandCursor("");
   setHistoryWindowLimited(false);
+  setHistoryWindowLimitReached(false);
   setPageNumber(1);
  },[clientId,mode]);
 
@@ -139,7 +143,9 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   setLoading(true);
   setError("");
   setNextCursor("");
+  setExpandCursor("");
   setHistoryWindowLimited(false);
+  setHistoryWindowLimitReached(false);
   try{
    const response=await axios.get(apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities",{
     headers:{"x-auth-token":localStorage.getItem("token")||""},
@@ -153,7 +159,9 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
    if(!activityRequestTrackerRef.current.isCurrent(requestVersion))return;
    setActivities(Array.isArray(response.data?.activities)?response.data.activities:[]);
    setNextCursor(typeof response.data?.nextCursor==="string"?response.data.nextCursor:"");
+   setExpandCursor(typeof response.data?.expandCursor==="string"?response.data.expandCursor:"");
    setHistoryWindowLimited(Boolean(response.data?.historyWindowLimited));
+   setHistoryWindowLimitReached(Boolean(response.data?.historyWindowLimitReached));
   }catch(loadError){
    if(activityRequestTrackerRef.current.isCurrent(requestVersion)){
     setError(loadError.response?.data?.message||"Activity history could not be loaded. Please try again.");
@@ -185,6 +193,12 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   setCursorHistory(current=>current.slice(0,-1));
   setActivityCursor(previousCursor);
   setPageNumber(current=>Math.max(1,current-1));
+ };
+ const expandActivityHistory=()=>{
+  if(!expandCursor||loading)return;
+  setCursorHistory([]);
+  setActivityCursor(expandCursor);
+  setPageNumber(1);
  };
  const changeFilter=value=>{
   setFilter(value);
@@ -440,13 +454,25 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
        <i className="bi bi-chevron-left" aria-hidden="true"></i> Newer activity
       </button>
       <span>Page {pageNumber}</span>
-      <button type="button" onClick={loadOlderActivities} disabled={!nextCursor||loading}>
-       Older activity <i className="bi bi-chevron-right" aria-hidden="true"></i>
-      </button>
+      {nextCursor?(
+       <button type="button" onClick={loadOlderActivities} disabled={loading}>
+        Older activity <i className="bi bi-chevron-right" aria-hidden="true"></i>
+       </button>
+      ):expandCursor?(
+       <button type="button" onClick={expandActivityHistory} disabled={loading}>
+        Search further back <i className="bi bi-arrow-down" aria-hidden="true"></i>
+       </button>
+      ):(
+       <span>History limit reached</span>
+      )}
      </div>
     )}
     {!loading&&historyWindowLimited&&(
-     <p className="client-activity-history-note">You have reached the oldest activity available in this view.</p>
+     <p className="client-activity-history-note">
+      {historyWindowLimitReached
+       ?"The current view has reached the 25,000-record-per-source safety limit."
+       :"More history may be available. Searching further back refreshes the list from the newest activity to keep its order accurate."}
+     </p>
     )}
    </div>
   </section>

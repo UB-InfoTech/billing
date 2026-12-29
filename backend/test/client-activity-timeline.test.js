@@ -391,3 +391,55 @@ test("customer activity pages apply category and activity-only filters before pa
  assert.ok(result.activities.every(item=>item.type!=="note"));
  assert.ok(result.activities.every(item=>["call","follow_up","calendar_event"].includes(item.type)));
 });
+
+
+test("activity paging keeps a fixed source window and expands only from a fresh first page",()=>{
+ const activities=Array.from({length:5},(_,index)=>({
+  _id:"stable-window-"+index,type:"call",subject:"Window "+index,
+  occurredAt:new Date(Date.UTC(2026,6,1,0,index))
+ }));
+ const first=buildClientActivityTimeline({
+  client:{_id:"stable-window-client"},
+  manualActivities:activities,
+  limit:2,
+  sourceTruncated:true,
+  cursorState:{
+   version:1,asOf:new Date("2026-07-02T00:00:00.000Z"),beforeAt:null,beforeId:"",
+   sourceWindow:1000,categoryFilter:"all",activityMode:"timeline"
+  }
+ });
+ assert.equal(first.activities.length,2);
+ assert.ok(first.nextCursor);
+ const secondState=decodeClientActivityCursor(first.nextCursor);
+ assert.equal(secondState.sourceWindow,1000,"normal page navigation must not grow the source set");
+ const second=buildClientActivityTimeline({
+  client:{_id:"stable-window-client"},manualActivities:activities,limit:2,sourceTruncated:true,cursorState:secondState
+ });
+ assert.ok(second.nextCursor);
+ const last=buildClientActivityTimeline({
+  client:{_id:"stable-window-client"},manualActivities:activities,limit:2,sourceTruncated:true,
+  cursorState:decodeClientActivityCursor(second.nextCursor)
+ });
+ assert.equal(last.nextCursor,null);
+ assert.equal(last.historyWindowLimited,true);
+ assert.ok(last.expandCursor);
+ const expandState=decodeClientActivityCursor(last.expandCursor);
+ assert.equal(expandState.sourceWindow,1500);
+ assert.equal(expandState.beforeAt,null,"expanding the source set must restart at the newest event");
+ assert.equal(expandState.beforeId,"");
+});
+
+test("activity history reports a hard source-window cap only when expansion is exhausted",()=>{
+ const result=buildClientActivityTimeline({
+  client:{_id:"window-cap-client"},
+  manualActivities:[{_id:"only-one",type:"call",subject:"Only",occurredAt:"2026-07-01T00:00:00.000Z"}],
+  limit:10,sourceTruncated:true,
+  cursorState:{
+   version:1,asOf:new Date("2026-07-02T00:00:00.000Z"),beforeAt:null,beforeId:"",
+   sourceWindow:25000,categoryFilter:"all",activityMode:"timeline"
+  }
+ });
+ assert.equal(result.historyWindowLimited,true);
+ assert.equal(result.expandCursor,null);
+ assert.equal(result.historyWindowLimitReached,true);
+});

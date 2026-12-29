@@ -686,10 +686,29 @@ router.get("/:id/activities",auth,async(req,res)=>{
    {clientId:client._id},{originalOrderId:{$in:orderIds}}
   ]}).select("creditNoteNumber originalInvoiceNumber originalOrderId clientId reason status totals settlementHistory creditNoteDate createdAt")
     .sort({creditNoteDate:-1,createdAt:-1}).limit(sourceLimit).lean();
+  const feedIsActivitiesOnly=activityMode==="activities";
+  const includeAll=categoryFilter==="all"&&!feedIsActivitiesOnly;
+  const includeManual=includeAll||categoryFilter==="interaction"||categoryFilter==="follow_up"||feedIsActivitiesOnly;
+  const includeOrders=includeAll||categoryFilter==="billing"||categoryFilter==="finance";
+  const includeExpenses=includeAll||categoryFilter==="finance";
+  const includeCalendar=includeAll||categoryFilter==="interaction"||feedIsActivitiesOnly;
+  const includeCreditNotes=includeAll||categoryFilter==="billing"||categoryFilter==="finance";
+  const includeDeals=includeAll||categoryFilter==="opportunity";
+  const includeDealActivities=includeAll||categoryFilter==="interaction"||categoryFilter==="follow_up"||feedIsActivitiesOnly;
+  const includeWallet=includeAll||categoryFilter==="finance";
+  const sourceTruncated=Boolean(
+   (includeManual&&manualActivities.length===sourceLimit)||
+   (includeOrders&&orders.length===sourceLimit)||
+   (includeExpenses&&expenses.length===sourceLimit)||
+   (includeCalendar&&calendarEvents.length===sourceLimit)||
+   (includeCreditNotes&&creditNotes.length===sourceLimit)||
+   (includeDeals&&deals.length===sourceLimit)||
+   (includeDealActivities&&dealActivities.length===sourceLimit)||
+   (includeWallet&&walletMutations.length===walletLimit)
+  );
   return res.json(buildClientActivityTimeline({
    client,manualActivities,orders,creditNotes,expenses,calendarEvents,deals,dealActivities,walletMutations,limit,
-   sourceTruncated:manualActivities.length===sourceLimit||orders.length===sourceLimit||expenses.length===sourceLimit||calendarEvents.length===sourceLimit||creditNotes.length===sourceLimit||deals.length===sourceLimit||dealActivities.length===sourceLimit||walletMutations.length===walletLimit,
-   cursorState
+   sourceTruncated,cursorState
   }));
  }catch(error){
   console.error("Client activity timeline error:",error);

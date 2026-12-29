@@ -400,20 +400,26 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
  const safeLimit=Math.min(5000,Math.max(1,Number(limit)||100));
  const activities=pageEntries.slice(0,safeLimit);
  const sourceWindow=Math.min(ACTIVITY_SOURCE_WINDOW_MAX,Math.max(1,Number(state.sourceWindow)||ACTIVITY_SOURCE_WINDOW_START));
- const canExpandSources=Boolean(sourceTruncated&&sourceWindow<ACTIVITY_SOURCE_WINDOW_MAX);
- const historyWindowLimited=Boolean(sourceTruncated&&sourceWindow>=ACTIVITY_SOURCE_WINDOW_MAX&&pageEntries.length<=safeLimit);
- const hasMore=pageEntries.length>safeLimit||canExpandSources;
+ const historyWindowLimited=Boolean(sourceTruncated&&pageEntries.length<=safeLimit);
+ const hasMore=pageEntries.length>safeLimit;
  const lastActivity=activities[activities.length-1];
- const nextCursor=hasMore&&!historyWindowLimited?encodeClientActivityCursor({
+ const nextCursor=hasMore?encodeClientActivityCursor({
   asOf,
   beforeAt:lastActivity?.occurredAt||beforeAt,
   beforeId:lastActivity?.id||beforeId,
-  sourceWindow:Math.min(ACTIVITY_SOURCE_WINDOW_MAX,sourceWindow+ACTIVITY_SOURCE_WINDOW_STEP),
+  sourceWindow,
   categoryFilter,activityMode
  }):null;
+ const expandCursor=historyWindowLimited&&sourceWindow<ACTIVITY_SOURCE_WINDOW_MAX
+  ?encodeClientActivityCursor({
+   asOf,beforeAt:null,beforeId:"",
+   sourceWindow:Math.min(ACTIVITY_SOURCE_WINDOW_MAX,sourceWindow+ACTIVITY_SOURCE_WINDOW_STEP),
+   categoryFilter,activityMode
+  }):null;
  return {
   activities,total:pageEntries.length,hasMore:Boolean(nextCursor),nextCursor,
-  historyWindowLimited
+  historyWindowLimited,expandCursor,
+  historyWindowLimitReached:Boolean(historyWindowLimited&&!expandCursor)
  };
 }
 module.exports={

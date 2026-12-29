@@ -22,7 +22,7 @@ const {recordFinancialRecoveryIssue} = require("../utils/financialRecovery");
 const {syncClientData}=require("../utils/syncClientData");
 const {applyCustomerCreditChange}=require("../utils/applyCustomerCreditChange");
 const CustomerWalletMutation=require("../models/CustomerWalletMutation");
-const {backfillLegacyCustomerWalletMutations}=require("../utils/customerWalletMutationLedger");
+const {archiveClientWalletMutationHistory,backfillLegacyCustomerWalletMutations}=require("../utils/customerWalletMutationLedger");
 
 const mongoUri = process.env.MONGO_URI;
 const round2 = value => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
@@ -4651,6 +4651,119 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       "The two invoices together must reflect exactly one wallet allocation."
     );
 
+
+    // A Credit Note can be written successfully while its save acknowledgement
+    // is lost. If the subsequent wallet compensation also commits but loses its
+    // acknowledgement, verify the exact compensation event and avoid a false
+    // Financial Recovery alert or a duplicate balance adjustment.
+    const walletAckCustomerResponse=await request("/clients",{
+      method:"POST",
+      body:{
+        name:"Credit Note Wallet Acknowledgement Customer "+suffix,
+        companyName:"Credit Note Wallet Acknowledgement Business "+suffix,
+        phone:"9999999911"
+      }
+    });
+    assert.equal(walletAckCustomerResponse.response.status,201,JSON.stringify(walletAckCustomerResponse.payload));
+    const walletAckClientId=walletAckCustomerResponse.payload._id;
+    const walletAckInvoiceResponse=await request("/order/orders/create",{
+      method:"POST",
+      body:{
+        clientId:walletAckClientId,
+        orderDate:"2026-10-17T09:00:00.000Z",
+        paymentTerms:"30",
+        taxPercentage:0,
+        discountRate:0,
+        subOrders:[{orderName:"Credit Note wallet acknowledgement item",qtyUnit:"PCS",quantity:1,unitPrice:100}]
+      }
+    });
+    assert.equal(walletAckInvoiceResponse.response.status,201,JSON.stringify(walletAckInvoiceResponse.payload));
+    const walletAckInvoiceId=walletAckInvoiceResponse.payload.order._id;
+    const walletAckCreditNoteNumber="WACK"+suffix;
+    const originalCreditNoteSaveForAck=CreditNote.prototype.save;
+    const originalClientFindOneAndUpdateForCompensationAck=Client.findOneAndUpdate;
+    let creditNoteInsertAcknowledgementLost=false;
+    let walletCompensationAcknowledgementLost=false;
+    CreditNote.prototype.save=function(...args){
+      if(!creditNoteInsertAcknowledgementLost&&String(this.creditNoteNumber||"")===walletAckCreditNoteNumber){
+        creditNoteInsertAcknowledgementLost=true;
+        return originalCreditNoteSaveForAck.apply(this,args).then(saved=>{
+          throw new Error("Injected Credit Note insert acknowledgement loss after commit.");
+        });
+      }
+      return originalCreditNoteSaveForAck.apply(this,args);
+    };
+    Client.findOneAndUpdate=function(filter,update){
+      const event=update?.$push?.creditBalanceMutationHistory?.$each?.[0];
+      if(
+        !walletCompensationAcknowledgementLost
+        &&String(filter?._id||"")===String(walletAckClientId)
+        &&event?.action==="compensate"
+        &&String(event.compensatesOperationId||"")
+      ){
+        walletCompensationAcknowledgementLost=true;
+        return originalClientFindOneAndUpdateForCompensationAck.apply(this,arguments).then(saved=>{
+          throw new Error("Injected Credit Note wallet compensation acknowledgement loss after commit.");
+        });
+      }
+      return originalClientFindOneAndUpdateForCompensationAck.apply(this,arguments);
+    };
+    let walletAckCreditNoteFailure;
+    try{
+      walletAckCreditNoteFailure=await request("/credit-notes",{
+        method:"POST",
+        body:{
+          creditNoteNumber:walletAckCreditNoteNumber,
+          creditNoteDate:"2026-10-17T10:00:00.000Z",
+          reason:"Other",
+          creditMode:"AMOUNT",
+          originalOrderId:walletAckInvoiceId,
+          manualCredit:{taxableAmount:10,taxRate:0},
+          settlement:{
+            adjustmentType:"Outstanding",
+            adjustmentAmount:0,
+            refundAmount:0,
+            customerCreditAmount:10
+          }
+        }
+      });
+    }finally{
+      CreditNote.prototype.save=originalCreditNoteSaveForAck;
+      Client.findOneAndUpdate=originalClientFindOneAndUpdateForCompensationAck;
+    }
+    assert.equal(creditNoteInsertAcknowledgementLost,true,"The Credit Note record must commit before its acknowledgement is lost.");
+    assert.equal(walletCompensationAcknowledgementLost,true,"The wallet compensation must commit before its acknowledgement is lost.");
+    assert.equal(walletAckCreditNoteFailure.response.status,500,JSON.stringify(walletAckCreditNoteFailure.payload));
+    const [walletAckClientAfter,walletAckInvoiceAfter,walletAckSavedNote,walletAckRecoveryIssues]=await Promise.all([
+      Client.findOne({_id:walletAckClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:walletAckInvoiceId,createdBy:ownerId}).lean(),
+      CreditNote.findOne({createdBy:ownerId,creditNoteNumber:walletAckCreditNoteNumber}).lean(),
+      FinancialRecoveryIssue.find({createdBy:ownerId,operation:"credit-note-create",invoiceIds:walletAckInvoiceId}).lean()
+    ]);
+    assert.equal(round2(walletAckClientAfter.creditBalance),0,"The acknowledged-lost wallet compensation must restore the opening balance.");
+    assert.equal(round2(walletAckInvoiceAfter.creditAppliedAmount),0,"Invoice Credit Note adjustments must be restored.");
+    assert.equal(round2(walletAckInvoiceAfter.creditNoteCount),0,"The failed Credit Note must not remain counted on its invoice.");
+    assert.equal(walletAckSavedNote,null,"A failed Credit Note insert must be removed.");
+    assert.equal(walletAckRecoveryIssues.length,0,"A verified compensation must not create a false recovery issue.");
+    const walletAckEvents=(walletAckClientAfter.creditBalanceMutationHistory||[]).filter(event=>
+      String(event.invoiceId)===String(walletAckInvoiceId)
+    );
+    const walletAckOriginalEvent=walletAckEvents.find(event=>event.action==="apply");
+    const walletAckCompensationEvent=walletAckEvents.find(event=>event.action==="compensate");
+    assert.ok(walletAckOriginalEvent,"The original Credit Note wallet credit must remain auditable.");
+    assert.ok(walletAckCompensationEvent,"The wallet compensation must remain auditable.");
+    assert.equal(walletAckCompensationEvent.compensatesOperationId,walletAckOriginalEvent.operationId);
+    await archiveClientWalletMutationHistory(walletAckClientAfter);
+    const walletAckLedgerRows=await CustomerWalletMutation.find({
+      createdBy:ownerId,
+      clientId:walletAckClientId,
+      invoiceId:walletAckInvoiceId
+    }).lean();
+    const walletAckOriginalLedgerRow=walletAckLedgerRows.find(row=>row.operationId===walletAckOriginalEvent.operationId);
+    const walletAckCompensationLedgerRow=walletAckLedgerRows.find(row=>row.operationId===walletAckCompensationEvent.operationId);
+    assert.equal(walletAckOriginalLedgerRow?.status,"compensated","The permanent ledger must mark the original wallet credit as compensated.");
+    assert.equal(walletAckCompensationLedgerRow?.status,"compensated","The permanent ledger must retain the compensation event.");
+
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     if (mongoose.connection.readyState === 1 && ownerId) {
@@ -4661,6 +4774,7 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
         Product.deleteMany({ createdBy: ownerId }),
         Profile.deleteMany({ createdBy: String(ownerId) }),
         FinancialRecoveryIssue.deleteMany({ createdBy: ownerId }),
+        CustomerWalletMutation.deleteMany({ createdBy: ownerId }),
         PaymentReference.deleteMany({ createdBy: ownerId }),
         PaymentLog.deleteMany({ userId: ownerId })
       ]);

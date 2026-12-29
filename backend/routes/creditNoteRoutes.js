@@ -1481,16 +1481,13 @@ router.post("/", auth, async (req, res) => {
         } catch (rollbackError) {
           let compensationVerified = false;
           try {
-            compensationVerified = Boolean(await Client.findOne({
-              _id: customerCreditClientId,
+            const compensationVerificationFilter = buildCreditNoteWalletCompensationVerificationFilter({
+              clientId: customerCreditClientId,
               createdBy: userId,
-              creditBalanceMutationHistory: {
-                $elemMatch: {
-                  operationId: compensationOperationId,
-                  compensatesOperationId: customerCreditMutationOperationId
-                }
-              }
-            }).select("_id").lean());
+              operationId: compensationOperationId,
+              compensatesOperationId: customerCreditMutationOperationId
+            });
+            compensationVerified = Boolean(await Client.findOne(compensationVerificationFilter).select("_id").lean());
           } catch (verificationError) {
             rollbackError.compensationVerificationError = verificationError;
           }

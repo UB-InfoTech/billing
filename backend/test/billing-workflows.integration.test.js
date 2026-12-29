@@ -4567,6 +4567,90 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     assert.equal(ambiguousLogReferenceAfter, null, "The reserved reference can be released after the orphan log is removed.");
     assert.equal(ambiguousLogPaymentAfter, null, "The invoice allocation must be removed with its orphan batch log.");
 
+
+    // Two invoice requests can arrive together before either invoice has saved
+    // its request marker. The customer's compare-and-set and tenant-scoped
+    // unique request index must still make the shared key single-use.
+    const concurrentWalletClientResponse=await request("/clients",{
+      method:"POST",
+      body:{
+        name:"Concurrent Wallet Customer "+suffix,
+        companyName:"Concurrent Wallet Business "+suffix,
+        phone:"9999999992"
+      }
+    });
+    assert.equal(concurrentWalletClientResponse.response.status,201,JSON.stringify(concurrentWalletClientResponse.payload));
+    const concurrentWalletClientId=concurrentWalletClientResponse.payload._id;
+    const concurrentWalletOpeningCredit=await request("/clients/"+concurrentWalletClientId+"/credit",{
+      method:"PUT",
+      body:{amount:25,reason:"Concurrent wallet regression opening balance"}
+    });
+    assert.equal(concurrentWalletOpeningCredit.response.status,200,JSON.stringify(concurrentWalletOpeningCredit.payload));
+
+    const createConcurrentWalletInvoice=async orderName=>{
+      const response=await request("/order/orders/create",{
+        method:"POST",
+        body:{
+          clientId:concurrentWalletClientId,
+          orderDate:"2026-10-16T09:00:00.000Z",
+          paymentTerms:"30",
+          taxPercentage:0,
+          discountRate:0,
+          subOrders:[{orderName,qtyUnit:"PCS",quantity:1,unitPrice:100}]
+        }
+      });
+      assert.equal(response.response.status,201,JSON.stringify(response.payload));
+      return response.payload.order._id;
+    };
+    const [concurrentInvoiceOneId,concurrentInvoiceTwoId]=await Promise.all([
+      createConcurrentWalletInvoice("Concurrent wallet invoice one"),
+      createConcurrentWalletInvoice("Concurrent wallet invoice two")
+    ]);
+    const concurrentWalletRequestId="wallet-race-"+suffix;
+    const concurrentWalletRequestBody={
+      action:"apply",
+      amount:5,
+      reason:"Concurrent wallet request regression",
+      requestId:concurrentWalletRequestId
+    };
+    const concurrentWalletResponses=await Promise.all([
+      request("/order/orders/"+concurrentInvoiceOneId+"/customer-credit",{
+        method:"POST",body:concurrentWalletRequestBody
+      }),
+      request("/order/orders/"+concurrentInvoiceTwoId+"/customer-credit",{
+        method:"POST",body:concurrentWalletRequestBody
+      })
+    ]);
+    assert.equal(
+      concurrentWalletResponses.filter(result=>result.response.status===200).length,
+      1,
+      "Only one invoice may accept a shared wallet request ID."
+    );
+    assert.equal(
+      concurrentWalletResponses.filter(result=>result.response.status===409).length,
+      1,
+      "The competing invoice must receive a conflict, not a second wallet allocation."
+    );
+    const [concurrentWalletClientAfter,concurrentInvoiceOneAfter,concurrentInvoiceTwoAfter,concurrentWalletLedgerCount]=await Promise.all([
+      Client.findOne({_id:concurrentWalletClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:concurrentInvoiceOneId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:concurrentInvoiceTwoId,createdBy:ownerId}).lean(),
+      CustomerWalletMutation.countDocuments({createdBy:ownerId,requestId:concurrentWalletRequestId})
+    ]);
+    const concurrentInvoiceEvents=[
+      ...(concurrentInvoiceOneAfter.customerCreditHistory||[]),
+      ...(concurrentInvoiceTwoAfter.customerCreditHistory||[])
+    ].filter(event=>String(event.requestId||"")===concurrentWalletRequestId);
+    assert.equal(concurrentInvoiceEvents.length,1,"The request ID must be recorded on exactly one invoice.");
+    assert.equal(concurrentWalletLedgerCount,1,"The permanent wallet ledger must contain exactly one request event.");
+    assert.equal(round2(concurrentWalletClientAfter.creditBalance),20);
+    assert.equal(round2(concurrentWalletClientAfter.creditBalanceApplied),5);
+    assert.equal(
+      round2(concurrentInvoiceOneAfter.customerCreditAppliedAmount)+round2(concurrentInvoiceTwoAfter.customerCreditAppliedAmount),
+      5,
+      "The two invoices together must reflect exactly one wallet allocation."
+    );
+
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     if (mongoose.connection.readyState === 1 && ownerId) {

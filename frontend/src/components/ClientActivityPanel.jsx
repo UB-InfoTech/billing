@@ -97,6 +97,7 @@ const localDateTimeValue=value=>{
 export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  const navigate=useNavigate();
  const [activities,setActivities]=useState([]);
+ const [totalActivities,setTotalActivities]=useState(0);
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
  const [updatingIds,setUpdatingIds]=useState([]);
@@ -158,6 +159,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
    });
    if(!activityRequestTrackerRef.current.isCurrent(requestVersion))return;
    setActivities(Array.isArray(response.data?.activities)?response.data.activities:[]);
+   setTotalActivities(Math.max(0,Number(response.data?.total)||0));
    setNextCursor(typeof response.data?.nextCursor==="string"?response.data.nextCursor:"");
    setExpandCursor(typeof response.data?.expandCursor==="string"?response.data.expandCursor:"");
    setHistoryWindowLimited(Boolean(response.data?.historyWindowLimited));
@@ -360,7 +362,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
     <div className="client-activity-feed-toolbar">
      <div>
       <strong>Recent activity</strong>
-      <span>{visibleActivities.length} entr{visibleActivities.length===1?"y":"ies"}</span>
+      <span>{visibleActivities.length} shown · {totalActivities} loaded</span>
      </div>
      <div className="client-activity-filters" role="group" aria-label="Filter activity">
       {filterOptions.map(item=>(

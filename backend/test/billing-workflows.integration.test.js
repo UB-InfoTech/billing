@@ -3442,6 +3442,43 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       failure.step === "restore-stock" && failure.message.includes("Injected stock compensation failure")
     ));
 
+    // Recovery display must distinguish a saved Credit Note from an attempted
+    // ID that was generated for a create operation but never persisted.
+    const savedCreditNoteForRecoveryLookup = await CreditNote.findOne({
+      createdBy: ownerId
+    }).sort({ createdAt: -1 }).select("_id").lean();
+    assert.ok(savedCreditNoteForRecoveryLookup, "A saved Credit Note must exist for the recovery lookup test.");
+    const unsavedCreditNoteIdForRecoveryLookup = new mongoose.Types.ObjectId();
+    const [savedCreditNoteRecoveryIssue, unsavedCreditNoteRecoveryIssue] = await FinancialRecoveryIssue.create([
+      {
+        createdBy: ownerId,
+        operation: "credit-note-create",
+        summary: "Recovery lookup test for a saved Credit Note.",
+        creditNoteId: savedCreditNoteForRecoveryLookup._id
+      },
+      {
+        createdBy: ownerId,
+        operation: "credit-note-create",
+        summary: "Recovery lookup test for an unsaved Credit Note reference.",
+        creditNoteId: unsavedCreditNoteIdForRecoveryLookup
+      }
+    ]);
+    const recoveryDisplayLookupResponse = await request("/financial-recovery-issues?status=Open&limit=50");
+    assert.equal(recoveryDisplayLookupResponse.response.status, 200, JSON.stringify(recoveryDisplayLookupResponse.payload));
+    const recoveryDisplayById = new Map(
+      recoveryDisplayLookupResponse.payload.issues.map(issue => [String(issue._id), issue])
+    );
+    assert.equal(
+      recoveryDisplayById.get(String(savedCreditNoteRecoveryIssue._id))?.creditNoteExists,
+      true,
+      "The API must identify a saved Credit Note inside this business account."
+    );
+    assert.equal(
+      recoveryDisplayById.get(String(unsavedCreditNoteRecoveryIssue._id))?.creditNoteExists,
+      false,
+      "The API must identify a generated Credit Note reference that was never saved."
+    );
+
     // A product quantity update with a lost acknowledgement is verified by its
     // pending operation token; the stock ledger is then written exactly once.
     const ambiguousProductStock = await Product.create({

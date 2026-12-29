@@ -1491,7 +1491,18 @@ router.post("/", auth, async (req, res) => {
           } catch (verificationError) {
             rollbackError.compensationVerificationError = verificationError;
           }
-          if (!compensationVerified) throw rollbackError;
+          if (!compensationVerified) {
+            const verificationDetails = rollbackError?.compensationVerificationError
+              ? " Compensation verification failed: " + String(rollbackError.compensationVerificationError?.message || rollbackError.compensationVerificationError)
+              : "";
+            rollbackFailures.push({
+              step: "restore-customer-credit",
+              entityType: "client",
+              entityId: String(customerCreditClientId),
+              message: (String(rollbackError?.message || rollbackError) + verificationDetails).slice(0, 1000)
+            });
+            console.error("Credit Note creation rollback could not restore customer credit:", rollbackError);
+          }
         }
       }
       if (appliedStockChanges.length) {

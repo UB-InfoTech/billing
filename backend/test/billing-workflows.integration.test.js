@@ -4763,6 +4763,114 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
     const walletAckCompensationLedgerRow=walletAckLedgerRows.find(row=>row.operationId===walletAckCompensationEvent.operationId);
     assert.equal(walletAckOriginalLedgerRow?.status,"compensated","The permanent ledger must mark the original wallet credit as compensated.");
     assert.equal(walletAckCompensationLedgerRow?.status,"compensated","The permanent ledger must retain the compensation event.");
+    
+    // When compensation itself fails before committing, the create handler
+    // must still return a durable Financial Recovery issue rather than escaping
+    // from its rollback block without recording the unresolved wallet balance.
+    const failedWalletAckCustomerResponse=await request("/clients",{
+      method:"POST",
+      body:{
+        name:"Failed Credit Note Wallet Compensation Customer "+suffix,
+        companyName:"Failed Credit Note Wallet Compensation Business "+suffix,
+        phone:"9999999912"
+      }
+    });
+    assert.equal(failedWalletAckCustomerResponse.response.status,201,JSON.stringify(failedWalletAckCustomerResponse.payload));
+    const failedWalletAckClientId=failedWalletAckCustomerResponse.payload._id;
+    const failedWalletAckInvoiceResponse=await request("/order/orders/create",{
+      method:"POST",
+      body:{
+        clientId:failedWalletAckClientId,
+        orderDate:"2026-10-18T09:00:00.000Z",
+        paymentTerms:"30",
+        taxPercentage:0,
+        discountRate:0,
+        subOrders:[{orderName:"Unrecovered Credit Note wallet item",qtyUnit:"PCS",quantity:1,unitPrice:100}]
+      }
+    });
+    assert.equal(failedWalletAckInvoiceResponse.response.status,201,JSON.stringify(failedWalletAckInvoiceResponse.payload));
+    const failedWalletAckInvoiceId=failedWalletAckInvoiceResponse.payload.order._id;
+    const failedWalletAckCreditNoteNumber="WFAIL"+suffix;
+    const originalCreditNoteSaveForFailedCompensation=CreditNote.prototype.save;
+    const originalClientFindOneAndUpdateForFailedCompensation=Client.findOneAndUpdate;
+    let failedCompensationCreditNoteSaveAcknowledgementLost=false;
+    let walletCompensationWriteFailed=false;
+    CreditNote.prototype.save=function(...args){
+      if(!failedCompensationCreditNoteSaveAcknowledgementLost&&String(this.creditNoteNumber||"")===failedWalletAckCreditNoteNumber){
+        failedCompensationCreditNoteSaveAcknowledgementLost=true;
+        return originalCreditNoteSaveForFailedCompensation.apply(this,args).then(saved=>{
+          throw new Error("Injected Credit Note insert acknowledgement loss before recovery.");
+        });
+      }
+      return originalCreditNoteSaveForFailedCompensation.apply(this,args);
+    };
+    Client.findOneAndUpdate=function(filter,update){
+      const event=update?.$push?.creditBalanceMutationHistory?.$each?.[0];
+      if(
+        !walletCompensationWriteFailed
+        &&String(filter?._id||"")===String(failedWalletAckClientId)
+        &&event?.action==="compensate"
+      ){
+        walletCompensationWriteFailed=true;
+        return Promise.reject(new Error("Injected wallet compensation write failure before commit."));
+      }
+      return originalClientFindOneAndUpdateForFailedCompensation.apply(this,arguments);
+    };
+    let failedWalletCompensationResponse;
+    try{
+      failedWalletCompensationResponse=await request("/credit-notes",{
+        method:"POST",
+        body:{
+          creditNoteNumber:failedWalletAckCreditNoteNumber,
+          creditNoteDate:"2026-10-18T10:00:00.000Z",
+          reason:"Other",
+          creditMode:"AMOUNT",
+          originalOrderId:failedWalletAckInvoiceId,
+          manualCredit:{taxableAmount:12,taxRate:0},
+          settlement:{
+            adjustmentType:"Outstanding",
+            adjustmentAmount:0,
+            refundAmount:0,
+            customerCreditAmount:12
+          }
+        }
+      });
+    }finally{
+      CreditNote.prototype.save=originalCreditNoteSaveForFailedCompensation;
+      Client.findOneAndUpdate=originalClientFindOneAndUpdateForFailedCompensation;
+    }
+    assert.equal(failedCompensationCreditNoteSaveAcknowledgementLost,true);
+    assert.equal(walletCompensationWriteFailed,true,"The test must stop the compensation before its database write.");
+    assert.equal(failedWalletCompensationResponse.response.status,500,JSON.stringify(failedWalletCompensationResponse.payload));
+    assert.equal(failedWalletCompensationResponse.payload.recoveryActionRequired,true);
+    assert.equal(failedWalletCompensationResponse.payload.recoveryLogged,true);
+    assert.ok(failedWalletCompensationResponse.payload.recoveryIssueId);
+    const [failedWalletAckClientAfter,failedWalletAckInvoiceAfter,failedWalletAckSavedNote,failedWalletAckIssues]=await Promise.all([
+      Client.findOne({_id:failedWalletAckClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:failedWalletAckInvoiceId,createdBy:ownerId}).lean(),
+      CreditNote.findOne({createdBy:ownerId,creditNoteNumber:failedWalletAckCreditNoteNumber}).lean(),
+      FinancialRecoveryIssue.find({
+        _id:failedWalletCompensationResponse.payload.recoveryIssueId,
+        createdBy:ownerId,
+        operation:"credit-note-create",
+        status:"Open",
+        invoiceIds:failedWalletAckInvoiceId,
+        clientIds:failedWalletAckClientId
+      }).lean()
+    ]);
+    assert.equal(round2(failedWalletAckClientAfter.creditBalance),12,"The failed inverse must not be treated as if the wallet were restored.");
+    assert.equal(round2(failedWalletAckInvoiceAfter.creditAppliedAmount),0,"The invoice rollback should still complete independently.");
+    assert.equal(round2(failedWalletAckInvoiceAfter.creditNoteCount),0);
+    assert.equal(failedWalletAckSavedNote,null);
+    assert.equal(failedWalletAckIssues.length,1,"An unresolved wallet compensation must create exactly one open recovery issue.");
+    assert.ok(
+      failedWalletAckIssues[0].recoveryFailures.some(failure=>
+        failure.step==="restore-customer-credit"&&failure.entityType==="client"
+      ),
+      "The recovery record must identify the unresolved customer-wallet compensation."
+    );
+
+
 
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));

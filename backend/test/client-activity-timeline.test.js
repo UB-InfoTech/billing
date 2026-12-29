@@ -471,3 +471,23 @@ test("customer activity cursor round-trips an opaque snapshot identifier",()=>{
  assert.equal(decoded.categoryFilter,"interaction");
  assert.equal(decoded.activityMode,"activities");
 });
+
+
+test("activity events with the same time use stable binary ID ordering across pages",()=>{
+ const occurredAt=new Date("2026-08-10T10:00:00.000Z");
+ const manualActivities=["event-2","event-A","event-10","event-B"].map(id=>({
+  _id:id,type:"call",subject:id,occurredAt
+ }));
+ const first=buildClientActivityTimeline({
+  client:{_id:"same-time-client"},manualActivities,limit:2,
+  cursorState:{version:1,asOf:new Date("2026-08-11T00:00:00.000Z"),beforeAt:null,beforeId:"",sourceWindow:1000}
+ });
+ const second=buildClientActivityTimeline({
+  client:{_id:"same-time-client"},manualActivities,limit:2,
+  cursorState:decodeClientActivityCursor(first.nextCursor)
+ });
+ assert.deepEqual(
+  [...first.activities,...second.activities].map(item=>item.id),
+  ["manual-event-B","manual-event-A","manual-event-2","manual-event-10"]
+ );
+});

@@ -30,6 +30,8 @@ test("customer activity timeline gives wallet applications and returns clear fin
  assert.ok(panel.includes("Search further back"));
  assert.ok(panel.includes("expandActivityHistory"));
  assert.ok(panel.includes("historyWindowLimitReached"));
+ assert.ok(panel.includes("loadError.response?.status===410"));
+ assert.ok(panel.includes("Refreshing the latest history"));
  assert.ok(panel.includes("previousViewRef"));
  assert.ok(panel.includes("setHistoryWindowLimited(false)"));
  assert.ok(!panel.includes("Math.min(5000,current+500)"));

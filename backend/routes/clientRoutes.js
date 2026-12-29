@@ -667,33 +667,6 @@ router.get("/:id/activities",auth,async(req,res)=>{
    if(!snapshotPage)return res.status(410).json({message:"This activity page has expired. Refresh the history to continue."});
    return res.json(snapshotPage);
   }
-  const sourceLimit=Math.min(ACTIVITY_SOURCE_WINDOW_MAX,cursorState.sourceWindow);
-  const walletLimit=Math.max(5000,sourceLimit);
-  const [manualActivities,orders,expenses,calendarEvents,deals,walletMutations]=await Promise.all([
-   ClientActivity.find({clientId:client._id,createdBy:owner(req)}).sort({occurredAt:-1}).limit(sourceLimit).lean(),
-   Order.find({createdBy:owner(req),$or:[
-    {clientId:client._id},
-    {"financialHistory.previous.clientId":client._id},
-    {"financialHistory.next.clientId":client._id}
-   ]}).select("orderNumber orderDate createdAt updatedAt clientId status paymentStatus dueAmount paymentTerms statusHistory payments paymentHistory customerCreditAppliedAmount customerCreditHistory financialHistory totalAmount roundOffFinalRevenue")
-     .sort({updatedAt:-1,createdAt:-1}).limit(sourceLimit).lean(),
-   Expense.find({clientId:client._id,createdBy:owner(req)}).select("title description category amount date createdAt orderId")
-     .sort({date:-1,createdAt:-1}).limit(sourceLimit).lean(),
-   CalendarEvent.find({clientId:client._id,createdBy:owner(req)}).select("title start end createdAt")
-     .sort({start:-1}).limit(sourceLimit).lean(),
-   Deal.find({clientId:client._id,createdBy:owner(req)}).select("title value stageKey status probability createdAt closedAt stageHistory")
-     .sort({updatedAt:-1}).limit(sourceLimit).lean(),
-   CustomerWalletMutation.find({clientId:client._id,createdBy:owner(req)})
-     .sort({effectiveAt:-1,_id:-1}).limit(walletLimit).lean()
-  ]);
-  const dealIds=deals.map(deal=>deal._id);
-  const dealActivities=dealIds.length?await DealActivity.find({dealId:{$in:dealIds},createdBy:owner(req)})
-    .sort({occurredAt:-1}).limit(sourceLimit).lean():[];
-  const orderIds=orders.map(order=>order._id);
-  const creditNotes=await CreditNote.find({createdBy:owner(req),$or:[
-   {clientId:client._id},{originalOrderId:{$in:orderIds}}
-  ]}).select("creditNoteNumber originalInvoiceNumber originalOrderId clientId reason status totals settlementHistory creditNoteDate createdAt")
-    .sort({creditNoteDate:-1,createdAt:-1}).limit(sourceLimit).lean();
   const feedIsActivitiesOnly=activityMode==="activities";
   const includeAll=categoryFilter==="all"&&!feedIsActivitiesOnly;
   const includeManual=includeAll||categoryFilter==="interaction"||categoryFilter==="follow_up"||feedIsActivitiesOnly;
@@ -704,13 +677,42 @@ router.get("/:id/activities",auth,async(req,res)=>{
   const includeDeals=includeAll||categoryFilter==="opportunity";
   const includeDealActivities=includeAll||categoryFilter==="interaction"||categoryFilter==="follow_up"||feedIsActivitiesOnly;
   const includeWallet=includeAll||categoryFilter==="finance";
+  const sourceWindow=Math.min(ACTIVITY_SOURCE_WINDOW_MAX,cursorState.sourceWindow);
+  const sourceLimit=sourceWindow;
+  const walletLimit=Math.max(5000,sourceLimit);
+  const needsDeals=includeDeals||includeDealActivities;
+  const [manualActivities,orders,expenses,calendarEvents,deals,walletMutations]=await Promise.all([
+   includeManual?ClientActivity.find({clientId:client._id,createdBy:owner(req)}).sort({occurredAt:-1}).limit(sourceLimit).lean():[],
+   includeOrders?Order.find({createdBy:owner(req),$or:[
+    {clientId:client._id},
+    {"financialHistory.previous.clientId":client._id},
+    {"financialHistory.next.clientId":client._id}
+   ]}).select("orderNumber orderDate createdAt updatedAt clientId status paymentStatus dueAmount paymentTerms statusHistory payments paymentHistory customerCreditAppliedAmount customerCreditHistory financialHistory totalAmount roundOffFinalRevenue")
+     .sort({updatedAt:-1,createdAt:-1}).limit(sourceLimit).lean():[],
+   includeExpenses?Expense.find({clientId:client._id,createdBy:owner(req)}).select("title description category amount date createdAt orderId")
+     .sort({date:-1,createdAt:-1}).limit(sourceLimit).lean():[],
+   includeCalendar?CalendarEvent.find({clientId:client._id,createdBy:owner(req)}).select("title start end createdAt")
+     .sort({start:-1}).limit(sourceLimit).lean():[],
+   needsDeals?Deal.find({clientId:client._id,createdBy:owner(req)}).select("title value stageKey status probability createdAt closedAt stageHistory")
+     .sort({updatedAt:-1}).limit(sourceLimit).lean():[],
+   includeWallet?CustomerWalletMutation.find({clientId:client._id,createdBy:owner(req)})
+     .sort({effectiveAt:-1,_id:-1}).limit(walletLimit).lean():[]
+  ]);
+  const dealIds=deals.map(deal=>deal._id);
+  const dealActivities=includeDealActivities&&dealIds.length?await DealActivity.find({dealId:{$in:dealIds},createdBy:owner(req)})
+    .sort({occurredAt:-1}).limit(sourceLimit).lean():[];
+  const orderIds=orders.map(order=>order._id);
+  const creditNotes=includeCreditNotes?await CreditNote.find({createdBy:owner(req),$or:[
+   {clientId:client._id},{originalOrderId:{$in:orderIds}}
+  ]}).select("creditNoteNumber originalInvoiceNumber originalOrderId clientId reason status totals settlementHistory creditNoteDate createdAt")
+    .sort({creditNoteDate:-1,createdAt:-1}).limit(sourceLimit).lean():[];
   const sourceTruncated=Boolean(
    (includeManual&&manualActivities.length===sourceLimit)||
    (includeOrders&&orders.length===sourceLimit)||
    (includeExpenses&&expenses.length===sourceLimit)||
    (includeCalendar&&calendarEvents.length===sourceLimit)||
    (includeCreditNotes&&creditNotes.length===sourceLimit)||
-   (includeDeals&&deals.length===sourceLimit)||
+   ((includeDeals||includeDealActivities)&&deals.length===sourceLimit)||
    (includeDealActivities&&dealActivities.length===sourceLimit)||
    (includeWallet&&walletMutations.length===walletLimit)
   );

@@ -164,7 +164,14 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
    setHistoryWindowLimitReached(Boolean(response.data?.historyWindowLimitReached));
   }catch(loadError){
    if(activityRequestTrackerRef.current.isCurrent(requestVersion)){
-    setError(loadError.response?.data?.message||"Activity history could not be loaded. Please try again.");
+    if(loadError.response?.status===410&&activityCursor){
+     setCursorHistory([]);
+     setActivityCursor("");
+     setPageNumber(1);
+     setError("The saved activity page expired. Refreshing the latest history.");
+    }else{
+     setError(loadError.response?.data?.message||"Activity history could not be loaded. Please try again.");
+    }
    }
   }finally{
    if(activityRequestTrackerRef.current.isCurrent(requestVersion))setLoading(false);

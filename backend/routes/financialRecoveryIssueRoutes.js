@@ -5,6 +5,9 @@ const FinancialRecoveryIssue = require("../models/FinancialRecoveryIssue");
 const CreditNote = require("../models/CreditNote");
 const Order = require("../models/Order2");
 const Client = require("../models/Client");
+const CustomerWalletMutation = require("../models/CustomerWalletMutation");
+const { applyCustomerCreditChange } = require("../utils/applyCustomerCreditChange");
+const { archiveClientWalletMutationHistory } = require("../utils/customerWalletMutationLedger");
 const Product = require("../models/Product");
 const StockMovement = require("../models/StockMovement");
 const PaymentLog = require("../models/PaymentLog2");
@@ -658,6 +661,332 @@ router.post("/:id/retry-bulk-payment", auth, async (req, res) => {
   }
 });
 
+
+function walletMinorUnits(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric)
+    ? Math.round((numeric + Number.EPSILON) * 100)
+    : null;
+}
+
+function matchesRecoveredWalletInvoiceEvent(original, event, clientId) {
+  if (!original || !event) return false;
+  return String(event.operationId || "") === String(original.operationId || "")
+    && String(event.requestId || "") === String(original.requestId || "")
+    && String(event.clientId || "") === String(clientId)
+    && event.action === (original.action === "apply" ? "applied" : "reversed")
+    && walletMinorUnits(event.amount) === walletMinorUnits(original.amount)
+    && String(event.reason || "").trim() === String(original.reason || "").trim();
+}
+
+function matchesWalletCompensation(original, compensation, clientId) {
+  if (!original || !compensation) return false;
+  return String(compensation.createdBy || "") === String(original.createdBy || "")
+    && String(compensation.clientId || "") === String(clientId)
+    && String(compensation.invoiceId || "") === String(original.invoiceId || "")
+    && String(compensation.creditNoteId || "") === String(original.creditNoteId || "")
+    && compensation.action === "compensate"
+    && String(compensation.compensatesOperationId || "") === String(original.operationId || "")
+    && walletMinorUnits(compensation.amount) === walletMinorUnits(original.amount)
+    && walletMinorUnits(compensation.walletDelta) === -walletMinorUnits(original.walletDelta)
+    && walletMinorUnits(compensation.appliedDelta) === -walletMinorUnits(original.appliedDelta);
+}
+
+async function resolveCustomerWalletRecoveryIssue(issue, createdBy, resolutionNote) {
+  return FinancialRecoveryIssue.findOneAndUpdate(
+    {
+      _id: issue._id,
+      createdBy,
+      status: "Open",
+      operation: "customer-wallet-application",
+      requestId: issue.requestId
+    },
+    {
+      $set: {
+        status: "Resolved",
+        resolutionNote,
+        resolvedAt: new Date(),
+        resolvedBy: createdBy
+      }
+    },
+    { new: true, runValidators: true }
+  ).lean();
+}
+
+router.post("/:id/retry-customer-wallet", auth, async (req, res) => {
+  try {
+    const createdBy = ownerId(req);
+    if (!mongoose.isValidObjectId(createdBy)) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid recovery issue ID." });
+    }
+
+    const issue = await FinancialRecoveryIssue.findOne({
+      _id: req.params.id,
+      createdBy,
+      status: "Open",
+      operation: "customer-wallet-application"
+    }).lean();
+
+    if (!issue) {
+      const existing = await FinancialRecoveryIssue.findOne({ _id: req.params.id, createdBy })
+        .select("status operation")
+        .lean();
+      if (!existing) return res.status(404).json({ message: "Recovery issue not found." });
+      if (existing.operation !== "customer-wallet-application") {
+        return res.status(409).json({ message: "This issue is not a customer-wallet recovery item." });
+      }
+      if (existing.status === "Resolved") {
+        return res.status(200).json({ message: "This customer-wallet recovery item is already resolved.", issue: existing });
+      }
+      return res.status(409).json({ message: "This customer-wallet recovery item is no longer available for reconciliation." });
+    }
+
+    const requestId = String(issue.requestId || "").trim();
+    const invoiceIds = [...new Set((issue.invoiceIds || []).map(String))];
+    const clientIds = [...new Set((issue.clientIds || []).map(String))];
+    if (
+      !requestId
+      || !/^[A-Za-z0-9._:-]{8,100}$/.test(requestId)
+      || invoiceIds.length !== 1
+      || clientIds.length !== 1
+      || !mongoose.isValidObjectId(invoiceIds[0])
+      || !mongoose.isValidObjectId(clientIds[0])
+    ) {
+      return res.status(409).json({
+        message: "This alert does not contain one exact invoice, customer and wallet request reference. Keep it open for manual review; no balance was changed."
+      });
+    }
+
+    const invoiceId = invoiceIds[0];
+    const clientId = clientIds[0];
+    const [invoice, client] = await Promise.all([
+      Order.findOne({ _id: invoiceId, createdBy })
+        .select("clientId customerCreditAppliedAmount customerCreditHistory")
+        .lean(),
+      Client.findOne({ _id: clientId, createdBy })
+        .select("creditBalance creditBalanceAdjustment creditBalanceApplied createdBy creditBalanceMutationHistory creditBalanceCompensatedOperationIds +financialSummaryVersion")
+        .lean()
+    ]);
+    if (!invoice || !client) {
+      return res.status(409).json({
+        message: "The linked invoice or customer is unavailable in this business account. Keep the alert open for manual review; no balance was changed."
+      });
+    }
+    if (String(invoice.clientId || "") !== clientId) {
+      return res.status(409).json({
+        message: "The invoice is no longer linked to the customer recorded for this wallet operation. Keep the alert open for manual review; no balance was changed."
+      });
+    }
+
+    // Archive the surviving bounded history before attempting reconciliation.
+    // This makes the exact original movement available to the permanent ledger.
+    await archiveClientWalletMutationHistory(client);
+
+    const originalRows = await CustomerWalletMutation.find({
+      createdBy,
+      clientId,
+      invoiceId,
+      requestId,
+      action: { $in: ["apply", "reverse"] },
+      compensatesOperationId: ""
+    }).sort({ createdAt: -1, _id: -1 }).lean();
+
+    if (originalRows.length !== 1) {
+      return res.status(409).json({
+        message: "The permanent wallet history does not contain exactly one original movement for this invoice and request. Keep the alert open for manual review; no balance was changed."
+      });
+    }
+
+    const original = originalRows[0];
+    const originalAmount = walletMinorUnits(original.amount);
+    const originalWalletDelta = walletMinorUnits(original.walletDelta);
+    const originalAppliedDelta = walletMinorUnits(original.appliedDelta);
+    const originalBalanceBefore = Number(original.balanceBefore);
+    const originalBalanceAfter = Number(original.balanceAfter);
+    if (
+      !["apply", "reverse"].includes(original.action)
+      || originalAmount === null
+      || originalAmount <= 0
+      || originalWalletDelta === null
+      || originalAppliedDelta === null
+      || (originalWalletDelta === 0 && originalAppliedDelta === 0)
+      || original.balanceBefore === null
+      || original.balanceBefore === undefined
+      || original.balanceAfter === null
+      || original.balanceAfter === undefined
+      || !Number.isFinite(originalBalanceBefore)
+      || originalBalanceBefore < 0
+      || !Number.isFinite(originalBalanceAfter)
+      || originalBalanceAfter < 0
+      || String(original.createdBy) !== String(createdBy)
+      || String(original.clientId) !== clientId
+      || String(original.invoiceId) !== invoiceId
+      || String(original.requestId) !== requestId
+    ) {
+      return res.status(409).json({
+        message: "The saved wallet movement is incomplete or does not match this alert. Keep it open for manual review; no balance was changed."
+      });
+    }
+
+    const otherInvoiceWithRequest = await Order.exists({
+      _id: { $ne: invoiceId },
+      createdBy,
+      "customerCreditHistory.requestId": requestId
+    });
+    if (otherInvoiceWithRequest) {
+      return res.status(409).json({
+        message: "This wallet request is already recorded on another invoice. The customer balance was left unchanged for manual review."
+      });
+    }
+
+    const invoiceEvents = (invoice.customerCreditHistory || []).filter(event =>
+      String(event.requestId || "") === requestId
+      || String(event.operationId || "") === String(original.operationId)
+    );
+    if (invoiceEvents.length > 1) {
+      return res.status(409).json({
+        message: "The invoice contains multiple entries for this wallet request. Keep the alert open for manual review; no balance was changed."
+      });
+    }
+
+    const existingCompensation = await CustomerWalletMutation.findOne({
+      createdBy,
+      clientId,
+      compensatesOperationId: original.operationId
+    }).lean();
+
+    let resolutionNote;
+    if (invoiceEvents.length === 1) {
+      if (
+        !matchesRecoveredWalletInvoiceEvent(original, invoiceEvents[0], clientId)
+        || original.status === "compensated"
+        || existingCompensation
+        || (client.creditBalanceCompensatedOperationIds || []).map(String).includes(String(original.operationId))
+      ) {
+        return res.status(409).json({
+          message: "The saved invoice and wallet records disagree about this operation. No balance was changed; keep the alert open for manual review."
+        });
+      }
+      resolutionNote = "The original customer-wallet movement was found on the linked invoice and matched the permanent wallet history. Customer totals were refreshed.";
+    } else {
+      if (existingCompensation) {
+        if (!matchesWalletCompensation(original, existingCompensation, clientId)) {
+          return res.status(409).json({
+            message: "A saved compensation record does not exactly reverse the original wallet movement. Keep the alert open for manual review; no balance was changed."
+          });
+        }
+      } else if (
+        original.status === "compensated"
+        || (client.creditBalanceCompensatedOperationIds || []).map(String).includes(String(original.operationId))
+      ) {
+        return res.status(409).json({
+          message: "The original wallet movement is marked as compensated, but its exact compensation record is unavailable. Keep the alert open for manual review."
+        });
+      } else {
+        const compensationOperationId = new mongoose.Types.ObjectId().toString();
+        const compensationRequestId = "wallet-recovery-" + compensationOperationId;
+        try {
+          await applyCustomerCreditChange({
+            clientId,
+            userId: createdBy,
+            amount: -Number(original.walletDelta),
+            adjustmentDelta: 0,
+            appliedDelta: -Number(original.appliedDelta),
+            minimumBalance: Number(original.walletDelta) > 0 ? originalBalanceAfter : 0,
+            insufficientBalanceMessage: "The wallet balance has changed since the failed invoice operation. Restore the customer's balance manually before retrying reconciliation.",
+            notFoundMessage: "The customer could not be found to reconcile this wallet operation.",
+            missingBalanceMessage: "Customer wallet credit is not enabled for this account.",
+            mutationEvent: {
+              operationId: compensationOperationId,
+              requestId: compensationRequestId,
+              invoiceId: original.invoiceId,
+              ...(original.creditNoteId ? { creditNoteId: original.creditNoteId } : {}),
+              action: "compensate",
+              amount: Number(original.amount),
+              walletDelta: -Number(original.walletDelta),
+              appliedDelta: -Number(original.appliedDelta),
+              reason: "Recovery for customer wallet request " + requestId,
+              actor: createdBy,
+              compensatesOperationId: original.operationId,
+              effectiveAt: new Date()
+            }
+          });
+        } catch (compensationError) {
+          // The compensation may have committed even if its acknowledgement was lost.
+          try {
+            const latestClient = await Client.findOne({
+              _id: clientId,
+              createdBy
+            }).select("creditBalance creditBalanceAdjustment creditBalanceApplied createdBy creditBalanceMutationHistory creditBalanceCompensatedOperationIds +financialSummaryVersion").lean();
+            if (latestClient) await archiveClientWalletMutationHistory(latestClient);
+          } catch (archiveError) {
+            compensationError.archiveError = archiveError;
+          }
+          const verifiedCompensation = await CustomerWalletMutation.findOne({
+            createdBy,
+            clientId,
+            compensatesOperationId: original.operationId
+          }).lean();
+          if (!matchesWalletCompensation(original, verifiedCompensation, clientId)) {
+            const message = String(compensationError?.message || "Customer wallet reconciliation did not complete.").slice(0, 1000);
+            await FinancialRecoveryIssue.updateOne(
+              { _id: issue._id, createdBy, status: "Open" },
+              {
+                $set: {
+                  originalError: message,
+                  recoveryFailures: [{
+                    step: "restore-customer-wallet-balance",
+                    entityType: "client",
+                    entityId: clientId,
+                    message
+                  }]
+                }
+              }
+            );
+            return res.status(503).json({
+              message: "The wallet balance could not be reconciled automatically. The alert remains open, and no invoice entry was added. Review the customer and invoice records before making another change."
+            });
+          }
+        }
+      }
+      resolutionNote = "The invoice did not contain the original wallet allocation. Its exact wallet movement was reversed, and customer totals were refreshed.";
+    }
+
+    const refreshed = await syncClientData(clientId, createdBy);
+    if (!refreshed) {
+      return res.status(503).json({
+        message: "The wallet movement was checked, but customer totals could not be refreshed yet. The recovery alert remains open; retry reconciliation after the customer summary service is available."
+      });
+    }
+
+    const resolvedIssue = await resolveCustomerWalletRecoveryIssue(issue, createdBy, resolutionNote);
+    if (resolvedIssue) {
+      return res.json({
+        message: "The customer wallet and linked invoice were reconciled. The recovery alert is resolved.",
+        issue: resolvedIssue
+      });
+    }
+    const currentIssue = await FinancialRecoveryIssue.findOne({ _id: issue._id, createdBy }).lean();
+    if (currentIssue?.status === "Resolved") {
+      return res.json({
+        message: "The customer wallet and linked invoice are reconciled. This recovery alert is already resolved.",
+        issue: currentIssue
+      });
+    }
+    return res.status(409).json({
+      message: "The financial records were reconciled, but the recovery alert changed before it could be closed. Refresh the recovery list and review it again."
+    });
+  } catch (error) {
+    console.error("Customer wallet recovery retry error:", error);
+    return res.status(503).json({
+      message: "Customer wallet reconciliation could not be completed. The recovery alert remains open for review."
+    });
+  }
+});
+
 router.patch("/:id/resolve", auth, async (req, res) => {
   try {
     const createdBy = ownerId(req);
@@ -676,6 +1005,11 @@ router.patch("/:id/resolve", auth, async (req, res) => {
     const openIssue = await FinancialRecoveryIssue.findOne({ _id: req.params.id, createdBy, status: "Open" })
       .select("operation productIds requestId paymentAllocations paymentReference paymentLogId paymentReferenceId")
       .lean();
+    if (openIssue?.operation === "customer-wallet-application") {
+      return res.status(409).json({
+        message: "Use Reconcile customer wallet to verify the saved wallet movement and linked invoice before closing this issue."
+      });
+    }
     if (openIssue?.operation === "customer-summary-sync") {
       return res.status(409).json({ message: "Use Refresh customer totals to rebuild this summary before closing the issue." });
     }

@@ -5004,6 +5004,198 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
         Client.deleteMany({ createdBy: ownerId }),
         Product.deleteMany({ createdBy: ownerId }),
         Profile.deleteMany({ createdBy: String(ownerId) }),
+
+    // Wallet recovery verifies the exact permanent ledger event against the
+    // invoice. If the invoice write never happened, it applies one exact inverse
+    // and closes the alert only after customer totals are refreshed.
+    const walletRecoveryClientResponse=await request("/clients",{
+      method:"POST",
+      body:{
+        name:"Wallet Recovery Customer "+suffix,
+        companyName:"Wallet Recovery Business "+suffix,
+        phone:"9999999908"
+      }
+    });
+    assert.equal(walletRecoveryClientResponse.response.status,201,JSON.stringify(walletRecoveryClientResponse.payload));
+    const walletRecoveryClientId=walletRecoveryClientResponse.payload._id;
+    const walletRecoveryOpening=await request("/clients/"+walletRecoveryClientId+"/credit",{
+      method:"PUT",body:{amount:50,reason:"Wallet recovery opening balance"}
+    });
+    assert.equal(walletRecoveryOpening.response.status,200,JSON.stringify(walletRecoveryOpening.payload));
+    const walletRecoveryInvoiceResponse=await request("/order/orders/create",{
+      method:"POST",
+      body:{
+        clientId:walletRecoveryClientId,
+        orderDate:"2026-10-20T09:00:00.000Z",
+        paymentTerms:"30",
+        taxPercentage:0,
+        discountRate:0,
+        subOrders:[{orderName:"Wallet recovery invoice",qtyUnit:"PCS",quantity:1,unitPrice:100}]
+      }
+    });
+    assert.equal(walletRecoveryInvoiceResponse.response.status,201,JSON.stringify(walletRecoveryInvoiceResponse.payload));
+    const walletRecoveryInvoiceId=walletRecoveryInvoiceResponse.payload.order._id;
+    const walletRecoveryRequestId="wallet-recovery-failed-"+suffix;
+    const walletRecoveryOperationId=new mongoose.Types.ObjectId().toString();
+    await applyCustomerCreditChange({
+      clientId:walletRecoveryClientId,
+      userId:ownerId,
+      amount:-15,
+      adjustmentDelta:0,
+      appliedDelta:15,
+      mutationEvent:{
+        operationId:walletRecoveryOperationId,
+        requestId:walletRecoveryRequestId,
+        invoiceId:walletRecoveryInvoiceId,
+        action:"apply",
+        amount:15,
+        walletDelta:-15,
+        appliedDelta:15,
+        reason:"Simulated wallet debit before a failed invoice write",
+        actor:ownerId,
+        effectiveAt:new Date()
+      }
+    });
+    const walletRecoveryIssue=await FinancialRecoveryIssue.create({
+      createdBy:ownerId,
+      operation:"customer-wallet-application",
+      requestId:walletRecoveryRequestId,
+      summary:"Customer wallet allocation could not be completed automatically.",
+      originalError:"Injected failure after wallet debit.",
+      invoiceIds:[walletRecoveryInvoiceId],
+      clientIds:[walletRecoveryClientId],
+      recoveryFailures:[{
+        step:"restore-customer-wallet-balance",
+        entityType:"client",
+        entityId:String(walletRecoveryClientId),
+        message:"The original invoice update was not saved."
+      }]
+    });
+    const walletRecoveryManualResolve=await request("/financial-recovery-issues/"+walletRecoveryIssue._id+"/resolve",{
+      method:"PATCH",
+      body:{resolutionNote:"I checked the customer and invoice records."}
+    });
+    assert.equal(walletRecoveryManualResolve.response.status,409,
+      "A wallet recovery issue must not be closed with a note alone.");
+    const hiddenWalletRecoveryRetry=await request(
+      "/financial-recovery-issues/"+walletRecoveryIssue._id+"/retry-customer-wallet",
+      {method:"POST",token:otherOwnerToken}
+    );
+    assert.equal(hiddenWalletRecoveryRetry.response.status,404,
+      "A different business must not reconcile another customer's wallet.");
+    const walletRecoveryResult=await request(
+      "/financial-recovery-issues/"+walletRecoveryIssue._id+"/retry-customer-wallet",
+      {method:"POST"}
+    );
+    assert.equal(walletRecoveryResult.response.status,200,JSON.stringify(walletRecoveryResult.payload));
+    assert.equal(walletRecoveryResult.payload.issue.status,"Resolved");
+    const [walletRecoveryClientAfter,walletRecoveryInvoiceAfter,walletRecoveryOriginalLedger,walletRecoveryCompensationLedger]=await Promise.all([
+      Client.findOne({_id:walletRecoveryClientId,createdBy:ownerId}).lean(),
+      Order.findOne({_id:walletRecoveryInvoiceId,createdBy:ownerId}).lean(),
+      CustomerWalletMutation.findOne({createdBy:ownerId,operationId:walletRecoveryOperationId}).lean(),
+      CustomerWalletMutation.findOne({createdBy:ownerId,compensatesOperationId:walletRecoveryOperationId}).lean()
+    ]);
+    assert.equal(round2(walletRecoveryClientAfter.creditBalance),50,
+      "The missing invoice allocation must be returned to the customer's wallet.");
+    assert.equal(round2(walletRecoveryClientAfter.creditBalanceApplied),0,
+      "The unmatched applied-wallet amount must be undone.");
+    assert.equal(round2(walletRecoveryInvoiceAfter.customerCreditAppliedAmount),0);
+    assert.equal(walletRecoveryInvoiceAfter.customerCreditHistory.some(event=>event.requestId===walletRecoveryRequestId),false);
+    assert.equal(walletRecoveryOriginalLedger.status,"compensated");
+    assert.ok(walletRecoveryCompensationLedger);
+    assert.equal(walletRecoveryCompensationLedger.action,"compensate");
+    assert.equal(walletRecoveryCompensationLedger.compensatesOperationId,walletRecoveryOperationId);
+    const duplicateWalletRecoveryRetry=await request(
+      "/financial-recovery-issues/"+walletRecoveryIssue._id+"/retry-customer-wallet",
+      {method:"POST"}
+    );
+    assert.equal(duplicateWalletRecoveryRetry.response.status,200,
+      "Repeating reconciliation must not apply a second wallet movement.");
+
+    // If an invoice contains a request marker that does not exactly match the
+    // permanent wallet operation, leave the alert open and never compensate.
+    const walletMismatchClientResponse=await request("/clients",{
+      method:"POST",
+      body:{
+        name:"Wallet Mismatch Customer "+suffix,
+        companyName:"Wallet Mismatch Business "+suffix,
+        phone:"9999999907"
+      }
+    });
+    assert.equal(walletMismatchClientResponse.response.status,201,JSON.stringify(walletMismatchClientResponse.payload));
+    const walletMismatchClientId=walletMismatchClientResponse.payload._id;
+    const walletMismatchOpening=await request("/clients/"+walletMismatchClientId+"/credit",{
+      method:"PUT",body:{amount:40,reason:"Wallet mismatch opening balance"}
+    });
+    assert.equal(walletMismatchOpening.response.status,200,JSON.stringify(walletMismatchOpening.payload));
+    const walletMismatchInvoiceResponse=await request("/order/orders/create",{
+      method:"POST",
+      body:{
+        clientId:walletMismatchClientId,
+        orderDate:"2026-10-20T10:00:00.000Z",
+        paymentTerms:"30",
+        taxPercentage:0,
+        discountRate:0,
+        subOrders:[{orderName:"Wallet mismatch invoice",qtyUnit:"PCS",quantity:1,unitPrice:100}]
+      }
+    });
+    assert.equal(walletMismatchInvoiceResponse.response.status,201,JSON.stringify(walletMismatchInvoiceResponse.payload));
+    const walletMismatchInvoiceId=walletMismatchInvoiceResponse.payload.order._id;
+    const walletMismatchRequestId="wallet-mismatch-"+suffix;
+    const walletMismatchOperationId=new mongoose.Types.ObjectId().toString();
+    await applyCustomerCreditChange({
+      clientId:walletMismatchClientId,
+      userId:ownerId,
+      amount:-5,
+      adjustmentDelta:0,
+      appliedDelta:5,
+      mutationEvent:{
+        operationId:walletMismatchOperationId,
+        requestId:walletMismatchRequestId,
+        invoiceId:walletMismatchInvoiceId,
+        action:"apply",
+        amount:5,
+        walletDelta:-5,
+        appliedDelta:5,
+        reason:"Original customer wallet request",
+        actor:ownerId,
+        effectiveAt:new Date()
+      }
+    });
+    await Order.updateOne(
+      {_id:walletMismatchInvoiceId,createdBy:ownerId},
+      {$push:{customerCreditHistory:{
+        action:"applied",
+        amount:6,
+        requestId:walletMismatchRequestId,
+        operationId:walletMismatchOperationId,
+        clientId:walletMismatchClientId,
+        reason:"Different amount than wallet ledger"
+      }}}
+    );
+    const walletMismatchIssue=await FinancialRecoveryIssue.create({
+      createdBy:ownerId,
+      operation:"customer-wallet-application",
+      requestId:walletMismatchRequestId,
+      summary:"Customer wallet and invoice records need reconciliation.",
+      invoiceIds:[walletMismatchInvoiceId],
+      clientIds:[walletMismatchClientId]
+    });
+    const walletMismatchRetry=await request(
+      "/financial-recovery-issues/"+walletMismatchIssue._id+"/retry-customer-wallet",
+      {method:"POST"}
+    );
+    assert.equal(walletMismatchRetry.response.status,409,JSON.stringify(walletMismatchRetry.payload));
+    const [walletMismatchClientAfter,walletMismatchIssueAfter]=await Promise.all([
+      Client.findOne({_id:walletMismatchClientId,createdBy:ownerId}).lean(),
+      FinancialRecoveryIssue.findOne({_id:walletMismatchIssue._id,createdBy:ownerId}).lean()
+    ]);
+    assert.equal(round2(walletMismatchClientAfter.creditBalance),35,
+      "A mismatched invoice marker must not trigger an automatic customer-wallet inverse.");
+    assert.equal(round2(walletMismatchClientAfter.creditBalanceApplied),5);
+    assert.equal(walletMismatchIssueAfter.status,"Open",
+      "Mismatched financial records must remain available for manual review.");
+
         FinancialRecoveryIssue.deleteMany({ createdBy: ownerId }),
         CustomerWalletMutation.deleteMany({ createdBy: ownerId }),
         PaymentReference.deleteMany({ createdBy: ownerId }),

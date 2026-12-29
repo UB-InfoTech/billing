@@ -1244,9 +1244,15 @@ router.post("/orders/:id/customer-credit",auth,async(req,res)=>{
       }
     }
     console.error("Invoice customer-credit allocation error:",error);
+    const duplicateWalletRequestId = Number(error?.code) === 11000 && (
+      Number(error?.keyPattern?.["customerCreditHistory.requestId"]) === 1
+      || String(error?.message || "").includes("unique_customer_wallet_request_per_business")
+    );
     return res.status(error.status||(error.code===11000?409:400)).json({
       success:false,
-      message:error.message||"Unable to update customer wallet credit for this invoice."
+      message:duplicateWalletRequestId
+        ? "This wallet request ID was already accepted for another invoice. Refresh the invoice and confirm the original wallet update before trying again."
+        : error.message||"Unable to update customer wallet credit for this invoice."
     });
   }finally{
     if(session)await session.endSession();

@@ -4869,6 +4869,95 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       ),
       "The recovery record must identify the unresolved customer-wallet compensation."
     );
+    
+    // A tenant-wide unique request ID also protects different customer wallets.
+    // Both customer balances may be debited before the competing invoice-history
+    // insert reaches the unique index; the losing write must be compensated.
+    const crossCustomerWalletClients=await Promise.all([
+      request("/clients",{
+        method:"POST",
+        body:{name:"Cross Customer Wallet A "+suffix,companyName:"Cross Customer Wallet A "+suffix,phone:"9999999913"}
+      }),
+      request("/clients",{
+        method:"POST",
+        body:{name:"Cross Customer Wallet B "+suffix,companyName:"Cross Customer Wallet B "+suffix,phone:"9999999914"}
+      })
+    ]);
+    assert.ok(crossCustomerWalletClients.every(result=>result.response.status===201),
+      JSON.stringify(crossCustomerWalletClients.map(result=>result.payload)));
+    const crossCustomerWalletClientIds=crossCustomerWalletClients.map(result=>result.payload._id);
+    const crossCustomerWalletOpening=await Promise.all(crossCustomerWalletClientIds.map(clientId=>
+      request("/clients/"+clientId+"/credit",{
+        method:"PUT",body:{amount:25,reason:"Cross-customer request race opening credit"}
+      })
+    ));
+    assert.ok(crossCustomerWalletOpening.every(result=>result.response.status===200),
+      JSON.stringify(crossCustomerWalletOpening.map(result=>result.payload)));
+    const createCrossCustomerWalletInvoice=async(clientId,label)=>{
+      const response=await request("/order/orders/create",{
+        method:"POST",
+        body:{
+          clientId,
+          orderDate:"2026-10-19T09:00:00.000Z",
+          paymentTerms:"30",
+          taxPercentage:0,
+          discountRate:0,
+          subOrders:[{orderName:label,qtyUnit:"PCS",quantity:1,unitPrice:100}]
+        }
+      });
+      assert.equal(response.response.status,201,JSON.stringify(response.payload));
+      return response.payload.order._id;
+    };
+    const crossCustomerWalletInvoiceIds=await Promise.all([
+      createCrossCustomerWalletInvoice(crossCustomerWalletClientIds[0],"Cross customer wallet invoice A"),
+      createCrossCustomerWalletInvoice(crossCustomerWalletClientIds[1],"Cross customer wallet invoice B")
+    ]);
+    const crossCustomerWalletRequestId="wallet-cross-customer-"+suffix;
+    const crossCustomerWalletBody={
+      action:"apply",
+      amount:5,
+      reason:"Cross-customer concurrent wallet request",
+      requestId:crossCustomerWalletRequestId
+    };
+    const crossCustomerWalletResults=await Promise.all(crossCustomerWalletInvoiceIds.map(invoiceId=>
+      request("/order/orders/"+invoiceId+"/customer-credit",{
+        method:"POST",body:crossCustomerWalletBody
+      })
+    ));
+    const crossCustomerSuccessIndex=crossCustomerWalletResults.findIndex(result=>result.response.status===200);
+    const crossCustomerConflictIndex=crossCustomerWalletResults.findIndex(result=>result.response.status===409);
+    assert.notEqual(crossCustomerSuccessIndex,-1,"One invoice must accept the shared request ID.");
+    assert.notEqual(crossCustomerConflictIndex,-1,"The second invoice must lose the unique request-ID race.");
+    assert.equal(crossCustomerWalletResults.filter(result=>result.response.status===200).length,1);
+    assert.equal(crossCustomerWalletResults.filter(result=>result.response.status===409).length,1);
+    assert.match(crossCustomerWalletResults[crossCustomerConflictIndex].payload.message,/another invoice/i);
+    assert.doesNotMatch(crossCustomerWalletResults[crossCustomerConflictIndex].payload.message,/E11000|MongoServerError|duplicate key/i);
+    const [crossCustomerWalletClientAfter,crossCustomerWalletInvoicesAfter,crossCustomerRequestLedger,crossCustomerRecoveryIssues]=await Promise.all([
+      Client.find({_id:{$in:crossCustomerWalletClientIds},createdBy:ownerId}).lean(),
+      Order.find({_id:{$in:crossCustomerWalletInvoiceIds},createdBy:ownerId}).lean(),
+      CustomerWalletMutation.find({createdBy:ownerId,requestId:crossCustomerWalletRequestId}).lean(),
+      FinancialRecoveryIssue.find({createdBy:ownerId,operation:"customer-wallet-application",requestId:crossCustomerWalletRequestId}).lean()
+    ]);
+    const crossCustomerWinnerClientId=crossCustomerWalletClientIds[crossCustomerSuccessIndex];
+    const crossCustomerLoserClientId=crossCustomerWalletClientIds[crossCustomerConflictIndex];
+    const crossCustomerWinnerClient=crossCustomerWalletClientAfter.find(client=>String(client._id)===String(crossCustomerWinnerClientId));
+    const crossCustomerLoserClient=crossCustomerWalletClientAfter.find(client=>String(client._id)===String(crossCustomerLoserClientId));
+    const crossCustomerWinnerInvoice=crossCustomerWalletInvoicesAfter.find(invoice=>String(invoice._id)===String(crossCustomerWalletInvoiceIds[crossCustomerSuccessIndex]));
+    const crossCustomerLoserInvoice=crossCustomerWalletInvoicesAfter.find(invoice=>String(invoice._id)===String(crossCustomerWalletInvoiceIds[crossCustomerConflictIndex]));
+    assert.equal(round2(crossCustomerWinnerClient.creditBalance),20);
+    assert.equal(round2(crossCustomerWinnerClient.creditBalanceApplied),5);
+    assert.equal(round2(crossCustomerLoserClient.creditBalance),25,"The losing wallet debit must be fully compensated.");
+    assert.equal(round2(crossCustomerLoserClient.creditBalanceApplied),0);
+    assert.equal(round2(crossCustomerWinnerInvoice.customerCreditAppliedAmount),5);
+    assert.equal(round2(crossCustomerLoserInvoice.customerCreditAppliedAmount),0);
+    assert.equal((crossCustomerWinnerInvoice.customerCreditHistory||[]).filter(event=>event.requestId===crossCustomerWalletRequestId).length,1);
+    assert.equal((crossCustomerLoserInvoice.customerCreditHistory||[]).filter(event=>event.requestId===crossCustomerWalletRequestId).length,0);
+    assert.equal(crossCustomerRequestLedger.length,2,"Both original attempts must remain auditable in the permanent wallet ledger.");
+    assert.equal(crossCustomerRequestLedger.filter(row=>row.status==="applied").length,1);
+    assert.equal(crossCustomerRequestLedger.filter(row=>row.status==="compensated").length,1);
+    assert.equal(crossCustomerRecoveryIssues.length,0,"A confirmed compensation must not leave an unnecessary recovery alert.");
+
+
 
 
 

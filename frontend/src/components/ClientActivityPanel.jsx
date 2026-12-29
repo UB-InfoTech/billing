@@ -215,6 +215,12 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   setActivityCursor("");
   setPageNumber(1);
  };
+ const refreshActivityHistory=()=>{
+  setCursorHistory([]);
+  setActivityCursor("");
+  setPageNumber(1);
+  setRefreshVersion(current=>current+1);
+ };
  const visibleActivities=activities;
 
  const resetComposer=()=>{
@@ -269,7 +275,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
    await axios.patch(endpoint,{status},{
     headers:{"x-auth-token":localStorage.getItem("token")||""}
    });
-   if(mountedRef.current)await loadActivities();
+   if(mountedRef.current)refreshActivityHistory();
   }catch(updateError){
    if(mountedRef.current)setError(updateError.response?.data?.message||"The reminder could not be updated.");
   }finally{
@@ -303,7 +309,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
      <p>{mode==="activities"?"Record calls, messages, meetings, tasks and customer follow-ups.":"A chronological view of customer conversations, account changes, bills and payments."}</p>
     </div>
     <div className="client-activity-heading-actions">
-     <button type="button" className="btn btn-light border" onClick={loadActivities} disabled={loading} aria-label="Refresh activity">
+     <button type="button" className="btn btn-light border" onClick={refreshActivityHistory} disabled={loading} aria-label="Refresh activity">
       <i className="bi bi-arrow-clockwise"></i><span>Refresh</span>
      </button>
      <button type="button" className="btn btn-primary" onClick={()=>{setShowComposer(value=>!value);setError("");}}>

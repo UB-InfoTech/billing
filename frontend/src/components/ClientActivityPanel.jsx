@@ -131,7 +131,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   setNextCursor("");
   setHistoryWindowLimited(false);
   setPageNumber(1);
- },[clientId]);
+ },[clientId,mode]);
 
  const loadActivities=useCallback(async()=>{
   if(!clientId||!mountedRef.current)return;

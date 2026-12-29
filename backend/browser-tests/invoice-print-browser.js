@@ -4121,7 +4121,9 @@ test("Chromium applies the safe item-row keep-together fix in the real print pre
     await waitForHttp(baseUrl,vite);
     browser=await launchPrintBrowser();
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
-    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+    // This fixture needs the Vite origin for later module imports, not a full
+    // application bootstrap. Avoid waiting for the first-run module graph here.
+    await page.goto(baseUrl,{waitUntil:"commit"});
     const template=makeTemplate("A4","portrait");
     const items=makeItems(36,{longDescriptions:true,multilingual:true});
     const {html,pages}=await renderInvoice(template,items);
@@ -5835,7 +5837,9 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     const baseUrl="http://127.0.0.1:"+port;
     await waitForHttp(baseUrl,vite);
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
-    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+    // The test later loads its own HTML fixture and imports source modules from
+    // Vite; waiting for the full SPA bootstrap is unnecessary and flaky in CI.
+    await page.goto(baseUrl,{waitUntil:"commit"});
     const template=makeTemplate("A4","portrait");
     const items=makeItems(3,{longDescriptions:true,multilingual:true});
     items[0].orderName="क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ · "+items[0].orderName+" · ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ";

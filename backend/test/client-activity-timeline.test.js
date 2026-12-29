@@ -1,6 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {buildClientActivityTimeline}=require("../utils/clientActivityTimeline");
+const {buildClientActivityTimeline,encodeClientActivityCursor,decodeClientActivityCursor,ACTIVITY_SOURCE_WINDOW_START}=require("../utils/clientActivityTimeline");
 
 const client={_id:"client-1",createdAt:"2026-01-01T09:00:00.000Z",creditBalanceHistory:[
  {amount:100,balanceAfter:100,effectiveAt:"2026-01-03T09:00:00.000Z",reason:"Opening credit"}
@@ -307,4 +307,59 @@ test("shows Credit Note wallet credits, reductions and compensations as distinct
  assert.ok(entries[0].description.includes("Restores a prior wallet movement"));
  assert.equal(entries[0].reference,"CN-02");
  assert.equal(entries[0].linkedInvoice.orderNumber,"INV-CN-01");
+});
+
+
+test("customer activity cursors keep stable, non-overlapping pages in newest-first order",()=>{
+ const activities=Array.from({length:8},(_,index)=>({
+  _id:"cursor-note-"+index,
+  type:"note",
+  subject:"Cursor note "+index,
+  occurredAt:new Date(Date.UTC(2026,5,1,0,index))
+ }));
+ const asOf=new Date("2026-06-02T00:00:00.000Z");
+ const first=buildClientActivityTimeline({
+  client:{_id:"cursor-client",createdAt:"2026-05-31T00:00:00.000Z"},
+  manualActivities:activities,
+  limit:3,
+  cursorState:{version:1,asOf,beforeAt:null,beforeId:"",sourceWindow:ACTIVITY_SOURCE_WINDOW_START}
+ });
+ assert.equal(first.activities.length,3);
+ assert.equal(first.hasMore,true);
+ assert.ok(first.nextCursor);
+ const decoded=decodeClientActivityCursor(first.nextCursor);
+ assert.ok(decoded);
+ assert.equal(decoded.beforeId,first.activities[2].id);
+ const second=buildClientActivityTimeline({
+  client:{_id:"cursor-client",createdAt:"2026-05-31T00:00:00.000Z"},
+  manualActivities:activities,
+  limit:3,
+  cursorState:decoded
+ });
+ assert.equal(second.activities.length,3);
+ assert.equal(second.hasMore,true);
+ const third=buildClientActivityTimeline({
+  client:{_id:"cursor-client",createdAt:"2026-05-31T00:00:00.000Z"},
+  manualActivities:activities,
+  limit:3,
+  cursorState:decodeClientActivityCursor(second.nextCursor)
+ });
+ const ids=[...first.activities,...second.activities,...third.activities].map(item=>item.id);
+ assert.equal(new Set(ids).size,ids.length,"pages must not repeat activities");
+ assert.deepEqual(ids.slice(0,8),[
+  "manual-cursor-note-7","manual-cursor-note-6","manual-cursor-note-5",
+  "manual-cursor-note-4","manual-cursor-note-3","manual-cursor-note-2",
+  "manual-cursor-note-1","manual-cursor-note-0"
+ ]);
+ assert.equal(third.hasMore,false);
+});
+
+test("customer activity cursors reject malformed and out-of-range windows",()=>{
+ assert.equal(decodeClientActivityCursor("not-a-valid-cursor"),null);
+ const invalidWindow=encodeClientActivityCursor({
+  asOf:new Date("2026-06-02T00:00:00.000Z"),
+  beforeAt:null,beforeId:"",
+  sourceWindow:999999
+ });
+ assert.equal(decodeClientActivityCursor(invalidWindow),null);
 });

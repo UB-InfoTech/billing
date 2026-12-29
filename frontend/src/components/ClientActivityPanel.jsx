@@ -7,6 +7,8 @@ import {useNavigate} from "react-router-dom";
 import axios from "axios";
 import "./ClientActivityPanel.css";
 
+const ACTIVITY_PAGE_SIZE=100;
+
 const AUTO_COMPLETION_LABELS={
  invoice_paid:"Invoice fully paid · completed automatically",
  invoice_cancelled:"Invoice cancelled · completed automatically",
@@ -102,8 +104,12 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
  if(!followUpRequestsRef.current)followUpRequestsRef.current=createInFlightRequestGate();
  const [error,setError]=useState("");
  const [filter,setFilter]=useState("all");
- const [limit,setLimit]=useState(100);
- const [hasMore,setHasMore]=useState(false);
+ const [pageNumber,setPageNumber]=useState(1);
+ const [activityCursor,setActivityCursor]=useState("");
+ const [cursorHistory,setCursorHistory]=useState([]);
+ const [nextCursor,setNextCursor]=useState("");
+ const [historyWindowLimited,setHistoryWindowLimited]=useState(false);
+ const [refreshVersion,setRefreshVersion]=useState(0);
  const [showComposer,setShowComposer]=useState(false);
  const [type,setType]=useState(mode==="activities"?"call":"note");
  const [subject,setSubject]=useState("");
@@ -123,11 +129,12 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   try{
    const response=await axios.get(apiBase+"/api/clients/"+encodeURIComponent(clientId)+"/activities",{
     headers:{"x-auth-token":localStorage.getItem("token")||""},
-    params:{limit}
+    params:{limit:ACTIVITY_PAGE_SIZE,...(activityCursor?{cursor:activityCursor}:{})}
    });
    if(!activityRequestTrackerRef.current.isCurrent(requestVersion))return;
    setActivities(Array.isArray(response.data?.activities)?response.data.activities:[]);
-   setHasMore(Boolean(response.data?.hasMore));
+   setNextCursor(typeof response.data?.nextCursor==="string"?response.data.nextCursor:"");
+   setHistoryWindowLimited(Boolean(response.data?.historyWindowLimited));
   }catch(loadError){
    if(activityRequestTrackerRef.current.isCurrent(requestVersion)){
     setError(loadError.response?.data?.message||"Activity history could not be loaded. Please try again.");
@@ -135,7 +142,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   }finally{
    if(activityRequestTrackerRef.current.isCurrent(requestVersion))setLoading(false);
   }
- },[apiBase,clientId,limit]);
+ },[activityCursor,apiBase,clientId]);
 
  useEffect(()=>{
   mountedRef.current=true;
@@ -144,9 +151,28 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
    mountedRef.current=false;
    activityRequestTrackerRef.current?.invalidate();
   };
- },[loadActivities]);
+ },[loadActivities,refreshVersion]);
 
  const filterOptions=mode==="activities"?ACTIVITY_FILTERS:FILTERS;
+ const loadOlderActivities=()=>{
+  if(!nextCursor||loading)return;
+  setCursorHistory(current=>[...current,activityCursor]);
+  setActivityCursor(nextCursor);
+  setPageNumber(current=>current+1);
+ };
+ const loadNewerActivities=()=>{
+  if(!cursorHistory.length||loading)return;
+  const previousCursor=cursorHistory[cursorHistory.length-1]||"";
+  setCursorHistory(current=>current.slice(0,-1));
+  setActivityCursor(previousCursor);
+  setPageNumber(current=>Math.max(1,current-1));
+ };
+ const changeFilter=value=>{
+  setFilter(value);
+  setCursorHistory([]);
+  setActivityCursor("");
+  setPageNumber(1);
+ };
  const visibleActivities=useMemo(()=>{
   const source=mode==="activities"
    ?activities.filter(item=>item.type!=="note"&&["interaction","follow_up"].includes(item.category))
@@ -184,7 +210,10 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
    if(!mountedRef.current)return;
    resetComposer();
    setFilter("all");
-   await loadActivities();
+   setCursorHistory([]);
+   setActivityCursor("");
+   setPageNumber(1);
+   setRefreshVersion(current=>current+1);
   }catch(saveError){
    if(mountedRef.current)setError(saveError.response?.data?.message||"This activity could not be saved. Please try again.");
   }finally{
@@ -301,7 +330,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
      </div>
      <div className="client-activity-filters" role="group" aria-label="Filter activity">
       {filterOptions.map(item=>(
-       <button type="button" key={item.value} className={filter===item.value?"is-active":""} onClick={()=>setFilter(item.value)}>{item.label}</button>
+       <button type="button" key={item.value} className={filter===item.value?"is-active":""} onClick={()=>changeFilter(item.value)}>{item.label}</button>
       ))}
      </div>
     </div>
@@ -392,10 +421,19 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
      </div>
     )}
 
-    {!loading&&hasMore&&(
-     <button type="button" className="client-activity-load-more" onClick={()=>setLimit(current=>Math.min(5000,current+500))} disabled={limit>=5000}>
-      {limit>=5000?"Showing the latest 5,000 activities":"Load older activity"}
-     </button>
+    {!loading&&(cursorHistory.length>0||nextCursor||historyWindowLimited)&&(
+     <div className="client-activity-pagination" aria-label="Customer activity pages">
+      <button type="button" onClick={loadNewerActivities} disabled={!cursorHistory.length||loading}>
+       <i className="bi bi-chevron-left" aria-hidden="true"></i> Newer activity
+      </button>
+      <span>Page {pageNumber}</span>
+      <button type="button" onClick={loadOlderActivities} disabled={!nextCursor||loading}>
+       Older activity <i className="bi bi-chevron-right" aria-hidden="true"></i>
+      </button>
+     </div>
+    )}
+    {!loading&&historyWindowLimited&&(
+     <p className="client-activity-history-note">You have reached the oldest activity available in this view.</p>
     )}
    </div>
   </section>

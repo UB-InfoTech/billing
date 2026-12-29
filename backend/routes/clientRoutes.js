@@ -8,7 +8,7 @@ const CustomerWalletMutation=require("../models/CustomerWalletMutation");
 const ClientActivity=require("../models/ClientActivity");
 const Deal=require("../models/Deal");
 const DealActivity=require("../models/DealActivity");
-const {buildClientActivityTimeline}=require("../utils/clientActivityTimeline");
+const {buildClientActivityTimeline,decodeClientActivityCursor,ACTIVITY_SOURCE_WINDOW_MAX}=require("../utils/clientActivityTimeline");
 const Expense=require("../models/Expense");
 const CalendarEvent=require("../models/Calendar");
 const {buildClientCreditBalanceMutation}=require("../utils/clientCreditBalance");
@@ -643,9 +643,13 @@ router.get("/:id/activities",auth,async(req,res)=>{
   if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({message:"Invalid client ID."});
   const client=await Client.findOne({_id:req.params.id,createdBy:owner(req)}).select("_id name companyName createdAt creditBalanceHistory creditBalanceMutationHistory").lean();
   if(!client)return res.status(404).json({message:"Client not found."});
-  const rawLimit=Number(req.query.limit||150);
-  const limit=Number.isFinite(rawLimit)?Math.min(5000,Math.max(1,Math.floor(rawLimit))):150;
-  const sourceLimit=1000;
+  const rawLimit=Number(req.query.limit||100);
+  const limit=Number.isFinite(rawLimit)?Math.min(200,Math.max(1,Math.floor(rawLimit))):100;
+  const cursorValue=String(req.query.cursor||"");
+  const cursorState=decodeClientActivityCursor(cursorValue);
+  if(!cursorState)return res.status(400).json({message:"This activity page has expired. Refresh the history to continue."});
+  const sourceLimit=Math.min(ACTIVITY_SOURCE_WINDOW_MAX,cursorState.sourceWindow);
+  const walletLimit=Math.max(5000,sourceLimit);
   const [manualActivities,orders,expenses,calendarEvents,deals,walletMutations]=await Promise.all([
    ClientActivity.find({clientId:client._id,createdBy:owner(req)}).sort({occurredAt:-1}).limit(sourceLimit).lean(),
    Order.find({createdBy:owner(req),$or:[
@@ -661,7 +665,7 @@ router.get("/:id/activities",auth,async(req,res)=>{
    Deal.find({clientId:client._id,createdBy:owner(req)}).select("title value stageKey status probability createdAt closedAt stageHistory")
      .sort({updatedAt:-1}).limit(sourceLimit).lean(),
    CustomerWalletMutation.find({clientId:client._id,createdBy:owner(req)})
-     .sort({effectiveAt:-1,_id:-1}).limit(5000).lean()
+     .sort({effectiveAt:-1,_id:-1}).limit(walletLimit).lean()
   ]);
   const dealIds=deals.map(deal=>deal._id);
   const dealActivities=dealIds.length?await DealActivity.find({dealId:{$in:dealIds},createdBy:owner(req)})
@@ -673,7 +677,8 @@ router.get("/:id/activities",auth,async(req,res)=>{
     .sort({creditNoteDate:-1,createdAt:-1}).limit(sourceLimit).lean();
   return res.json(buildClientActivityTimeline({
    client,manualActivities,orders,creditNotes,expenses,calendarEvents,deals,dealActivities,walletMutations,limit,
-   sourceTruncated:manualActivities.length===sourceLimit||orders.length===sourceLimit||expenses.length===sourceLimit||calendarEvents.length===sourceLimit||creditNotes.length===sourceLimit||deals.length===sourceLimit||dealActivities.length===sourceLimit||walletMutations.length===5000
+   sourceTruncated:manualActivities.length===sourceLimit||orders.length===sourceLimit||expenses.length===sourceLimit||calendarEvents.length===sourceLimit||creditNotes.length===sourceLimit||deals.length===sourceLimit||dealActivities.length===sourceLimit||walletMutations.length===walletLimit,
+   cursorState
   }));
  }catch(error){
   console.error("Client activity timeline error:",error);

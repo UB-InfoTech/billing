@@ -1,8 +1,42 @@
 const sameId=(left,right)=>String(left??"")===String(right??"");
 const validDate=value=>{const date=value?new Date(value):null;return date&&!Number.isNaN(date.getTime())?date:null;};
 const round2=value=>Math.round((Number(value||0)+Number.EPSILON)*100)/100;
+const ACTIVITY_SOURCE_WINDOW_START=1000;
+const ACTIVITY_SOURCE_WINDOW_STEP=500;
+const ACTIVITY_SOURCE_WINDOW_MAX=25000;
 
-function buildClientActivityTimeline({client,manualActivities=[],orders=[],creditNotes=[],expenses=[],calendarEvents=[],deals=[],dealActivities=[],walletMutations=[],limit=150,sourceTruncated=false}){
+function encodeClientActivityCursor(state){
+ return Buffer.from(JSON.stringify({
+  v:1,
+  asOf:new Date(state.asOf).toISOString(),
+  beforeAt:state.beforeAt?new Date(state.beforeAt).toISOString():null,
+  beforeId:String(state.beforeId||""),
+  sourceWindow:Number(state.sourceWindow)
+ }),"utf8").toString("base64url");
+}
+
+function decodeClientActivityCursor(value){
+ if(!value)return {
+  version:1,asOf:new Date(),beforeAt:null,beforeId:"",
+  sourceWindow:ACTIVITY_SOURCE_WINDOW_START
+ };
+ if(typeof value!=="string"||value.length>4096)return null;
+ try{
+  const parsed=JSON.parse(Buffer.from(value,"base64url").toString("utf8"));
+  const asOf=validDate(parsed.asOf);
+  const beforeAt=parsed.beforeAt?validDate(parsed.beforeAt):null;
+  const sourceWindow=Number(parsed.sourceWindow);
+  const beforeId=String(parsed.beforeId||"");
+  if(parsed.v!==1||!asOf||(parsed.beforeAt&&!beforeAt)||
+   !Number.isInteger(sourceWindow)||sourceWindow<1||
+   sourceWindow>ACTIVITY_SOURCE_WINDOW_MAX||beforeId.length>400)return null;
+  return {version:1,asOf,beforeAt,beforeId,sourceWindow};
+ }catch(error){
+  return null;
+ }
+}
+
+function buildClientActivityTimeline({client,manualActivities=[],orders=[],creditNotes=[],expenses=[],calendarEvents=[],deals=[],dealActivities=[],walletMutations=[],limit=100,sourceTruncated=false,cursorState=null}){
  const entries=[];
  const clientId=client?._id;
  const add=entry=>{
@@ -335,8 +369,45 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
    amount:Math.abs(amount),status:"Balance after: ₹"+round2(item.balanceAfter).toLocaleString("en-IN")
   });
  });
- entries.sort((a,b)=>new Date(b.occurredAt)-new Date(a.occurredAt));
- const safeLimit=Math.min(5000,Math.max(1,Number(limit)||150));
- return {activities:entries.slice(0,safeLimit),total:entries.length,hasMore:sourceTruncated||entries.length>safeLimit};
+ entries.sort((a,b)=>{
+  const timeDifference=new Date(b.occurredAt)-new Date(a.occurredAt);
+  return timeDifference||String(b.id).localeCompare(String(a.id));
+ });
+ const state=cursorState||decodeClientActivityCursor(null);
+ const asOf=validDate(state.asOf)||new Date();
+ const beforeAt=validDate(state.beforeAt);
+ const beforeId=String(state.beforeId||"");
+ const pageEntries=entries.filter(entry=>{
+  const occurredAt=new Date(entry.occurredAt);
+  if(occurredAt>asOf)return false;
+  if(!beforeAt)return true;
+  if(occurredAt<beforeAt)return true;
+  if(occurredAt>beforeAt)return false;
+  return String(entry.id).localeCompare(beforeId)<0;
+ });
+ const safeLimit=Math.min(5000,Math.max(1,Number(limit)||100));
+ const activities=pageEntries.slice(0,safeLimit);
+ const sourceWindow=Math.min(ACTIVITY_SOURCE_WINDOW_MAX,Math.max(1,Number(state.sourceWindow)||ACTIVITY_SOURCE_WINDOW_START));
+ const canExpandSources=Boolean(sourceTruncated&&sourceWindow<ACTIVITY_SOURCE_WINDOW_MAX);
+ const historyWindowLimited=Boolean(sourceTruncated&&sourceWindow>=ACTIVITY_SOURCE_WINDOW_MAX&&pageEntries.length<=safeLimit);
+ const hasMore=pageEntries.length>safeLimit||canExpandSources;
+ const lastActivity=activities[activities.length-1];
+ const nextCursor=hasMore&&!historyWindowLimited?encodeClientActivityCursor({
+  asOf,
+  beforeAt:lastActivity?.occurredAt||beforeAt,
+  beforeId:lastActivity?.id||beforeId,
+  sourceWindow:Math.min(ACTIVITY_SOURCE_WINDOW_MAX,sourceWindow+ACTIVITY_SOURCE_WINDOW_STEP)
+ }):null;
+ return {
+  activities,total:pageEntries.length,hasMore:Boolean(nextCursor),nextCursor,
+  historyWindowLimited
+ };
 }
-module.exports={buildClientActivityTimeline};
+module.exports={
+ buildClientActivityTimeline,
+ encodeClientActivityCursor,
+ decodeClientActivityCursor,
+ ACTIVITY_SOURCE_WINDOW_START,
+ ACTIVITY_SOURCE_WINDOW_STEP,
+ ACTIVITY_SOURCE_WINDOW_MAX
+};

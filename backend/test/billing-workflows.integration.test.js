@@ -4919,11 +4919,45 @@ test("invoice, payment, customer credit and Credit Note lifecycle stay consisten
       reason:"Cross-customer concurrent wallet request",
       requestId:crossCustomerWalletRequestId
     };
-    const crossCustomerWalletResults=await Promise.all(crossCustomerWalletInvoiceIds.map(invoiceId=>
-      request("/order/orders/"+invoiceId+"/customer-credit",{
-        method:"POST",body:crossCustomerWalletBody
-      })
-    ));
+    const originalClientFindOneAndUpdateForCrossCustomerRace=Client.findOneAndUpdate;
+    let crossCustomerWalletMutationCalls=0;
+    let releaseCrossCustomerWalletMutations;
+    const crossCustomerWalletMutationBarrier=new Promise(resolve=>{
+      releaseCrossCustomerWalletMutations=resolve;
+    });
+    const crossCustomerWalletBarrierFailsafe=setTimeout(()=>releaseCrossCustomerWalletMutations(),3000);
+    crossCustomerWalletBarrierFailsafe.unref?.();
+    Client.findOneAndUpdate=function(filter,update){
+      const event=update?.$push?.creditBalanceMutationHistory?.$each?.[0];
+      const targetClient=crossCustomerWalletClientIds.some(clientId=>String(clientId)===String(filter?._id||""));
+      if(
+        targetClient
+        &&crossCustomerWalletMutationCalls<2
+        &&event?.action==="apply"
+        &&event.requestId===crossCustomerWalletRequestId
+      ){
+        crossCustomerWalletMutationCalls+=1;
+        if(crossCustomerWalletMutationCalls===2)releaseCrossCustomerWalletMutations();
+        return crossCustomerWalletMutationBarrier.then(()=>
+          originalClientFindOneAndUpdateForCrossCustomerRace.apply(this,arguments)
+        );
+      }
+      return originalClientFindOneAndUpdateForCrossCustomerRace.apply(this,arguments);
+    };
+    let crossCustomerWalletResults;
+    try{
+      crossCustomerWalletResults=await Promise.all(crossCustomerWalletInvoiceIds.map(invoiceId=>
+        request("/order/orders/"+invoiceId+"/customer-credit",{
+          method:"POST",body:crossCustomerWalletBody
+        })
+      ));
+    }finally{
+      clearTimeout(crossCustomerWalletBarrierFailsafe);
+      releaseCrossCustomerWalletMutations();
+      Client.findOneAndUpdate=originalClientFindOneAndUpdateForCrossCustomerRace;
+    }
+    assert.equal(crossCustomerWalletMutationCalls,2,
+      "Both customer wallet debits must pass request validation before either invoice wins the unique-index race.");
     const crossCustomerSuccessIndex=crossCustomerWalletResults.findIndex(result=>result.response.status===200);
     const crossCustomerConflictIndex=crossCustomerWalletResults.findIndex(result=>result.response.status===409);
     assert.notEqual(crossCustomerSuccessIndex,-1,"One invoice must accept the shared request ID.");

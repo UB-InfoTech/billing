@@ -136,7 +136,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
       backgroundColor:"#ffffff",borderColor:preset.accent,borderWidth:.7,borderRadius:1
     }));
   }else if(isWarm){
-    const height=landscape?15.6:18;
+    const height=landscape?15.6:compact?18.5:18;
     blocks.push(shape("warm-header-panel",0,0,100,height,preset.soft));
     blocks.push(shape("warm-header-accent",0,0,100,1.15,preset.accent));
     blocks.push(shape("warm-header-base-rule",5,height-.7,90,.35,preset.border));
@@ -149,13 +149,13 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     blocks.push(field("company-address","company_address",19.2,landscape?6.4:compact?9.6:7.6,60,landscape?2.1:compact?4.1:2.8,{
       fontSize:10.8,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-phone","company_phone",19.2,landscape?9.1:compact?14.0:10.7,27,compact?1.7:2,{
+    blocks.push(field("company-phone","company_phone",19.2,landscape?9.1:compact?14.0:10.7,27,compact?2.2:2,{
       fontSize:10.4,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-email","company_email",47,landscape?9.1:compact?14.0:10.7,32,compact?1.7:2,{
+    blocks.push(field("company-email","company_email",47,landscape?9.1:compact?14.0:10.7,32,compact?2.2:2,{
       fontSize:10.1,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-gstin","company_gstin",19.2,landscape?11.7:compact?16.0:13.3,60,compact?1.8:2.1,{
+    blocks.push(field("company-gstin","company_gstin",19.2,landscape?11.7:compact?16.3:13.3,60,compact?2.0:2.1,{
       fontSize:10.2,bold:true,color:preset.accent,showLabel:true
     }));
   }else if(isCenter){
@@ -261,10 +261,10 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(field("customer-address","customer_address",7,landscape?28.2:31.8,50.5,landscape?2.8:compact?4.0:3.2,{
     fontSize:10.6,color:"#536477",showLabel:false,lineHeight:1.2
   }));
-  blocks.push(field("customer-phone","customer_phone",7,landscape?31.3:compact?35.9:35.3,25,landscape?1.8:compact?1.8:2.1,{
+  blocks.push(field("customer-phone","customer_phone",7,landscape?31.3:compact?35.9:35.3,25,landscape?1.8:compact?2.2:2.1,{
     fontSize:landscape?10.1:10.5,color:"#536477"
   }));
-  blocks.push(field("customer-gstin","customer_gstin",32.8,landscape?31.3:compact?35.9:35.3,25.5,landscape?1.8:compact?1.8:2.1,{
+  blocks.push(field("customer-gstin","customer_gstin",32.8,landscape?31.3:compact?35.9:35.3,25.5,landscape?1.8:compact?2.2:2.1,{
     fontSize:landscape?9.9:10.2,color:"#536477"
   }));
   blocks.push(field("customer-state","customer_state",7,landscape?33.6:compact?38.1:38,50,landscape?1.8:2,{

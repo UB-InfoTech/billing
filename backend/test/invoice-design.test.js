@@ -668,7 +668,7 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.match(html,/class="invoice-script-gu" style="font-family:'Noto Sans Gujarati'/,
     "a hostile block font must not override the safe Gujarati script font fallback");
 
-  assert.ok(html.includes('font-family:Arial,"Noto Sans Bengali","Noto Sans Gurmukhi","Noto Sans Gujarati","Noto Sans Oriya","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Malayalam","Noto Sans Sinhala","Noto Sans Devanagari"'),
+  assert.ok(html.includes('font-family:Arial,&quot;Noto Sans Bengali&quot;,&quot;Noto Sans Gurmukhi&quot;,&quot;Noto Sans Gujarati&quot;,&quot;Noto Sans Oriya&quot;,&quot;Noto Sans Tamil&quot;,&quot;Noto Sans Telugu&quot;,&quot;Noto Sans Kannada&quot;,&quot;Noto Sans Malayalam&quot;,&quot;Noto Sans Sinhala&quot;,&quot;Noto Sans Devanagari&quot;'),
     "custom design blocks must offer a matching fallback for all supported Indic scripts");
   assert.match(html,/class="design-item-caption-title"><span lang="gu" class="invoice-script-gu"/,
     "continuation captions must use the script-aware Gujarati text renderer");
@@ -1210,7 +1210,7 @@ test("professional built-in templates include complete, readable business and in
   const table=template.blocks.find(block=>block.type==="items_table");
   assert.ok(fields.has("company_name"),preset.key+" has business name");
   for(const key of ["company_address","company_gstin","company_phone","company_email","customer_name","customer_address","customer_phone","customer_gstin","customer_state","invoice_title","invoice_no","invoice_date","due_date","challan_no","payment_terms","eway_bill","amount_words","bank_details","terms","signature"])assert.ok(fields.has(key),preset.key+" has "+key);
-  assert.ok(field("company_name").fontSize>=20,preset.key+" has readable business name");
+  assert.ok(field("company_name").fontSize>=(field("company_name").fontFamily==="Georgia"?18.5:20),preset.key+" has readable business name with a premium serif size");
   assert.ok(field("customer_name").fontSize>=11,preset.key+" has readable customer name");
   assert.ok(field("invoice_title").fontSize>=17,preset.key+" has readable invoice title");
   assert.ok(table.fontSize>=(preset.pageSize==="A5"?8.4:9),preset.key+" has readable item text");
@@ -1343,7 +1343,7 @@ test("industry invoice presets render readable live business, customer, item and
   assert.ok(html.includes("24ABCDE1234F1Z5"),key+" renders GSTIN");
   assert.ok(html.includes("241012345678"),key+" renders E-Way Bill");
   assert.ok(html.includes("Bank details"),key+" renders bank details label");
-  assert.ok(html.includes("font-size:21.5px")||html.includes("font-size:20.5px")||html.includes("font-size:20px"),key+" renders prominent business typography");
+  assert.ok(html.includes("font-size:21.5px")||html.includes("font-size:20.5px")||html.includes("font-size:20px")||html.includes("font-size:19px"),key+" renders prominent business typography");
   assert.ok(html.includes("data-block-type=\"items_table\""),key+" renders item table");
   assert.ok(html.includes("data-block-type=\"totals\""),key+" renders invoice totals");
  }

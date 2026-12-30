@@ -648,6 +648,8 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.ok(html.includes("0123456789abcdef01234567.pdf#page=4"));
   assert.doesNotMatch(html,/Invoice number:/);
   assert.match(html,/Cotton fabric/);
+  assert.ok(html.includes('font-family:Arial,"Noto Sans Bengali","Noto Sans Gurmukhi","Noto Sans Gujarati","Noto Sans Oriya","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Malayalam","Noto Sans Sinhala","Noto Sans Devanagari"'),
+    "custom design blocks must offer a matching fallback for all supported Indic scripts");
   assert.match(html,/class="design-item-caption-title"><span lang="gu" class="invoice-script-gu"/,
     "continuation captions must use the script-aware Gujarati text renderer");
   assert.ok(html.includes(">વસ્તુની</span> <span lang=\"gu\" class=\"invoice-script-gu\""));

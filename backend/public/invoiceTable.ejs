@@ -57,6 +57,37 @@
     const requested=String(value??"").trim();
     return INVOICE_ALLOWED_FONT_FAMILIES.has(requested)?requested:"";
   };
+  const safeInvoiceCssNumber=(value,min,max,fallback)=>{
+    const lower=Number.isFinite(Number(min))?Number(min):0;
+    const requestedMaximum=Number(max);
+    const upper=Number.isFinite(requestedMaximum)?Math.max(lower,requestedMaximum):lower;
+    const fallbackNumber=Number(fallback);
+    const safeFallback=Number.isFinite(fallbackNumber)
+      ?Math.min(upper,Math.max(lower,fallbackNumber))
+      :lower;
+    const number=Number(value);
+    return Number.isFinite(number)
+      ?Math.min(upper,Math.max(lower,number))
+      :safeFallback;
+  };
+  const safeInvoiceCssColor=(value,fallback="#172335")=>{
+    const candidate=String(value??"").trim();
+    return /^#[0-9a-f]{6}$/i.test(candidate)?candidate:fallback;
+  };
+  const safeInvoiceCssBackground=(value,fallback="transparent")=>{
+    const candidate=String(value??"").trim();
+    return candidate==="transparent"||/^#[0-9a-f]{6}$/i.test(candidate)?candidate:fallback;
+  };
+  const safeInvoiceCssAlignment=value=>["left","center","right"].includes(value)?value:"left";
+  const safeInvoiceCssTextDecoration=value=>["none","underline","line-through","overline"].includes(value)?value:"none";
+  const safeInvoiceCssTextTransform=value=>["none","uppercase","lowercase","capitalize"].includes(value)?value:"none";
+  const safeInvoiceCssImageFit=value=>["contain","cover","fill"].includes(value)?value:"contain";
+  const safeInvoiceImageSource=value=>{
+    const candidate=String(value??"");
+    return /^data:image\\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]{1,250000}$/i.test(candidate)
+      ?candidate
+      :"";
+  };
   const INVOICE_SCRIPT_ONLY_FONT_FAMILIES=new Set([
     "Noto Sans Bengali","Noto Sans Gurmukhi","Noto Sans Gujarati","Noto Sans Oriya",
     "Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Malayalam",
@@ -288,9 +319,9 @@
     <% } %>
     <div class="design-content-area">
     <% page.blocks.forEach(block=>{ %>
-      <div class="design-block" data-block-id="<%= block.id %>" data-block-type="<%= block.type %>" data-field-key="<%= block.type==="field"?(block.fieldKey||""):"" %>" data-block-label="<%= block.label||"" %>" style="left:<%= block.x %>%;top:<%= block.y %>%;width:<%= block.w %>%;height:<%= block.h %>%;overflow:<%= block.type==="items_table"||block.type==="totals"?"visible":"hidden" %>;font-size:<%= block.fontSize %>px;font-weight:<%= block.bold?700:400 %>;font-style:<%= block.italic?"italic":"normal" %>;font-family:<%= safeInvoiceBlockFontFamily(block.fontFamily)||"Arial" %>,&quot;Noto Sans Bengali&quot;,&quot;Noto Sans Gurmukhi&quot;,&quot;Noto Sans Gujarati&quot;,&quot;Noto Sans Oriya&quot;,&quot;Noto Sans Tamil&quot;,&quot;Noto Sans Telugu&quot;,&quot;Noto Sans Kannada&quot;,&quot;Noto Sans Malayalam&quot;,&quot;Noto Sans Sinhala&quot;,&quot;Noto Sans Devanagari&quot;,&quot;Nirmala UI&quot;,&quot;Shruti&quot;,&quot;Raavi&quot;,&quot;Latha&quot;,&quot;Gautami&quot;,&quot;Tunga&quot;,&quot;Kartika&quot;,&quot;Iskoola Pota&quot;,&quot;Kalinga&quot;,&quot;Noto Sans&quot;,sans-serif;text-align:<%= block.align %>;line-height:<%= Number(block.lineHeight||1.25) %>;letter-spacing:<%= Number(block.letterSpacing||0) %>px;text-decoration:<%= block.textDecoration||"none" %>;text-transform:<%= block.textTransform||"none" %>;color:<%= block.color %>;background-color:<%= block.backgroundColor||"transparent" %>;border:<%= Number(block.borderWidth||0) %>px solid <%= block.borderColor||"#d8e0e9" %>;border-radius:<%= Number(block.borderRadius||0) %>px;padding:<%= Number(block.padding||0) %>px;opacity:<%= Number(block.opacity||1) %>">
+      <div class="design-block" data-block-id="<%= block.id %>" data-block-type="<%= block.type %>" data-field-key="<%= block.type==="field"?(block.fieldKey||""):"" %>" data-block-label="<%= block.label||"" %>" style="left:<%= safeInvoiceCssNumber(block.x,0,97,6) %>%;top:<%= safeInvoiceCssNumber(block.y,0,97,6) %>%;width:<%= safeInvoiceCssNumber(block.w,3,100-safeInvoiceCssNumber(block.x,0,97,6),30) %>%;height:<%= safeInvoiceCssNumber(block.h,2,100-safeInvoiceCssNumber(block.y,0,97,6),5) %>%;overflow:<%= block.type==="items_table"||block.type==="totals"?"visible":"hidden" %>;font-size:<%= safeInvoiceCssNumber(block.fontSize,6,48,10) %>px;font-weight:<%= block.bold?700:400 %>;font-style:<%= block.italic?"italic":"normal" %>;font-family:<%= safeInvoiceBlockFontFamily(block.fontFamily)||"Arial" %>,&quot;Noto Sans Bengali&quot;,&quot;Noto Sans Gurmukhi&quot;,&quot;Noto Sans Gujarati&quot;,&quot;Noto Sans Oriya&quot;,&quot;Noto Sans Tamil&quot;,&quot;Noto Sans Telugu&quot;,&quot;Noto Sans Kannada&quot;,&quot;Noto Sans Malayalam&quot;,&quot;Noto Sans Sinhala&quot;,&quot;Noto Sans Devanagari&quot;,&quot;Nirmala UI&quot;,&quot;Shruti&quot;,&quot;Raavi&quot;,&quot;Latha&quot;,&quot;Gautami&quot;,&quot;Tunga&quot;,&quot;Kartika&quot;,&quot;Iskoola Pota&quot;,&quot;Kalinga&quot;,&quot;Noto Sans&quot;,sans-serif;text-align:<%= safeInvoiceCssAlignment(block.align) %>;line-height:<%= safeInvoiceCssNumber(block.lineHeight,1,2.5,1.25) %>;letter-spacing:<%= safeInvoiceCssNumber(block.letterSpacing,-1,8,0) %>px;text-decoration:<%= safeInvoiceCssTextDecoration(block.textDecoration) %>;text-transform:<%= safeInvoiceCssTextTransform(block.textTransform) %>;color:<%= safeInvoiceCssColor(block.color) %>;background-color:<%= safeInvoiceCssBackground(block.backgroundColor) %>;border:<%= safeInvoiceCssNumber(block.borderWidth,0,6,0) %>px solid <%= safeInvoiceCssColor(block.borderColor,"#d8e0e9") %>;border-radius:<%= safeInvoiceCssNumber(block.borderRadius,0,24,0) %>px;padding:<%= safeInvoiceCssNumber(block.padding,0,16,1) %>px;opacity:<%= safeInvoiceCssNumber(block.opacity,.1,1,1) %>">
         <% if(block.type==="shape"){ %>
-        <% }else if(block.type==="image"){ %><img data-invoice-print-required="true" src="<%= block.imageUrl %>" alt="<%= block.label||"Imported image" %>" style="display:block;width:100%;height:100%;object-fit:<%= block.imageFit||"contain" %>">
+        <% }else if(block.type==="image"){ %><img data-invoice-print-required="true" src="<%= safeInvoiceImageSource(block.imageUrl) %>" alt="<%= block.label||"Imported image" %>" style="display:block;width:100%;height:100%;object-fit:<%= safeInvoiceCssImageFit(block.imageFit) %>">
         <% }else if(block.type==="text"){ %>
           <% if(block.id==="items-caption"&&Number(page.totalPages)>1){ %>
             <div class="design-custom-text design-item-caption">
@@ -310,13 +341,13 @@
         <% }else if(block.type==="items_table"){ %>
           <% const blockColumns=Array.isArray(block.columns)&&block.columns.length?block.columns.filter(column=>column.visible!==false):designColumns; %>
           <% const tableColumns=blockColumns.length?blockColumns:designColumns; %>
-          <div class="design-items" style="font-size:<%= block.fontSize %>px;color:<%= block.color %>">
-            <table style="font-size:<%= Number(block.fontSize||8) %>px">
+          <div class="design-items" style="font-size:<%= safeInvoiceCssNumber(block.fontSize,6,48,8) %>px;color:<%= safeInvoiceCssColor(block.color) %>">
+            <table style="font-size:<%= safeInvoiceCssNumber(block.fontSize,6,48,8) %>px">
               <colgroup><% tableColumns.forEach(column=>{ %><col style="width:<%= Number(column.width||8) %>%"><% }) %></colgroup>
-              <thead><tr><% tableColumns.forEach(column=>{ %><th data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" style="background:<%= block.tableHeaderBackground||"#edf2f7" %>;color:<%= block.tableHeaderColor||"#172335" %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px"><span class="design-cell-text"><%- renderInvoiceScriptText(column.label,block.fontFamily) %></span></th><% }) %></tr></thead>
+              <thead><tr><% tableColumns.forEach(column=>{ %><th data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" style="background:<%= safeInvoiceCssBackground(block.tableHeaderBackground,"#edf2f7") %>;color:<%= safeInvoiceCssColor(block.tableHeaderColor) %>;border-color:<%= safeInvoiceCssColor(block.tableBorderColor,"#b8c4d1") %>;border-width:<%= safeInvoiceCssNumber(block.tableBorderWidth,0,3,1) %>px;padding:<%= safeInvoiceCssNumber(block.tableCellPadding,1,10,4) %>px"><span class="design-cell-text"><%- renderInvoiceScriptText(column.label,block.fontFamily) %></span></th><% }) %></tr></thead>
               <tbody>
-                <% (page.rows||[]).forEach((entry,rowIndex)=>{ const row={...entry.item,_index:entry.itemNumber}; const rowBackground=block.alternateRows!==false&&(Number(entry.itemNumber||rowIndex+1)-1)%2===1?(block.tableAlternateRowBackground||"#f7f9fc"):(block.tableRowBackground||"#ffffff"); %>
-                  <tr data-item-number="<%= Number(entry.itemNumber||rowIndex+1) %>" data-item-label="<%= String(entry.item?.orderName||"") %>" data-estimated-height-mm="<%= Number(entry.rowHeightMm||9).toFixed(2) %>" data-estimated-lines="<%= Number(entry.estimatedLines||1) %>" data-estimated-font-size="<%= Number(entry.fontSize||block.fontSize||8) %>" data-estimated-exceeds-area="<%= entry.exceedsTableArea===true?"true":"false" %>" data-estimated-cell-padding="<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>" data-auto-fitted="<%= entry.autoFitted===true?"true":"false" %>" data-final-page-auto-fitted="<%= entry.finalPageAutoFitted===true?"true":"false" %>" style="height:<%= Number(entry.rowHeightMm||9).toFixed(2) %>mm;font-size:<%= Number(entry.fontSize||block.fontSize||8) %>px"><% tableColumns.forEach(column=>{ const columnEstimate=(entry.columnEstimates||[]).find(item=>item.key===String(column.key||"")); %><td class="design-cell <%= itemColumnAlignment(column)==="right"?"is-numeric":itemColumnAlignment(column)==="center"?"is-centered":"" %>" data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" data-estimated-lines="<%= Number(columnEstimate?.estimatedLines||1) %>" style="background:<%= rowBackground %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>px;text-align:<%= itemColumnAlignment(column) %>"><span class="design-cell-text"><%- renderInvoiceScriptText(itemValue(row,column,printableLineFinancials[Number(entry.itemNumber||row._index)-1]),block.fontFamily) %></span></td><% }) %></tr>
+                <% (page.rows||[]).forEach((entry,rowIndex)=>{ const row={...entry.item,_index:entry.itemNumber}; const rowBackground=block.alternateRows!==false&&(Number(entry.itemNumber||rowIndex+1)-1)%2===1?safeInvoiceCssBackground(block.tableAlternateRowBackground,"#f7f9fc"):safeInvoiceCssBackground(block.tableRowBackground,"#ffffff"); %>
+                  <tr data-item-number="<%= Number(entry.itemNumber||rowIndex+1) %>" data-item-label="<%= String(entry.item?.orderName||"") %>" data-estimated-height-mm="<%= Number(entry.rowHeightMm||9).toFixed(2) %>" data-estimated-lines="<%= Number(entry.estimatedLines||1) %>" data-estimated-font-size="<%= Number(entry.fontSize||block.fontSize||8) %>" data-estimated-exceeds-area="<%= entry.exceedsTableArea===true?"true":"false" %>" data-estimated-cell-padding="<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>" data-auto-fitted="<%= entry.autoFitted===true?"true":"false" %>" data-final-page-auto-fitted="<%= entry.finalPageAutoFitted===true?"true":"false" %>" style="height:<%= Number(entry.rowHeightMm||9).toFixed(2) %>mm;font-size:<%= Number(entry.fontSize||block.fontSize||8) %>px"><% tableColumns.forEach(column=>{ const columnEstimate=(entry.columnEstimates||[]).find(item=>item.key===String(column.key||"")); %><td class="design-cell <%= itemColumnAlignment(column)==="right"?"is-numeric":itemColumnAlignment(column)==="center"?"is-centered":"" %>" data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" data-estimated-lines="<%= Number(columnEstimate?.estimatedLines||1) %>" style="background:<%= rowBackground %>;border-color:<%= safeInvoiceCssColor(block.tableBorderColor,"#b8c4d1") %>;border-width:<%= safeInvoiceCssNumber(block.tableBorderWidth,0,3,1) %>px;padding:<%= safeInvoiceCssNumber(entry.cellPaddingPx??block.tableCellPadding,1,10,4) %>px;text-align:<%= safeInvoiceCssAlignment(itemColumnAlignment(column)) %>"><span class="design-cell-text"><%- renderInvoiceScriptText(itemValue(row,column,printableLineFinancials[Number(entry.itemNumber||row._index)-1]),block.fontFamily) %></span></td><% }) %></tr>
                 <% }) %>
               </tbody>
             </table>
@@ -325,15 +356,15 @@
           const blankColumns=Array.isArray(block.tableColumns)?block.tableColumns:[];
           const blankRows=Array.isArray(block.tableRows)?block.tableRows:[];
         %>
-          <div class="design-blank-table" style="font-size:<%= Number(block.fontSize||8) %>px;color:<%= block.color %>">
+          <div class="design-blank-table" style="font-size:<%= safeInvoiceCssNumber(block.fontSize,6,48,8) %>px;color:<%= safeInvoiceCssColor(block.color) %>">
             <table>
               <colgroup><% blankColumns.forEach(column=>{ %><col style="width:<%= Number(column.width||10) %>%"><% }) %></colgroup>
               <% if(block.tableShowHeader!==false){ %>
-                <thead><tr><% blankColumns.forEach(column=>{ %><th style="background:<%= block.tableHeaderBackground||"#edf2f7" %>;color:<%= block.tableHeaderColor||"#172335" %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px"><%- renderInvoiceScriptText(column.label,block.fontFamily) %></th><% }) %></tr></thead>
+                <thead><tr><% blankColumns.forEach(column=>{ %><th style="background:<%= safeInvoiceCssBackground(block.tableHeaderBackground,"#edf2f7") %>;color:<%= safeInvoiceCssColor(block.tableHeaderColor) %>;border-color:<%= safeInvoiceCssColor(block.tableBorderColor,"#b8c4d1") %>;border-width:<%= safeInvoiceCssNumber(block.tableBorderWidth,0,3,1) %>px;padding:<%= safeInvoiceCssNumber(block.tableCellPadding,1,10,4) %>px"><%- renderInvoiceScriptText(column.label,block.fontFamily) %></th><% }) %></tr></thead>
               <% } %>
               <tbody>
                 <% blankRows.forEach((row,rowIndex)=>{ %>
-                  <tr><% blankColumns.forEach((column,columnIndex)=>{ const cellValue=Array.isArray(row)?row[columnIndex]:""; const rowBackground=block.alternateRows!==false&&rowIndex%2===1?(block.tableAlternateRowBackground||"#f7f9fc"):(block.tableRowBackground||"#ffffff"); %><td style="background:<%= rowBackground %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px;text-align:<%= block.align||"left" %>"><span class="design-blank-cell"><%- renderInvoiceScriptText(cellValue||"",block.fontFamily) %></span></td><% }) %></tr>
+                  <tr><% blankColumns.forEach((column,columnIndex)=>{ const cellValue=Array.isArray(row)?row[columnIndex]:""; const rowBackground=block.alternateRows!==false&&rowIndex%2===1?safeInvoiceCssBackground(block.tableAlternateRowBackground,"#f7f9fc"):safeInvoiceCssBackground(block.tableRowBackground,"#ffffff"); %><td style="background:<%= rowBackground %>;border-color:<%= safeInvoiceCssColor(block.tableBorderColor,"#b8c4d1") %>;border-width:<%= safeInvoiceCssNumber(block.tableBorderWidth,0,3,1) %>px;padding:<%= safeInvoiceCssNumber(block.tableCellPadding,1,10,4) %>px;text-align:<%= safeInvoiceCssAlignment(block.align) %>"><span class="design-blank-cell"><%- renderInvoiceScriptText(cellValue||"",block.fontFamily) %></span></td><% }) %></tr>
                 <% }) %>
               </tbody>
             </table>

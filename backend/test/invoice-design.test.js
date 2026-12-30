@@ -621,6 +621,25 @@ test("actual print template renders the in-session design and saved invoice rows
     ]
   };
   const invoicePages=buildInvoiceDesignPages(template,[{orderName:"કાપડ Cotton fabric தமிழ்",qtyUnit:"PCS",quantity:2,unitPrice:500}]);
+  invoicePages[0].blocks.push({
+    id:"unsafe-css-preview",type:"text",label:"Unsafe CSS preview",text:"CSS injection probe",
+    x:"6%;position:fixed;left:0",y:"7;z-index:9999",w:"40;display:none",h:"4;background-image:url(javascript:alert(1))",
+    fontSize:"8;color:red",fontFamily:"Arial",align:"left;background-image:url(javascript:alert(1))",
+    lineHeight:"1.2;display:none",letterSpacing:"0;color:red",textDecoration:"none;background-image:url(javascript:alert(1))",
+    textTransform:"none;position:fixed",color:"#123456;position:fixed",backgroundColor:"#ffffff;background-image:url(javascript:alert(1))",
+    borderColor:"#ffffff;position:fixed",borderWidth:"1;z-index:999",borderRadius:"1;display:none",
+    padding:"1;background-image:url(javascript:alert(1))",opacity:"1;display:none",visible:true
+  });
+  invoicePages[0].blocks.push({
+    id:"unsafe-table",type:"blank_table",label:"Unsafe table preview",
+    x:6,y:67,w:45,h:5,fontSize:8,fontFamily:"Arial",align:"left;color:red",
+    tableColumns:[{id:"unsafe-col",label:"Safe cell",width:100}],tableRows:[["Value"]],
+    tableHeaderBackground:"#ffffff;background-image:url(javascript:alert(1))",
+    tableHeaderColor:"#000000;color:red",tableBorderColor:"#123456;position:fixed",
+    tableBorderWidth:"1;display:none",tableCellPadding:"4;z-index:999",
+    tableAlternateRowBackground:"#ffffff;background-image:url(javascript:alert(1))",
+    tableRowBackground:"#f0f0f0;position:fixed",visible:true
+  });
   invoicePages[0].totalPages=2;
   invoicePages[0].isContinuation=true;
   const html=await ejs.renderFile(path.join(__dirname,"../public/invoiceTable.ejs"),{
@@ -661,6 +680,19 @@ test("actual print template renders the in-session design and saved invoice rows
     "a Gujarati-only font must not override Devanagari fallback selection");
   const unsafeFontBlock=html.match(/<div class="design-block" data-block-id="unsafe-font"[^>]*style="([^"]*)"/);
   assert.ok(unsafeFontBlock,"the hostile preview block must still render as ordinary invoice content");
+  const unsafeCssBlock=html.match(/<div class="design-block" data-block-id="unsafe-css-preview"[^>]*style="([^"]*)"/);
+  assert.ok(unsafeCssBlock,"the unsaved preview CSS block must still render as ordinary content");
+  assert.match(unsafeCssBlock[1],/left:6%;top:7%;width:30%;height:5%;/);
+  assert.match(unsafeCssBlock[1],/font-size:10px;[^;]*;font-family:Arial/);
+  assert.match(unsafeCssBlock[1],/text-align:left;line-height:1.25;letter-spacing:0px;text-decoration:none;text-transform:none/);
+  assert.match(unsafeCssBlock[1],/color:#172335;background-color:transparent;border:0px solid #d8e0e9/);
+  assert.match(unsafeCssBlock[1],/border-radius:0px;padding:1px;opacity:1/);
+  assert.doesNotMatch(unsafeCssBlock[1],/position:fixed|z-index:999|background-image|display:none|color:red|javascript:/i,
+    "untrusted geometry, typography and colors must not inject additional CSS declarations");
+  const unsafeTableBlock=html.match(/<div class="design-block" data-block-id="unsafe-table"[^>]*>[\\s\\S]*?<\\/div>/);
+  assert.ok(unsafeTableBlock,"the unsaved table style block must still render");
+  assert.doesNotMatch(unsafeTableBlock[0],/background-image|position:fixed|color:red|display:none|z-index:999|javascript:/i,
+    "table background, border, padding and text alignment must be constrained before CSS rendering");
   assert.match(unsafeFontBlock[1],/font-family:Arial,&quot;Noto Sans Bengali&quot;/,
     "an unsupported preview font must use the safe Arial fallback and normal Indic fallback stack");
   assert.doesNotMatch(unsafeFontBlock[1],/color:red|background-image|javascript:/i,

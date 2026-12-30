@@ -611,6 +611,7 @@ test("actual print template renders the in-session design and saved invoice rows
       {id:"invoice-no",type:"field",fieldKey:"invoice_no",label:"Invoice number",showLabel:false,x:8,y:10,w:45,h:6,fontSize:12,bold:true,align:"left",color:"#172335",visible:true},
       {id:"credit-note-adjustment",type:"field",fieldKey:"credit_note_adjustment",label:"Credit Note adjustments applied",showLabel:false,x:8,y:17,w:40,h:4,fontSize:8,visible:true},
       {id:"wallet-credit",type:"field",fieldKey:"wallet_credit_applied",label:"Customer wallet credit applied",showLabel:false,x:52,y:17,w:42,h:4,fontSize:8,visible:true},
+      {id:"items-caption",type:"text",text:"વસ્તુની વિગતો <script>caption-xss-probe</script>",label:"Item details",x:5,y:21,w:90,h:3,fontSize:9,bold:true,align:"left",color:"#172335",visible:true},
       {id:"items",type:"items_table",x:6,y:24,w:88,h:42,fontSize:8,visible:true},
       {id:"notes-grid",type:"blank_table",x:6,y:67,w:45,h:5,fontSize:8,visible:true,
         tableColumns:[{id:"gujarati-heading",label:"નોંધ",width:50},{id:"hindi-heading",label:"टिप्पणी",width:50}],
@@ -618,13 +619,16 @@ test("actual print template renders the in-session design and saved invoice rows
       {id:"totals",type:"totals",x:62,y:72,w:32,h:20,fontSize:9,visible:true}
     ]
   };
+  const invoicePages=buildInvoiceDesignPages(template,[{orderName:"કાપડ Cotton fabric",qtyUnit:"PCS",quantity:2,unitPrice:500}]);
+  invoicePages[0].totalPages=2;
+  invoicePages[0].isContinuation=true;
   const html=await ejs.renderFile(path.join(__dirname,"../public/invoiceTable.ejs"),{
     invoiceConfig:{
       invoiceTitle:"TAX INVOICE",pageSize:"A4",accentColor:"#172335",
       itemColumns:[{key:"sr",label:"#",width:8,visible:true,order:0},{key:"description",label:"વસ્તુ / विवरण",width:52,visible:true,order:1},{key:"amount",label:"Amount",width:20,visible:true,order:2}],
       design:{enabled:true,activeTemplateId:template.id,templates:[template]}
     },
-    invoicePages:buildInvoiceDesignPages(template,[{orderName:"કાપડ Cotton fabric",qtyUnit:"PCS",quantity:2,unitPrice:500}]),
+    invoicePages,
     profileLogoUrl:"",publicUploadBaseUrl:"",
     profileHeaderTitle:"Invoice",profileCompanyName:"Example Business",profileCompanyAddress:"Surat",
     profileEmailAddress:"",profileWebsite:"",profilePhoneNumber1:"9876543210",profilePhoneNumber2:"",
@@ -644,6 +648,13 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.ok(html.includes("0123456789abcdef01234567.pdf#page=4"));
   assert.doesNotMatch(html,/Invoice number:/);
   assert.match(html,/Cotton fabric/);
+  assert.match(html,/class="design-item-caption-title"><span lang="gu" class="invoice-script-gu"/,
+    "continuation captions must use the script-aware Gujarati text renderer");
+  assert.ok(html.includes("વસ્તુની વિગતો</span> · CONTINUED"));
+  assert.ok(html.includes("&lt;script&gt;caption-xss-probe&lt;/script&gt;"),
+    "caption content must be HTML-escaped while preserving visible text");
+  assert.equal(html.includes("<script>caption-xss-probe</script>"),false,
+    "caption text must never become executable HTML");
   assert.match(html,/lang="gu" class="invoice-script-gu"/,
     "Gujarati table headings and values use the script-aware font span");
   assert.match(html,/lang="hi" class="invoice-script-hi"/,

@@ -6034,9 +6034,14 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       assert.ok(run.fontFamily.includes(expected.family),
         expected.language+" blank-table text must use its script-specific font stack");
     });
-    assert.ok(blankTableScriptRuns.every(run=>run.fontFamily.includes(
-      run.language==="gu"?"Noto Sans Gujarati":run.language==="or"?"Noto Sans Oriya":"Noto Sans Devanagari"
-    )),"blank-table Indic text must request the matching script font before generic fallback");
+    const blankTableFontFamilies={
+      bn:"Noto Sans Bengali",pa:"Noto Sans Gurmukhi",gu:"Noto Sans Gujarati",
+      hi:"Noto Sans Devanagari",or:"Noto Sans Oriya",ta:"Noto Sans Tamil",
+      te:"Noto Sans Telugu",kn:"Noto Sans Kannada",ml:"Noto Sans Malayalam",si:"Noto Sans Sinhala"
+    };
+    assert.ok(blankTableScriptRuns.every(run=>
+      blankTableFontFamilies[run.language]&&run.fontFamily.includes(blankTableFontFamilies[run.language])
+    ),"every blank-table script must request its matching font before generic fallback");
     const blankTableCellMeasurements=await page.evaluate(async()=>{
       const {measureRenderedInvoiceDocument}=await import("/src/utils/invoiceRenderedPrintCheck.js");
       const measured=measureRenderedInvoiceDocument(document);

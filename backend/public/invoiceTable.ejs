@@ -256,7 +256,7 @@
         <% }else if(block.type==="text"){ %>
           <% if(block.id==="items-caption"&&Number(page.totalPages)>1){ %>
             <div class="design-custom-text design-item-caption">
-              <span class="design-item-caption-title"><%= page.closingOnly?"INVOICE SUMMARY":String(block.text||block.label||"ITEM DETAILS")+(page.isContinuation?" · CONTINUED":"") %></span>
+              <span class="design-item-caption-title"><%- renderInvoiceScriptText(page.closingOnly?"INVOICE SUMMARY":String(block.text||block.label||"ITEM DETAILS")+(page.isContinuation?" · CONTINUED":"")) %></span>
               <span class="design-item-caption-meta"><% if(page.firstItemNumber&&page.lastItemNumber){ %>Items <%= page.firstItemNumber %>–<%= page.lastItemNumber %> · <% } %>Page <%= page.pageNumber %> of <%= page.totalPages %></span>
             </div>
           <% }else{ %>

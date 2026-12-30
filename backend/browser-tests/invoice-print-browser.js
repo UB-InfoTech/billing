@@ -179,6 +179,8 @@ function getPdfTextItemPageBounds(item,viewport){
   if(!text.trim()||itemTransform.length!==6||
     itemTransform.some(value=>!Number.isFinite(value))||
     !Number.isFinite(scale)||scale<=0||
+    item?.width===null||item?.width===undefined||
+    item?.height===null||item?.height===undefined||
     !Number.isFinite(width)||!Number.isFinite(height))return null;
 
   const pageTransform=Array.from(viewport?.transform||[]).map(Number);
@@ -223,14 +225,35 @@ function getPdfTextItemPageBounds(item,viewport){
 function assertPdfTextContentFitsPage(textContent,viewport,pageNumber,label="Invoice PDF"){
   const pageWidth=Number(viewport?.width);
   const pageHeight=Number(viewport?.height);
+  const scale=Number(viewport?.scale);
   assert.ok(Number.isFinite(pageWidth)&&pageWidth>0&&Number.isFinite(pageHeight)&&pageHeight>0,
     label+" page "+pageNumber+" must expose measurable PDF viewport dimensions");
-  const scale=Number(viewport.scale)||1;
+  assert.ok(Number.isFinite(scale)&&scale>0,
+    label+" page "+pageNumber+" must expose a positive PDF viewport scale");
+
   const measured=[];
-  (Array.isArray(textContent?.items)?textContent.items:[]).forEach((item,index)=>{
+  const unmeasured=[];
+  const items=Array.isArray(textContent?.items)?textContent.items:[];
+  items.forEach((item,index)=>{
+    const text=String(item?.str??"");
+    if(!text.trim())return;
     const bounds=getPdfTextItemPageBounds(item,viewport);
-    if(bounds)measured.push({index,...bounds});
+    if(bounds){
+      measured.push({index,...bounds});
+      return;
+    }
+    unmeasured.push({
+      index,
+      text:text.slice(0,80),
+      width:item?.width??null,
+      height:item?.height??null,
+      transformLength:Array.isArray(item?.transform)?item.transform.length:null
+    });
   });
+
+  assert.deepEqual(unmeasured,[],
+    label+" page "+pageNumber+" contains non-empty PDF text whose physical geometry could not be measured: "+
+      JSON.stringify(unmeasured.slice(0,8)));
   const outside=measured.filter(bounds=>{
     const tolerance=Math.max(2*scale,Math.min(4*scale,bounds.fontHeightPx*0.18));
     return bounds.left < -tolerance||bounds.top < -tolerance||
@@ -239,7 +262,12 @@ function assertPdfTextContentFitsPage(textContent,viewport,pageNumber,label="Inv
   assert.deepEqual(outside,[],
     label+" page "+pageNumber+" contains extracted text beyond its physical page bounds: "+
       JSON.stringify({pageWidth,pageHeight,outside:outside.slice(0,8)}));
-  return {pageNumber,measuredTextItemCount:measured.length,outsidePageTextItemCount:outside.length};
+  return {
+    pageNumber,
+    measuredTextItemCount:measured.length,
+    unmeasuredTextItemCount:unmeasured.length,
+    outsidePageTextItemCount:outside.length
+  };
 }
 
 function assertPdfCropBoxesMatchMediaBoxes(pdfBuffer,pageCount,label="Invoice PDF"){
@@ -446,7 +474,7 @@ test("PDF text geometry detects content outside the physical page",()=>{
     transform:[10,0,0,10,10,20]
   };
   assert.deepEqual(assertPdfTextContentFitsPage({items:[inside]},viewport,1,"Inside fixture"),{
-    pageNumber:1,measuredTextItemCount:1,outsidePageTextItemCount:0
+    pageNumber:1,measuredTextItemCount:1,unmeasuredTextItemCount:0,outsidePageTextItemCount:0
   });
 
   const rotated={
@@ -454,7 +482,7 @@ test("PDF text geometry detects content outside the physical page",()=>{
     transform:[0,10,-10,0,30,30]
   };
   assert.deepEqual(assertPdfTextContentFitsPage({items:[rotated]},viewport,2,"Rotated fixture"),{
-    pageNumber:2,measuredTextItemCount:1,outsidePageTextItemCount:0
+    pageNumber:2,measuredTextItemCount:1,unmeasuredTextItemCount:0,outsidePageTextItemCount:0
   });
 
   const clipped={
@@ -466,8 +494,29 @@ test("PDF text geometry detects content outside the physical page",()=>{
     /contains extracted text beyond its physical page bounds/
   );
   assert.deepEqual(assertPdfTextContentFitsPage({items:[{str:"   "}]},viewport,4,"Empty fixture"),{
-    pageNumber:4,measuredTextItemCount:0,outsidePageTextItemCount:0
+    pageNumber:4,measuredTextItemCount:0,unmeasuredTextItemCount:0,outsidePageTextItemCount:0
   });
+
+  assert.throws(
+    ()=>assertPdfTextContentFitsPage({items:[{
+      str:"Unmeasurable GSTIN",
+      width:30,
+      height:10,
+      transform:[10,0,0,10,10]
+    }]},viewport,5,"Missing transform fixture"),
+    /contains non-empty PDF text whose physical geometry could not be measured/
+  );
+  assert.throws(
+    ()=>assertPdfTextContentFitsPage({items:[{
+      str:"Missing dimensions",
+      transform:[10,0,0,10,10,20]
+    }]},viewport,6,"Missing dimensions fixture"),
+    /contains non-empty PDF text whose physical geometry could not be measured/
+  );
+  assert.throws(
+    ()=>assertPdfTextContentFitsPage({items:[inside]},{...viewport,scale:0},7,"Invalid scale fixture"),
+    /must expose a positive PDF viewport scale/
+  );
 });
 
 function readPngPixel(pngBuffer,x,y){

@@ -5942,13 +5942,14 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     await page.goto(baseUrl,{waitUntil:"commit"});
     const template=makeTemplate("A4","portrait");
     const items=makeItems(3,{longDescriptions:true,multilingual:true});
+    items.forEach(item=>{item.orderName+=" · বাংলা চালান বিবরণ · ਪੰਜਾਬੀ ਵੇਰਵਾ · தமிழ் விவரம் · తెలుగు వివరాలు · ಕನ್ನಡ ವಿವರಗಳು · മലയാളം വിശദാംശങ്ങൾ · සිංහල විස්තර";});
     items[0].orderName="क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ · "+items[0].orderName+" · ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ";
     const {html,pages}=await renderInvoice(template,items);
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
     await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
       .every(image=>image.complete&&image.naturalWidth>0));
-    const scriptRuns=await page.locator(".design-cell-text .invoice-script-gu, .design-cell-text .invoice-script-hi, .design-cell-text .invoice-script-or").evaluateAll(elements=>elements.map(element=>({
+    const scriptRuns=await page.locator(".design-cell-text .invoice-script-bn, .design-cell-text .invoice-script-pa, .design-cell-text .invoice-script-gu, .design-cell-text .invoice-script-hi, .design-cell-text .invoice-script-or, .design-cell-text .invoice-script-ta, .design-cell-text .invoice-script-te, .design-cell-text .invoice-script-kn, .design-cell-text .invoice-script-ml, .design-cell-text .invoice-script-si").evaluateAll(elements=>elements.map(element=>({
       language:element.getAttribute("lang"),
       text:element.textContent,
       fontFamily:getComputedStyle(element).fontFamily
@@ -5959,6 +5960,21 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "Devanagari item text must be isolated in an explicitly language-tagged font run");
     assert.ok(scriptRuns.some(run=>run.language==="or"&&run.text.includes("ଓଡ଼ିଆ")),
       "Odia item text must be isolated in an explicitly language-tagged font run");
+    const additionalScriptExpectations=[
+      {language:"bn",sample:"বাংলা",font:"Noto Sans Bengali"},
+      {language:"pa",sample:"ਪੰਜਾਬੀ",font:"Noto Sans Gurmukhi"},
+      {language:"ta",sample:"தமிழ்",font:"Noto Sans Tamil"},
+      {language:"te",sample:"తెలుగు",font:"Noto Sans Telugu"},
+      {language:"kn",sample:"ಕನ್ನಡ",font:"Noto Sans Kannada"},
+      {language:"ml",sample:"മലയാളം",font:"Noto Sans Malayalam"},
+      {language:"si",sample:"සිංහල",font:"Noto Sans Sinhala"}
+    ];
+    additionalScriptExpectations.forEach(expected=>{
+      const run=scriptRuns.find(item=>item.language===expected.language&&item.text.includes(expected.sample));
+      assert.ok(run,expected.language+" text must be isolated in an explicitly language-tagged font run");
+      assert.ok(run.fontFamily.includes(expected.font),
+        expected.language+" text must request its script-specific font before generic fallback");
+    });
     for(const conjunct of ["क्‍ष","क्‌ष","ક્‍ષ","ક્‌ષ"]){
       const language=/[\u0A80-\u0AFF]/u.test(conjunct)?"gu":"hi";
       assert.ok(scriptRuns.some(run=>run.language===language&&run.text===conjunct),
@@ -6137,7 +6153,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     await page.emulateMedia({media:"print"});
     const sourceLayout=await page.locator(".design-sheet").evaluate(sheet=>{
       const sheetRect=sheet.getBoundingClientRect();
-      const spans=Array.from(sheet.querySelectorAll(".invoice-script-gu, .invoice-script-hi, .invoice-script-or")).map(element=>{
+      const spans=Array.from(sheet.querySelectorAll(".invoice-script-bn, .invoice-script-pa, .invoice-script-gu, .invoice-script-hi, .invoice-script-or, .invoice-script-ta, .invoice-script-te, .invoice-script-kn, .invoice-script-ml, .invoice-script-si")).map(element=>{
         const range=document.createRange();
         range.selectNodeContents(element);
         const rect=range.getBoundingClientRect();
@@ -6206,6 +6222,13 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
             gujarati:normalizedPopplerRaw.includes(normalizeExtractedText("ગુજરાતી કાપડની વિગતો")),
             devanagari:normalizedPopplerRaw.includes(normalizeExtractedText("हिन्दी में उत्पाद विवरण")),
             odia:normalizedPopplerRaw.includes(normalizeExtractedText("ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ")),
+            bengali:normalizedPopplerRaw.includes(normalizeExtractedText("বাংলা চালান বিবরণ")),
+            gurmukhi:normalizedPopplerRaw.includes(normalizeExtractedText("ਪੰਜਾਬੀ ਵੇਰਵਾ")),
+            tamil:normalizedPopplerRaw.includes(normalizeExtractedText("தமிழ் விவரம்")),
+            telugu:normalizedPopplerRaw.includes(normalizeExtractedText("తెలుగు వివరాలు")),
+            kannada:normalizedPopplerRaw.includes(normalizeExtractedText("ಕನ್ನಡ ವಿವರಗಳು")),
+            malayalam:normalizedPopplerRaw.includes(normalizeExtractedText("മലയാളം വിശദാംಶాలు")),
+            sinhala:normalizedPopplerRaw.includes(normalizeExtractedText("සිංහල විස්තර")),
             blankTableGujarati:normalizedPopplerRaw.includes(normalizeExtractedText("ગુજરાતી નમૂનો")),
             blankTableDevanagari:normalizedPopplerRaw.includes(normalizeExtractedText("हिन्दी नमूना")),
             blankTableOdia:normalizedPopplerRaw.includes(normalizeExtractedText("ଓଡ଼ିଆ ନମୁନା")),
@@ -6236,6 +6259,13 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         "Poppler layout extraction must preserve the exact Devanagari source text in the exported PDF");
       assert.equal(popplerDiagnostics?.raw?.odia,true,
         "Poppler raw extraction must preserve the exact Odia source text in the exported PDF");
+      [
+        ["bengali","Bengali"],["gurmukhi","Punjabi"],["tamil","Tamil"],
+        ["telugu","Telugu"],["kannada","Kannada"],["malayalam","Malayalam"],["sinhala","Sinhala"]
+      ].forEach(([key,label])=>{
+        assert.equal(popplerDiagnostics?.raw?.[key],true,
+          "Poppler raw extraction must preserve "+label+" source text in the exported PDF");
+      });
       // Odia ligatures can be split differently by Poppler layout mode. The
       // exact text is checked in raw extraction and rendered glyphs are audited below.
       assert.equal(popplerDiagnostics?.raw?.blankTableGujarati,true,
@@ -6249,17 +6279,18 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       assert.equal(popplerDiagnostics?.raw?.blankTableOdia,true,
         "Poppler raw extraction must preserve Odia blank-table cell values in the exported PDF");
     }
-    const scriptDiagnostics={
-      extractedGujarati:[...extractedText].filter(character=>character.codePointAt(0)>=0x0A80&&character.codePointAt(0)<=0x0AFF).length,
-      extractedDevanagari:[...extractedText].filter(character=>character.codePointAt(0)>=0x0900&&character.codePointAt(0)<=0x097F).length,
-      expectedGujarati:"ગુજરાતી કાપડની વિગતો",
-      expectedDevanagari:"हिन्दी में उत्पाद विवरण",
-      pdfTextPreview:extractedText.slice(0,1800)
+    const scriptRanges={
+      bn:[0x0980,0x09FF],pa:[0x0A00,0x0A7F],gu:[0x0A80,0x0AFF],
+      or:[0x0B00,0x0B7F],ta:[0x0B80,0x0BFF],te:[0x0C00,0x0C7F],
+      kn:[0x0C80,0x0CFF],ml:[0x0D00,0x0D7F],si:[0x0D80,0x0DFF],hi:[0x0900,0x097F]
     };
-    assert.ok(scriptDiagnostics.extractedGujarati>0,
-      "PDF.js must expose Gujarati characters in the generated PDF text layer");
-    assert.ok(scriptDiagnostics.extractedDevanagari>0,
-      "PDF.js must expose Devanagari characters in the generated PDF text layer");
+    const scriptDiagnostics=Object.fromEntries(Object.entries(scriptRanges).map(([key,[minimum,maximum]])=>[
+      key,[...extractedText].filter(character=>character.codePointAt(0)>=minimum&&character.codePointAt(0)<=maximum).length
+    ]));
+    requiredScriptKeys.forEach(key=>{
+      assert.ok(scriptDiagnostics[key]>0,
+        "PDF.js must expose "+key+" characters in the generated PDF text layer: "+JSON.stringify(scriptDiagnostics));
+    });
 
     const rasterAudit=await page.evaluate(async({pdfBase64,sourcePngBase64,sourceLayout})=>{
       const {prepareInvoicePdfPage}=await import("/src/utils/invoicePdfPageScanner.js");
@@ -6296,11 +6327,12 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
         sourceContext.drawImage(sourceBitmap,0,0);
         const sourcePixels=sourceContext.getImageData(0,0,width,height).data;
         const pdfPixels=pdfContext.getImageData(0,0,width,height).data;
-        const counts={gu:{source:0,pdf:0},hi:{source:0,pdf:0},or:{source:0,pdf:0}};
+        const scriptKeys=["gu","hi","or","bn","pa","ta","te","kn","ml","si"];
+        const counts=Object.fromEntries(scriptKeys.map(key=>[key,{source:0,pdf:0}]));
         const conjunctTexts=new Set(["ક્‍ષ","ક્‌ષ","क्‍ष","क्‌ष"]);
         const conjuncts=[];
         for(const span of sourceLayout.spans){
-          const key=span.language==="gu"?"gu":span.language==="hi"?"hi":span.language==="or"?"or":null;
+          const key=scriptKeys.includes(span.language)?span.language:null;
           if(!key)continue;
           const conjunctPadding=conjunctTexts.has(span.text)?6:2;
           const x0=Math.max(0,Math.floor(span.x)-conjunctPadding);
@@ -6327,11 +6359,9 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
           printDpi:prepared.printImage.effectiveDpi,
           counts,
           conjuncts,
-          ratios:{
-            gu:counts.gu.source?Number((counts.gu.pdf/counts.gu.source).toFixed(3)):0,
-            hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0,
-            or:counts.or.source?Number((counts.or.pdf/counts.or.source).toFixed(3)):0
-          }
+          ratios:Object.fromEntries(scriptKeys.map(key=>[
+            key,counts[key].source?Number((counts[key].pdf/counts[key].source).toFixed(3)):0
+          ]))
         };
       }finally{
         pdfBitmap.close();
@@ -6342,18 +6372,13 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       sourcePngBase64:sourceScreenshot.toString("base64"),
       sourceLayout
     });
-    assert.ok(rasterAudit.counts.gu.source>20&&rasterAudit.counts.gu.pdf>20,
-      "Gujarati glyphs must be visibly painted in the exported PDF, not only present in the source HTML: "+JSON.stringify(rasterAudit));
-    assert.ok(rasterAudit.counts.hi.source>20&&rasterAudit.counts.hi.pdf>20,
-      "Devanagari glyphs must be visibly painted in the exported PDF, not only present in the source HTML: "+JSON.stringify(rasterAudit));
-    assert.ok(rasterAudit.counts.or.source>20&&rasterAudit.counts.or.pdf>20,
-      "Odia glyphs must be visibly painted in the exported PDF, not only present in the source HTML: "+JSON.stringify(rasterAudit));
-    assert.ok(rasterAudit.ratios.gu>0.15&&rasterAudit.ratios.gu<5,
-      "the PDF Gujarati glyph ink should be comparable to the preview, not missing or expanded into an overflow: "+JSON.stringify(rasterAudit));
-    assert.ok(rasterAudit.ratios.hi>0.15&&rasterAudit.ratios.hi<5,
-      "the PDF Devanagari glyph ink should be comparable to the preview, not missing or expanded into an overflow: "+JSON.stringify(rasterAudit));
-    assert.ok(rasterAudit.ratios.or>0.15&&rasterAudit.ratios.or<5,
-      "the PDF Odia glyph ink should be comparable to the preview, not missing or expanded into an overflow: "+JSON.stringify(rasterAudit));
+    const requiredScriptKeys=["gu","hi","or","bn","pa","ta","te","kn","ml","si"];
+    requiredScriptKeys.forEach(key=>{
+      assert.ok(rasterAudit.counts[key].source>20&&rasterAudit.counts[key].pdf>20,
+        key+" glyphs must be visibly painted in the exported PDF, not only present in the source HTML: "+JSON.stringify(rasterAudit));
+      assert.ok(rasterAudit.ratios[key]>0.15&&rasterAudit.ratios[key]<5,
+        key+" PDF glyph ink should be comparable to the preview, not missing or expanded into overflow: "+JSON.stringify(rasterAudit));
+    });
     assert.deepEqual(rasterAudit.conjuncts.map(item=>item.text).sort(),
       ["ક્‍ષ","ક્‌ષ","क्‍ष","क्‌ष"].sort(),
       "the single-sheet PDF raster audit must inspect all four joined Indic conjuncts");

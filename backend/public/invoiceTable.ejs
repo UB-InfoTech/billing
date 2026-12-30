@@ -46,8 +46,11 @@
     {language:"ml",className:"invoice-script-ml",pattern:/[\u0D00-\u0D7F]/u,fontFamily:"'Noto Sans Malayalam','Kartika','Nirmala UI','Noto Sans',sans-serif"},
     {language:"si",className:"invoice-script-si",pattern:/[\u0D80-\u0DFF]/u,fontFamily:"'Noto Sans Sinhala','Iskoola Pota','Noto Sans',sans-serif"}
   ];
-  const renderInvoiceScriptText=value=>{
+  const renderInvoiceScriptText=(value,preferredFontFamily="")=>{
     const text=String(value??"");
+    const rawPreferredFont=String(preferredFontFamily??"").trim();
+    // Block fonts are validated on save; keep this renderer defensive for preview-only designs.
+    const preferredFont=/^[A-Za-z][A-Za-z0-9 -]{0,63}$/u.test(rawPreferredFont)?rawPreferredFont:"";
     const segments=[];
     let activeScript=null;
     let activeText="";
@@ -69,7 +72,13 @@
     flush();
     return segments.map(({text:segment,script})=>{
       if(!script)return escapeInvoiceText(segment);
-      return '<span lang="'+script.language+'" class="'+script.className+'" style="font-family:'+script.fontFamily+'">'+escapeInvoiceText(segment)+"</span>";
+      const fallbackFamilies=script.fontFamily.split(",").filter(family=>
+        family.replace(/["']/gu,"").trim().toLowerCase()!==preferredFont.toLowerCase()
+      ).join(",");
+      const fontFamily=preferredFont
+        ? "'"+preferredFont+"'"+(fallbackFamilies?","+fallbackFamilies:"")
+        : script.fontFamily;
+      return '<span lang="'+script.language+'" class="'+script.className+'" style="font-family:'+fontFamily+'">'+escapeInvoiceText(segment)+"</span>";
     }).join("");
   };
   %>
@@ -256,11 +265,11 @@
         <% }else if(block.type==="text"){ %>
           <% if(block.id==="items-caption"&&Number(page.totalPages)>1){ %>
             <div class="design-custom-text design-item-caption">
-              <span class="design-item-caption-title"><%- renderInvoiceScriptText(page.closingOnly?"INVOICE SUMMARY":String(block.text||block.label||"ITEM DETAILS")+(page.isContinuation?" · CONTINUED":"")) %></span>
+              <span class="design-item-caption-title"><%- renderInvoiceScriptText(page.closingOnly?"INVOICE SUMMARY":String(block.text||block.label||"ITEM DETAILS")+(page.isContinuation?" · CONTINUED":""),block.fontFamily) %></span>
               <span class="design-item-caption-meta"><% if(page.firstItemNumber&&page.lastItemNumber){ %>Items <%= page.firstItemNumber %>–<%= page.lastItemNumber %> · <% } %>Page <%= page.pageNumber %> of <%= page.totalPages %></span>
             </div>
           <% }else{ %>
-            <div class="design-custom-text" style="align-items:<%= block.verticalAlign==="middle"?"center":block.verticalAlign==="bottom"?"flex-end":"flex-start" %>;justify-content:<%= block.align==="center"?"center":block.align==="right"?"flex-end":"flex-start" %>"><span><%- renderInvoiceScriptText(block.text||block.label) %></span></div>
+            <div class="design-custom-text" style="align-items:<%= block.verticalAlign==="middle"?"center":block.verticalAlign==="bottom"?"flex-end":"flex-start" %>;justify-content:<%= block.align==="center"?"center":block.align==="right"?"flex-end":"flex-start" %>"><span><%- renderInvoiceScriptText(block.text||block.label,block.fontFamily) %></span></div>
           <% } %>
         <% }else if(block.type==="divider"){ %><div style="width:100%;border-top:1px solid currentColor;margin-top:3px"></div>
         <% }else if(block.type==="logo"){ %>
@@ -268,17 +277,17 @@
         <% }else if(block.type==="field"){ %>
           <% const displayValue=designValues[block.fieldKey]??""; %>
           <% const hasDisplayValue=displayValue!==undefined&&displayValue!==null&&String(displayValue).trim()!==""; %>
-          <% if(block.label&&block.showLabel!==false&&hasDisplayValue){ %><span class="field-label"><%- renderInvoiceScriptText(block.label) %>: </span><% } %><span class="design-field-value"><%- renderInvoiceScriptText(hasDisplayValue?displayValue:"") %></span>
+          <% if(block.label&&block.showLabel!==false&&hasDisplayValue){ %><span class="field-label"><%- renderInvoiceScriptText(block.label,block.fontFamily) %>: </span><% } %><span class="design-field-value"><%- renderInvoiceScriptText(hasDisplayValue?displayValue:"",block.fontFamily) %></span>
         <% }else if(block.type==="items_table"){ %>
           <% const blockColumns=Array.isArray(block.columns)&&block.columns.length?block.columns.filter(column=>column.visible!==false):designColumns; %>
           <% const tableColumns=blockColumns.length?blockColumns:designColumns; %>
           <div class="design-items" style="font-size:<%= block.fontSize %>px;color:<%= block.color %>">
             <table style="font-size:<%= Number(block.fontSize||8) %>px">
               <colgroup><% tableColumns.forEach(column=>{ %><col style="width:<%= Number(column.width||8) %>%"><% }) %></colgroup>
-              <thead><tr><% tableColumns.forEach(column=>{ %><th data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" style="background:<%= block.tableHeaderBackground||"#edf2f7" %>;color:<%= block.tableHeaderColor||"#172335" %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px"><span class="design-cell-text"><%- renderInvoiceScriptText(column.label) %></span></th><% }) %></tr></thead>
+              <thead><tr><% tableColumns.forEach(column=>{ %><th data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" style="background:<%= block.tableHeaderBackground||"#edf2f7" %>;color:<%= block.tableHeaderColor||"#172335" %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px"><span class="design-cell-text"><%- renderInvoiceScriptText(column.label,block.fontFamily) %></span></th><% }) %></tr></thead>
               <tbody>
                 <% (page.rows||[]).forEach((entry,rowIndex)=>{ const row={...entry.item,_index:entry.itemNumber}; const rowBackground=block.alternateRows!==false&&(Number(entry.itemNumber||rowIndex+1)-1)%2===1?(block.tableAlternateRowBackground||"#f7f9fc"):(block.tableRowBackground||"#ffffff"); %>
-                  <tr data-item-number="<%= Number(entry.itemNumber||rowIndex+1) %>" data-item-label="<%= String(entry.item?.orderName||"") %>" data-estimated-height-mm="<%= Number(entry.rowHeightMm||9).toFixed(2) %>" data-estimated-lines="<%= Number(entry.estimatedLines||1) %>" data-estimated-font-size="<%= Number(entry.fontSize||block.fontSize||8) %>" data-estimated-exceeds-area="<%= entry.exceedsTableArea===true?"true":"false" %>" data-estimated-cell-padding="<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>" data-auto-fitted="<%= entry.autoFitted===true?"true":"false" %>" data-final-page-auto-fitted="<%= entry.finalPageAutoFitted===true?"true":"false" %>" style="height:<%= Number(entry.rowHeightMm||9).toFixed(2) %>mm;font-size:<%= Number(entry.fontSize||block.fontSize||8) %>px"><% tableColumns.forEach(column=>{ const columnEstimate=(entry.columnEstimates||[]).find(item=>item.key===String(column.key||"")); %><td class="design-cell <%= itemColumnAlignment(column)==="right"?"is-numeric":itemColumnAlignment(column)==="center"?"is-centered":"" %>" data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" data-estimated-lines="<%= Number(columnEstimate?.estimatedLines||1) %>" style="background:<%= rowBackground %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>px;text-align:<%= itemColumnAlignment(column) %>"><span class="design-cell-text"><%- renderInvoiceScriptText(itemValue(row,column,printableLineFinancials[Number(entry.itemNumber||row._index)-1])) %></span></td><% }) %></tr>
+                  <tr data-item-number="<%= Number(entry.itemNumber||rowIndex+1) %>" data-item-label="<%= String(entry.item?.orderName||"") %>" data-estimated-height-mm="<%= Number(entry.rowHeightMm||9).toFixed(2) %>" data-estimated-lines="<%= Number(entry.estimatedLines||1) %>" data-estimated-font-size="<%= Number(entry.fontSize||block.fontSize||8) %>" data-estimated-exceeds-area="<%= entry.exceedsTableArea===true?"true":"false" %>" data-estimated-cell-padding="<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>" data-auto-fitted="<%= entry.autoFitted===true?"true":"false" %>" data-final-page-auto-fitted="<%= entry.finalPageAutoFitted===true?"true":"false" %>" style="height:<%= Number(entry.rowHeightMm||9).toFixed(2) %>mm;font-size:<%= Number(entry.fontSize||block.fontSize||8) %>px"><% tableColumns.forEach(column=>{ const columnEstimate=(entry.columnEstimates||[]).find(item=>item.key===String(column.key||"")); %><td class="design-cell <%= itemColumnAlignment(column)==="right"?"is-numeric":itemColumnAlignment(column)==="center"?"is-centered":"" %>" data-column-key="<%= column.key||"" %>" data-column-label="<%= column.label||column.key||"Item detail" %>" data-estimated-lines="<%= Number(columnEstimate?.estimatedLines||1) %>" style="background:<%= rowBackground %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(entry.cellPaddingPx??block.tableCellPadding??4) %>px;text-align:<%= itemColumnAlignment(column) %>"><span class="design-cell-text"><%- renderInvoiceScriptText(itemValue(row,column,printableLineFinancials[Number(entry.itemNumber||row._index)-1]),block.fontFamily) %></span></td><% }) %></tr>
                 <% }) %>
               </tbody>
             </table>
@@ -291,11 +300,11 @@
             <table>
               <colgroup><% blankColumns.forEach(column=>{ %><col style="width:<%= Number(column.width||10) %>%"><% }) %></colgroup>
               <% if(block.tableShowHeader!==false){ %>
-                <thead><tr><% blankColumns.forEach(column=>{ %><th style="background:<%= block.tableHeaderBackground||"#edf2f7" %>;color:<%= block.tableHeaderColor||"#172335" %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px"><%- renderInvoiceScriptText(column.label) %></th><% }) %></tr></thead>
+                <thead><tr><% blankColumns.forEach(column=>{ %><th style="background:<%= block.tableHeaderBackground||"#edf2f7" %>;color:<%= block.tableHeaderColor||"#172335" %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px"><%- renderInvoiceScriptText(column.label,block.fontFamily) %></th><% }) %></tr></thead>
               <% } %>
               <tbody>
                 <% blankRows.forEach((row,rowIndex)=>{ %>
-                  <tr><% blankColumns.forEach((column,columnIndex)=>{ const cellValue=Array.isArray(row)?row[columnIndex]:""; const rowBackground=block.alternateRows!==false&&rowIndex%2===1?(block.tableAlternateRowBackground||"#f7f9fc"):(block.tableRowBackground||"#ffffff"); %><td style="background:<%= rowBackground %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px;text-align:<%= block.align||"left" %>"><span class="design-blank-cell"><%- renderInvoiceScriptText(cellValue||"") %></span></td><% }) %></tr>
+                  <tr><% blankColumns.forEach((column,columnIndex)=>{ const cellValue=Array.isArray(row)?row[columnIndex]:""; const rowBackground=block.alternateRows!==false&&rowIndex%2===1?(block.tableAlternateRowBackground||"#f7f9fc"):(block.tableRowBackground||"#ffffff"); %><td style="background:<%= rowBackground %>;border-color:<%= block.tableBorderColor||"#b8c4d1" %>;border-width:<%= Number(block.tableBorderWidth??1) %>px;padding:<%= Number(block.tableCellPadding??4) %>px;text-align:<%= block.align||"left" %>"><span class="design-blank-cell"><%- renderInvoiceScriptText(cellValue||"",block.fontFamily) %></span></td><% }) %></tr>
                 <% }) %>
               </tbody>
             </table>
@@ -398,7 +407,7 @@
     </colgroup>
     <thead>
       <tr>
-        <% itemColumns.forEach(column=>{ %><th><%- renderInvoiceScriptText(column.label) %></th><% }) %>
+        <% itemColumns.forEach(column=>{ %><th><%- renderInvoiceScriptText(column.label,block.fontFamily) %></th><% }) %>
       </tr>
     </thead>
     <tbody>

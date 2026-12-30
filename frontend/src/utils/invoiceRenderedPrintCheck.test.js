@@ -2777,6 +2777,47 @@ test("font-load audit identifies failed Bengali fonts and names the affected scr
  assert.match(issue.detail,/Customer address Bengali text/);
 });
 
+test("failed script-font diagnostics name each supported Indian script",()=>{
+ const scripts=[
+  {language:"bn",family:"Noto Sans Bengali",name:"Bengali"},
+  {language:"pa",family:"Noto Sans Gurmukhi",name:"Gurmukhi"},
+  {language:"gu",family:"Noto Sans Gujarati",name:"Gujarati"},
+  {language:"hi",family:"Noto Sans Devanagari",name:"Devanagari"},
+  {language:"or",family:"Noto Sans Oriya",name:"Odia"},
+  {language:"ta",family:"Noto Sans Tamil",name:"Tamil"},
+  {language:"te",family:"Noto Sans Telugu",name:"Telugu"},
+  {language:"kn",family:"Noto Sans Kannada",name:"Kannada"},
+  {language:"ml",family:"Noto Sans Malayalam",name:"Malayalam"},
+  {language:"si",family:"Noto Sans Sinhala",name:"Sinhala"}
+ ];
+ scripts.forEach(script=>{
+  const result=analyzeRenderedInvoiceMetrics({
+   pages:[page(1,[1],{
+    blocks:[{
+     id:"customer-address",
+     type:"field",
+     label:"Customer address",
+     fieldKey:"customer_address",
+     fontFamily:"Arial, sans-serif",
+     scriptFontRuns:[{
+      language:script.language,
+      fontFamily:"'"+script.family+"', sans-serif",
+      fontSizePx:9,
+      textLength:18
+     }],
+     rows:[]
+    }]
+   })],
+   fontFaces:[{family:script.family,status:"error"}]
+  },{pageSize:"A4",orientation:"portrait"});
+  const issue=warning(result,"invoice-font-load-failed-"+script.family.toLowerCase().replace(/[^a-z0-9]+/g,"-"));
+  assert.ok(issue,"a failed "+script.name+" font must be reported");
+  assert.equal(issue.blockId,"customer-address");
+  assert.deepEqual(issue.scriptLanguages,[script.language]);
+  assert.match(issue.detail,new RegExp("Customer address "+script.name+" text"));
+ });
+});
+
 test("font-load audit prefers the block that actually uses a failed Indic font over an earlier fallback stack",()=>{
  const result=analyzeRenderedInvoiceMetrics({
   pages:[page(1,[1],{

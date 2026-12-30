@@ -84,7 +84,7 @@
   const safeInvoiceCssImageFit=value=>["contain","cover","fill"].includes(value)?value:"contain";
   const safeInvoiceImageSource=value=>{
     const candidate=String(value??"");
-    return /^data:image\\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]{1,250000}$/i.test(candidate)
+    return /^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]{1,250000}$/i.test(candidate)
       ?candidate
       :"";
   };

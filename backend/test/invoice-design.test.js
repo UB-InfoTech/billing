@@ -640,6 +640,10 @@ test("actual print template renders the in-session design and saved invoice rows
     tableAlternateRowBackground:"#ffffff;background-image:url(javascript:alert(1))",
     tableRowBackground:"#f0f0f0;position:fixed",visible:true
   });
+  invoicePages[0].blocks.push({
+    id:"unsafe-image",type:"image",label:"Unsafe image",imageUrl:"javascript:alert(1)",
+    imageFit:"cover;position:fixed",x:6,y:88,w:10,h:6,visible:true
+  });
   invoicePages[0].totalPages=2;
   invoicePages[0].isContinuation=true;
   const html=await ejs.renderFile(path.join(__dirname,"../public/invoiceTable.ejs"),{
@@ -689,10 +693,12 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.match(unsafeCssBlock[1],/border-radius:0px;padding:1px;opacity:1/);
   assert.doesNotMatch(unsafeCssBlock[1],/position:fixed|z-index:999|background-image|display:none|color:red|javascript:/i,
     "untrusted geometry, typography and colors must not inject additional CSS declarations");
-  const unsafeTableBlock=html.match(/<div class="design-block" data-block-id="unsafe-table"[^>]*>[\\s\\S]*?<\\/div>/);
+  const unsafeTableBlock=html.match(/<div class="design-block" data-block-id="unsafe-table"[^>]*>[\s\S]*?<\/div>/);
   assert.ok(unsafeTableBlock,"the unsaved table style block must still render");
   assert.doesNotMatch(unsafeTableBlock[0],/background-image|position:fixed|color:red|display:none|z-index:999|javascript:/i,
     "table background, border, padding and text alignment must be constrained before CSS rendering");
+  assert.match(html,/data-block-id="unsafe-image"[^>]*>[\\s\\S]*?<img data-invoice-print-required="true" src="" alt="Unsafe image" style="display:block;width:100%;height:100%;object-fit:contain">/,
+    "untrusted image URLs and fit values must fall back to a harmless empty source and contain fit");
   assert.match(unsafeFontBlock[1],/font-family:Arial,&quot;Noto Sans Bengali&quot;/,
     "an unsupported preview font must use the safe Arial fallback and normal Indic fallback stack");
   assert.doesNotMatch(unsafeFontBlock[1],/color:red|background-image|javascript:/i,

@@ -5942,6 +5942,8 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     await page.goto(baseUrl,{waitUntil:"commit"});
     const requiredScriptKeys=["gu","hi","or","bn","pa","ta","te","kn","ml","si"];
     const template=makeTemplate("A4","portrait");
+    template.blocks.find(block=>block.id==="items").fontFamily="Latha";
+    template.blocks.find(block=>block.id==="multilingual-grid").fontFamily="Shruti";
     const items=makeItems(3,{longDescriptions:true,multilingual:true});
     items.forEach(item=>{item.orderName+=" · বাংলা চালান বিবরণ · ਪੰਜਾਬੀ ਵੇਰਵਾ · தமிழ் விவரம் · తెలుగు వివరాలు · ಕನ್ನಡ ವಿವರಗಳು · മലയാളം വിശദാംശങ്ങൾ · සිංහල විස්තර";});
     items[0].orderName="বাংলাગુજરાતીதமிழ்తెలుగు / ગુજરાતી"+String.fromCodePoint(0x1AB0)+"தமிழ் / INV-101 ABC / "+"क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ · "+items[0].orderName+" · ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ";
@@ -5957,6 +5959,9 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     })));
     assert.ok(scriptRuns.some(run=>run.language==="gu"&&run.text.includes("ગુજરાતી")),
       "Gujarati item text must be isolated in an explicitly language-tagged font run");
+    assert.ok(scriptRuns.some(run=>
+      run.language==="gu"&&run.text.includes("ગુજરાતી")&&run.fontFamily.trim().startsWith("Latha,")
+    ),"the selected item-table font must be first in Gujarati runs before their script-specific fallbacks");
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text.includes("हिन्दी")),
       "Devanagari item text must be isolated in an explicitly language-tagged font run");
     assert.ok(scriptRuns.some(run=>run.language==="or"&&run.text.includes("ଓଡ଼ିଆ")),
@@ -6009,6 +6014,12 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     })));
     assert.ok(blankTableScriptRuns.some(run=>run.language==="gu"&&run.text==="નોંધ"),
       "Gujarati blank-table headings must use their script-aware font run");
+    assert.ok(blankTableScriptRuns.some(run=>
+      run.language==="gu"&&run.text==="નોંધ"&&run.fontFamily.trim().startsWith("Shruti,")
+    ),"the selected blank-table font must be first in Gujarati runs before their script-specific fallbacks");
+    assert.ok(blankTableScriptRuns.some(run=>
+      run.language==="hi"&&run.text==="टिप्पणी"&&run.fontFamily.trim().startsWith("Shruti,")
+    ),"the selected blank-table font must also precede the Devanagari fallback stack");
     assert.ok(blankTableScriptRuns.some(run=>run.language==="hi"&&run.text==="टिप्पणी"),
       "Devanagari blank-table headings must use their script-aware font run");
     assert.ok(blankTableScriptRuns.some(run=>run.language==="gu"&&run.text==="ગુજરાતી"),

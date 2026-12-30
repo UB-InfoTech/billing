@@ -132,7 +132,7 @@ function isElementVisiblyRendered(documentRef,element,measuredRect=null){
  * spans override the parent block's font-family and must be audited separately.
  */
 export function measureRenderedInvoiceScriptFontRuns(documentRef,block){
-  return Array.from(block?.querySelectorAll?.(".invoice-script-gu, .invoice-script-hi, .invoice-script-or")||[])
+  return Array.from(block?.querySelectorAll?.(".invoice-script-bn, .invoice-script-pa, .invoice-script-gu, .invoice-script-or, .invoice-script-ta, .invoice-script-te, .invoice-script-kn, .invoice-script-ml, .invoice-script-si, .invoice-script-hi")||[])
     .map(element=>{
       // Hidden fallback/alternate language spans are not printed and must not
       // make an unavailable Indic font look like a dependency of the invoice.
@@ -140,7 +140,7 @@ export function measureRenderedInvoiceScriptFontRuns(documentRef,block){
       const style=getElementStyle(documentRef,element);
       const language=String(element?.getAttribute?.("lang")||"").toLowerCase();
       const fontFamily=String(style?.fontFamily||"").trim();
-      if(!fontFamily||!["gu","hi","or"].includes(language))return null;
+      if(!fontFamily||!["bn","pa","gu","hi","or","ta","te","kn","ml","si"].includes(language))return null;
       return {
         language,
         fontFamily,
@@ -2781,7 +2781,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       const affectedScriptLanguages=Array.from(new Set(usage.scriptFontRuns
         .filter(run=>getFontFamilyNames(run?.fontFamily).includes(family))
         .map(run=>run.language)));
-      const scriptNames={gu:"Gujarati",hi:"Devanagari",or:"Odia"};
+      const scriptNames={bn:"Bengali",pa:"Gurmukhi",gu:"Gujarati",hi:"Devanagari",or:"Odia",ta:"Tamil",te:"Telugu",kn:"Kannada",ml:"Malayalam",si:"Sinhala"};
       const scriptDescription=affectedScriptLanguages
         .map(language=>scriptNames[language])
         .filter(Boolean)

@@ -473,7 +473,7 @@ test("single-page and empty-item invoices retain all visible design blocks",()=>
   assert.deepEqual(empty[0].blocks.map(block=>block.id),["header","items","totals"]);
 });
 
-test("legacy invoice template renders Gujarati, Devanagari and Odia text with safe script-specific font runs",async()=>{
+test("legacy invoice template renders major Indian scripts with safe script-specific font runs",async()=>{
  const html=await ejs.renderFile(path.join(__dirname,"../public/invoiceTable.ejs"),{
   useCustomDesign:false,
   invoiceConfig:{
@@ -515,7 +515,7 @@ test("legacy invoice template renders Gujarati, Devanagari and Odia text with sa
   paymentTerm:"",
   ewayBillNo:"",
   subOrders:[{
-   orderName:"કોટન કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ <script>invoice-xss-probe</script> & \"quoted\" 'single' / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
+   orderName:"કોટન કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ / বাংলা চালান বিবরণ / ਪੰਜਾਬੀ ਵੇਰਵਾ / தமிழ் விவரம் / తెలుగు వివరాలు / ಕನ್ನಡ ವಿವರಗಳು / മലയാളം വിശദാംശങ്ങൾ / සිංහල විස්තර <script>invoice-xss-probe</script> & \"quoted\" 'single' / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
    designNumber:"डिज़ाइन-01",
    hsnCode:"5208",
    quantity:2,
@@ -543,6 +543,14 @@ test("legacy invoice template renders Gujarati, Devanagari and Odia text with sa
   "Odia invoice text must request an Odia-specific font before generic fallback");
  assert.match(html,/lang="hi" class="invoice-script-hi"/,
   "Devanagari legacy invoice content must use an explicit language and font run");
+ assert.match(html,/lang="bn" class="invoice-script-bn"/);
+ assert.match(html,/Noto Sans Bengali/);
+ assert.match(html,/lang="pa" class="invoice-script-pa"/);
+ assert.match(html,/lang="ta" class="invoice-script-ta"/);
+ assert.match(html,/lang="te" class="invoice-script-te"/);
+ assert.match(html,/lang="kn" class="invoice-script-kn"/);
+ assert.match(html,/lang="ml" class="invoice-script-ml"/);
+ assert.match(html,/lang="si" class="invoice-script-si"/);
  assert.ok(html.includes(">સુરત</span>"));
  assert.ok(html.includes(">श्री</span>"));
  assert.ok(html.includes(">सूती</span>"));
@@ -559,6 +567,13 @@ test("legacy invoice template renders Gujarati, Devanagari and Odia text with sa
  assert.ok(html.includes(">विवरण</span>"));
  assert.ok(html.includes(">વસ્તુ</span>"));
  assert.ok(html.includes(">ଓଡ଼ିଆ</span>"));
+ assert.ok(html.includes(">বাংলা</span>"));
+ assert.ok(html.includes(">ਪੰਜਾਬੀ</span>"));
+ assert.ok(html.includes(">தமிழ்</span>"));
+ assert.ok(html.includes(">తెలుగు</span>"));
+ assert.ok(html.includes(">ಕನ್ನಡ</span>"));
+ assert.ok(html.includes(">മലയാളം</span>"));
+ assert.ok(html.includes(">සිංහල</span>"));
  assert.ok(html.includes(">ପୋଷାକ</span>"));
  assert.ok(html.includes(">ବିବରଣୀ</span>"));
  assert.ok(html.includes(">ગુજરાતી</span>"));

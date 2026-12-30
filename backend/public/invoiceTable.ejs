@@ -34,20 +34,25 @@
   const escapeInvoiceText=value=>String(value??"").replace(/[&<>"']/gu,character=>({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   })[character]);
+  const invoiceScriptFontRuns=[
+    {language:"hi",className:"invoice-script-hi",pattern:/[\u0900-\u097F]/u,fontFamily:"'Noto Sans Devanagari','Nirmala UI','Noto Sans',sans-serif"},
+    {language:"bn",className:"invoice-script-bn",pattern:/[\u0980-\u09FF]/u,fontFamily:"'Noto Sans Bengali','Nirmala UI','Noto Sans',sans-serif"},
+    {language:"pa",className:"invoice-script-pa",pattern:/[\u0A00-\u0A7F]/u,fontFamily:"'Noto Sans Gurmukhi','Raavi','Nirmala UI','Noto Sans',sans-serif"},
+    {language:"gu",className:"invoice-script-gu",pattern:/[\u0A80-\u0AFF]/u,fontFamily:"'Noto Sans Gujarati','Shruti','Nirmala UI',sans-serif"},
+    {language:"or",className:"invoice-script-or",pattern:/[\u0B00-\u0B7F]/u,fontFamily:"'Noto Sans Oriya','Nirmala UI','Kalinga','Noto Sans',sans-serif"},
+    {language:"ta",className:"invoice-script-ta",pattern:/[\u0B80-\u0BFF]/u,fontFamily:"'Noto Sans Tamil','Latha','Nirmala UI','Noto Sans',sans-serif"},
+    {language:"te",className:"invoice-script-te",pattern:/[\u0C00-\u0C7F]/u,fontFamily:"'Noto Sans Telugu','Gautami','Nirmala UI','Noto Sans',sans-serif"},
+    {language:"kn",className:"invoice-script-kn",pattern:/[\u0C80-\u0CFF]/u,fontFamily:"'Noto Sans Kannada','Tunga','Nirmala UI','Noto Sans',sans-serif"},
+    {language:"ml",className:"invoice-script-ml",pattern:/[\u0D00-\u0D7F]/u,fontFamily:"'Noto Sans Malayalam','Kartika','Nirmala UI','Noto Sans',sans-serif"},
+    {language:"si",className:"invoice-script-si",pattern:/[\u0D80-\u0DFF]/u,fontFamily:"'Noto Sans Sinhala','Iskoola Pota','Noto Sans',sans-serif"}
+  ];
   const renderInvoiceScriptText=value=>{
     const text=String(value??"");
-    return text.split(/([\u0A80-\u0AFF\u200C\u200D]+|[\u0B00-\u0B7F\u200C\u200D]+|[\u0900-\u097F\u200C\u200D]+)/gu).map(segment=>{
+    return text.split(/([\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0A80-\u0AFF\u0B00-\u0B7F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D7F\u0D80-\u0DFF\u200C\u200D]+)/gu).map(segment=>{
       if(!segment)return "";
-      if(/[\u0A80-\u0AFF]/u.test(segment)){
-        return '<span lang="gu" class="invoice-script-gu" style="font-family:\'Noto Sans Gujarati\',\'Shruti\',\'Nirmala UI\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
-      }
-      if(/[\u0B00-\u0B7F]/u.test(segment)){
-        return '<span lang="or" class="invoice-script-or" style="font-family:\'Noto Sans Oriya\',\'Nirmala UI\',\'Kalinga\',\'Noto Sans\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
-      }
-      if(/[\u0900-\u097F]/u.test(segment)){
-        return '<span lang="hi" class="invoice-script-hi" style="font-family:\'Noto Sans Devanagari\',\'Nirmala UI\',\'Noto Sans\',sans-serif">'+escapeInvoiceText(segment)+"</span>";
-      }
-      return escapeInvoiceText(segment);
+      const script=invoiceScriptFontRuns.find(item=>item.pattern.test(segment));
+      if(!script)return escapeInvoiceText(segment);
+      return '<span lang="'+script.language+'" class="'+script.className+'" style="font-family:'+script.fontFamily+'">'+escapeInvoiceText(segment)+"</span>";
     }).join("");
   };
   %>
@@ -55,7 +60,7 @@
     @page { size: <%= useCustomDesign ? designPageSize+" "+designOrientation : invoiceConfig.pageSize %>; margin: <%= useCustomDesign ? "0" : "8mm" %>; }
     *{box-sizing:border-box}
     html,body{margin:0;padding:0}
-    body{width:100%;font-family:Arial,Helvetica,"Noto Sans Gujarati","Noto Sans Oriya","Noto Sans Devanagari","Nirmala UI","Shruti","Kalinga","Noto Sans",sans-serif;color:#111827;background:#fff;font-size:11px;line-height:1.35}
+    body{width:100%;font-family:Arial,Helvetica,"Noto Sans Bengali","Noto Sans Gurmukhi","Noto Sans Gujarati","Noto Sans Oriya","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Malayalam","Noto Sans Sinhala","Noto Sans Devanagari","Nirmala UI","Shruti","Raavi","Latha","Gautami","Tunga","Kartika","Iskoola Pota","Kalinga","Noto Sans",sans-serif;color:#111827;background:#fff;font-size:11px;line-height:1.35}
     .invoice{width:100%;max-width:194mm;margin:0 auto;border:1.5px solid <%= invoiceConfig.accentColor %>}
     table{width:100%;border-collapse:collapse;table-layout:fixed}
     th,td{border:1px solid <%= invoiceConfig.accentColor %>;padding:5px 6px;vertical-align:top}

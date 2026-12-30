@@ -384,7 +384,7 @@ test("pure break-before page rules separate sheets without requiring a trailing 
 test("print sheet selectors must target the invoice sheet itself, not merely mention its class", () => {
   const decoyCss = validPrintCss
     .replace(".design-sheet { margin: 0; break-after: page; page-break-after: always; }",
-      ".not-design-sheet, .design-sheet-wrapper, :not(.design-sheet) { margin: 0; break-after: page; }")
+      ".not-design-sheet, .design-sheet-wrapper, .design-sheet1, .design-sheet_wrapper, :not(.design-sheet) { margin: 0; break-after: page; }")
     .replace(".design-sheet.is-last-page { break-after: auto; page-break-after: auto; }",
       ".not-design-sheet.is-last-page { break-after: auto; }");
   const warnings = analyzeInvoicePrintStyles(

@@ -687,7 +687,8 @@ test("actual print template renders the in-session design and saved invoice rows
   const unsafeCssBlock=html.match(/<div class="design-block" data-block-id="unsafe-css-preview"[^>]*style="([^"]*)"/);
   assert.ok(unsafeCssBlock,"the unsaved preview CSS block must still render as ordinary content");
   assert.match(unsafeCssBlock[1],/left:6%;top:6%;width:30%;height:5%;/);
-  assert.match(unsafeCssBlock[1],/font-size:10px;[^;]*;font-family:Arial/);
+  assert.ok(unsafeCssBlock[1].includes("font-size:10px")&&unsafeCssBlock[1].includes("font-family:Arial,"),
+    "an invalid preview font size must use the default size and a safe allow-listed font");
   assert.match(unsafeCssBlock[1],/text-align:left;line-height:1.25;letter-spacing:0px;text-decoration:none;text-transform:none/);
   assert.match(unsafeCssBlock[1],/color:#172335;background-color:transparent;border:0px solid #d8e0e9/);
   assert.match(unsafeCssBlock[1],/border-radius:0px;padding:1px;opacity:1/);

@@ -2,6 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {detectInvoiceHtmlPageGeometry,buildInvoiceHtmlBaseStyle,mapHtmlInvoiceTableColumnHeader,mapImportedInvoiceTableColumns,getHtmlImportPageOverflow,hasHtmlImportPageBreaks,getInvoiceHtmlImportTableSummary} from "./invoiceHtmlImporter.js";
 
+test("imported HTML page fallback includes every supported Indian script font",()=>{
+ const style=buildInvoiceHtmlBaseStyle(794,1123);
+ const families=[
+  "Noto Sans Bengali","Noto Sans Gurmukhi","Noto Sans Gujarati","Noto Sans Oriya",
+  "Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Malayalam",
+  "Noto Sans Sinhala","Noto Sans Devanagari"
+ ];
+ let previousIndex=-1;
+ families.forEach(family=>{
+  const index=style.indexOf('"'+family+'"');
+  assert.ok(index>previousIndex,family+" must remain in the imported HTML fallback stack");
+  previousIndex=index;
+ });
+ assert.match(style,/width:794px!important/);
+ assert.match(style,/min-width:794px!important/);
+ assert.match(style,/height:1123px!important/);
+ assert.match(style,/max-height:1123px!important/);
+ assert.match(style,/font-family:[^}]*sans-serif!important/);
+});
+
 test("HTML print declarations preserve A4 and A5 orientation",()=>{
  assert.deepEqual(detectInvoiceHtmlPageGeometry("@page { size: A4 portrait; }"),{
   pageSize:"A4",orientation:"portrait",width:794,height:1123,warning:""

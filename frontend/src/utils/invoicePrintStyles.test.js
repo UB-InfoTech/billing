@@ -976,9 +976,6 @@ test("first verified keep-together repair finding respects the visible page filt
     {pageNumber:1,blockId:"items",itemNumber:2},
     {pageNumber:2,blockId:"items",itemNumber:3}
   ]};
-  const pageOne={
-    id:"item-row-break-1-items-2",pageNumber:1,blockId:"items",itemNumber:2
-  };
   const pageTwo={
     id:"item-row-split-2-items-3",pageNumber:2,blockId:"items",itemNumber:3
   };

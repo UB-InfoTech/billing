@@ -60,10 +60,6 @@ function collectCssAtRules(cssText, atRulePattern) {
   return rules;
 }
 
-function collectCssBlocks(cssText, atRulePattern) {
-  return collectCssAtRules(cssText, atRulePattern).map(rule => rule.body);
-}
-
 function isPrintMediaPrelude(prelude) {
   const source = String(prelude || "").replace(/^@media\b/i, "").trim();
   if (!source) return false;

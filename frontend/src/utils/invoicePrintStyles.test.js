@@ -21,6 +21,37 @@ const validPrintCss = `
     .design-sheet.is-last-page { break-after: auto; page-break-after: auto; }
   }
 `;
+test("print media query lists and the only modifier are inspected for layout and page-break rules", () => {
+  const printMediaQueries = ["only print", "screen, print", "print and (color)", "all"];
+  printMediaQueries.forEach(mediaQuery => {
+    const cssText = validPrintCss
+      .replace("@media print", "@media " + mediaQuery)
+      .replace(".design-sheet { margin: 0;", ".design-sheet { width: 210mm; height: 297mm; margin: 0;");
+    const styles = { available: true, cssText, unreadableStyleSheetCount: 0 };
+    assert.deepEqual(
+      analyzeInvoicePrintStyles(styles, { pageSize: "A4", orientation: "portrait" }),
+      [],
+      "valid print media query should retain all print validation: " + mediaQuery
+    );
+    const geometry = measureInvoicePrintSheetGeometry(styles);
+    assert.equal(geometry.hasPrintRules, true, "print geometry should be measured: " + mediaQuery);
+    assert.equal(geometry.base.widthDeclared, true, "sheet width should be measured: " + mediaQuery);
+    assert.ok(Math.abs(geometry.base.widthPx - 210 * 96 / 25.4) < 0.01);
+    assert.ok(Math.abs(geometry.base.heightPx - 297 * 96 / 25.4) < 0.01);
+  });
+
+  const screenOnlyStyles = {
+    available: true,
+    cssText: validPrintCss.replace("@media print", "@media screen and (color)")
+  };
+  assert.ok(
+    analyzeInvoicePrintStyles(screenOnlyStyles, { pageSize: "A4", orientation: "portrait" })
+      .some(issue => issue.id === "invoice-print-media-rules-missing"),
+    "screen-only rules must not be mistaken for print rules"
+  );
+  assert.equal(measureInvoicePrintSheetGeometry(screenOnlyStyles).hasPrintRules, false);
+});
+
 
 test("valid A4 portrait print rules pass the stylesheet audit", () => {
   assert.deepEqual(

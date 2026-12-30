@@ -64,6 +64,53 @@ function collectCssBlocks(cssText, atRulePattern) {
   return collectCssAtRules(cssText, atRulePattern).map(rule => rule.body);
 }
 
+function isPrintMediaPrelude(prelude) {
+  const source = String(prelude || "").replace(/^@media\b/i, "").trim();
+  if (!source) return false;
+  const queries = [];
+  let depth = 0;
+  let quote = "";
+  let escaped = false;
+  let current = "";
+  for (const character of source) {
+    if (quote) {
+      current += character;
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = "";
+      continue;
+    }
+    if (character === "\"" || character === "'") {
+      quote = character;
+      current += character;
+      continue;
+    }
+    if (character === "(") depth += 1;
+    else if (character === ")") depth = Math.max(0, depth - 1);
+    if (character === "," && depth === 0) {
+      queries.push(current.trim());
+      current = "";
+    } else current += character;
+  }
+  if (current.trim()) queries.push(current.trim());
+  return queries.some(query => {
+    const match = query.match(/^(?:(only|not)\s+)?([a-z-]+)(?=\s|$)/i);
+    if (!match) return false;
+    const modifier = String(match[1] || "").toLowerCase();
+    const mediaType = String(match[2] || "").toLowerCase();
+    return mediaType === "print" ||
+      (mediaType === "all" && modifier !== "not") ||
+      (mediaType === "screen" && modifier === "not");
+  });
+}
+
+function collectPrintMediaBlocks(cssText) {
+  return collectCssAtRules(
+    stripCssComments(cssText),
+    /@media\b[^{}]*\{/gi
+  ).filter(rule => isPrintMediaPrelude(rule.prelude)).map(rule => rule.body);
+}
+
 function parseDeclarations(ruleBody) {
   const declarations = {};
   String(ruleBody || "").split(";").forEach(entry => {
@@ -662,7 +709,7 @@ function applyPrintSheetGeometryDeclarations(state,declarations) {
 export function measureInvoicePrintSheetGeometry(styles) {
   if(!styles||styles.available===false)return null;
   const cssText=stripCssComments(styles.cssText);
-  const printBodies=collectCssBlocks(cssText,/@media\s+print\b[^{}]*\{/gi);
+  const printBodies=collectPrintMediaBlocks(cssText);
   const base=createPrintSheetGeometryState();
   const lastPage=createPrintSheetGeometryState();
   printBodies.flatMap(extractSelectorRules).forEach(rule=>{
@@ -860,7 +907,7 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
     }
   }
 
-  const printBodies = collectCssBlocks(cssText, /@media\s+print\b[^{}]*\{/gi);
+  const printBodies = collectPrintMediaBlocks(cssText);
   if (!printBodies.length) {
     add(
       "invoice-print-media-rules-missing",

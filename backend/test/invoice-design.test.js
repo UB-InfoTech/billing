@@ -1484,9 +1484,9 @@ test("fixed item-table typography uses a separate closing page instead of shrink
 });
 
 
-test("invoice design preserves safe Gujarati and Devanagari font choices without accepting CSS injection",()=>{
+test("invoice design preserves all supported Indic font choices without accepting CSS injection",()=>{
   const owner="64b000000000000000000001";
-  const supported=["Noto Sans Gujarati","Noto Sans Devanagari","Nirmala UI","Shruti","Noto Sans"];
+  const supported=["Noto Sans Bengali","Noto Sans Gurmukhi","Noto Sans Gujarati","Noto Sans Oriya","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Malayalam","Noto Sans Sinhala","Noto Sans Devanagari","Nirmala UI","Shruti","Raavi","Latha","Gautami","Tunga","Kartika","Iskoola Pota","Kalinga","Noto Sans"];
   const blocks=supported.map((fontFamily,index)=>({
     id:"language-font-"+index,type:"text",text:"ગુજરાતી हिन्दी",x:5,y:5+index*8,w:80,h:5,fontSize:10,fontFamily
   }));

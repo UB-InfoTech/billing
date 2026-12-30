@@ -728,23 +728,32 @@ export function measureInvoicePrintSheetGeometry(styles) {
   return {available:true,hasPrintRules:printBodies.length>0,base,lastPage};
 }
 
-function hasForcedPageBreak(value) {
-  // break-before and break-after are both valid ways to separate normal-flow
-  // invoice sheets. Recognize parity and legacy forced values as well as page.
-  return String(value || "").toLowerCase().split(/\s+/).some(token =>
-    ["page", "left", "right", "recto", "verso", "all", "always"].includes(token)
-  );
+const MODERN_FORCED_PAGE_BREAK_VALUES = new Set([
+  "page", "left", "right", "recto", "verso", "all", "always"
+]);
+const LEGACY_FORCED_PAGE_BREAK_VALUES = new Set([
+  "always", "left", "right", "recto", "verso"
+]);
+
+function hasForcedPageBreak(value, legacy = false) {
+  // CSS break properties accept one keyword, not a token list. The legacy
+  // page-break-* aliases have a narrower value set than break-before/after.
+  // Requiring an exact match avoids treating invalid declarations such as
+  // "page invalid-value" or "page-break-before: all" as real page breaks.
+  const normalized = String(value || "").trim().toLowerCase();
+  return (legacy ? LEGACY_FORCED_PAGE_BREAK_VALUES : MODERN_FORCED_PAGE_BREAK_VALUES)
+    .has(normalized);
 }
 
 function hasForcedPageBreakAfter(declarations) {
   return hasForcedPageBreak(declarations["break-after"]) ||
-    hasForcedPageBreak(declarations["page-break-after"]);
+    hasForcedPageBreak(declarations["page-break-after"], true);
 }
 
 function hasPageBreak(declarations) {
   return hasForcedPageBreakAfter(declarations) ||
     hasForcedPageBreak(declarations["break-before"]) ||
-    hasForcedPageBreak(declarations["page-break-before"]);
+    hasForcedPageBreak(declarations["page-break-before"], true);
 }
 
 function hasAutomaticPageBreak(declarations) {

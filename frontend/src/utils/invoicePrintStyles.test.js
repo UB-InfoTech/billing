@@ -308,6 +308,53 @@ test("missing page separation is reported without requiring an irrelevant final-
     "a missing separator is already reported; do not add a second warning about cancelling a break that is not used");
 });
 
+test("invalid compound page-break values cannot satisfy print separation validation", () => {
+  const invalidAfter = validPrintCss.replace(
+    "break-after: page; page-break-after: always;",
+    "break-after: page invalid-value; page-break-after: always invalid-value;"
+  );
+  const invalidAfterWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: invalidAfter },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.ok(invalidAfterWarnings.some(issue => issue.id === "invoice-print-page-break-missing"),
+    "a forced keyword followed by an invalid token is an invalid declaration");
+
+  const invalidBefore = validPrintCss
+    .replace("break-after: page; page-break-after: always;", "margin: 0;")
+    .replace(".design-sheet.is-last-page { break-after: auto; page-break-after: auto; }",
+      ".design-sheet.is-last-page { margin: 0; }")
+    .replace(".design-sheet { margin: 0;", ".design-sheet { margin: 0; break-before: page invalid-value;");
+  const invalidBeforeWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: invalidBefore },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.ok(invalidBeforeWarnings.some(issue => issue.id === "invoice-print-page-break-missing"),
+    "invalid break-before declarations must not be treated as page separators");
+});
+
+test("modern and legacy page-break properties validate only their supported forced values", () => {
+  const invalidLegacy = validPrintCss
+    .replace("break-after: page; page-break-after: always;", "page-break-before: all;")
+    .replace("break-after: auto; page-break-after: auto;", "margin: 0;");
+  const legacyWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: invalidLegacy },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.ok(legacyWarnings.some(issue => issue.id === "invoice-print-page-break-missing"),
+    "the modern 'all' keyword is not a valid legacy page-break-* value");
+
+  const modernAll = validPrintCss
+    .replace("break-after: page; page-break-after: always;", "break-before: all;")
+    .replace("break-after: auto; page-break-after: auto;", "margin: 0;");
+  const modernWarnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: modernAll },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.equal(modernWarnings.some(issue => issue.id === "invoice-print-page-break-missing"), false,
+    "the modern 'all' keyword must remain supported");
+});
+
 test("forced break-after requires an explicit final-page reset",()=>{
   const css=validPrintCss.replace(
     ".design-sheet.is-last-page { break-after: auto; page-break-after: auto; }",

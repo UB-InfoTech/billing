@@ -2894,6 +2894,57 @@ test("Chromium print output matches invoice page geometry across supported paper
   }
 });
 
+test("Chromium preserves A4 and A5 physical page geometry when @page uses quarter-millimetre units", {
+  timeout: 120000
+}, async () => {
+  const browser = await launchPrintBrowser();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 1600 } });
+    const fixtures = [
+      { pageSize: "A4", orientation: "portrait", size: "840q 1188Q", widthMm: 210, heightMm: 297 },
+      { pageSize: "A5", orientation: "landscape", size: "840Q 592q", widthMm: 210, heightMm: 148 }
+    ];
+
+    for (const fixture of fixtures) {
+      const { html, pages } = await renderInvoice(
+        makeTemplate(fixture.pageSize, fixture.orientation),
+        makeItems(1)
+      );
+      assert.equal(pages.length, 1, fixture.pageSize + " should remain one invoice page");
+      assert.match(html, /<\/head>/i, "the invoice document must have a head for the print override");
+      const printHtml = html.replace(
+        /<\/head>/i,
+        '<style id="quarter-millimetre-print-fixture">@page { size: ' +
+          fixture.size + '; margin: 0; }</style></head>'
+      );
+
+      await page.setContent(printHtml, { waitUntil: "load" });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(() => Array.from(document.querySelectorAll(".design-block img"))
+        .every(image => image.complete && image.naturalWidth > 0));
+      await page.emulateMedia({ media: "print" });
+
+      const pdf = await page.pdf({
+        preferCSSPageSize: true,
+        printBackground: true,
+        displayHeaderFooter: false
+      });
+      assert.equal(countPdfPages(pdf), 1, fixture.pageSize + " " + fixture.orientation + " must print one page");
+      const mediaBoxes = readAllMediaBoxes(pdf);
+      assert.equal(mediaBoxes.length, 1, "the quarter-unit PDF must declare one physical page box");
+      assert.ok(Math.abs(mediaBoxes[0].widthPt / 72 * 25.4 - fixture.widthMm) < 0.5,
+        fixture.pageSize + " physical PDF width must remain correct when expressed in q units");
+      assert.ok(Math.abs(mediaBoxes[0].heightPt / 72 * 25.4 - fixture.heightMm) < 0.5,
+        fixture.pageSize + " physical PDF height must remain correct when expressed in q units");
+      assertPdfCropBoxesMatchMediaBoxes(pdf, 1, fixture.pageSize + " quarter-unit invoice PDF");
+      assertPdfPageTransformsAreIdentity(pdf, 1, fixture.pageSize + " quarter-unit invoice PDF");
+    }
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("Browser-measured item-table header height matches pagination at larger selected fonts",{
   timeout:90000
 },async()=>{

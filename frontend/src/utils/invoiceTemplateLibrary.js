@@ -118,7 +118,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     blocks.push(shape("dark-brand-band",0,0,100,height,preset.deep));
     blocks.push(shape("premium-accent-stripe",0,0,1.4,height,preset.accent));
     blocks.push(field("company-name","company_name",6.5,landscape?2.0:2.5,68,landscape?4.0:5.0,{
-      fontSize:compact?20:landscape?20:22,bold:true,color:"#ffffff",showLabel:false,lineHeight:1.08,fontFamily:"Georgia"
+      fontSize:compact?18.5:landscape?19:20,bold:true,color:"#ffffff",showLabel:false,lineHeight:1.08,fontFamily:"Georgia",padding:2
     }));
     blocks.push(field("company-address","company_address",6.7,landscape?6.2:7.8,66,landscape?2.2:2.8,{
       fontSize:10.8,color:"#f3eee2",showLabel:false
@@ -237,7 +237,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
 
   if(!isSplit){
     blocks.push(field("invoice-heading","invoice_title",5.5,titleTop,58,landscape?4.1:4.8,{
-      fontSize:compact?18:landscape?19:21,bold:true,color:preset.accent,showLabel:false,lineHeight:1.05,fontFamily:brandFont
+      fontSize:brandFont==="Georgia"?(compact?17.5:landscape?18.5:19.5):compact?18:landscape?19:21,bold:true,color:preset.accent,showLabel:false,lineHeight:1.05,fontFamily:brandFont,padding:brandFont==="Georgia"?2:0
     }));
   }
   blocks.push(text("invoice-copy-type","ORIGINAL FOR RECIPIENT",65,landscape?17.5:20.8,30,2.4,{

@@ -5980,8 +5980,10 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     assert.ok(scriptRuns.some(run=>run.language==="gu"&&run.text.includes("ગુજરાતી")),
       "Gujarati item text must be isolated in an explicitly language-tagged font run");
     assert.ok(scriptRuns.some(run=>
-      run.language==="gu"&&run.text.includes("ગુજરાતી")&&run.fontFamily.trim().startsWith("Latha,")
-    ),"the selected item-table font must be first in Gujarati runs before their script-specific fallbacks");
+      run.language==="ta"&&run.text.includes("தமிழ்")&&run.fontFamily.trim().startsWith("Latha,")
+    ),"the selected item-table font must be first in Tamil runs where Latha supports the script");
+    assert.ok(scriptRuns.filter(run=>run.language==="gu").every(run=>run.fontFamily.includes("Noto Sans Gujarati")),
+      "Gujarati item cells must keep a Gujarati-capable font when the selected table font is Tamil-specific");
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text.includes("हिन्दी")),
       "Devanagari item text must be isolated in an explicitly language-tagged font run");
     assert.ok(scriptRuns.some(run=>run.language==="or"&&run.text.includes("ଓଡ଼ିଆ")),
@@ -6038,8 +6040,8 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       run.language==="gu"&&run.text==="નોંધ"&&run.fontFamily.trim().startsWith("Shruti,")
     ),"the selected blank-table font must be first in Gujarati runs before their script-specific fallbacks");
     assert.ok(blankTableScriptRuns.some(run=>
-      run.language==="hi"&&run.text==="टिप्पणी"&&run.fontFamily.trim().startsWith("Shruti,")
-    ),"the selected blank-table font must also precede the Devanagari fallback stack");
+      run.language==="hi"&&run.text==="टिप्पणी"&&run.fontFamily.includes("Noto Sans Devanagari")
+    ),"the Gujarati-capable selected font must not replace the Devanagari fallback stack");
     assert.ok(blankTableScriptRuns.some(run=>run.language==="hi"&&run.text==="टिप्पणी"),
       "Devanagari blank-table headings must use their script-aware font run");
     assert.ok(blankTableScriptRuns.some(run=>run.language==="gu"&&run.text==="ગુજરાતી"),

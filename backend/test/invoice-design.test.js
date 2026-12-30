@@ -620,7 +620,7 @@ test("actual print template renders the in-session design and saved invoice rows
       {id:"totals",type:"totals",x:62,y:72,w:32,h:20,fontSize:9,visible:true}
     ]
   };
-  const invoicePages=buildInvoiceDesignPages(template,[{orderName:"કાપડ Cotton fabric",qtyUnit:"PCS",quantity:2,unitPrice:500}]);
+  const invoicePages=buildInvoiceDesignPages(template,[{orderName:"કાપડ Cotton fabric தமிழ்",qtyUnit:"PCS",quantity:2,unitPrice:500}]);
   invoicePages[0].totalPages=2;
   invoicePages[0].isContinuation=true;
   const html=await ejs.renderFile(path.join(__dirname,"../public/invoiceTable.ejs"),{
@@ -639,7 +639,7 @@ test("actual print template renders the in-session design and saved invoice rows
     clientPhoneNumber:"",clientGstNumber:"",clientState:"Gujarat",
     orderNumber:"INV-PREVIEW-001",createdAt:"18/11/2026",dueDate:"18/12/2026",
     paymentTerm:"30",ewayBillNo:"N/A",
-    subOrders:[{orderName:"Cotton fabric",qtyUnit:"PCS",quantity:2,unitPrice:500}],
+    subOrders:[{orderName:"Cotton fabric தமிழ்",qtyUnit:"PCS",quantity:2,unitPrice:500}],
     orderPaidAmount:0,orderTotalCost:1000,orderSubTotal:1000,orderDisRate:0,orderDiscountAmount:0,
     orderTax:9,orderTaxAmount:90,orderIgstTax:0,orderIgstTaxAmount:0,orderFinalRevenue:1180,
     orderFinalRevenueRoundOff:0,orderFinalRevenueAfterRoundOff:1180,orderFinalRevenueInWords:"One thousand one hundred eighty only",
@@ -651,10 +651,14 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.match(html,/Cotton fabric/);
   assert.ok(html.includes("font-family:'Noto Sans Gujarati','Shruti','Nirmala UI'"),
     "custom text blocks must retain their selected Gujarati-capable font before safe fallbacks");
-  assert.ok(html.includes("font-family:'Latha','Noto Sans Gujarati'"),
-    "item-table cells must respect the selected block font and retain a Gujarati fallback");
-  assert.ok(html.includes("font-family:'Shruti','Noto Sans Devanagari'"),
-    "blank-table cells must respect the selected block font and retain a Devanagari fallback");
+  assert.ok(html.includes("font-family:'Latha','Noto Sans Tamil','Nirmala UI','Noto Sans'"),
+    "item-table cells must use Latha for Tamil and preserve a Tamil-specific fallback");
+  assert.ok(html.includes("class=\"invoice-script-latin\" style=\"font-family:Arial,Helvetica,'Noto Sans',sans-serif\">Cotton fabric"),
+    "Latin item identifiers must use a dependable Latin font when a script-only font is selected");
+  assert.ok(html.includes("font-family:'Shruti','Noto Sans Gujarati','Nirmala UI'"),
+    "blank-table Gujarati values must respect the selected Gujarati-capable font");
+  assert.ok(html.includes("font-family:'Noto Sans Devanagari','Nirmala UI','Noto Sans'"),
+    "a Gujarati-only font must not override Devanagari fallback selection");
   const unsafeFontBlock=html.match(/<div class="design-block" data-block-id="unsafe-font"[^>]*style="([^"]*)"/);
   assert.ok(unsafeFontBlock,"the hostile preview block must still render as ordinary invoice content");
   assert.match(unsafeFontBlock[1],/font-family:Arial,&quot;Noto Sans Bengali&quot;/,

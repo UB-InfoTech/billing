@@ -6059,6 +6059,15 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "live DOM measurement must capture full multilingual blank-table cell values");
     assert.deepEqual(blankTableCellMeasurements.rows[0]?.cells?.map(cell=>cell.overflowAxes),[[],[],[]],
       "properly fitted multilingual blank-table values must not be reported as clipped");
+    assert.deepEqual(blankTableCellMeasurements.rows[1]?.cells?.map(cell=>cell.text),[
+      "বাংলা / ਪੰਜਾਬੀ","தமிழ் / తెలుగు","ಕನ್ನಡ / മലയാളം / සිංහල"
+    ],"live DOM measurement must capture all seven additional Indic scripts in the second blank-table row");
+    assert.ok(blankTableCellMeasurements.rows[1]?.cells?.every(cell=>
+      Array.isArray(cell.overflowAxes)&&cell.overflowAxes.length===0
+    ),"every newly added Indic script cell must fit inside its blank-table column without clipping");
+    assert.ok(blankTableCellMeasurements.rows[1]?.cells?.every(cell=>
+      Number(cell.actualLines)>=1&&cell.lineCountSource==="range"
+    ),"the second multilingual row must use actual Range-based visual line measurements");
     assert.ok(blankTableCellMeasurements.headerCells.every(cell=>
       Number(cell.actualLines)>=1&&cell.lineCountSource==="range"
     ),"blank-table headings must use actual Range-based visual line counts");

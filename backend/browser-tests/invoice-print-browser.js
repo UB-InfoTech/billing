@@ -5940,6 +5940,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     // The test later loads its own HTML fixture and imports source modules from
     // Vite; waiting for the full SPA bootstrap is unnecessary and flaky in CI.
     await page.goto(baseUrl,{waitUntil:"commit"});
+    const requiredScriptKeys=["gu","hi","or","bn","pa","ta","te","kn","ml","si"];
     const template=makeTemplate("A4","portrait");
     const items=makeItems(3,{longDescriptions:true,multilingual:true});
     items.forEach(item=>{item.orderName+=" · বাংলা চালান বিবরণ · ਪੰਜਾਬੀ ਵੇਰਵਾ · தமிழ் விவரம் · తెలుగు వివరాలు · ಕನ್ನಡ ವಿವರಗಳು · മലയാളം വിശദാംശങ്ങൾ · සිංහල විස්තර";});
@@ -6374,7 +6375,6 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       sourcePngBase64:sourceScreenshot.toString("base64"),
       sourceLayout
     });
-    const requiredScriptKeys=["gu","hi","or","bn","pa","ta","te","kn","ml","si"];
     requiredScriptKeys.forEach(key=>{
       assert.ok(rasterAudit.counts[key].source>20&&rasterAudit.counts[key].pdf>20,
         key+" glyphs must be visibly painted in the exported PDF, not only present in the source HTML: "+JSON.stringify(rasterAudit));

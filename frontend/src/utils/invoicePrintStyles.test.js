@@ -53,6 +53,51 @@ test("print media query lists and the only modifier are inspected for layout and
 });
 
 
+test("feature-only media queries are conservatively inspected for print rules", () => {
+  const featureOnlyQueries = [
+    "(color)",
+    "(min-width: 0px)",
+    "not (color)",
+    "screen, (color)",
+    "not screen"
+  ];
+  featureOnlyQueries.forEach(mediaQuery => {
+    const cssText = validPrintCss
+      .replace("@media print", "@media " + mediaQuery)
+      .replace(".design-sheet { margin: 0;", ".design-sheet { width: 210mm; height: 297mm; margin: 0;");
+    const styles = { available: true, cssText };
+    assert.equal(
+      analyzeInvoicePrintStyles(styles, { pageSize: "A4", orientation: "portrait" })
+        .some(issue => issue.id === "invoice-print-media-rules-missing"),
+      false,
+      "potentially print-applicable media query must be inspected: " + mediaQuery
+    );
+    const geometry = measureInvoicePrintSheetGeometry(styles);
+    assert.equal(geometry.hasPrintRules, true, "print stylesheet must be discoverable: " + mediaQuery);
+    assert.equal(geometry.base.widthDeclared, true, "physical sheet width must be measured: " + mediaQuery);
+    assert.ok(Math.abs(geometry.base.widthPx - 210 * 96 / 25.4) < 0.01);
+  });
+
+  const excludedQueries = [
+    "screen and (color)",
+    "not print",
+    "only (color)",
+    "speech"
+  ];
+  excludedQueries.forEach(mediaQuery => {
+    const styles = {
+      available: true,
+      cssText: validPrintCss.replace("@media print", "@media " + mediaQuery)
+    };
+    assert.ok(
+      analyzeInvoicePrintStyles(styles, { pageSize: "A4", orientation: "portrait" })
+        .some(issue => issue.id === "invoice-print-media-rules-missing"),
+      "non-print or invalid media query must not satisfy print validation: " + mediaQuery
+    );
+    assert.equal(measureInvoicePrintSheetGeometry(styles).hasPrintRules, false);
+  });
+});
+
 test("valid A4 portrait print rules pass the stylesheet audit", () => {
   assert.deepEqual(
     analyzeInvoicePrintStyles({ available: true, cssText: validPrintCss }, {

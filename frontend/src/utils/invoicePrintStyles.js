@@ -89,14 +89,31 @@ function isPrintMediaPrelude(prelude) {
     } else current += character;
   }
   if (current.trim()) queries.push(current.trim());
+
   return queries.some(query => {
-    const match = query.match(/^(?:(only|not)\s+)?([a-z-]+)(?=\s|$)/i);
-    if (!match) return false;
-    const modifier = String(match[1] || "").toLowerCase();
-    const mediaType = String(match[2] || "").toLowerCase();
-    return mediaType === "print" ||
-      (mediaType === "all" && modifier !== "not") ||
-      (mediaType === "screen" && modifier === "not");
+    const normalized = query.trim();
+    if (!normalized) return false;
+    const modifierMatch = normalized.match(/^(only|not)\s+/i);
+    const modifier = String(modifierMatch?.[1] || "").toLowerCase();
+    const condition = modifierMatch
+      ? normalized.slice(modifierMatch[0].length).trim()
+      : normalized;
+    const mediaTypeMatch = condition.match(/^([a-z-]+)(?=\s|$)/i);
+
+    if (!mediaTypeMatch) {
+      // A query without a type defaults to all media types. Its feature
+      // condition may match print, but only requires an explicit media type.
+      // Treat it as print-applicable until device feature values are known.
+      return modifier !== "only" && /[()]/.test(condition);
+    }
+
+    const mediaType = mediaTypeMatch[1].toLowerCase();
+    if (mediaType === "print" || mediaType === "all") return modifier !== "not";
+    if (mediaType === "screen" || mediaType === "speech") return modifier === "not";
+
+    // Negating a non-print media type can match print. Unknown positive types
+    // do not establish that the rule applies to a physical print device.
+    return modifier === "not";
   });
 }
 

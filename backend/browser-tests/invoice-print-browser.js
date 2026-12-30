@@ -5944,6 +5944,12 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     const template=makeTemplate("A4","portrait");
     template.blocks.find(block=>block.id==="items").fontFamily="Latha";
     template.blocks.find(block=>block.id==="multilingual-grid").fontFamily="Shruti";
+    template.blocks.push({
+      id:"unsafe-font-preview",type:"text",label:"Unsafe font preview",
+      text:"ગુજરાતી unsafe preview",x:5,y:94,w:40,h:4,fontSize:8,
+      fontFamily:"Arial; color:red; background-image:url(javascript:alert(1))",
+      align:"left",color:"#172335",visible:true
+    });
     const items=makeItems(3,{longDescriptions:true,multilingual:true});
     items.forEach(item=>{item.orderName+=" · বাংলা চালান বিবরণ · ਪੰਜਾਬੀ ਵੇਰਵਾ · தமிழ் விவரம் · తెలుగు వివరాలు · ಕನ್ನಡ ವಿವರಗಳು · മലയാളം വിശദാംശങ്ങൾ · සිංහල විස්තර";});
     items[0].orderName="বাংলাગુજરાતીதமிழ்తెలుగు / ગુજરાતી"+String.fromCodePoint(0x1AB0)+"தமிழ் / INV-101 ABC / "+"क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ · "+items[0].orderName+" · ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ";
@@ -5952,6 +5958,20 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     await page.evaluate(()=>document.fonts.ready);
     await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
       .every(image=>image.complete&&image.naturalWidth>0));
+    const unsafeFontStyles=await page.locator('.design-block[data-block-id="unsafe-font-preview"]').evaluate(element=>{
+      const script=element.querySelector(".invoice-script-gu");
+      return {
+        blockFont:getComputedStyle(element).fontFamily,
+        scriptFont:script?getComputedStyle(script).fontFamily:"",
+        styleAttribute:element.getAttribute("style")
+      };
+    });
+    assert.ok(unsafeFontStyles.blockFont.startsWith("Arial,"),
+      "Chromium must apply the safe Arial fallback to an unsaved block with a hostile font family");
+    assert.ok(unsafeFontStyles.scriptFont.includes("Noto Sans Gujarati"),
+      "Chromium must retain the Gujarati script font fallback for hostile preview font values");
+    assert.doesNotMatch(unsafeFontStyles.styleAttribute,/color:red|background-image|javascript:/i,
+      "the browser-parsed block style must not contain declarations injected through fontFamily");
     const scriptRuns=await page.locator(".design-cell-text .invoice-script-bn, .design-cell-text .invoice-script-pa, .design-cell-text .invoice-script-gu, .design-cell-text .invoice-script-hi, .design-cell-text .invoice-script-or, .design-cell-text .invoice-script-ta, .design-cell-text .invoice-script-te, .design-cell-text .invoice-script-kn, .design-cell-text .invoice-script-ml, .design-cell-text .invoice-script-si").evaluateAll(elements=>elements.map(element=>({
       language:element.getAttribute("lang"),
       text:element.textContent,

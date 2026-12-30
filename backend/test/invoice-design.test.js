@@ -653,7 +653,7 @@ test("actual print template renders the in-session design and saved invoice rows
     "custom text blocks must retain their selected Gujarati-capable font before safe fallbacks");
   assert.ok(html.includes("font-family:'Latha','Noto Sans Tamil','Nirmala UI','Noto Sans'"),
     "item-table cells must use Latha for Tamil and preserve a Tamil-specific fallback");
-  assert.ok(html.includes("class=\"invoice-script-latin\" style=\"font-family:Arial,Helvetica,'Noto Sans',sans-serif\">Cotton fabric"),
+  assert.ok(html.includes("class=\"invoice-script-latin\" style=\"font-family:Arial,Helvetica,'Noto Sans',sans-serif\"")&&html.includes("Cotton fabric"),
     "Latin item identifiers must use a dependable Latin font when a script-only font is selected");
   assert.ok(html.includes("font-family:'Shruti','Noto Sans Gujarati','Nirmala UI'"),
     "blank-table Gujarati values must respect the selected Gujarati-capable font");

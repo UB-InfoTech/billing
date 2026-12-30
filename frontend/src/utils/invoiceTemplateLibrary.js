@@ -146,16 +146,16 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     blocks.push(field("company-name","company_name",19,landscape?2.2:2.6,61,compact?6.8:landscape?4.1:4.8,{
       fontSize:compact?20.5:landscape?20:21,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
     }));
-    blocks.push(field("company-address","company_address",19.2,landscape?6.4:compact?9.6:7.6,60,landscape?2.1:compact?3.7:2.8,{
+    blocks.push(field("company-address","company_address",19.2,landscape?6.4:compact?9.6:7.6,60,landscape?2.1:compact?4.1:2.8,{
       fontSize:10.8,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-phone","company_phone",19.2,landscape?9.1:compact?13.5:10.7,27,compact?1.8:2,{
+    blocks.push(field("company-phone","company_phone",19.2,landscape?9.1:compact?14.0:10.7,27,compact?1.7:2,{
       fontSize:10.4,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-email","company_email",47,landscape?9.1:compact?13.5:10.7,32,compact?1.8:2,{
+    blocks.push(field("company-email","company_email",47,landscape?9.1:compact?14.0:10.7,32,compact?1.7:2,{
       fontSize:10.1,color:"#596b7f",showLabel:false
     }));
-    blocks.push(field("company-gstin","company_gstin",19.2,landscape?11.7:compact?15.5:13.3,60,compact?2:2.1,{
+    blocks.push(field("company-gstin","company_gstin",19.2,landscape?11.7:compact?16.0:13.3,60,compact?1.8:2.1,{
       fontSize:10.2,bold:true,color:preset.accent,showLabel:true
     }));
   }else if(isCenter){
@@ -218,7 +218,9 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     blocks.push(shape("top-accent",0,0,100,landscape?1.0:1.1,preset.accent));
     blocks.push(logo("business-logo",5,landscape?2.5:3.0,11.5,landscape?9.5:11.5));
     blocks.push(field("company-name","company_name",19,landscape?2.2:2.8,59,landscape?4.3:5.4,{
-      fontSize:landscape?20:20.5,bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont
+      fontSize:brandFont==="Georgia"?(landscape?18.5:19):landscape?20:20.5,
+      bold:true,color:preset.deep,showLabel:false,lineHeight:1.08,fontFamily:brandFont,
+      padding:brandFont==="Georgia"?2:0
     }));
     blocks.push(field("company-address","company_address",19.2,landscape?6.5:8.3,59,landscape?2.2:3.0,{
       fontSize:10.8,color:"#596b7f",showLabel:false
@@ -256,16 +258,16 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(field("customer-name","customer_name",7,landscape?25.5:28.6,50.5,landscape?2.5:3,{
     fontSize:13.5,bold:true,color:preset.deep,showLabel:false
   }));
-  blocks.push(field("customer-address","customer_address",7,landscape?28.2:31.8,50.5,landscape?2.8:compact?3.5:3.2,{
+  blocks.push(field("customer-address","customer_address",7,landscape?28.2:31.8,50.5,landscape?2.8:compact?4.0:3.2,{
     fontSize:10.6,color:"#536477",showLabel:false,lineHeight:1.2
   }));
-  blocks.push(field("customer-phone","customer_phone",7,landscape?31.3:35.3,25,landscape?1.8:2.1,{
+  blocks.push(field("customer-phone","customer_phone",7,landscape?31.3:compact?35.9:35.3,25,landscape?1.8:compact?1.8:2.1,{
     fontSize:landscape?10.1:10.5,color:"#536477"
   }));
-  blocks.push(field("customer-gstin","customer_gstin",32.8,landscape?31.3:35.3,25.5,landscape?1.8:2.1,{
+  blocks.push(field("customer-gstin","customer_gstin",32.8,landscape?31.3:compact?35.9:35.3,25.5,landscape?1.8:compact?1.8:2.1,{
     fontSize:landscape?9.9:10.2,color:"#536477"
   }));
-  blocks.push(field("customer-state","customer_state",7,landscape?33.6:38,50,landscape?1.8:2,{
+  blocks.push(field("customer-state","customer_state",7,landscape?33.6:compact?38.1:38,50,landscape?1.8:2,{
     fontSize:landscape?9.9:10.2,color:"#536477"
   }));
 

@@ -5944,7 +5944,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
     const template=makeTemplate("A4","portrait");
     const items=makeItems(3,{longDescriptions:true,multilingual:true});
     items.forEach(item=>{item.orderName+=" · বাংলা চালান বিবরণ · ਪੰਜਾਬੀ ਵੇਰਵਾ · தமிழ் விவரம் · తెలుగు వివరాలు · ಕನ್ನಡ ವಿವರಗಳು · മലയാളം വിശദാംശങ്ങൾ · සිංහල විස්තර";});
-    items[0].orderName="क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ · "+items[0].orderName+" · ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ";
+    items[0].orderName="বাংলাગુજરાતીதமிழ்తెలుగు / ગુજરાતી"+String.fromCodePoint(0x1AB0)+"தமிழ் / INV-101 ABC / "+"क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ · "+items[0].orderName+" · ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ";
     const {html,pages}=await renderInvoice(template,items);
     await page.setContent(html,{waitUntil:"load"});
     await page.evaluate(()=>document.fonts.ready);
@@ -5976,6 +5976,21 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       assert.ok(run.fontFamily.includes(expected.font),
         expected.language+" text must request its script-specific font before generic fallback");
     });
+    const adjacentRunStart=scriptRuns.findIndex((run,index,runs)=>
+      run.language==="bn"&&run.text==="বাংলা"&&
+      runs[index+1]?.language==="gu"&&runs[index+1]?.text==="ગુજરાતી"&&
+      runs[index+2]?.language==="ta"&&runs[index+2]?.text==="தமிழ்"&&
+      runs[index+3]?.language==="te"&&runs[index+3]?.text==="తెలుగు"
+    );
+    assert.ok(adjacentRunStart>=0,
+      "directly adjacent Bengali, Gujarati, Tamil and Telugu content must retain four separate font runs");
+    const extendedCombiningMark=String.fromCodePoint(0x1AB0);
+    assert.ok(scriptRuns.some(run=>run.language==="gu"&&run.text==="ગુજરાતી"+extendedCombiningMark),
+      "a combining mark outside the Gujarati block must remain attached to the Gujarati PDF text run");
+    assert.ok(scriptRuns.some(run=>run.language==="ta"&&run.text==="தமிழ்"),
+      "the next Tamil grapheme must start a fresh font run after the Gujarati combining mark");
+    assert.equal(scriptRuns.some(run=>run.text.includes("INV-101 ABC")),false,
+      "Latin invoice identifiers must remain outside Indic script font runs");
     for(const conjunct of ["क्‍ष","क्‌ष","ક્‍ષ","ક્‌ષ"]){
       const language=/[\u0A80-\u0AFF]/u.test(conjunct)?"gu":"hi";
       assert.ok(scriptRuns.some(run=>run.language===language&&run.text===conjunct),
@@ -6201,6 +6216,8 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       extractedPages.push(content.items.map(item=>String(item.str||"")).join(" "));
     }
     const extractedText=extractedPages.join("\n").replace(/\s+/gu," ").trim();
+    assert.ok(extractedText.includes("INV-101 ABC"),
+      "the actual PDF must preserve Latin invoice identifiers between Indic font runs");
     const normalizedPdfText=normalizeExtractedText(extractedText);
     // PDF.js text extraction can split zero-width joiner clusters into glyph
     // fragments; the actual printed glyphs are verified by the raster audit.

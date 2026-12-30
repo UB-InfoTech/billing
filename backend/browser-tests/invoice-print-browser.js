@@ -6445,7 +6445,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     orderNumber:"INV-LEGACY-PDF-001",
     orderFinalRevenueInWords:"કુલ".repeat(16)+" / "+"राशि".repeat(16)+" / "+"ମୋଟ".repeat(8),
     subOrders:[{
-      orderName:"સૂતી કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ <script>invoice-xss-probe</script> / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ / "+"ગુજરાતી".repeat(16)+" / "+"हिन्दी".repeat(16)+" / "+"ଓଡ଼ିଆ".repeat(8),
+      orderName:"સૂતી કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ <script>invoice-xss-probe</script> / বাংলা / ਪੰਜਾਬੀ / தமிழ் / తెలుగు / ಕನ್ನಡ / മലയാളം / සිංහල / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ / "+"ગુજરાતી".repeat(16)+" / "+"हिन्दी".repeat(16)+" / "+"ଓଡ଼ିଆ".repeat(8),
       designNumber:"डिज़ाइन-01",
       hsnCode:"5208",
       quantity:2,
@@ -6475,7 +6475,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     await page.emulateMedia({media:"print"});
     const measureSourceLayout=()=>page.locator(".invoice").evaluate(invoice=>{
       const invoiceRect=invoice.getBoundingClientRect();
-      return Array.from(invoice.querySelectorAll(".invoice-script-gu, .invoice-script-hi, .invoice-script-or")).map(element=>{
+      return Array.from(invoice.querySelectorAll(".invoice-script-bn, .invoice-script-pa, .invoice-script-gu, .invoice-script-hi, .invoice-script-or, .invoice-script-ta, .invoice-script-te, .invoice-script-kn, .invoice-script-ml, .invoice-script-si")).map(element=>{
         const rect=element.getBoundingClientRect();
         const cell=element.closest("td,th");
         const cellRect=cell?.getBoundingClientRect?.();
@@ -6535,6 +6535,21 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       "legacy invoice text must contain a Devanagari script run");
     assert.ok(scriptRuns.some(run=>run.language==="or"&&run.text.includes("ଓଡ଼ିଆ")),
       "legacy invoice text must contain a dedicated Odia script run");
+    const expectedLegacyScriptRuns=[
+      {language:"bn",sample:"বাংলা",font:"Noto Sans Bengali"},
+      {language:"pa",sample:"ਪੰਜਾਬੀ",font:"Noto Sans Gurmukhi"},
+      {language:"ta",sample:"தமிழ்",font:"Noto Sans Tamil"},
+      {language:"te",sample:"తెలుగు",font:"Noto Sans Telugu"},
+      {language:"kn",sample:"ಕನ್ನಡ",font:"Noto Sans Kannada"},
+      {language:"ml",sample:"മലയാളം",font:"Noto Sans Malayalam"},
+      {language:"si",sample:"සිංහල",font:"Noto Sans Sinhala"}
+    ];
+    expectedLegacyScriptRuns.forEach(expected=>{
+      const run=scriptRuns.find(item=>item.language===expected.language&&item.text.includes(expected.sample));
+      assert.ok(run,expected.language+" text must be isolated in a language-tagged legacy invoice font run");
+      assert.ok(run.fontFamily.includes(expected.font),
+        expected.language+" legacy invoice text must use its script-specific font stack");
+    });
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text==="क्‍ष"),
       "the browser must keep Devanagari ZWJ conjuncts in one measurable font run");
     assert.ok(scriptRuns.some(run=>run.language==="hi"&&run.text==="क्‌ष"),
@@ -6598,7 +6613,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     const expandedViewportSourceLayout=await measureSourceLayout();
     assert.equal(expandedViewportSourceLayout.length,sourceLayout.length,
       "expanding the audit viewport must not add or remove multilingual text runs");
-    const scriptSpanLocator=page.locator(".invoice .invoice-script-gu, .invoice .invoice-script-hi, .invoice .invoice-script-or");
+    const scriptSpanLocator=page.locator(".invoice .invoice-script-bn, .invoice .invoice-script-pa, .invoice .invoice-script-gu, .invoice .invoice-script-hi, .invoice .invoice-script-or, .invoice .invoice-script-ta, .invoice .invoice-script-te, .invoice .invoice-script-kn, .invoice .invoice-script-ml, .invoice .invoice-script-si");
     assert.equal(await scriptSpanLocator.count(),expandedViewportSourceLayout.length,
       "every measured Indic text run must have a matching browser screenshot target");
     const sourceSpanScreenshots=[];
@@ -6629,11 +6644,12 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
           pdfContext.imageSmoothingQuality="high";
           pdfContext.drawImage(pdfBitmap,0,0,width,height);
           const pdfPixels=pdfContext.getImageData(0,0,width,height).data;
-          const counts={gu:{source:0,pdf:0},hi:{source:0,pdf:0},or:{source:0,pdf:0}};
+          const scriptKeys=["gu","hi","or","bn","pa","ta","te","kn","ml","si"];
+          const counts=Object.fromEntries(scriptKeys.map(key=>[key,{source:0,pdf:0}]));
           let inspectedFragments=0;
           for(let spanIndex=0;spanIndex<sourceLayout.length;spanIndex+=1){
             const span=sourceLayout[spanIndex];
-            const key=span.language==="gu"?"gu":span.language==="hi"?"hi":span.language==="or"?"or":null;
+            const key=scriptKeys.includes(span.language)?span.language:null;
             if(!key)continue;
             const fragments=(Array.isArray(span.fragments)?span.fragments:[]).filter(fragment=>
               Math.floor((fragment.y+0.5)/sourcePageHeightCss)===pageNumber-1
@@ -6696,7 +6712,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
               sourceBitmap.close();
             }
           }
-          const activeScripts=["gu","hi","or"].filter(key=>counts[key].source>0);
+          const activeScripts=scriptKeys.filter(key=>counts[key].source>0);
           pageResults.push({
             pageNumber,
             pageWidth:width,
@@ -6705,11 +6721,9 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
             inspectedFragments,
             counts,
             activeScripts,
-            ratios:{
-              gu:counts.gu.source?Number((counts.gu.pdf/counts.gu.source).toFixed(3)):0,
-              hi:counts.hi.source?Number((counts.hi.pdf/counts.hi.source).toFixed(3)):0,
-            or:counts.or.source?Number((counts.or.pdf/counts.or.source).toFixed(3)):0
-            }
+            ratios:Object.fromEntries(scriptKeys.map(key=>[
+              key,counts[key].source?Number((counts[key].pdf/counts[key].source).toFixed(3)):0
+            ]))
           });
         }finally{
           pdfBitmap.close();
@@ -6766,6 +6780,13 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       gujarati:countScriptCharacters(pageText,0x0A80,0x0AFF),
       devanagari:countScriptCharacters(pageText,0x0900,0x097F),
       odia:countScriptCharacters(pageText,0x0B00,0x0B7F),
+      bengali:countScriptCharacters(pageText,0x0980,0x09FF),
+      gurmukhi:countScriptCharacters(pageText,0x0A00,0x0A7F),
+      tamil:countScriptCharacters(pageText,0x0B80,0x0BFF),
+      telugu:countScriptCharacters(pageText,0x0C00,0x0C7F),
+      kannada:countScriptCharacters(pageText,0x0C80,0x0CFF),
+      malayalam:countScriptCharacters(pageText,0x0D00,0x0D7F),
+      sinhala:countScriptCharacters(pageText,0x0D80,0x0DFF),
       textLength:pageText.length
     }));
     assert.ok(pdfJsPageScriptCoverage.every(page=>
@@ -6773,14 +6794,26 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     ),"PDF.js must expose Indic invoice text on every physical page in both Chromium and Edge: "+JSON.stringify(pdfJsPageScriptCoverage));
     assert.ok(pdfJsPageScriptCoverage.some(page=>page.odia>0),
       "PDF.js must extract Odia text from the generated legacy invoice PDF");
+    [
+      ["bengali","Bengali"],["gurmukhi","Punjabi"],["tamil","Tamil"],
+      ["telugu","Telugu"],["kannada","Kannada"],["malayalam","Malayalam"],["sinhala","Sinhala"]
+    ].forEach(([key,label])=>{
+      assert.ok(pdfJsPageScriptCoverage.reduce((sum,page)=>sum+page[key],0)>0,
+        "PDF.js must extract "+label+" text from the generated legacy invoice PDF: "+JSON.stringify(pdfJsPageScriptCoverage));
+    });
     const scriptRasterPages=[];
     const containsScriptRange=(value,minimum,maximum)=>Array.from(String(value||"")).some(character=>{
       const codePoint=character.codePointAt(0);
       return codePoint>=minimum&&codePoint<=maximum;
     });
-    const isGujaratiText=value=>containsScriptRange(value,0x0A80,0x0AFF);
-    const isDevanagariText=value=>containsScriptRange(value,0x0900,0x097F);
-    const isOdiaText=value=>containsScriptRange(value,0x0B00,0x0B7F);
+    const pdfScriptRanges={
+      gu:[0x0A80,0x0AFF],hi:[0x0900,0x097F],or:[0x0B00,0x0B7F],
+      bn:[0x0980,0x09FF],pa:[0x0A00,0x0A7F],ta:[0x0B80,0x0BFF],
+      te:[0x0C00,0x0C7F],kn:[0x0C80,0x0CFF],ml:[0x0D00,0x0D7F],si:[0x0D80,0x0DFF]
+    };
+    const getPdfScriptKeys=value=>Object.entries(pdfScriptRanges)
+      .filter(([,range])=>containsScriptRange(value,range[0],range[1]))
+      .map(([key])=>key);
     const multiplyPdfMatrices=(left,right)=>[
       left[0]*right[0]+left[2]*right[1],
       left[1]*right[0]+left[3]*right[1],
@@ -6796,14 +6829,10 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       const pageHeight=Number(pdfPage.view[3])-Number(pdfPage.view[1]);
       const printScale=Math.min(300/72,3600/Math.max(pageWidth,pageHeight),2600/Math.min(pageWidth,pageHeight));
       const viewport=pdfPage.getViewport({scale:printScale});
-      const regions={gu:[],hi:[],or:[]};
+      const regions=Object.fromEntries(Object.keys(pdfScriptRanges).map(key=>[key,[]]));
       textContent.items.forEach(item=>{
         const value=String(item?.str||"");
-        const languageKeys=[
-          ...(isGujaratiText(value)?["gu"]:[]),
-          ...(isDevanagariText(value)?["hi"]:[]),
-          ...(isOdiaText(value)?["or"]:[])
-        ];
+        const languageKeys=getPdfScriptKeys(value);
         const itemTransform=Array.from(item?.transform||[]);
         if(!languageKeys.length||itemTransform.length!==6)return;
         const transformed=multiplyPdfMatrices(viewport.transform,itemTransform);
@@ -6843,9 +6872,9 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
           context.fillRect(0,0,canvas.width,canvas.height);
           context.drawImage(bitmap,0,0);
           const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
-          const ink={gu:0,hi:0,or:0};
-          const regionCounts={gu:0,hi:0,or:0};
-          for(const key of ["gu","hi","or"]){
+          const ink=Object.fromEntries(Object.keys(pdfScriptRanges).map(key=>[key,0]));
+          const regionCounts=Object.fromEntries(Object.keys(pdfScriptRanges).map(key=>[key,0]));
+          for(const key of Object.keys(pdfScriptRanges)){
             for(const region of pageInfo.regions[key]){
               const x0=Math.max(0,region.left);
               const y0=Math.max(0,region.top);
@@ -6866,7 +6895,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
             effectiveDpi:prepared.printImage.effectiveDpi,
             regionCounts,
             ink,
-            activeScripts:["gu","hi","or"].filter(key=>pageInfo.regions[key].length>0)
+            activeScripts:Object.keys(pdfScriptRanges).filter(key=>pageInfo.regions[key].length>0)
           });
         }finally{
           bitmap.close();
@@ -6886,8 +6915,12 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     ),"every physical PDF page must visibly paint each Indic script present on that page: "+
       JSON.stringify(pdfScriptRasterAudit));
 
-    assert.ok(pdfScriptRasterAudit.some(page=>page.activeScripts.includes("or")),
-      "the legacy PDF raster audit must find an Odia text region on at least one physical page");
+    const expectedLegacyScriptKeys=["gu","hi","or","bn","pa","ta","te","kn","ml","si"];
+    const measuredLegacyScripts=new Set(pdfScriptRasterAudit.flatMap(page=>page.activeScripts));
+    expectedLegacyScriptKeys.forEach(key=>{
+      assert.ok(measuredLegacyScripts.has(key),
+        "legacy PDF raster audit must locate visible "+key+" glyphs on a physical page: "+JSON.stringify(pdfScriptRasterAudit));
+    });
     const extractedText=extractedPages.join("\n").replace(/\s+/gu," ").trim();
     assert.ok(extractedText.includes("INV-LEGACY-PDF-001"),
       "the exported legacy PDF must retain its invoice number");
@@ -6914,10 +6947,26 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
         gujarati:countScriptCharacters(pageText,0x0A80,0x0AFF),
         devanagari:countScriptCharacters(pageText,0x0900,0x097F),
         odia:countScriptCharacters(pageText,0x0B00,0x0B7F),
+        bengali:countScriptCharacters(pageText,0x0980,0x09FF),
+        gurmukhi:countScriptCharacters(pageText,0x0A00,0x0A7F),
+        tamil:countScriptCharacters(pageText,0x0B80,0x0BFF),
+        telugu:countScriptCharacters(pageText,0x0C00,0x0C7F),
+        kannada:countScriptCharacters(pageText,0x0C80,0x0CFF),
+        malayalam:countScriptCharacters(pageText,0x0D00,0x0D7F),
+        sinhala:countScriptCharacters(pageText,0x0D80,0x0DFF),
         textLength:pageText.length
       }));
-      assert.ok(popplerPageScriptCoverage.every(page=>page.gujarati+page.devanagari+page.odia>0),
-        "each physical page must retain Gujarati or Devanagari invoice content in independent PDF extraction: "+JSON.stringify(popplerPageScriptCoverage));
+      assert.ok(popplerPageScriptCoverage.every(page=>
+        page.gujarati+page.devanagari+page.odia+page.bengali+page.gurmukhi+
+        page.tamil+page.telugu+page.kannada+page.malayalam+page.sinhala>0
+      ),"each physical page must retain Indian-script invoice content in independent PDF extraction: "+JSON.stringify(popplerPageScriptCoverage));
+      [
+        ["bengali","Bengali"],["gurmukhi","Punjabi"],["tamil","Tamil"],
+        ["telugu","Telugu"],["kannada","Kannada"],["malayalam","Malayalam"],["sinhala","Sinhala"]
+      ].forEach(([key,label])=>{
+        assert.ok(popplerPageScriptCoverage.reduce((sum,page)=>sum+page[key],0)>0,
+          "Poppler must independently extract "+label+" characters from the legacy invoice PDF");
+      });
       const popplerText=popplerPages.join("\n");
       const normalize=value=>String(value||"").normalize("NFC")
         .replace(/\s+/gu,"")

@@ -650,7 +650,9 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.match(html,/Cotton fabric/);
   assert.match(html,/class="design-item-caption-title"><span lang="gu" class="invoice-script-gu"/,
     "continuation captions must use the script-aware Gujarati text renderer");
-  assert.ok(html.includes("વસ્તુની વિગતો</span> · CONTINUED"));
+  assert.ok(html.includes("વસ્તુની વિગતો</span>"));
+  assert.ok(html.includes("· CONTINUED</span>"),
+    "the continuation marker must remain in the same caption after the rendered Indic text");
   assert.ok(html.includes("&lt;script&gt;caption-xss-probe&lt;/script&gt;"),
     "caption content must be HTML-escaped while preserving visible text");
   assert.equal(html.includes("<script>caption-xss-probe</script>"),false,

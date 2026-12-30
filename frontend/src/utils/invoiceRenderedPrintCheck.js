@@ -132,15 +132,18 @@ function isElementVisiblyRendered(documentRef,element,measuredRect=null){
  * spans override the parent block's font-family and must be audited separately.
  */
 export function measureRenderedInvoiceScriptFontRuns(documentRef,block){
-  return Array.from(block?.querySelectorAll?.(".invoice-script-bn, .invoice-script-pa, .invoice-script-gu, .invoice-script-or, .invoice-script-ta, .invoice-script-te, .invoice-script-kn, .invoice-script-ml, .invoice-script-si, .invoice-script-hi")||[])
+  return Array.from(block?.querySelectorAll?.(".invoice-script-bn, .invoice-script-pa, .invoice-script-gu, .invoice-script-or, .invoice-script-ta, .invoice-script-te, .invoice-script-kn, .invoice-script-ml, .invoice-script-si, .invoice-script-hi, .invoice-script-latin")||[])
     .map(element=>{
+      // Explicit Latin fallback spans are part of the actual font usage too.
       // Hidden fallback/alternate language spans are not printed and must not
-      // make an unavailable Indic font look like a dependency of the invoice.
+      // make an unavailable font look like a dependency of the invoice.
       if(!isElementVisiblyRendered(documentRef,element))return null;
       const style=getElementStyle(documentRef,element);
-      const language=String(element?.getAttribute?.("lang")||"").toLowerCase();
+      const classNames=String(element?.getAttribute?.("class")||"").split(/\\s+/u);
+      const isLatinFallback=classNames.includes("invoice-script-latin");
+      const language=isLatinFallback?"latin":String(element?.getAttribute?.("lang")||"").toLowerCase();
       const fontFamily=String(style?.fontFamily||"").trim();
-      if(!fontFamily||!["bn","pa","gu","hi","or","ta","te","kn","ml","si"].includes(language))return null;
+      if(!fontFamily||!["latin","bn","pa","gu","hi","or","ta","te","kn","ml","si"].includes(language))return null;
       return {
         language,
         fontFamily,
@@ -149,6 +152,42 @@ export function measureRenderedInvoiceScriptFontRuns(documentRef,block){
       };
     })
     .filter(Boolean);
+}
+
+export function measureRenderedInvoiceBlockFontUsage(documentRef,block){
+  const blockFontFamily=String(getElementStyle(documentRef,block)?.fontFamily||"").trim().toLowerCase();
+  if(!blockFontFamily)return false;
+  const childNodes=block?.childNodes;
+  if(!childNodes||typeof childNodes.length!=="number"){
+    return Boolean(String(block?.textContent||"").trim());
+  }
+  let usesBlockFont=false;
+  const visit=node=>{
+    if(!node||usesBlockFont)return;
+    if(node.nodeType===3){
+      if(!String(node.textContent||"").trim())return;
+      const parent=node.parentElement||node.parentNode;
+      if(!parent||!isElementStyledVisible(documentRef,parent))return;
+      const runFontFamily=String(getElementStyle(documentRef,parent)?.fontFamily||"").trim().toLowerCase();
+      if(runFontFamily===blockFontFamily)usesBlockFont=true;
+      return;
+    }
+    if(node.nodeType===1&&node!==block&&!isElementInRenderableLayout(documentRef,node)){
+      return;
+    }
+    const children=node.childNodes;
+    if(children&&typeof children.length==="number"){
+      for(let index=0;index<children.length&&!usesBlockFont;index+=1)visit(children[index]);
+      return;
+    }
+    if(node.nodeType===1&&node!==block&&String(node.textContent||"").trim()&&
+      isElementStyledVisible(documentRef,node)){
+      const runFontFamily=String(getElementStyle(documentRef,node)?.fontFamily||"").trim().toLowerCase();
+      if(runFontFamily===blockFontFamily)usesBlockFont=true;
+    }
+  };
+  visit(block);
+  return usesBlockFont;
 }
 
 function parsePageCounterLabel(value){
@@ -1193,6 +1232,7 @@ export function measureRenderedInvoiceDocument(documentRef){
               :String(block.textContent||"").trim().length>0
           )||images.some(image=>image.rendered===true&&image.loaded===true),
           fontFamily:String(blockStyle?.fontFamily||""),
+          fontFamilyUsageVisible:measureRenderedInvoiceBlockFontUsage(documentRef,block),
           fontSizePx:Number.parseFloat(blockStyle?.fontSize)||0,
           fontWeight:String(blockStyle?.fontWeight||""),
           scriptFontRuns,
@@ -2731,7 +2771,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   pages.forEach((page,pageIndex)=>{
     getRenderedInvoiceBlocks(page).forEach(block=>{
       const fallbackFontFamilies=[
-        ...getFontFamilyNames(block?.fontFamily),
+        ...(block?.fontFamilyUsageVisible===false?[]:getFontFamilyNames(block?.fontFamily)),
         ...(Array.isArray(block?.headerCells)?block.headerCells.flatMap(cell=>
           cell?.fontUsageVisible===false?[]:getFontFamilyNames(cell?.fontFamily)
         ):[]),

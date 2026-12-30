@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument,measureRenderedTextBoundsFromRects,measureRenderedInvoiceTableCellText,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns,measureRenderedTextContent,countRenderedTextLinesFromRects} from "./invoiceRenderedPrintCheck.js";
+import {analyzeRenderedInvoiceMetrics,measureRenderedInvoiceDocument,measureRenderedTextBoundsFromRects,measureRenderedInvoiceTableCellText,buildSafeInvoicePrintGeometryFixPlan,applySafeInvoicePrintGeometryFix,buildSafeInvoiceTextBoxExpansionPlan,measureRenderedInvoiceImageAsset,measureRenderedInvoiceScriptFontRuns,measureRenderedInvoiceBlockFontUsage,measureRenderedTextContent,countRenderedTextLinesFromRects} from "./invoiceRenderedPrintCheck.js";
 import {measureInvoicePrintSheetGeometry} from "./invoicePrintStyles.js";
 
 const page=(pageNumber,itemNumbers,metadata={})=>({
@@ -2687,21 +2687,23 @@ test("actual text measurement captures visible language-specific fonts for major
   {language:"kn",textContent:"ಕನ್ನಡ ಗ್ರಾಹಕರ ಹೆಸರು",family:"'Noto Sans Kannada', sans-serif"},
   {language:"ml",textContent:"മലയാളം ഉപഭോക്താവിന്റെ പേര്",family:"'Noto Sans Malayalam', sans-serif"},
   {language:"si",textContent:"සිංහල පාරිභෝගික නම",family:"'Noto Sans Sinhala', sans-serif"},
-  {language:"hi",textContent:"हिन्दी ग्राहक का नाम",family:"'Noto Sans Devanagari', 'Nirmala UI', sans-serif"}
+  {language:"hi",textContent:"हिन्दी ग्राहक का नाम",family:"'Noto Sans Devanagari', 'Nirmala UI', sans-serif"},
+  {language:"latin",textContent:"Cotton fabric · INV-104",family:"Arial, Helvetica, 'Noto Sans', sans-serif",className:"invoice-script-latin"}
  ].map(node=>({...node,visibility:"visible",opacity:"1"}));
  const hidden=[
   {language:"gu",textContent:"છુપાયેલ વિકલ્પ",family:"'Missing Gujarati Alternate', sans-serif",visibility:"hidden",opacity:"1"},
   {language:"hi",textContent:"छिपा हुआ विकल्प",family:"'Missing Devanagari Alternate', sans-serif",visibility:"visible",opacity:"0"},
-  {language:"or",textContent:"ଲୁକ୍କାୟିତ ବିକଳ୍ପ",family:"'Missing Oriya Alternate', sans-serif",visibility:"visible",opacity:"0"}
+  {language:"or",textContent:"ଲୁକ୍କାୟିତ ବିକଳ୍ପ",family:"'Missing Oriya Alternate', sans-serif",visibility:"visible",opacity:"0"},
+  {language:"latin",textContent:"Hidden Latin fallback",family:"'Missing Latin Alternate', sans-serif",className:"invoice-script-latin",visibility:"hidden",opacity:"1"}
  ];
  const nodes=[...visible,...hidden,{language:"en",textContent:"English",family:"Arial, sans-serif",visibility:"visible",opacity:"1"}];
- const selector=".invoice-script-bn, .invoice-script-pa, .invoice-script-gu, .invoice-script-or, .invoice-script-ta, .invoice-script-te, .invoice-script-kn, .invoice-script-ml, .invoice-script-si, .invoice-script-hi";
+ const selector=".invoice-script-bn, .invoice-script-pa, .invoice-script-gu, .invoice-script-or, .invoice-script-ta, .invoice-script-te, .invoice-script-kn, .invoice-script-ml, .invoice-script-si, .invoice-script-hi, .invoice-script-latin";
  const block={
   querySelectorAll:value=>{
    assert.equal(value,selector);
    return nodes.map(node=>({
     textContent:node.textContent,
-    getAttribute:name=>name==="lang"?node.language:null
+    getAttribute:name=>name==="lang"?(node.language==="latin"?null:node.language):name==="class"?(node.className||"invoice-script-"+node.language):null
    }));
   }
  };
@@ -2711,8 +2713,8 @@ test("actual text measurement captures visible language-specific fonts for major
  }]));
  const documentRef={defaultView:{getComputedStyle:element=>styles.get(element.textContent)}};
  const runs=measureRenderedInvoiceScriptFontRuns(documentRef,block);
- assert.equal(runs.length,10);
- assert.deepEqual(runs.map(run=>run.language),visible.map(run=>run.language));
+ assert.equal(runs.length,11);
+ assert.deepEqual(runs.map(run=>run.language),visible.map(run=>nodeLanguageForFontFixture(run)));
  assert.deepEqual(runs.map(run=>run.fontFamily),visible.map(run=>run.family));
  assert.equal(runs[0].fontSizePx,9);
  assert.ok(runs.every(run=>run.textLength>0));
@@ -2723,6 +2725,42 @@ test("actual text measurement captures visible language-specific fonts for major
  assert.equal(runs.some(run=>run.fontFamily.includes("Missing Oriya Alternate")),false,
   "zero-opacity Odia alternatives must not become font dependencies");
 });
+function nodeLanguageForFontFixture(run){
+ return run.language;
+}
+
+test("inherited font usage excludes visible text painted by explicit child font runs",()=>{
+ const makeElement=(text,fontFamily)=>({
+  nodeType:1,textContent:text,childNodes:[],parentElement:null,
+  computedStyle:{fontFamily,display:"block",visibility:"visible",opacity:"1"}
+ });
+ const makeText=(text,parent)=>({
+  nodeType:3,textContent:text,parentElement:parent
+ });
+ const block=makeElement("Cotton fabricગુજરાતી ગ્રાહક","Latha, Nirmala UI, sans-serif");
+ const latin=makeElement("Cotton fabric","Arial, Helvetica, 'Noto Sans', sans-serif");
+ const gujarati=makeElement("ગુજરાતી ગ્રાહક","'Noto Sans Gujarati', 'Shruti', sans-serif");
+ const latinText=makeText("Cotton fabric",latin);
+ const gujaratiText=makeText("ગુજરાતી ગ્રાહક",gujarati);
+ latin.childNodes=[latinText];
+ gujarati.childNodes=[gujaratiText];
+ latin.parentElement=block;
+ gujarati.parentElement=block;
+ block.childNodes=[latin,gujarati,makeText(" ",block)];
+ const documentRef={defaultView:{getComputedStyle:element=>element.computedStyle}};
+ assert.equal(measureRenderedInvoiceBlockFontUsage(documentRef,block),false,
+  "a script-only selected font is not a dependency when all visible text is painted by explicit child font runs");
+
+ const inherited=makeElement("Business name","Georgia, serif");
+ const wrapper=makeElement("Business name","Georgia, serif");
+ const inheritedText=makeText("Business name",wrapper);
+ wrapper.childNodes=[inheritedText];
+ wrapper.parentElement=inherited;
+ inherited.childNodes=[wrapper];
+ assert.equal(measureRenderedInvoiceBlockFontUsage(documentRef,inherited),true,
+  "the selected block family remains a dependency when visible text inherits it");
+});
+
 test("font-load audit identifies the visible Odia text that depends on a failed script font",()=>{
  const result=analyzeRenderedInvoiceMetrics({
   pages:[page(1,[1],{
@@ -2818,6 +2856,25 @@ test("failed script-font diagnostics name each supported Indian script",()=>{
  });
 });
 
+test("font-load audit ignores an inherited script-only font that no visible text uses",()=>{
+ const result=analyzeRenderedInvoiceMetrics({
+  pages:[page(1,[1],{
+   blocks:[{
+    id:"customer-address",type:"field",label:"Customer address",
+    fontFamily:"Latha, 'Nirmala UI', sans-serif",
+    fontFamilyUsageVisible:false,
+    scriptFontRuns:[
+     {language:"latin",fontFamily:"Arial, Helvetica, 'Noto Sans', sans-serif",fontSizePx:9,textLength:18},
+     {language:"gu",fontFamily:"'Noto Sans Gujarati', 'Shruti', sans-serif",fontSizePx:9,textLength:18}
+    ],
+    rows:[]
+   }]
+  })],
+  fontFaces:[{family:"Latha",status:"error"}]
+ },{pageSize:"A4",orientation:"portrait"});
+ assert.equal(warning(result,"invoice-font-load-failed-latha"),undefined,
+  "an unavailable selected family must not block printing when the actual visible text uses different child fonts");
+});
 test("font-load audit prefers the block that actually uses a failed Indic font over an earlier fallback stack",()=>{
  const result=analyzeRenderedInvoiceMetrics({
   pages:[page(1,[1],{

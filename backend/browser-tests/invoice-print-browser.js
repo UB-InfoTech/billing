@@ -6445,7 +6445,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     orderNumber:"INV-LEGACY-PDF-001",
     orderFinalRevenueInWords:"કુલ".repeat(16)+" / "+"राशि".repeat(16)+" / "+"ମୋଟ".repeat(8),
     subOrders:[{
-      orderName:"સૂતી કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ <script>invoice-xss-probe</script> / বাংলা / ਪੰਜਾਬੀ / தமிழ் / తెలుగు / ಕನ್ನಡ / മലയാളം / සිංහල / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ / "+"ગુજરાતી".repeat(16)+" / "+"हिन्दी".repeat(16)+" / "+"ଓଡ଼ିଆ".repeat(8),
+      orderName:"বাংলাગુજરાતીதமிழ்తెలుగు / સૂતી કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ <script>invoice-xss-probe</script> / বাংলা / ਪੰਜਾਬੀ / தமிழ் / తెలుగు / ಕನ್ನಡ / മലയാളം / සිංහල / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ / "+"ગુજરાતી".repeat(16)+" / "+"हिन्दी".repeat(16)+" / "+"ଓଡ଼ିଆ".repeat(8),
       designNumber:"डिज़ाइन-01",
       hsnCode:"5208",
       quantity:2,
@@ -6535,6 +6535,12 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       "legacy invoice text must contain a Devanagari script run");
     assert.ok(scriptRuns.some(run=>run.language==="or"&&run.text.includes("ଓଡ଼ିଆ")),
       "legacy invoice text must contain a dedicated Odia script run");
+    [
+      ["bn","বাংলা"],["gu","ગુજરાતી"],["ta","தமிழ்"],["te","తెలుగు"]
+    ].forEach(([language,sample])=>{
+      assert.ok(scriptRuns.some(run=>run.language===language&&run.text===sample),
+        "adjacent "+language+" text must remain in its own legacy PDF source font run");
+    });
     const expectedLegacyScriptRuns=[
       {language:"bn",sample:"বাংলা",font:"Noto Sans Bengali"},
       {language:"pa",sample:"ਪੰਜਾਬੀ",font:"Noto Sans Gurmukhi"},

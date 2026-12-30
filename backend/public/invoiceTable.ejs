@@ -48,9 +48,26 @@
   ];
   const renderInvoiceScriptText=value=>{
     const text=String(value??"");
-    return text.split(/([\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0A80-\u0AFF\u0B00-\u0B7F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D7F\u0D80-\u0DFF\u200C\u200D]+)/gu).map(segment=>{
-      if(!segment)return "";
-      const script=invoiceScriptFontRuns.find(item=>item.pattern.test(segment));
+    const segments=[];
+    let activeScript=null;
+    let activeText="";
+    const flush=()=>{
+      if(!activeText)return;
+      segments.push({text:activeText,script:activeScript});
+      activeText="";
+    };
+    for(const character of text){
+      const detectedScript=invoiceScriptFontRuns.find(item=>item.pattern.test(character))||null;
+      const isCombiningOrJoiner=/\p{M}/u.test(character)||character==="\u200C"||character==="\u200D";
+      const script=detectedScript||(activeScript&&isCombiningOrJoiner?activeScript:null);
+      if(script!==activeScript){
+        flush();
+        activeScript=script;
+      }
+      activeText+=character;
+    }
+    flush();
+    return segments.map(({text:segment,script})=>{
       if(!script)return escapeInvoiceText(segment);
       return '<span lang="'+script.language+'" class="'+script.className+'" style="font-family:'+script.fontFamily+'">'+escapeInvoiceText(segment)+"</span>";
     }).join("");

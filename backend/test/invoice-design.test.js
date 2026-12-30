@@ -655,7 +655,7 @@ test("actual print template renders the in-session design and saved invoice rows
     "item-table cells must respect the selected block font and retain a Gujarati fallback");
   assert.ok(html.includes("font-family:'Shruti','Noto Sans Devanagari'"),
     "blank-table cells must respect the selected block font and retain a Devanagari fallback");
-  const unsafeFontBlock=html.match(/<div class="design-block" data-block-id="unsafe-font"[^>]*style="([^"]*)"/);
+  const unsafeFontBlock=html.match(/<div class="design-block" data-block-id="unsafe-font"[^>]*style='([^']*)'/);
   assert.ok(unsafeFontBlock,"the hostile preview block must still render as ordinary invoice content");
   assert.match(unsafeFontBlock[1],/font-family:Arial,"Noto Sans Bengali"/,
     "an unsupported preview font must use the safe Arial fallback and normal Indic fallback stack");

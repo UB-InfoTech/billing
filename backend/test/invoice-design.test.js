@@ -613,6 +613,7 @@ test("actual print template renders the in-session design and saved invoice rows
       {id:"wallet-credit",type:"field",fieldKey:"wallet_credit_applied",label:"Customer wallet credit applied",showLabel:false,x:52,y:17,w:42,h:4,fontSize:8,visible:true},
       {id:"items-caption",type:"text",text:"વસ્તુની વિગતો <script>caption-xss-probe</script>",label:"Item details",x:5,y:21,w:90,h:3,fontSize:9,fontFamily:"Noto Sans Gujarati",bold:true,align:"left",color:"#172335",visible:true},
       {id:"items",type:"items_table",x:6,y:24,w:88,h:42,fontSize:8,fontFamily:"Latha",visible:true},
+      {id:"unsafe-font",type:"text",text:"ગુજરાતી unsafe preview",x:6,y:95,w:40,h:4,fontSize:8,fontFamily:"Arial; color:red; background-image:url(javascript:alert(1))",visible:true},
       {id:"notes-grid",type:"blank_table",x:6,y:67,w:45,h:5,fontSize:8,fontFamily:"Shruti",visible:true,
         tableColumns:[{id:"gujarati-heading",label:"નોંધ",width:50},{id:"hindi-heading",label:"टिप्पणी",width:50}],
         tableRows:[["સૂતી કાપડ","ध्यान से रखें"]]},
@@ -654,6 +655,15 @@ test("actual print template renders the in-session design and saved invoice rows
     "item-table cells must respect the selected block font and retain a Gujarati fallback");
   assert.ok(html.includes("font-family:'Shruti','Noto Sans Devanagari'"),
     "blank-table cells must respect the selected block font and retain a Devanagari fallback");
+  const unsafeFontBlock=html.match(/<div class="design-block" data-block-id="unsafe-font"[^>]*style="([^"]*)"/);
+  assert.ok(unsafeFontBlock,"the hostile preview block must still render as ordinary invoice content");
+  assert.match(unsafeFontBlock[1],/font-family:Arial,"Noto Sans Bengali"/,
+    "an unsupported preview font must use the safe Arial fallback and normal Indic fallback stack");
+  assert.doesNotMatch(unsafeFontBlock[1],/color:red|background-image|javascript:/i,
+    "a hostile font name must not escape into the block inline CSS");
+  assert.match(html,/class="invoice-script-gu" style="font-family:'Noto Sans Gujarati'/,
+    "a hostile block font must not override the safe Gujarati script font fallback");
+
   assert.ok(html.includes('font-family:Arial,"Noto Sans Bengali","Noto Sans Gurmukhi","Noto Sans Gujarati","Noto Sans Oriya","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Malayalam","Noto Sans Sinhala","Noto Sans Devanagari"'),
     "custom design blocks must offer a matching fallback for all supported Indic scripts");
   assert.match(html,/class="design-item-caption-title"><span lang="gu" class="invoice-script-gu"/,

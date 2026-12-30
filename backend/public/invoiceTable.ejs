@@ -46,11 +46,21 @@
     {language:"ml",className:"invoice-script-ml",pattern:/[\u0D00-\u0D7F]/u,fontFamily:"'Noto Sans Malayalam','Kartika','Nirmala UI','Noto Sans',sans-serif"},
     {language:"si",className:"invoice-script-si",pattern:/[\u0D80-\u0DFF]/u,fontFamily:"'Noto Sans Sinhala','Iskoola Pota','Noto Sans',sans-serif"}
   ];
+  const INVOICE_ALLOWED_FONT_FAMILIES=new Set([
+    "Arial","Helvetica","Georgia","Times New Roman","Verdana","Tahoma","Noto Sans",
+    "Noto Sans Bengali","Noto Sans Gurmukhi","Noto Sans Gujarati","Noto Sans Oriya",
+    "Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Malayalam",
+    "Noto Sans Sinhala","Noto Sans Devanagari","Nirmala UI","Shruti","Raavi","Latha",
+    "Gautami","Tunga","Kartika","Iskoola Pota","Kalinga"
+  ]);
+  const safeInvoiceBlockFontFamily=value=>{
+    const requested=String(value??"").trim();
+    return INVOICE_ALLOWED_FONT_FAMILIES.has(requested)?requested:"";
+  };
   const renderInvoiceScriptText=(value,preferredFontFamily="")=>{
     const text=String(value??"");
-    const rawPreferredFont=String(preferredFontFamily??"").trim();
-    // Block fonts are validated on save; keep this renderer defensive for preview-only designs.
-    const preferredFont=/^[A-Za-z][A-Za-z0-9 -]{0,63}$/u.test(rawPreferredFont)?rawPreferredFont:"";
+    // Render-time validation protects unsaved, imported and preview-only designs.
+    const preferredFont=safeInvoiceBlockFontFamily(preferredFontFamily);
     const segments=[];
     let activeScript=null;
     let activeText="";
@@ -259,7 +269,7 @@
     <% } %>
     <div class="design-content-area">
     <% page.blocks.forEach(block=>{ %>
-      <div class="design-block" data-block-id="<%= block.id %>" data-block-type="<%= block.type %>" data-field-key="<%= block.type==="field"?(block.fieldKey||""):"" %>" data-block-label="<%= block.label||"" %>" style="left:<%= block.x %>%;top:<%= block.y %>%;width:<%= block.w %>%;height:<%= block.h %>%;overflow:<%= block.type==="items_table"||block.type==="totals"?"visible":"hidden" %>;font-size:<%= block.fontSize %>px;font-weight:<%= block.bold?700:400 %>;font-style:<%= block.italic?"italic":"normal" %>;font-family:<%= block.fontFamily||"Arial" %>,"Noto Sans Bengali","Noto Sans Gurmukhi","Noto Sans Gujarati","Noto Sans Oriya","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Malayalam","Noto Sans Sinhala","Noto Sans Devanagari","Nirmala UI","Shruti","Raavi","Latha","Gautami","Tunga","Kartika","Iskoola Pota","Kalinga","Noto Sans",sans-serif;text-align:<%= block.align %>;line-height:<%= Number(block.lineHeight||1.25) %>;letter-spacing:<%= Number(block.letterSpacing||0) %>px;text-decoration:<%= block.textDecoration||"none" %>;text-transform:<%= block.textTransform||"none" %>;color:<%= block.color %>;background-color:<%= block.backgroundColor||"transparent" %>;border:<%= Number(block.borderWidth||0) %>px solid <%= block.borderColor||"#d8e0e9" %>;border-radius:<%= Number(block.borderRadius||0) %>px;padding:<%= Number(block.padding||0) %>px;opacity:<%= Number(block.opacity||1) %>">
+      <div class="design-block" data-block-id="<%= block.id %>" data-block-type="<%= block.type %>" data-field-key="<%= block.type==="field"?(block.fieldKey||""):"" %>" data-block-label="<%= block.label||"" %>" style="left:<%= block.x %>%;top:<%= block.y %>%;width:<%= block.w %>%;height:<%= block.h %>%;overflow:<%= block.type==="items_table"||block.type==="totals"?"visible":"hidden" %>;font-size:<%= block.fontSize %>px;font-weight:<%= block.bold?700:400 %>;font-style:<%= block.italic?"italic":"normal" %>;font-family:<%= safeInvoiceBlockFontFamily(block.fontFamily)||"Arial" %>,"Noto Sans Bengali","Noto Sans Gurmukhi","Noto Sans Gujarati","Noto Sans Oriya","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Malayalam","Noto Sans Sinhala","Noto Sans Devanagari","Nirmala UI","Shruti","Raavi","Latha","Gautami","Tunga","Kartika","Iskoola Pota","Kalinga","Noto Sans",sans-serif;text-align:<%= block.align %>;line-height:<%= Number(block.lineHeight||1.25) %>;letter-spacing:<%= Number(block.letterSpacing||0) %>px;text-decoration:<%= block.textDecoration||"none" %>;text-transform:<%= block.textTransform||"none" %>;color:<%= block.color %>;background-color:<%= block.backgroundColor||"transparent" %>;border:<%= Number(block.borderWidth||0) %>px solid <%= block.borderColor||"#d8e0e9" %>;border-radius:<%= Number(block.borderRadius||0) %>px;padding:<%= Number(block.padding||0) %>px;opacity:<%= Number(block.opacity||1) %>">
         <% if(block.type==="shape"){ %>
         <% }else if(block.type==="image"){ %><img data-invoice-print-required="true" src="<%= block.imageUrl %>" alt="<%= block.label||"Imported image" %>" style="display:block;width:100%;height:100%;object-fit:<%= block.imageFit||"contain" %>">
         <% }else if(block.type==="text"){ %>

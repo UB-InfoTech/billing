@@ -515,7 +515,7 @@ test("legacy invoice template renders major Indian scripts with safe script-spec
   paymentTerm:"",
   ewayBillNo:"",
   subOrders:[{
-   orderName:"বাংলাગુજરાતીதமிழ்తెలుగు / કોટન કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ / বাংলা চালান বিবরণ / ਪੰਜਾਬੀ ਵੇਰਵਾ / தமிழ் விவரம் / తెలుగు వివరాలు / ಕನ್ನಡ ವಿವರಗಳು / മലയാളം വിശദാംശങ്ങൾ / සිංහල විස්තර <script>invoice-xss-probe</script> & \"quoted\" 'single' / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
+   orderName:"বাংলાગુજરાતીதமிழ்తెలుగు / ગુજરાતી\u1AB0தமிழ் / INV-101 ABC / કોટન કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ / বাংলা চালান বিবরণ / ਪੰਜਾਬੀ ਵੇਰਵਾ / தமிழ் விவரம் / తెలుగు వివరాలు / ಕನ್ನಡ ವಿವರಗಳು / മലയാളം വിശദാംശങ്ങൾ / සිංහල විස්තර <script>invoice-xss-probe</script> & \"quoted\" 'single' / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
    designNumber:"डिज़ाइन-01",
    hsnCode:"5208",
    quantity:2,
@@ -546,6 +546,12 @@ test("legacy invoice template renders major Indian scripts with safe script-spec
  assert.match(html,/lang="bn" class="invoice-script-bn"/);
  assert.match(html,/class="invoice-script-bn" style="[^"]*">বাংলা<\/span><span lang="gu" class="invoice-script-gu" style="[^"]*">ગુજરાતી<\/span><span lang="ta" class="invoice-script-ta" style="[^"]*">தமிழ்<\/span><span lang="te" class="invoice-script-te" style="[^"]*">తెలుగు<\/span>/,
   "adjacent Bengali, Gujarati, Tamil and Telugu text must each retain a separate script font run");
+ assert.ok(html.includes("ગુજરાતી\\u1AB0தமிழ்")===false,
+  "combining test data must be represented by separate script-aware runs rather than one unclassified text span");
+ assert.match(html,/class="invoice-script-gu" style="[^"]*">ગુજરાતી\\u1AB0<\/span><span lang="ta" class="invoice-script-ta"/,
+  "a combining mark outside the Gujarati Unicode block must stay with the preceding Gujarati grapheme");
+ assert.ok(html.includes("</span> / INV-101 ABC / <span lang=\"gu\""),
+  "Latin invoice identifiers and punctuation must remain outside Indic script-specific font runs");
  assert.match(html,/Noto Sans Bengali/);
  assert.match(html,/lang="pa" class="invoice-script-pa"/);
  assert.match(html,/lang="ta" class="invoice-script-ta"/);

@@ -742,6 +742,61 @@ test("real invoice preview calculates interstate tax consistently with the invoi
 
 
 test("invoice layout analysis detects fixable overflow and safe corrections",async()=>{const {analyzeInvoiceLayout,applySafeInvoiceLayoutFixes}=await import("../../frontend/src/utils/invoiceLayoutQuality.js");const blocks=[{id:"off",type:"field",x:96,y:95,w:8,h:8,visible:true},{id:"table",type:"items_table",x:5,y:30,w:90,h:30,visible:true,columns:[{key:"a",width:70,visible:true},{key:"b",width:60,visible:true}]},{id:"overlap",type:"field",x:6,y:30,w:20,h:10,visible:true}];const warnings=analyzeInvoiceLayout(blocks,[]);assert.ok(warnings.some(w=>w.title==="Element outside page"&&w.fixable));assert.ok(warnings.some(w=>w.title==="Item table columns exceed 100%"&&w.fixable));assert.ok(warnings.some(w=>w.title==="Possible element overlap"&&!w.fixable));const fixed=applySafeInvoiceLayoutFixes(blocks,[]);assert.equal(fixed.changed,true);assert.ok(fixed.blocks[0].x+fixed.blocks[0].w<=100);assert.ok(fixed.blocks[0].y+fixed.blocks[0].h<=100);assert.ok(fixed.blocks[1].columns.reduce((s,c)=>s+c.width,0)<=100.0001);});
+test("combined layout fix previews deep-clone the saved design and skip stale suggestions",async()=>{
+ const {buildInvoiceLayoutOptimizationPlanPreview}=await import("../../frontend/src/utils/invoiceLayoutQuality.js");
+ const blocks=[
+  {id:"off-page",type:"field",x:96,y:95,w:8,h:8,visible:true,
+   style:{color:"#123456",fontWeight:700},metadata:{labels:["business name"],flags:{locked:false}}},
+  {id:"stale",type:"field",x:6,y:50,w:15,h:8,visible:true,
+   style:{color:"#abcdef",fontSize:11}}
+ ];
+ const suggestions=[
+  {id:"safe-move",blockId:"off-page",action:"move-inside-page",
+   expected:{x:96,y:95,w:8,h:8},next:{x:90,y:90},title:"Move inside paper"},
+  {id:"stale-move",blockId:"stale",action:"move-inside-page",
+   expected:{x:7,y:50,w:15,h:8},next:{x:5,y:60},title:"Stale move"}
+ ];
+ const context={templateId:"invoice-a5",pageSize:"A5",orientation:"landscape",
+  printMargins:{top:8,right:8,bottom:8,left:8},background:{visible:true,url:"reference.png"}};
+ const sourceSnapshot=JSON.stringify(blocks);
+ const suggestionSnapshot=JSON.stringify(suggestions);
+ const contextSnapshot=JSON.stringify(context);
+
+ const preview=buildInvoiceLayoutOptimizationPlanPreview(blocks,suggestions,[],context);
+ assert.ok(preview);
+ assert.equal(preview.appliedCount,1);
+ assert.equal(preview.skippedCount,1);
+ assert.deepEqual(preview.changes.map(change=>change.id),["safe-move"]);
+ assert.deepEqual(preview.blocks.map(block=>({id:block.id,x:block.x,y:block.y})),[
+  {id:"off-page",x:90,y:90},
+  {id:"stale",x:6,y:50}
+ ]);
+ assert.equal(preview.baseSnapshot,sourceSnapshot);
+ assert.equal(preview.suggestionsSnapshot,suggestionSnapshot);
+ assert.equal(preview.contextSnapshot,contextSnapshot);
+
+ assert.equal(JSON.stringify(blocks),sourceSnapshot,
+  "building a preview must not move or otherwise mutate active design blocks");
+ assert.notEqual(preview.blocks[0],blocks[0],
+  "proposed blocks must not share their parent object with the live design");
+ assert.notEqual(preview.blocks[0].style,blocks[0].style,
+  "nested styling must also be isolated from the live design");
+ assert.notEqual(preview.blocks[0].metadata,blocks[0].metadata);
+ assert.notEqual(preview.blocks[0].metadata.flags,blocks[0].metadata.flags);
+
+ preview.blocks[0].style.color="#ff0000";
+ preview.blocks[0].metadata.labels.push("preview only");
+ preview.blocks[0].metadata.flags.locked=true;
+ assert.equal(blocks[0].style.color,"#123456",
+  "changing preview styling must not change the saved design");
+ assert.deepEqual(blocks[0].metadata,{labels:["business name"],flags:{locked:false}},
+  "changing nested preview metadata must not leak into the saved design");
+ assert.equal(JSON.stringify(blocks.slice(1)),JSON.stringify([
+  {id:"stale",type:"field",x:6,y:50,w:15,h:8,visible:true,
+   style:{color:"#abcdef",fontSize:11}}
+ ]),"a stale suggestion must be skipped without a partial source mutation");
+});
+
 test("safe invoice layout corrections leave overlap-only and hidden elements unchanged",async()=>{const {applySafeInvoiceLayoutFixes}=await import("../../frontend/src/utils/invoiceLayoutQuality.js");const blocks=[{id:"a",type:"field",x:5,y:5,w:20,h:10,visible:true},{id:"b",type:"field",x:10,y:8,w:20,h:10,visible:true},{id:"hidden",type:"field",x:120,y:120,w:20,h:20,visible:false}];assert.deepEqual(applySafeInvoiceLayoutFixes(blocks,[]).blocks,blocks);});
 
 test("invoice print margins are sanitized, persisted and reflected by the print renderer",async()=>{

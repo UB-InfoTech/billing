@@ -738,14 +738,14 @@ function stripNonTargetSelectorFunctions(selector) {
 function selectorTargetsInvoiceSheet(selector) {
   const target = getSelectorTargetCompound(selector);
   const searchable = stripNonTargetSelectorFunctions(target);
-  return /(^|[^a-zA-Z0-9_-])\.design-sheet(?![a-zA-Z0-9_-])/iu.test(searchable);
+  return /\.design-sheet(?![a-zA-Z0-9_-])/iu.test(searchable);
 }
 
 function selectorTargetsInvoiceLastPage(selector) {
   const target = getSelectorTargetCompound(selector);
   const searchable = stripNonTargetSelectorFunctions(target);
-  return /(^|[^a-zA-Z0-9_-])\.design-sheet(?![a-zA-Z0-9_-])/iu.test(searchable) &&
-    /(^|[^a-zA-Z0-9_-])\.is-last-page(?![a-zA-Z0-9_-])/iu.test(searchable);
+  return /\.design-sheet(?![a-zA-Z0-9_-])/iu.test(searchable) &&
+    /\.is-last-page(?![a-zA-Z0-9_-])/iu.test(searchable);
 }
 
 function extractSelectorRules(cssText) {

@@ -546,9 +546,8 @@ test("legacy invoice template renders major Indian scripts with safe script-spec
  assert.match(html,/lang="bn" class="invoice-script-bn"/);
  assert.match(html,/class="invoice-script-bn" style="[^"]*">বাংলা<\/span><span lang="gu" class="invoice-script-gu" style="[^"]*">ગુજરાતી<\/span><span lang="ta" class="invoice-script-ta" style="[^"]*">தமிழ்<\/span><span lang="te" class="invoice-script-te" style="[^"]*">తెలుగు<\/span>/,
   "adjacent Bengali, Gujarati, Tamil and Telugu text must each retain a separate script font run");
- assert.ok(html.includes("ગુજરાતી\\u1AB0தமிழ்")===false,
-  "combining test data must be represented by separate script-aware runs rather than one unclassified text span");
- assert.match(html,/class="invoice-script-gu" style="[^"]*">ગુજરાતી\\u1AB0<\/span><span lang="ta" class="invoice-script-ta"/,
+ const extendedCombiningMark=String.fromCodePoint(0x1AB0);
+ assert.ok(html.includes(">ગુજરાતી"+extendedCombiningMark+"</span><span lang=\"ta\" class=\"invoice-script-ta\""),
   "a combining mark outside the Gujarati Unicode block must stay with the preceding Gujarati grapheme");
  assert.ok(html.includes("</span> / INV-101 ABC / <span lang=\"gu\""),
   "Latin invoice identifiers and punctuation must remain outside Indic script-specific font runs");

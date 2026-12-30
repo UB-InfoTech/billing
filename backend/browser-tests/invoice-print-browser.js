@@ -6860,6 +6860,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
       const bytes=Uint8Array.from(atob(pdfBase64),character=>character.charCodeAt(0));
       const pdfFile=new File([bytes],"legacy-invoice-script-raster.pdf",{type:"application/pdf"});
       const results=[];
+      const pdfScriptKeys=["gu","hi","or","bn","pa","ta","te","kn","ml","si"];
       for(const pageInfo of pages){
         const prepared=await prepareInvoicePdfPage(pdfFile,pageInfo.pageNumber);
         const bitmap=await createImageBitmap(prepared.printImage.file);
@@ -6872,9 +6873,9 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
           context.fillRect(0,0,canvas.width,canvas.height);
           context.drawImage(bitmap,0,0);
           const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
-          const ink=Object.fromEntries(Object.keys(pdfScriptRanges).map(key=>[key,0]));
-          const regionCounts=Object.fromEntries(Object.keys(pdfScriptRanges).map(key=>[key,0]));
-          for(const key of Object.keys(pdfScriptRanges)){
+          const ink=Object.fromEntries(pdfScriptKeys.map(key=>[key,0]));
+          const regionCounts=Object.fromEntries(pdfScriptKeys.map(key=>[key,0]));
+          for(const key of pdfScriptKeys){
             for(const region of pageInfo.regions[key]){
               const x0=Math.max(0,region.left);
               const y0=Math.max(0,region.top);
@@ -6895,7 +6896,7 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
             effectiveDpi:prepared.printImage.effectiveDpi,
             regionCounts,
             ink,
-            activeScripts:Object.keys(pdfScriptRanges).filter(key=>pageInfo.regions[key].length>0)
+            activeScripts:pdfScriptKeys.filter(key=>pageInfo.regions[key].length>0)
           });
         }finally{
           bitmap.close();

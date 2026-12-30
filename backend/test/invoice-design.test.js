@@ -515,7 +515,7 @@ test("legacy invoice template renders major Indian scripts with safe script-spec
   paymentTerm:"",
   ewayBillNo:"",
   subOrders:[{
-   orderName:"বাংলાજરાતીதமிழ்తెలుగు / ગુજરાતી\u1AB0தமிழ் / INV-101 ABC / કોટન કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ / বাংলা চালান বিবরণ / ਪੰਜਾਬੀ ਵੇਰਵਾ / தமிழ் விவரம் / తెలుగు వివరాలు / ಕನ್ನಡ ವಿವರಗಳು / മലയാളം വിശദാംശങ്ങൾ / සිංහල විස්තර <script>invoice-xss-probe</script> & \"quoted\" 'single' / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
+   orderName:"বাংলাગુજરાતીதமிழ்తెలుగు / ગુજરાતી\u1AB0தமிழ் / INV-101 ABC / કોટન કાપડ / सूती कपड़ा / ଓଡ଼ିଆ ପୋଷାକ ବିବରଣୀ / বাংলা চালান বিবরণ / ਪੰਜਾਬੀ ਵੇਰਵਾ / தமிழ் விவரம் / తెలుగు వివరాలు / ಕನ್ನಡ ವಿವರಗಳು / മലയാളം വിശദാംശങ്ങൾ / සිංහල විස්තර <script>invoice-xss-probe</script> & \"quoted\" 'single' / क्‍ष / क्‌ष / ક્‍ષ / ક્‌ષ",
    designNumber:"डिज़ाइन-01",
    hsnCode:"5208",
    quantity:2,

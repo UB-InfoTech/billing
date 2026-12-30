@@ -523,7 +523,7 @@ export function applySafeInvoiceItemRowKeepTogetherFix(documentRef, measurements
 
 function toMillimetres(value, unit) {
   const number = Number(value);
-  const factors = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: 25.4 / 96 };
+  const factors = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: 25.4 / 96, q: 0.25 };
   return Number.isFinite(number) && factors[unit.toLowerCase()]
     ? number * factors[unit.toLowerCase()]
     : null;
@@ -560,7 +560,7 @@ function matchesExpectedPageSize(value, pageSize, orientation) {
   // The dimension form is exactly two absolute lengths (width then height).
   // Requiring full-token matches avoids silently ignoring extra invalid terms.
   if (tokens.length !== 2) return false;
-  const lengthPattern = /^([+-]?(?:\d+\.?\d*|\.\d+))(mm|cm|in|pt|pc|px)$/iu;
+  const lengthPattern = /^([+-]?(?:\d+\.?\d*|\.\d+))(mm|cm|in|pt|pc|px|q)$/iu;
   const dimensions = tokens.map(token => {
     const match = token.match(lengthPattern);
     return match ? toMillimetres(match[1], match[2]) : null;
@@ -585,7 +585,7 @@ function extractSelectorRules(cssText) {
 }
 
 function parseCssLengthPixels(value) {
-  const match=String(value||"").trim().match(/^([+-]?(?:\d+\.?\d*|\.\d+))\s*(mm|cm|in|pt|pc|px)$/i);
+  const match=String(value||"").trim().match(/^([+-]?(?:\d+\.?\d*|\.\d+))\s*(mm|cm|in|pt|pc|px|q)$/i);
   if(!match)return null;
   const millimetres=toMillimetres(match[1],match[2]);
   return millimetres===null?null:millimetres*96/25.4;

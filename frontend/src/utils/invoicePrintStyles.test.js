@@ -160,6 +160,26 @@ test("A5 landscape and physical page dimensions are validated", () => {
   );
 });
 
+test("quarter-millimetre page sizes validate for A4 portrait and A5 landscape", () => {
+  const a4QuarterUnits = validPrintCss.replace("A4 portrait", "840q 1188Q");
+  assert.deepEqual(
+    analyzeInvoicePrintStyles({ available: true, cssText: a4QuarterUnits }, {
+      pageSize: "A4",
+      orientation: "portrait"
+    }),
+    []
+  );
+
+  const a5LandscapeQuarterUnits = validPrintCss.replace("A4 portrait", "840Q 592q");
+  assert.deepEqual(
+    analyzeInvoicePrintStyles({ available: true, cssText: a5LandscapeQuarterUnits }, {
+      pageSize: "A5",
+      orientation: "landscape"
+    }),
+    []
+  );
+});
+
 test("paper-size matching rejects trailing or duplicate invalid descriptor tokens", () => {
   const invalidGlobalValues = [
     "A4 portrait 10mm",
@@ -390,6 +410,24 @@ test("print-only page dimensions and scale are measured separately from the scre
   assert.equal(geometry.base.transformNonIdentity,true);
   assert.equal(geometry.lastPage.heightDeclared,true);
   assert.ok(Math.abs(geometry.lastPage.heightPx-(296*96/25.4))<0.01);
+});
+
+test("print sheet geometry converts quarter-millimetre dimensions to physical pixels", () => {
+  const geometry = measureInvoicePrintSheetGeometry({
+    available: true,
+    cssText: `
+      @media print {
+        .design-sheet { width: 840q; height: 1188Q; }
+        .design-sheet.is-last-page { height: 1188q; }
+      }
+    `
+  });
+
+  const expectedWidthPx = 210 * 96 / 25.4;
+  const expectedHeightPx = 297 * 96 / 25.4;
+  assert.ok(Math.abs(geometry.base.widthPx - expectedWidthPx) < 0.01);
+  assert.ok(Math.abs(geometry.base.heightPx - expectedHeightPx) < 0.01);
+  assert.ok(Math.abs(geometry.lastPage.heightPx - expectedHeightPx) < 0.01);
 });
 
 test("the actual print audit blocks print-only dimensions that differ from the measured preview",()=>{

@@ -96,6 +96,49 @@ test("multipage print validation catches small differences between physical shee
   assert.equal(issue.severity,"error");
 });
 
+test("single-page invoices do not receive an irrelevant repeating item-heading warning", () => {
+  const result = audit([page(1, [1], {
+    width: 794,
+    height: 1123,
+    blocks: [{
+      id: "items",
+      type: "items_table",
+      visible: true,
+      tablePresent: true,
+      headerPresent: true,
+      headerVisible: true,
+      headerDisplay: "block",
+      headerLabels: ["Item", "Quantity"],
+      rows: [{ itemNumber: 1, visible: true, height: 20, geometryAvailable: true, renderedFragmentCount: 1, cellOverflowAxes: [] }]
+    }]
+  })]);
+
+  assert.equal(warning(result, "table-header-repeat-1-items"), undefined,
+    "a single printed page does not need a repeating table heading");
+});
+
+test("a non-repeating item heading is still warned on continuation pages", () => {
+  const table = (display, itemNumber) => ({
+    id: "items",
+    type: "items_table",
+    visible: true,
+    tablePresent: true,
+    headerPresent: true,
+    headerVisible: true,
+    headerDisplay: display,
+    headerLabels: ["Item", "Quantity"],
+    rows: [{ itemNumber, visible: true, height: 20, geometryAvailable: true, renderedFragmentCount: 1, cellOverflowAxes: [] }]
+  });
+  const result = audit([
+    page(1, [1], { width: 794, height: 1123, blocks: [table("table-header-group", 1)] }),
+    page(2, [2], { width: 794, height: 1123, isContinuation: true, blocks: [table("block", 2)] })
+  ]);
+
+  assert.equal(warning(result, "table-header-repeat-1-items"), undefined);
+  assert.ok(warning(result, "table-header-repeat-2-items"),
+    "a continuation sheet must retain a browser-repeatable table header");
+});
+
 test("visible page-number badge is used when the caption counter is hidden",()=>{
   const rect=(left,top,width,height)=>({
     left,top,right:left+width,bottom:top+height,width,height

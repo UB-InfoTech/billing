@@ -3286,7 +3286,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           blockType:block.type
         });
       }
-      if(block.type==="items_table"&&block.headerDisplay&&block.headerDisplay!=="table-header-group"){
+      if(block.type==="items_table"&&pageIndex>0&&block.headerDisplay&&block.headerDisplay!=="table-header-group"){
         addWarning(warnings,{
           id:"table-header-repeat-"+pageNumber+"-"+block.id,
           severity:"warning",

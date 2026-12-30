@@ -88,6 +88,9 @@
     flush();
     return segments.map(({text:segment,script})=>{
       if(!script){
+        // Whitespace is a separator, not a font run. Keeping it as a text node
+        // preserves the original inline spacing between adjacent Indic runs.
+        if(!segment.trim())return escapeInvoiceText(segment);
         const textFont=INVOICE_SCRIPT_ONLY_FONT_FAMILIES.has(preferredFont)
           ?"Arial,Helvetica,'Noto Sans',sans-serif"
           :"";

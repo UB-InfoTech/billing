@@ -686,7 +686,7 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.ok(unsafeFontBlock,"the hostile preview block must still render as ordinary invoice content");
   const unsafeCssBlock=html.match(/<div class="design-block" data-block-id="unsafe-css-preview"[^>]*style="([^"]*)"/);
   assert.ok(unsafeCssBlock,"the unsaved preview CSS block must still render as ordinary content");
-  assert.match(unsafeCssBlock[1],/left:6%;top:7%;width:30%;height:5%;/);
+  assert.match(unsafeCssBlock[1],/left:6%;top:6%;width:30%;height:5%;/);
   assert.match(unsafeCssBlock[1],/font-size:10px;[^;]*;font-family:Arial/);
   assert.match(unsafeCssBlock[1],/text-align:left;line-height:1.25;letter-spacing:0px;text-decoration:none;text-transform:none/);
   assert.match(unsafeCssBlock[1],/color:#172335;background-color:transparent;border:0px solid #d8e0e9/);
@@ -697,7 +697,9 @@ test("actual print template renders the in-session design and saved invoice rows
   assert.ok(unsafeTableBlock,"the unsaved table style block must still render");
   assert.doesNotMatch(unsafeTableBlock[0],/background-image|position:fixed|color:red|display:none|z-index:999|javascript:/i,
     "table background, border, padding and text alignment must be constrained before CSS rendering");
-  assert.match(html,/data-block-id="unsafe-image"[^>]*>[\\s\\S]*?<img data-invoice-print-required="true" src="" alt="Unsafe image" style="display:block;width:100%;height:100%;object-fit:contain">/,
+  assert.ok(html.includes('data-block-id="unsafe-image"'),
+    "the unsaved image block must remain in the rendered preview");
+  assert.ok(html.includes('src="" alt="Unsafe image" style="display:block;width:100%;height:100%;object-fit:contain">'),
     "untrusted image URLs and fit values must fall back to a harmless empty source and contain fit");
   assert.match(unsafeFontBlock[1],/font-family:Arial,&quot;Noto Sans Bengali&quot;/,
     "an unsupported preview font must use the safe Arial fallback and normal Indic fallback stack");

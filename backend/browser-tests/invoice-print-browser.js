@@ -87,13 +87,13 @@ function makeTemplate(pageSize="A4",orientation="portrait"){
         ]
       },
       {
-        id:"multilingual-grid",type:"blank_table",x:5,y:73,w:55,h:8,fontSize:8,visible:true,
+        id:"multilingual-grid",type:"blank_table",x:5,y:73,w:55,h:9,fontSize:8,visible:true,
         tableColumns:[
           {id:"gujarati-heading",label:"નોંધ",width:33.33},
           {id:"hindi-heading",label:"टिप्पणी",width:33.33},
           {id:"odia-heading",label:"ଟିପ୍ପଣୀ",width:33.34}
         ],
-        tableRows:[["ગુજરાતી નમૂનો","हिन्दी नमूना","ଓଡ଼ିଆ ନମୁନା"]]
+        tableRows:[["ગુજરાતી નમૂનો","हिन्दी नमूना","ଓଡ଼ିଆ ନମୁନା"],["বাংলা / ਪੰਜਾਬੀ","தமிழ் / తెలుగు","ಕನ್ನಡ / മലയാളം / සිංහල"]]
       },
       {id:"totals",type:"totals",x:65,y:78,w:30,h:12,fontSize:9,visible:true},
       {id:"amount-words",type:"field",fieldKey:"amount_words",label:"Amount in words",x:5,y:83,w:55,h:7,fontSize:8,visible:true},
@@ -6002,7 +6002,7 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "Devanagari text must request a Devanagari-specific font before generic fallback");
     assert.ok(scriptRuns.filter(run=>run.language==="or").every(run=>run.fontFamily.includes("Noto Sans Oriya")),
       "Odia text must request an Odia-specific font before generic fallback");
-    const blankTableScriptRuns=await page.locator(".design-blank-table .invoice-script-gu, .design-blank-table .invoice-script-hi, .design-blank-table .invoice-script-or").evaluateAll(elements=>elements.map(element=>({
+    const blankTableScriptRuns=await page.locator(".design-blank-table .invoice-script-bn, .design-blank-table .invoice-script-pa, .design-blank-table .invoice-script-gu, .design-blank-table .invoice-script-hi, .design-blank-table .invoice-script-or, .design-blank-table .invoice-script-ta, .design-blank-table .invoice-script-te, .design-blank-table .invoice-script-kn, .design-blank-table .invoice-script-ml, .design-blank-table .invoice-script-si").evaluateAll(elements=>elements.map(element=>({
       language:element.getAttribute("lang"),
       text:element.textContent,
       fontFamily:getComputedStyle(element).fontFamily
@@ -6017,6 +6017,23 @@ test("Chromium PDF export preserves multilingual glyph rendering, invoice text a
       "Devanagari blank-table cell values must use their script-aware font run");
     assert.ok(blankTableScriptRuns.some(run=>run.language==="or"&&run.text==="ଓଡ଼ିଆ"),
       "Odia blank-table cell values must use their script-aware font run");
+    const expectedBlankTableScriptFonts=[
+      {language:"bn",sample:"বাংলা",family:"Noto Sans Bengali"},
+      {language:"pa",sample:"ਪੰਜਾਬੀ",family:"Noto Sans Gurmukhi"},
+      {language:"ta",sample:"தமிழ்",family:"Noto Sans Tamil"},
+      {language:"te",sample:"తెలుగు",family:"Noto Sans Telugu"},
+      {language:"kn",sample:"ಕನ್ನಡ",family:"Noto Sans Kannada"},
+      {language:"ml",sample:"മലയാളം",family:"Noto Sans Malayalam"},
+      {language:"si",sample:"සිංහල",family:"Noto Sans Sinhala"}
+    ];
+    expectedBlankTableScriptFonts.forEach(expected=>{
+      const run=blankTableScriptRuns.find(item=>
+        item.language===expected.language&&item.text.includes(expected.sample)
+      );
+      assert.ok(run,expected.language+" blank-table text must retain its own font run");
+      assert.ok(run.fontFamily.includes(expected.family),
+        expected.language+" blank-table text must use its script-specific font stack");
+    });
     assert.ok(blankTableScriptRuns.every(run=>run.fontFamily.includes(
       run.language==="gu"?"Noto Sans Gujarati":run.language==="or"?"Noto Sans Oriya":"Noto Sans Devanagari"
     )),"blank-table Indic text must request the matching script font before generic fallback");

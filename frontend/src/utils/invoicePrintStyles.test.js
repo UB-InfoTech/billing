@@ -381,6 +381,48 @@ test("pure break-before page rules separate sheets without requiring a trailing 
     "break-before separates subsequent sheets and cannot create a trailing blank page");
 });
 
+test("print sheet selectors must target the invoice sheet itself, not merely mention its class", () => {
+  const decoyCss = validPrintCss
+    .replace(".design-sheet { margin: 0; break-after: page; page-break-after: always; }",
+      ".not-design-sheet, .design-sheet-wrapper, :not(.design-sheet) { margin: 0; break-after: page; }")
+    .replace(".design-sheet.is-last-page { break-after: auto; page-break-after: auto; }",
+      ".not-design-sheet.is-last-page { break-after: auto; }");
+  const warnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: decoyCss },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.ok(warnings.some(issue => issue.id === "invoice-print-page-break-missing"),
+    "selectors that do not target .design-sheet must not satisfy page-break validation");
+  const decoyGeometry = measureInvoicePrintSheetGeometry({
+    available: true,
+    cssText: "@media print { .design-sheet-wrapper { width: 200mm; height: 280mm; } }"
+  });
+  assert.equal(decoyGeometry.base.widthDeclared, false,
+    "a similarly named wrapper must not be treated as the invoice sheet");
+});
+
+test("descendant invoice-sheet selectors and nested selector lists retain real print geometry", () => {
+  const css = `
+    @page { size: A4 portrait; margin: 0; }
+    @media print {
+      .invoice-document .design-sheet:not(.is-last-page) { width: 210mm; height: 297mm; margin: 0; break-after: page; }
+      .design-sheet.is-last-page.invoice-final { height: 297mm; break-after: auto; }
+      :is(.design-sheet, .other-sheet) { color: black; }
+    }
+  `;
+  const warnings = analyzeInvoicePrintStyles(
+    { available: true, cssText: css },
+    { pageSize: "A4", orientation: "portrait" }
+  );
+  assert.equal(warnings.some(issue => issue.id === "invoice-print-page-break-missing"), false);
+  assert.equal(warnings.some(issue => issue.id === "invoice-print-final-page-break-missing"), false);
+  const geometry = measureInvoicePrintSheetGeometry({ available: true, cssText: css });
+  assert.equal(geometry.base.widthDeclared, true);
+  assert.ok(Math.abs(geometry.base.widthPx - 210 * 96 / 25.4) < 0.01);
+  assert.equal(geometry.base.heightDeclared, true);
+  assert.equal(geometry.lastPage.heightDeclared, true);
+});
+
 test("legacy page-break-before is accepted when it separates invoice sheets", () => {
   const css = validPrintCss
     .replace("break-after: page; page-break-after: always;", "page-break-before: always; break-after: page;")

@@ -620,6 +620,134 @@ function matchesExpectedPageSize(value, pageSize, orientation) {
     Math.abs(dimensions[1] - expectedHeight) <= 0.5;
 }
 
+function splitTopLevelSelectors(selectorList) {
+  const selectors = [];
+  let depth = 0;
+  let bracketDepth = 0;
+  let quote = "";
+  let escaped = false;
+  let current = "";
+  for (const character of String(selectorList || "")) {
+    if (quote) {
+      current += character;
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = "";
+      continue;
+    }
+    if (character === "\"" || character === "'") {
+      quote = character;
+      current += character;
+      continue;
+    }
+    if (character === "(") depth += 1;
+    else if (character === ")") depth = Math.max(0, depth - 1);
+    else if (character === "[") bracketDepth += 1;
+    else if (character === "]") bracketDepth = Math.max(0, bracketDepth - 1);
+    if (character === "," && depth === 0 && bracketDepth === 0) {
+      if (current.trim()) selectors.push(current.trim());
+      current = "";
+    } else current += character;
+  }
+  if (current.trim()) selectors.push(current.trim());
+  return selectors;
+}
+
+function skipCssFunction(source, openingIndex) {
+  let depth = 0;
+  let quote = "";
+  let escaped = false;
+  for (let index = openingIndex; index < source.length; index += 1) {
+    const character = source[index];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = "";
+      continue;
+    }
+    if (character === "\"" || character === "'") {
+      quote = character;
+      continue;
+    }
+    if (character === "(") depth += 1;
+    else if (character === ")") {
+      depth -= 1;
+      if (depth === 0) return index + 1;
+    }
+  }
+  return source.length;
+}
+
+function getSelectorTargetCompound(selector) {
+  const source = String(selector || "").trim();
+  let start = 0;
+  let depth = 0;
+  let bracketDepth = 0;
+  let quote = "";
+  let escaped = false;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = "";
+      continue;
+    }
+    if (character === "\"" || character === "'") {
+      quote = character;
+      continue;
+    }
+    if (character === "(") depth += 1;
+    else if (character === ")") depth = Math.max(0, depth - 1);
+    else if (character === "[") bracketDepth += 1;
+    else if (character === "]") bracketDepth = Math.max(0, bracketDepth - 1);
+    if (depth === 0 && bracketDepth === 0 &&
+      (character === ">" || character === "+" || character === "~" || /\s/u.test(character))) {
+      start = index + 1;
+    }
+  }
+  return source.slice(start).trim();
+}
+
+function stripNonTargetSelectorFunctions(selector) {
+  const source = String(selector || "");
+  const excludedFunctions = new Set(["not", "has", "nth-child", "nth-last-child", "host-context"]);
+  let output = "";
+  for (let index = 0; index < source.length; index += 1) {
+    if (source[index] !== ":") {
+      output += source[index];
+      continue;
+    }
+    const nameMatch = source.slice(index).match(/^:([a-z-]+)\s*\(/i);
+    if (!nameMatch) {
+      output += source[index];
+      continue;
+    }
+    const name = nameMatch[1].toLowerCase();
+    const openingIndex = index + nameMatch[0].lastIndexOf("(");
+    if (excludedFunctions.has(name)) {
+      index = skipCssFunction(source, openingIndex) - 1;
+      continue;
+    }
+    output += nameMatch[0];
+    index += nameMatch[0].length - 1;
+  }
+  return output;
+}
+
+function selectorTargetsInvoiceSheet(selector) {
+  const target = getSelectorTargetCompound(selector);
+  const searchable = stripNonTargetSelectorFunctions(target);
+  return /(^|[^\\w-])\.design-sheet(?![\\w-])/iu.test(searchable);
+}
+
+function selectorTargetsInvoiceLastPage(selector) {
+  const target = getSelectorTargetCompound(selector);
+  const searchable = stripNonTargetSelectorFunctions(target);
+  return /(^|[^\\w-])\.design-sheet(?![\\w-])/iu.test(searchable) &&
+    /(^|[^\\w-])\.is-last-page(?![\\w-])/iu.test(searchable);
+}
+
 function extractSelectorRules(cssText) {
   const rules = [];
   const pattern = /([^{}@]+)\{([^{}]*)\}/g;
@@ -713,14 +841,14 @@ export function measureInvoicePrintSheetGeometry(styles) {
   const base=createPrintSheetGeometryState();
   const lastPage=createPrintSheetGeometryState();
   printBodies.flatMap(extractSelectorRules).forEach(rule=>{
-    const selectors=String(rule.selector||"").split(",");
-    const appliesToSheet=selectors.some(selector=>selector.includes(".design-sheet"));
+    const selectors=splitTopLevelSelectors(rule.selector);
+    const appliesToSheet=selectors.some(selector=>selectorTargetsInvoiceSheet(selector));
     if(!appliesToSheet)return;
     const appliesToRegularPage=selectors.some(selector=>
-      selector.includes(".design-sheet")&&!selector.includes(".is-last-page")
+      selectorTargetsInvoiceSheet(selector)&&!selectorTargetsInvoiceLastPage(selector)
     );
     const appliesToLastPage=selectors.some(selector=>
-      selector.includes(".design-sheet")&&selector.includes(".is-last-page")
+      selectorTargetsInvoiceLastPage(selector)
     );
     if(appliesToRegularPage)applyPrintSheetGeometryDeclarations(base,rule.declarations);
     if(appliesToLastPage)applyPrintSheetGeometryDeclarations(lastPage,rule.declarations);
@@ -926,8 +1054,8 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
   } else {
     const rules = printBodies.flatMap(extractSelectorRules);
     const sheetRules = rules.filter(rule =>
-      rule.selector.split(",").some(selector =>
-        selector.includes(".design-sheet") && !selector.includes(".is-last-page")
+      splitTopLevelSelectors(rule.selector).some(selector =>
+        selectorTargetsInvoiceSheet(selector) && !selectorTargetsInvoiceLastPage(selector)
       )
     );
     if (!sheetRules.some(rule => hasPageBreak(rule.declarations))) {
@@ -951,7 +1079,7 @@ export function analyzeInvoicePrintStyles(styles, expectedPage = {}) {
     );
     if(usesForcedBreakAfter){
       const finalPageRules = rules.filter(rule =>
-        rule.selector.split(",").some(selector => selector.includes(".design-sheet.is-last-page"))
+        splitTopLevelSelectors(rule.selector).some(selector => selectorTargetsInvoiceLastPage(selector))
       );
       if (!finalPageRules.some(rule => hasAutomaticPageBreak(rule.declarations))) {
         add(

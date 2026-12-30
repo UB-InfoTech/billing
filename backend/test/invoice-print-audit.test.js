@@ -331,11 +331,14 @@ test("browser invoice measurement captures repeating headers, keep-together rows
 
 test("actual print audit warns when continuation headings or rows are not protected from page splitting",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
- const result=analyzeRenderedInvoiceMetrics({pages:[{pageNumber:1,width:794,height:1123,blocks:[
-  {id:"items",type:"items_table",tablePresent:true,headerPresent:true,headerVisible:true,headerDisplay:"table-row-group",bounds:{left:10,top:100,right:780,bottom:900},contentHeight:800,clientHeight:800,contentWidth:770,clientWidth:770,rows:[{itemNumber:2,label:"Fabric",top:120,bottom:180,left:10,right:780,breakInside:"auto",pageBreakInside:"auto"}],images:[]}
- ]}]});
- assert.ok(result.warnings.some(issue=>issue.id==="table-header-repeat-1-items"));
- assert.ok(result.warnings.some(issue=>issue.id==="item-row-break-1-items-2"));
+ const result=analyzeRenderedInvoiceMetrics({pages:[
+  {pageNumber:1,width:794,height:1123,blocks:[]},
+  {pageNumber:2,width:794,height:1123,isContinuation:true,blocks:[
+   {id:"items",type:"items_table",tablePresent:true,headerPresent:true,headerVisible:true,headerDisplay:"table-row-group",bounds:{left:10,top:100,right:780,bottom:900},contentHeight:800,clientHeight:800,contentWidth:770,clientWidth:770,rows:[{itemNumber:2,label:"Fabric",top:120,bottom:180,left:10,right:780,breakInside:"auto",pageBreakInside:"auto"}],images:[]}
+  ]}
+ ]});
+ assert.ok(result.warnings.some(issue=>issue.id==="table-header-repeat-2-items"));
+ assert.ok(result.warnings.some(issue=>issue.id==="item-row-break-2-items-2"));
 });
 
 test("unmeasured item rows are reported without false page-boundary or overlap errors",async()=>{

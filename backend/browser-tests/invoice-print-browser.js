@@ -7094,3 +7094,146 @@ test("legacy invoice PDF wraps long Indic content across pages without clipping 
     }
   }
 });
+
+
+test("multipage PDF page allocation matches preview sheets across every supported paper size and orientation",{
+  timeout:240000
+},async()=>{
+  const browser=await launchPrintBrowser();
+  let pdfjs=null;
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const formats=[
+      ["A4","portrait"],["A4","landscape"],
+      ["A5","portrait"],["A5","landscape"],
+      ["Letter","portrait"],["Letter","landscape"]
+    ];
+    const items=makeItems(36,{longDescriptions:true,multilingual:true});
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(
+      frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs"
+    );
+    pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
+
+    for(const [pageSize,orientation] of formats){
+      const label=pageSize+" "+orientation;
+      const template=makeTemplate(pageSize,orientation);
+      const {html,pages}=await renderInvoice(template,items);
+      assert.ok(pages.length>1,label+" must exercise multipage allocation");
+
+      await page.setContent(html,{waitUntil:"load"});
+      await page.evaluate(()=>document.fonts.ready);
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
+        .every(image=>image.complete&&image.naturalWidth>0));
+      await page.emulateMedia({media:"print"});
+
+      const preview=await page.evaluate(()=>Array.from(document.querySelectorAll(".design-sheet")).map(sheet=>{
+        const rows=Array.from(sheet.querySelectorAll(".design-items tbody tr"));
+        const title=sheet.querySelector(".design-item-caption-title");
+        const meta=sheet.querySelector(".design-item-caption-meta");
+        return {
+          pageNumber:Number(sheet.getAttribute("data-page-number")),
+          totalPages:Number(sheet.getAttribute("data-page-total-pages")),
+          closingOnly:sheet.getAttribute("data-page-closing-only")==="true",
+          itemNumbers:rows.map(row=>Number(row.getAttribute("data-item-number"))),
+          headerVisible:Boolean(sheet.querySelector(".design-items thead")?.getBoundingClientRect().height>0),
+          captionTitle:title?.textContent?.replace(/\\s+/gu," ").trim()||"",
+          captionMeta:meta?.textContent?.replace(/\\s+/gu," ").trim()||"",
+          breakAfter:getComputedStyle(sheet).breakAfter
+        };
+      }));
+      assert.equal(preview.length,pages.length,label+" preview sheets must match the pagination model");
+      assert.deepEqual(preview.map(sheet=>sheet.pageNumber),pages.map(itemPage=>itemPage.pageNumber),
+        label+" preview page numbers must follow the page model");
+      assert.ok(preview.every(sheet=>sheet.totalPages===pages.length),
+        label+" every page counter must expose the complete page count");
+      assert.ok(preview.slice(0,-1).every(sheet=>sheet.breakAfter==="page"),
+        label+" every non-final sheet must force a page break");
+      assert.equal(preview.at(-1).breakAfter,"auto",
+        label+" the final sheet must cancel its trailing page break");
+      assert.ok(preview.filter(sheet=>sheet.itemNumbers.length>0).every(sheet=>sheet.headerVisible),
+        label+" every item page must retain its table heading");
+
+      const plannedByPage=pages.map(invoicePage=>invoicePage.rows.map(row=>Number(row.itemNumber)));
+      assert.deepEqual(preview.map(sheet=>sheet.itemNumbers),plannedByPage,
+        label+" HTML preview rows must follow the allocated page ranges exactly");
+      assert.deepEqual(preview.flatMap(sheet=>sheet.itemNumbers),items.map((_,index)=>index+1),
+        label+" HTML preview must contain every saved row once and in order");
+
+      const pdf=await page.pdf({
+        preferCSSPageSize:true,
+        printBackground:true,
+        displayHeaderFooter:false
+      });
+      assert.equal(countPdfPages(pdf),pages.length,
+        label+" physical PDF page count must match the invoice page model");
+      const mediaBoxes=readAllMediaBoxes(pdf);
+      assert.ok(mediaBoxes.length===1||mediaBoxes.length===pages.length,
+        label+" PDF must expose inherited or per-page physical page dimensions");
+      const paper=pageSizesMm[pageSize];
+      const expectedWidthMm=orientation==="landscape"?paper.height:paper.width;
+      const expectedHeightMm=orientation==="landscape"?paper.width:paper.height;
+      const expectedWidthPt=expectedWidthMm/25.4*72;
+      const expectedHeightPt=expectedHeightMm/25.4*72;
+      assert.ok(mediaBoxes.every(box=>
+        Math.abs(box.widthPt-expectedWidthPt)<2&&Math.abs(box.heightPt-expectedHeightPt)<2
+      ),label+" every physical PDF page must preserve its selected paper dimensions");
+      assertPdfCropBoxesMatchMediaBoxes(pdf,pages.length,label+" multipage PDF");
+      assertPdfPageTransformsAreIdentity(pdf,pages.length,label+" multipage PDF");
+
+      const loadingTask=pdfjs.getDocument({
+        data:new Uint8Array(pdf),
+        useSystemFonts:true,
+        isEvalSupported:false
+      });
+      const pdfDocument=await loadingTask.promise;
+      try{
+        assert.equal(pdfDocument.numPages,pages.length,
+          label+" PDF.js must confirm the physical page count independently");
+        const actualAllItemNumbers=[];
+        for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
+          const pdfPage=await pdfDocument.getPage(pageNumber);
+          const textContent=await pdfPage.getTextContent();
+          assertPdfTextContentFitsPage(textContent,pdfPage.getViewport({scale:1}),pageNumber,label+" multipage PDF");
+          const pageText=textContent.items.map(item=>String(item.str||"")).join(" ");
+          assert.ok(pageText.trim().length>0,
+            label+" physical page "+pageNumber+" must not be blank");
+          const printedItemNumbers=Array.from(pageText.matchAll(/#\\s*(\\d+)/gu),match=>Number(match[1]))
+            .sort((left,right)=>left-right);
+          const expectedItemNumbers=plannedByPage[pageNumber-1].slice().sort((left,right)=>left-right);
+          assert.deepEqual(printedItemNumbers,expectedItemNumbers,
+            label+" PDF page "+pageNumber+" must contain exactly its allocated item rows");
+          actualAllItemNumbers.push(...printedItemNumbers);
+
+          if(expectedItemNumbers.length){
+            const characters=Array.from(pageText);
+            assert.ok(characters.some(character=>{
+              const point=character.codePointAt(0);
+              return point>=0x0A80&&point<=0x0AFF;
+            }),label+" item page "+pageNumber+" must retain Gujarati text");
+            assert.ok(characters.some(character=>{
+              const point=character.codePointAt(0);
+              return point>=0x0900&&point<=0x097F;
+            }),label+" item page "+pageNumber+" must retain Devanagari text");
+            assert.match(pageText,/ITEM DETAILS/i,
+              label+" item page "+pageNumber+" must retain its heading");
+            if(pageNumber>1){
+              assert.match(pageText,/CONTINUED/i,
+                label+" continuation item page "+pageNumber+" must identify its continued content");
+            }
+          }else{
+            assert.ok(/INVOICE SUMMARY|236\\.00/i.test(pageText),
+              label+" a page without item rows must contain the final invoice summary");
+          }
+        }
+        assert.deepEqual(actualAllItemNumbers,items.map((_,index)=>index+1),
+          label+" physical PDF pages must preserve every invoice item exactly once and in order");
+      }finally{
+        await pdfDocument.destroy();
+      }
+    }
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});

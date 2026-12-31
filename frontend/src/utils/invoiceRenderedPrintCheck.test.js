@@ -2368,6 +2368,67 @@ test("low-resolution images create review warnings without blocking printing",()
   assert.equal(result.hasErrors,baseline.hasErrors,"low-resolution warnings must not introduce print-blocking errors");
 });
 
+test("broken optional artwork warns without blocking while broken required artwork blocks printing",()=>{
+  const pageWithImage=(id,image)=>page(1,[1],{
+    blocks:[{
+      id,type:id==="business-logo"?"logo":"image",visible:true,rows:[],
+      images:[{rendered:true,naturalWidth:0,naturalHeight:0,alt:id==="business-logo"?"Business logo":"Required invoice artwork",...image}]
+    }]
+  });
+  const optionalBroken=audit([pageWithImage("business-logo",{
+    sourceMissing:false,broken:true,incomplete:false,required:false
+  })]);
+  const optionalWarning=warning(optionalBroken,"broken-image-1-business-logo-0");
+  assert.equal(optionalWarning?.severity,"warning");
+  assert.match(optionalWarning?.title||/./,/optional image/i);
+  assert.match(optionalWarning?.detail||/./,/printing can continue without it/i);
+  assert.equal(optionalBroken.hasErrors,false,
+    "a broken optional business logo must not prevent an otherwise printable invoice");
+
+  const optionalMissing=audit([pageWithImage("optional-stamp",{
+    sourceMissing:true,broken:false,incomplete:false,required:false
+  })]);
+  const missingWarning=warning(optionalMissing,"missing-image-source-1-optional-stamp-0");
+  assert.equal(missingWarning?.severity,"warning");
+  assert.match(missingWarning?.detail||/./,/printing can continue without it/i);
+  assert.equal(optionalMissing.hasErrors,false,
+    "an optional image with no source must remain a non-blocking warning");
+
+  const requiredBroken=audit([pageWithImage("required-artwork",{
+    sourceMissing:false,broken:true,incomplete:false,required:true
+  })]);
+  const requiredError=warning(requiredBroken,"broken-image-1-required-artwork-0");
+  assert.equal(requiredError?.severity,"error");
+  assert.match(requiredError?.title||/./,/required image/i);
+  assert.match(requiredError?.detail||/./,/printing is blocked/i);
+  assert.equal(requiredBroken.hasErrors,true,
+    "required invoice artwork that cannot load must block printing");
+
+  const requiredMissing=audit([pageWithImage("required-artwork",{
+    sourceMissing:true,broken:false,incomplete:false,required:true
+  })]);
+  assert.equal(warning(requiredMissing,"missing-image-source-1-required-artwork-0")?.severity,"error");
+  assert.equal(requiredMissing.hasErrors,true,
+    "required invoice artwork with no source must block printing");
+
+  const optionalLoading=audit([pageWithImage("business-logo",{
+    sourceMissing:false,broken:false,incomplete:true,required:false
+  })]);
+  const loadingWarning=warning(optionalLoading,"incomplete-image-1-business-logo-0");
+  assert.equal(loadingWarning?.severity,"error",
+    "printing must stay paused until an image finishes loading or is confirmed broken");
+  assert.match(loadingWarning?.detail||/./,/paused until the image finishes loading/i);
+
+  const hiddenOptional=audit([page(1,[1],{
+    blocks:[{
+      id:"hidden-logo",type:"logo",visible:false,rows:[],
+      images:[{rendered:false,sourceMissing:false,broken:true,incomplete:false,required:false,alt:"Hidden logo"}]
+    }]
+  })]);
+  assert.equal(warning(hiddenOptional,"broken-image-1-hidden-logo-0"),undefined,
+    "hidden artwork must not create irrelevant print warnings");
+});
+
 test("high-resolution and hidden images do not create print-resolution warnings",()=>{
   const result=audit([page(1,[1],{
     backgroundImages:[{

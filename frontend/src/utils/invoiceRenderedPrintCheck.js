@@ -3612,16 +3612,25 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
         if(image?.rendered!==false&&(image.sourceMissing||image.broken||image.incomplete)){
           const confirmedMissing=Boolean(image.sourceMissing||image.broken);
           const missingSource=Boolean(image.sourceMissing);
+          const imageName=image.alt||blockName;
+          const required=Boolean(image.required);
           addWarning(warnings,{
             id:(missingSource?"missing-image-source-":image.broken?"broken-image-":"incomplete-image-")+pageNumber+"-"+block.id+"-"+imageIndex,
-            severity:confirmedMissing&&!image.required?"warning":"error",
-            title:missingSource?"An image has no source":
-              image.broken?"An image could not be loaded":"An image is still loading",
-            detail:missingSource
-              ?(image.alt||blockName)+" has no image source on page "+pageNumber+". Add the image again before printing."
+            severity:confirmedMissing&&!required?"warning":"error",
+            title:missingSource
+              ?required?"A required image has no source":"An optional image has no source"
               :image.broken
-                ?(image.alt||blockName)+" failed to load on page "+pageNumber+". Restore its source file or re-add the image."
-                :(image.alt||blockName)+" is still loading on page "+pageNumber+". Printing is paused until it finishes; wait and recheck the actual print preview.",
+                ?required?"A required image could not be loaded":"An optional image could not be loaded"
+                :"An image is still loading",
+            detail:missingSource
+              ?required
+                ?"Required artwork (“"+imageName+"”) has no image source on page "+pageNumber+". Restore the image or re-add it before printing."
+                :"Optional artwork (“"+imageName+"”) has no image source on page "+pageNumber+". Printing can continue without it; add the image again when it is needed."
+              :image.broken
+                ?required
+                  ?"Required artwork (“"+imageName+"”) failed to load on page "+pageNumber+". Printing is blocked until the image is restored or re-added."
+                  :"Optional artwork (“"+imageName+"”) failed to load on page "+pageNumber+". Printing can continue without it; restore the source only when this artwork is needed."
+                :"Artwork (“"+imageName+"”) is still loading on page "+pageNumber+". Printing is paused until the image finishes loading; recheck the actual print preview before continuing.",
             pageNumber,
             blockId:block.id,
             imageWidth:image.naturalWidth||0,

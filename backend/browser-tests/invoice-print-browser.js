@@ -5427,6 +5427,221 @@ test("Chromium keeps very large settlement amounts readable in every built-in in
 });
 
 
+test("Chromium keeps the complete long closing group readable on the final PDF page in every built-in template",{
+  timeout:300000
+},async()=>{
+  const {INVOICE_DESIGN_PRESETS,createInvoiceDesignTemplate}=await import("../../frontend/src/utils/invoiceTemplateLibrary.js");
+  const {getInvoiceTemplatePreviewData}=await import("../../frontend/src/utils/invoiceTemplatePreviewData.js");
+  const browser=await launchPrintBrowser();
+  let pdfjs=null;
+  try{
+    const page=await browser.newPage({viewport:{width:1400,height:1800}});
+    const items=makeItems(18,{longDescriptions:true,multilingual:true});
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(
+      frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs"
+    );
+    pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
+    const companyName="Bhanderi Textile & Embroidery Works";
+    const closingBlockIds=[
+      "amount-in-words","bank-details","terms-heading","terms",
+      "totals-panel","invoice-totals","signature-rule","signature"
+    ];
+    const textBlockIds=["amount-in-words","bank-details","terms","invoice-totals","signature"];
+
+    for(const preset of INVOICE_DESIGN_PRESETS){
+      const sample=getInvoiceTemplatePreviewData(preset.key,new Date(2026,11,14,12,0,0));
+      const template=createInvoiceDesignTemplate("browser-closing-group-"+preset.key,preset.key);
+      const pages=buildInvoiceDesignPages(template,items,{
+        itemColumns:baseConfig.itemColumns,
+        discountRate:0
+      });
+      assert.ok(pages.length>1,preset.name+" must exercise real multipage closing placement");
+      const bankMarker="BANK-CLOSING-"+preset.key.toUpperCase();
+      const wordsMarker="WORDS-CLOSING-"+preset.key.toUpperCase();
+      const invoiceConfig={
+        ...baseConfig,
+        pageSize:template.pageSize,
+        invoiceTitle:"TAX INVOICE",
+        design:{enabled:true,activeTemplateId:template.id,templates:[template]}
+      };
+      const html=await ejs.renderFile(templatePath,{
+        ...locals,
+        profileCompanyName:companyName,
+        profileCompanyAddress:sample.fields.company_address,
+        profileGstNumber:sample.fields.company_gstin,
+        profileEmailAddress:sample.fields.company_email,
+        profilePhoneNumber1:sample.fields.company_phone,
+        profileBankName:bankMarker+" National Cooperative Banking and International Financial Services Corporation",
+        profileAccountNo:"00001234567890123456789012345678901234567890",
+        profileBranchName:"Ring Road Commercial and International Textile Market Branch, Surat, Gujarat, India",
+        profileIfsc:"BANK012345678901",
+        clientCompanyName:sample.fields.customer_name,
+        clientAddress:sample.fields.customer_address,
+        clientPhoneNumber:sample.fields.customer_phone,
+        clientGstNumber:sample.fields.customer_gstin,
+        clientState:sample.fields.customer_state,
+        clientChallanNumber:sample.fields.challan_no||"CH-CLOSING",
+        ewayBillNo:sample.fields.eway_bill||"",
+        orderNumber:"CLOSING-GROUP-"+preset.key.toUpperCase(),
+        createdAt:sample.fields.invoice_date,
+        dueDate:sample.fields.due_date,
+        subOrders:items,
+        invoiceConfig,
+        invoicePages:pages,
+        orderSubTotal:2023.57,
+        orderTotalCost:2023.57,
+        orderDisRate:0,
+        orderDiscountAmount:0,
+        orderTax:9,
+        orderTaxAmount:91.06,
+        orderIgstTax:0,
+        orderIgstTaxAmount:0,
+        orderFinalRevenue:2114.63,
+        orderFinalRevenueRoundOff:0,
+        orderFinalRevenueAfterRoundOff:2114.63,
+        orderFinalRevenueInWords:wordsMarker+" Two thousand one hundred fourteen rupees and sixty three paise only",
+        orderPaidAmount:1234.56,
+        dueAmount:880.07,
+        paymentStatus:"Partial"
+      });
+
+      await page.setContent(html,{waitUntil:"load"});
+      await page.evaluate(()=>document.fonts.ready);
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll(".design-sheet img"))
+        .every(image=>image.complete&&image.naturalWidth>0));
+      await page.emulateMedia({media:"print"});
+
+      const rendered=await page.evaluate(({closingBlockIds,textBlockIds})=>{
+        const measure=(sheet,id)=>{
+          const block=sheet.querySelector('.design-block[data-block-id="'+id+'"]');
+          if(!block)return null;
+          const bounds=block.getBoundingClientRect();
+          const range=document.createRange();
+          range.selectNodeContents(block);
+          const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
+          const outside=fragments.filter(rect=>
+            rect.left<bounds.left-1.5||rect.top<bounds.top-1.5||
+            rect.right>bounds.right+1.5||rect.bottom>bounds.bottom+1.5
+          );
+          return {
+            text:block.textContent.replace(/\\s+/gu," ").trim(),
+            width:Number(bounds.width.toFixed(2)),
+            height:Number(bounds.height.toFixed(2)),
+            clientHeight:block.clientHeight,
+            scrollHeight:block.scrollHeight,
+            fragmentCount:fragments.length,
+            outside:outside.map(rect=>({
+              left:Number(rect.left.toFixed(2)),top:Number(rect.top.toFixed(2)),
+              right:Number(rect.right.toFixed(2)),bottom:Number(rect.bottom.toFixed(2))
+            }))
+          };
+        };
+        return Array.from(document.querySelectorAll(".design-sheet")).map(sheet=>({
+          pageNumber:Number(sheet.getAttribute("data-page-number")),
+          totalPages:Number(sheet.getAttribute("data-page-total-pages")),
+          itemNumbers:Array.from(sheet.querySelectorAll(".design-items tbody tr"))
+            .map(row=>Number(row.getAttribute("data-item-number"))),
+          closing:Object.fromEntries(closingBlockIds.map(id=>[id,measure(sheet,id)])),
+          textBlocks:Object.fromEntries(textBlockIds.map(id=>[id,measure(sheet,id)]))
+        }));
+      },{closingBlockIds,textBlockIds});
+
+      assert.equal(rendered.length,pages.length,preset.name+" preview sheets must match the page model");
+      assert.deepEqual(rendered.map(sheet=>sheet.pageNumber),pages.map(sheet=>sheet.pageNumber),
+        preset.name+" page numbers must follow the pagination model");
+      assert.ok(rendered.every(sheet=>sheet.totalPages===pages.length),
+        preset.name+" every sheet must show the final page count");
+      assert.deepEqual(rendered.map(sheet=>sheet.itemNumbers),
+        pages.map(sheet=>sheet.rows.map(row=>Number(row.itemNumber))),
+        preset.name+" each sheet must preserve its exact item allocation");
+      assert.deepEqual(rendered.flatMap(sheet=>sheet.itemNumbers),items.map((_,index)=>index+1),
+        preset.name+" all saved item rows must appear once and in order");
+
+      rendered.slice(0,-1).forEach(sheet=>{
+        closingBlockIds.forEach(id=>{
+          assert.equal(sheet.closing[id],null,
+            preset.name+" must not split "+id+" onto an earlier item page");
+        });
+      });
+      const finalSheet=rendered.at(-1);
+      closingBlockIds.forEach(id=>{
+        assert.ok(finalSheet.closing[id],
+          preset.name+" must keep "+id+" on the final sheet");
+      });
+      assert.ok(finalSheet.textBlocks["bank-details"].text.includes(bankMarker),
+        preset.name+" must preserve the complete bank value");
+      assert.ok(finalSheet.textBlocks["amount-in-words"].text.includes(wordsMarker),
+        preset.name+" must preserve the amount-in-words value");
+      assert.ok(finalSheet.textBlocks["terms"].text.includes("Please contact us promptly"),
+        preset.name+" must preserve the terms text");
+      assert.ok(finalSheet.textBlocks["signature"].text.includes("Authorised Signatory"),
+        preset.name+" must preserve the signatory");
+
+      textBlockIds.forEach(id=>{
+        const measured=finalSheet.textBlocks[id];
+        assert.ok(measured.width>0&&measured.height>0&&measured.fragmentCount>0,
+          preset.name+" "+id+" must have measurable visible text");
+        assert.deepEqual(measured.outside,[],
+          preset.name+" "+id+" must keep every rendered text line inside its block: "+JSON.stringify(measured));
+        assert.ok(measured.scrollHeight<=measured.clientHeight+2,
+          preset.name+" "+id+" must not clip its wrapped content: "+JSON.stringify(measured));
+      });
+      assert.ok(finalSheet.textBlocks["invoice-totals"].text.includes("1234.56"),
+        preset.name+" must keep the received amount with the final totals");
+      assert.ok(finalSheet.textBlocks["invoice-totals"].text.includes("880.07"),
+        preset.name+" must keep the balance due with the final totals");
+
+      const pdf=await page.pdf({
+        preferCSSPageSize:true,
+        printBackground:true,
+        displayHeaderFooter:false
+      });
+      assert.equal(countPdfPages(pdf),pages.length,
+        preset.name+" physical PDF page count must match the pagination model");
+      const task=pdfjs.getDocument({
+        data:new Uint8Array(pdf),
+        useSystemFonts:true,
+        isEvalSupported:false
+      });
+      const pdfDocument=await task.promise;
+      try{
+        assert.equal(pdfDocument.numPages,pages.length,
+          preset.name+" PDF.js must independently confirm every physical page");
+        const pdfTexts=[];
+        for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
+          const pdfPage=await pdfDocument.getPage(pageNumber);
+          const textContent=await pdfPage.getTextContent();
+          pdfTexts.push(textContent.items.map(item=>String(item.str||"")).join(" ")
+            .replace(/\\s+/gu," ").trim());
+        }
+        pdfTexts.slice(0,-1).forEach((value,index)=>{
+          assert.ok(!value.includes(bankMarker),
+            preset.name+" bank details must not print before the final PDF page "+(index+1));
+          assert.ok(!value.includes(wordsMarker),
+            preset.name+" amount in words must not print before the final PDF page "+(index+1));
+          assert.ok(!value.includes("1234.56")&&!value.includes("880.07"),
+            preset.name+" paid and due amounts must not print before the final PDF page "+(index+1));
+        });
+        const lastPdfText=pdfTexts.at(-1);
+        assert.ok(lastPdfText.includes(bankMarker),
+          preset.name+" actual PDF must retain the bank details on the final page");
+        assert.ok(lastPdfText.includes(wordsMarker),
+          preset.name+" actual PDF must retain amount in words on the final page");
+        assert.ok(lastPdfText.includes("1234.56")&&lastPdfText.includes("880.07"),
+          preset.name+" actual PDF must retain paid and due amounts on the final page");
+      }finally{
+        await pdfDocument.destroy();
+      }
+    }
+    await page.close();
+  }finally{
+    if(pdfjs)await browser.close();
+    else await browser.close();
+  }
+});
+
+
 test("Chromium keeps long business and customer identities inside every built-in template",{
   timeout:240000
 },async()=>{

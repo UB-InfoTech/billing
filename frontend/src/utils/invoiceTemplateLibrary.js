@@ -323,12 +323,17 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   // below it rather than squeezing it into the calculation area.
   const wordsTop=footerTop+.6;
   const bankTop=footerTop+4.8;
-  const termsTitleTop=footerTop+7.8;
-  const termsTop=footerTop+9.7;
+  // Remittance details need room for real account, branch and routing values.
+  // A5 has a narrower printable width, so its bank block receives more height
+  // and a slightly smaller type size. Terms and the signatory move together
+  // rather than allowing long bank details to disappear behind the next block.
+  const bankHeight=compact?5.8:landscape?4.8:4.4;
+  const termsTitleTop=bankTop+bankHeight+.2;
+  const termsTop=termsTitleTop+1.85;
   const totalsPanelHeight=Math.max(10,footerHeight-(compact?1.0:.8));
   const totalsTop=footerTop+.2;
   const totalsBlockTop=footerTop+.6;
-  const signatureHeight=compact?2.0:1.9;
+  const signatureHeight=compact?3.2:2.6;
   const signatureTop=footerTop+footerHeight-signatureHeight-.45;
   const signatureX=5.5;
   const signatureWidth=54;
@@ -340,8 +345,8 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(field("amount-in-words","amount_words",5.5,wordsTop,amountWordsWidth,3.7,{
     fontSize:smallFont,bold:true,color:preset.deep,fontFamily:brandFont,lineHeight:1.15
   }));
-  blocks.push(field("bank-details","bank_details",5.5,bankTop,54,2.8,{
-    fontSize:smallFont,color:"#536477",lineHeight:1.16
+  blocks.push(field("bank-details","bank_details",5.5,bankTop,54,bankHeight,{
+    fontSize:compact?9.2:10.1,color:"#536477",lineHeight:1.12
   }));
   blocks.push(text("terms-heading","TERMS & CONDITIONS",5.5,termsTitleTop,54,1.7,{
     fontSize:9.6,bold:true,color:preset.accent,letterSpacing:.3
@@ -359,7 +364,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(totals("invoice-totals",totalsBlockX,totalsBlockTop,totalsBlockWidth,totalsPanelHeight-.7,preset,compact?10.8:landscape?11:11.2));
   blocks.push(line("signature-rule",signatureRuleX,signatureTop-.7,signatureRuleWidth,preset.border));
   blocks.push(field("signature","signature",signatureX,signatureTop,signatureWidth,signatureHeight,{
-    fontSize:compact?9.1:9.8,bold:true,align:"right",color:preset.deep,showLabel:false,fontFamily:brandFont
+    fontSize:compact?8.8:9.2,bold:true,align:"right",color:preset.deep,showLabel:false,fontFamily:brandFont,lineHeight:1.12
   }));
 
   return {

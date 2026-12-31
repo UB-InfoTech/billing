@@ -2439,6 +2439,79 @@ test("rendered layout optimizer previews and applies a safe closing-element shif
   assert.match(rejected.reason,/changed after this measurement/);
 });
 
+
+test("moving closing details clear of measured rows cannot leave them inside the item-table area or alter invoice content",()=>{
+ const table={
+  id:"items",type:"items_table",label:"Invoice items",x:5,y:20,w:90,h:40,visible:true,
+  rows:[{
+   itemNumber:1,description:"ગુજરાતી કાપડની અસલ વિગતો",quantity:2,unitPrice:125,
+   lineAmount:250,taxPercentage:18,discountRate:5
+  }],
+  taxPercentage:18,discountRate:5
+ };
+ const totals={
+  id:"totals",type:"totals",label:"Invoice totals",x:60,y:61,w:35,h:20,visible:true,
+  subtotal:250,tax:45,grandTotal:295,amountPaid:100,balanceDue:195,
+  paymentReference:"PAY-001",notes:"Keep settlement text exactly as saved"
+ };
+ const blocks=[table,totals];
+ const warning={
+  title:"An item row overlaps invoice closing details",
+  blockId:"items",overlappingBlockId:"totals",itemNumber:1,suggestedShiftYPercent:2.4
+ };
+
+ // This movement would still overlap the 20–60% item-table rectangle. A
+ // warning about a row alone must not authorize that unsafe placement.
+ const stillInside=blocks.map(block=>block.id==="totals"?{...block,y:39}:block);
+ const unsafeSuggestion={
+  id:"closing-clear-totals",action:"move-closing-clear-of-items",blockId:"totals",
+  expected:{x:60,y:39,w:35,h:20},
+  expectedTable:{id:"items",x:5,y:20,w:90,h:40},
+  nextY:42,shiftYPercent:3,measuredItemNumbers:[1]
+ };
+ const rejected=applyInvoiceLayoutOptimizationSuggestion(stillInside,unsafeSuggestion);
+ assert.equal(rejected.changed,false);
+ assert.match(rejected.reason,/no longer clear/);
+
+ // A valid movement clears the table rectangle and changes only the block's
+ // position; item rows, tax, totals, payment references and notes stay intact.
+ const safeBlocks=[table,{...totals,y:59,h:20}];
+ const suggestions=buildInvoiceRenderedLayoutOptimizationSuggestions(safeBlocks,[{
+  ...warning,suggestedShiftYPercent:2.4
+ }]);
+ const suggestion=suggestions.find(item=>item.action==="move-closing-clear-of-items");
+ assert.ok(suggestion);
+ assert.ok(suggestion.nextY>=60,"the proposed closing element must sit below the item-table area");
+ const beforeContent=JSON.stringify({
+  rows:safeBlocks[0].rows,
+  tableTax:safeBlocks[0].taxPercentage,
+  tableDiscount:safeBlocks[0].discountRate,
+  subtotal:safeBlocks[1].subtotal,
+  tax:safeBlocks[1].tax,
+  grandTotal:safeBlocks[1].grandTotal,
+  amountPaid:safeBlocks[1].amountPaid,
+  balanceDue:safeBlocks[1].balanceDue,
+  paymentReference:safeBlocks[1].paymentReference,
+  notes:safeBlocks[1].notes
+ });
+ const applied=applyInvoiceLayoutOptimizationSuggestion(safeBlocks,suggestion);
+ assert.equal(applied.changed,true);
+ assert.equal(applied.blocks[1].y,suggestion.nextY);
+ assert.equal(JSON.stringify({
+  rows:applied.blocks[0].rows,
+  tableTax:applied.blocks[0].taxPercentage,
+  tableDiscount:applied.blocks[0].discountRate,
+  subtotal:applied.blocks[1].subtotal,
+  tax:applied.blocks[1].tax,
+  grandTotal:applied.blocks[1].grandTotal,
+  amountPaid:applied.blocks[1].amountPaid,
+  balanceDue:applied.blocks[1].balanceDue,
+  paymentReference:applied.blocks[1].paymentReference,
+  notes:applied.blocks[1].notes
+ }),beforeContent);
+ assert.equal(safeBlocks[1].y,59,"the source design remains unchanged until the caller applies the returned blocks");
+});
+
 test("rendered layout optimizer safely separates overlapping invoice closing details",()=>{
   const blocks=[
     {id:"totals",type:"totals",label:"Invoice totals",x:60,y:60,w:35,h:10},

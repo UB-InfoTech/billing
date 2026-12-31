@@ -7202,7 +7202,7 @@ test("multipage PDF page allocation matches preview sheets across every supporte
           const pageText=textContent.items.map(item=>String(item.str||"")).join(" ");
           assert.ok(pageText.trim().length>0,
             label+" physical page "+pageNumber+" must not be blank");
-          const normalizedPageText=pageText.replace(/\\s+/gu,"");
+          const normalizedPageText=pageText.split(" ").join("");
           const printedItemNumbers=items.flatMap((item,index)=>{
             const occurrences=normalizedPageText.split(item.printMarker).length-1;
             return Array.from({length:occurrences},()=>index+1);

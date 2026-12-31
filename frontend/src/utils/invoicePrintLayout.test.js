@@ -2471,7 +2471,7 @@ test("moving closing details clear of measured rows cannot leave them inside the
  };
  const rejected=applyInvoiceLayoutOptimizationSuggestion(stillInside,unsafeSuggestion);
  assert.equal(rejected.changed,false);
- assert.match(rejected.reason,/no longer clear/);
+ assert.match(rejected.reason,/overlaps another element/);
 
  // A valid movement clears the table rectangle and changes only the block's
  // position; item rows, tax, totals, payment references and notes stay intact.

@@ -233,6 +233,43 @@ test("custom invoice tables align numeric columns and emphasize totals without c
 });
 
 
+test("item-table headings keep fixed vertical padding while respecting editable horizontal padding",async()=>{
+  const template={
+    id:"header-padding-contract",
+    name:"Header padding contract",
+    pageSize:"A4",
+    orientation:"portrait",
+    blocks:[{
+      id:"items",type:"items_table",x:5,y:20,w:90,h:40,fontSize:10,
+      tableCellPadding:10,visible:true,
+      columns:[
+        {key:"description",label:"Description",width:60,visible:true,order:0},
+        {key:"amount",label:"Amount",width:40,visible:true,order:1}
+      ]
+    }]
+  };
+  const items=[{orderName:"Cotton fabric",quantity:1,qtyUnit:"PCS",unitPrice:100,shortPcs:0}];
+  const pages=buildInvoiceDesignPages(template,items);
+  const html=await ejs.renderFile(templatePath,{
+    ...locals,
+    subOrders:items,
+    invoiceConfig:{
+      ...baseConfig,
+      design:{enabled:true,activeTemplateId:template.id,templates:[template]}
+    },
+    invoicePages:pages
+  });
+  const headerCell=(html.match(/<th\\b[^>]*>/u)||[])[0]||"";
+  assert.ok(headerCell,"the live item table must render its column heading");
+  assert.match(headerCell,/padding-left:10px/u);
+  assert.match(headerCell,/padding-right:10px/u);
+  assert.doesNotMatch(headerCell,/\\bpadding\\s*:/u,
+    "the inline shorthand must not override the stylesheet's fixed vertical header padding");
+  assert.match(html,/\\.design-items th\\{[^}]*padding-top:2mm;padding-bottom:2mm\\}/u,
+    "the rendered header keeps the same 2 mm top and bottom padding used by pagination");
+});
+
+
 test("large numeric invoice amounts wrap inside their own table cells",async()=>{
   const template={
     id:"large-number-wrapping",

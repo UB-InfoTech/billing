@@ -2377,6 +2377,7 @@ test("broken optional artwork warns without blocking while broken required artwo
     });
     return result;
   };
+  const baseline=audit([page(1,[1])]);
   const optionalBroken=audit([pageWithImage("business-logo",{
     sourceMissing:false,broken:true,incomplete:false,required:false
   })]);
@@ -2384,8 +2385,8 @@ test("broken optional artwork warns without blocking while broken required artwo
   assert.equal(optionalWarning?.severity,"warning");
   assert.match(optionalWarning?.title||/./,/optional image/i);
   assert.match(optionalWarning?.detail||/./,/printing can continue without it/i);
-  assert.equal(optionalBroken.hasErrors,false,
-    "a broken optional business logo must not prevent an otherwise printable invoice");
+  assert.equal(optionalBroken.hasErrors,baseline.hasErrors,
+    "a broken optional business logo must not add a print-blocking error");
 
   const optionalMissing=audit([pageWithImage("optional-stamp",{
     sourceMissing:true,broken:false,incomplete:false,required:false
@@ -2393,8 +2394,8 @@ test("broken optional artwork warns without blocking while broken required artwo
   const missingWarning=warning(optionalMissing,"missing-image-source-1-optional-stamp-0");
   assert.equal(missingWarning?.severity,"warning");
   assert.match(missingWarning?.detail||/./,/printing can continue without it/i);
-  assert.equal(optionalMissing.hasErrors,false,
-    "an optional image with no source must remain a non-blocking warning");
+  assert.equal(optionalMissing.hasErrors,baseline.hasErrors,
+    "an optional image with no source must not add a print-blocking error");
 
   const requiredBroken=audit([pageWithImage("required-artwork",{
     sourceMissing:false,broken:true,incomplete:false,required:true

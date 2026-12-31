@@ -253,9 +253,9 @@ export function buildInvoicePreviewAssetWarnings(readiness = {}) {
     warnings.push({
       id: "image-assets-failed",
       severity: "warning",
-      title: "An invoice image could not be loaded",
-      detail: failedOptionalImages + " decorative invoice image" + (failedOptionalImages === 1 ? " failed" : "s failed") +
-        " to load. Check the image source if it is part of the intended design."
+      title: "An optional invoice image could not be loaded",
+      detail: failedOptionalImages + " optional invoice image" + (failedOptionalImages === 1 ? " failed" : "s failed") +
+        " to load. This may be a business logo or other artwork. Printing can continue without it; restore the image if it is needed in the design."
     });
   }
   if (pendingRequiredBackgroundImages) {

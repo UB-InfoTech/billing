@@ -148,7 +148,10 @@ test("failed required img elements block printing while optional logo failures r
   const backgroundIssue=warnings.find(issue => issue.id === "required-background-image-assets-failed");
   assert.equal(backgroundIssue?.severity, "error");
   assert.equal(backgroundIssue?.blockId, "page-background");
-  assert.equal(warnings.find(issue => issue.id === "image-assets-failed")?.severity, "warning");
+  const optionalIssue=warnings.find(issue => issue.id === "image-assets-failed");
+  assert.equal(optionalIssue?.severity, "warning");
+  assert.match(optionalIssue?.title || "", /optional invoice image/i);
+  assert.match(optionalIssue?.detail || "", /printing can continue without it/i);
 });
 
 test("completed images without decode support are checked using their natural dimensions", async () => {

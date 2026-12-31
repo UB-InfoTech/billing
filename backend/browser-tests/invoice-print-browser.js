@@ -5629,6 +5629,8 @@ test("Chromium keeps the complete long closing group readable on the final PDF p
             text:block.textContent.replace(/\\s+/gu," ").trim(),
             width:Number(bounds.width.toFixed(2)),
             height:Number(bounds.height.toFixed(2)),
+            left:Number(bounds.left.toFixed(2)),
+            right:Number(bounds.right.toFixed(2)),
             clientHeight:block.clientHeight,
             scrollHeight:block.scrollHeight,
             fragmentCount:fragments.length,
@@ -5678,6 +5680,12 @@ test("Chromium keeps the complete long closing group readable on the final PDF p
         preset.name+" must preserve the terms text");
       assert.ok(finalSheet.textBlocks["signature"].text.includes("Authorised Signatory"),
         preset.name+" must preserve the signatory");
+
+      const bankBounds=finalSheet.closing["bank-details"];
+      const totalsPanelBounds=finalSheet.closing["totals-panel"];
+      assert.ok(bankBounds.right<=totalsPanelBounds.left-3,
+        preset.name+" must preserve a visible gap between bank details and the totals panel: "+
+        JSON.stringify({bankRight:bankBounds.right,totalsPanelLeft:totalsPanelBounds.left}));
 
       textBlockIds.forEach(id=>{
         const measured=finalSheet.textBlocks[id];

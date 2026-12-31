@@ -346,7 +346,11 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   blocks.push(field("amount-in-words","amount_words",5.5,wordsTop,amountWordsWidth,amountWordsHeight,{
     fontSize:smallFont,bold:true,color:preset.deep,fontFamily:brandFont,lineHeight:1.15
   }));
-  blocks.push(field("bank-details","bank_details",5.5,bankTop,54,bankHeight,{
+  // A little extra width keeps long bank references inside the block in both
+  // Chromium and Edge. Compact A5 layouts retain their tighter width because
+  // their totals panel begins closer to the remittance column.
+  const bankWidth=compact?54:55.5;
+  blocks.push(field("bank-details","bank_details",5.5,bankTop,bankWidth,bankHeight,{
     fontSize:9.2,color:"#536477",lineHeight:1.08
   }));
   blocks.push(text("terms-heading","TERMS & CONDITIONS",5.5,termsTitleTop,54,1.7,{

@@ -1384,6 +1384,8 @@ function auditInvoiceTableHeaderHeight(table,page,pageNumber,warnings){
 function auditInvoiceItemRowHeightEstimate(row,table,pageNumber,warnings){
   const columnDrivers=(Array.isArray(row.cells)?row.cells:[])
     .filter(cell=>cell?.hasContent&&cell.lineCountSource==="range"&&
+      cell.estimatedLines!==null&&cell.estimatedLines!==undefined&&
+      cell.actualLines!==null&&cell.actualLines!==undefined&&
       Number.isFinite(Number(cell.estimatedLines))&&
       Number.isFinite(Number(cell.actualLines))&&Number(cell.actualLines)>Number(cell.estimatedLines))
     .sort((a,b)=>(Number(b.actualLines)-Number(b.estimatedLines))-(Number(a.actualLines)-Number(a.estimatedLines)));

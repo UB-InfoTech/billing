@@ -405,6 +405,25 @@ test("actual print audit reports browser-measured item wrapping even when row-he
   "small height differences should use the more precise wrapping diagnostic");
 });
 
+test("item wrapping audit ignores DOM Range counts when the pagination line estimate is missing",async()=>{
+ const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const result=analyzeRenderedInvoiceMetrics({pages:[{
+  pageNumber:1,width:794,height:1123,
+  blocks:[{
+   id:"items",type:"items_table",bounds:{left:10,top:100,right:780,bottom:900},
+   rows:[{
+    itemNumber:9,label:"Item without estimate metadata",visible:true,geometryAvailable:true,
+    top:120,bottom:156,left:10,right:780,height:36,estimatedHeightMm:9,
+    cells:[{
+     columnKey:"description",columnLabel:"Description",hasContent:true,
+     estimatedLines:null,actualLines:2,lineCountSource:"range"
+    }]
+   }],images:[]
+  }]
+ }]});
+ assert.ok(!result.warnings.some(issue=>issue.id==="item-row-wrap-estimate-1-items-9"));
+});
+
 test("item wrapping audit ignores fallback line counts when DOM Range measurements are unavailable",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
  const result=analyzeRenderedInvoiceMetrics({pages:[{

@@ -1610,6 +1610,7 @@ test("tall item-row warnings name the row and the column that wrapped more than 
             columnLabel: "Description",
             estimatedLines: 1,
             actualLines: 3,
+            lineCountSource: "range",
             hasContent: true
           }]
         }]

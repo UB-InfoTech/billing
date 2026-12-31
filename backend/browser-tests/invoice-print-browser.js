@@ -3511,6 +3511,11 @@ test("Chromium renders every built-in industry template with complete fields, it
 
   const browser=await launchPrintBrowser();
   try{
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(
+      frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs"
+    );
+    const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
     const page=await browser.newPage({viewport:{width:1400,height:1800}});
     const items=[
       {
@@ -3761,6 +3766,28 @@ test("Chromium renders every built-in industry template with complete fields, it
         preset.name+" PDF height must match its paper");
       assertPdfCropBoxesMatchMediaBoxes(pdf,1,preset.name+" single-page PDF");
       assertPdfPageTransformsAreIdentity(pdf,1,preset.name+" single-page PDF");
+      const pdfTask=pdfjs.getDocument({
+        data:new Uint8Array(pdf),
+        useSystemFonts:true,
+        isEvalSupported:false
+      });
+      const pdfDocument=await pdfTask.promise;
+      try{
+        assert.equal(pdfDocument.numPages,1,preset.name+" PDF.js must confirm the one physical page");
+        const pdfPage=await pdfDocument.getPage(1);
+        const textContent=await pdfPage.getTextContent();
+        const physicalTextAudit=assertPdfTextContentFitsPage(
+          textContent,pdfPage.getViewport({scale:1}),1,preset.name+" built-in template PDF"
+        );
+        assert.ok(physicalTextAudit.measuredTextItemCount>0,
+          preset.name+" exported PDF must contain independently measurable text");
+        assert.equal(physicalTextAudit.unmeasuredTextItemCount,0,
+          preset.name+" every non-empty exported PDF text item must have measurable physical bounds");
+        assert.equal(physicalTextAudit.outsidePageTextItemCount,0,
+          preset.name+" no exported PDF text item may extend beyond the physical paper");
+      }finally{
+        await pdfDocument.destroy();
+      }
       await page.emulateMedia({media:"screen"});
     }
     await page.close();

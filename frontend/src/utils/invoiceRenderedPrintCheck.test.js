@@ -3336,6 +3336,68 @@ test("hidden item rows do not count toward invoice sequence, per-page allocation
   assert.equal(perPage?.measuredItemCount,2);
 });
 
+test("invoice item rows warn at all four printer-safe edges and respect larger configured margins",()=>{
+  const rows=[
+    {itemNumber:1,visible:true,geometryAvailable:true,left:40,top:40,right:700,bottom:100,height:60,renderedFragmentCount:1,cells:[]},
+    {itemNumber:2,visible:true,geometryAvailable:true,left:15,top:100,right:200,bottom:140,height:40,renderedFragmentCount:1,cells:[]},
+    {itemNumber:3,visible:true,geometryAvailable:true,left:40,top:10,right:200,bottom:50,height:40,renderedFragmentCount:1,cells:[]},
+    {itemNumber:4,visible:true,geometryAvailable:true,left:500,top:100,right:770,bottom:140,height:40,renderedFragmentCount:1,cells:[]},
+    {itemNumber:5,visible:true,geometryAvailable:true,left:40,top:1000,right:200,bottom:1090,height:90,renderedFragmentCount:1,cells:[]},
+    {itemNumber:6,visible:true,geometryAvailable:true,left:21,top:150,right:200,bottom:190,height:40,renderedFragmentCount:1,cells:[]},
+    {itemNumber:7,visible:true,geometryAvailable:true,left:23.5,top:200,right:200,bottom:240,height:40,renderedFragmentCount:1,cells:[]},
+    {itemNumber:8,visible:true,geometryAvailable:true,left:-3,top:250,right:200,bottom:290,height:40,renderedFragmentCount:1,cells:[]}
+  ];
+  const result=analyzeRenderedInvoiceMetrics({
+    pages:[{
+      pageNumber:1,
+      width:794,
+      height:1123,
+      itemCount:8,
+      blocks:[{
+        id:"items",
+        type:"items_table",
+        visible:true,
+        label:"Invoice items",
+        bounds:{left:15,top:10,right:770,bottom:1090},
+        rows
+      }]
+    }]
+  },{
+    pageSize:"A4",
+    orientation:"portrait",
+    printMargins:{top:8,right:10,bottom:12,left:6}
+  });
+
+  const expectedEdges=new Map([
+    [2,["left"]],
+    [3,["top"]],
+    [4,["right"]],
+    [5,["bottom"]],
+    [6,["left"]]
+  ]);
+  expectedEdges.forEach((edges,itemNumber)=>{
+    const issue=warning(result,"item-row-printer-safe-margin-1-items-"+itemNumber);
+    assert.ok(issue,"item "+itemNumber+" must warn when entering its printer-safe edge area");
+    assert.equal(issue.severity,"warning");
+    assert.deepEqual(issue.edges,edges);
+  });
+  assert.equal(warning(result,"item-row-printer-safe-margin-1-items-1"),undefined,
+    "a row comfortably inside every edge margin must not produce a warning");
+  assert.equal(warning(result,"item-row-printer-safe-margin-1-items-7"),undefined,
+    "a row just inside the configured six-millimetre left margin must pass");
+  const configured=warning(result,"item-row-printer-safe-margin-1-items-6");
+  assert.deepEqual(configured.safeMarginsMm,{top:8,right:10,bottom:12,left:6},
+    "the audit must apply the user's larger custom margins instead of only a four-millimetre minimum");
+  const outside=warning(result,"item-row-page-boundary-1-items-8");
+  assert.equal(outside?.severity,"error",
+    "a row beyond the physical page is a blocking error, not only a safe-margin warning");
+  assert.deepEqual(outside.edges,["left"]);
+  assert.equal(warning(result,"item-row-printer-safe-margin-1-items-8"),undefined,
+    "a row beyond the page is reported once as a page-boundary error");
+  assert.equal(result.hasErrors,true);
+});
+
+
 test("hidden invoice elements are excluded from visible-content print audits",()=>{
   const bounds={left:24,top:24,right:180,bottom:72};
   const hiddenOverflow={

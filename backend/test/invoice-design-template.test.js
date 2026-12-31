@@ -259,13 +259,15 @@ test("item-table headings keep fixed vertical padding while respecting editable 
     },
     invoicePages:pages
   });
-  const headerCell=(html.match(/<th\\b[^>]*>/u)||[])[0]||"";
+  const headerStart=html.indexOf("<th data-column-key");
+  const headerEnd=headerStart<0?-1:html.indexOf(">",headerStart);
+  const headerCell=headerStart>=0&&headerEnd>headerStart?html.slice(headerStart,headerEnd+1):"";
   assert.ok(headerCell,"the live item table must render its column heading");
-  assert.match(headerCell,/padding-left:10px/u);
-  assert.match(headerCell,/padding-right:10px/u);
-  assert.doesNotMatch(headerCell,/\\bpadding\\s*:/u,
+  assert.ok(headerCell.includes("padding-left:10px"));
+  assert.ok(headerCell.includes("padding-right:10px"));
+  assert.equal(headerCell.includes("padding:"),false,
     "the inline shorthand must not override the stylesheet's fixed vertical header padding");
-  assert.match(html,/\\.design-items th\\{[^}]*padding-top:2mm;padding-bottom:2mm\\}/u,
+  assert.ok(html.includes("padding-top:2mm;padding-bottom:2mm"),
     "the rendered header keeps the same 2 mm top and bottom padding used by pagination");
 });
 

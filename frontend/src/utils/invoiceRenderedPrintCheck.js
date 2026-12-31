@@ -1567,6 +1567,14 @@ const CRITICAL_PRINT_FIELD_KEYS=new Set([
   "bank_details","terms","signature"
 ]);
 
+function formatPrinterSafeMarginEdges(edges,safeMarginPx){
+  return edges.map(edge=>{
+    const marginMm=Number(safeMarginPx?.[edge])*25.4/96;
+    const formattedMm=Number.isFinite(marginMm)?marginMm.toFixed(1):"4.0";
+    return edge+" edge ("+formattedMm+" mm)";
+  }).join(", ").replace(/, ([^,]+)$/u," and $1");
+}
+
 function auditInvoiceItemRowsAgainstPrinterSafeArea(table,page,pageNumber,printMargins,warnings){
   if(!table||!Array.isArray(table.rows))return;
   const pageWidth=Number(page?.width);
@@ -1611,7 +1619,7 @@ function auditInvoiceItemRowsAgainstPrinterSafeArea(table,page,pageNumber,printM
       id:"item-row-printer-safe-margin-"+pageNumber+"-"+table.id+"-"+itemNumber,
       severity:"warning",
       title:"An invoice item is too close to the paper edge",
-      detail:"Item "+itemNumber+" enters the printer-safe area at the "+unsafe.join(" and ")+" edge of page "+pageNumber+". Keep at least 4 mm clear of the paper edge (or respect the larger configured margin) to reduce the risk of clipped printing.",
+      detail:"Item "+itemNumber+" enters the printer-safe area at the "+formatPrinterSafeMarginEdges(unsafe,safeMarginPx)+" on page "+pageNumber+". Keep the listed clearance from each paper edge to reduce the risk of clipped printing.",
       pageNumber,blockId:table.id,blockType:table.type,itemNumber,edges:unsafe,
       safeMarginsMm:{
         top:Number((safeMarginPx.top*25.4/96).toFixed(2)),
@@ -3161,7 +3169,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
           id:"page-number-badge-printer-margin-"+pageNumber,
           severity:"warning",
           title:"The page number is inside the printer-safe edge area",
-          detail:"The page number badge is too close to the "+edges.join(" and ")+" paper edge on page "+pageNumber+". Keep it at least "+Math.max(4,...edges.map(edge=>Number(printMargins[edge])||0)).toFixed(0)+" mm inside the paper so the number is less likely to be clipped by the printer.",
+          detail:"The page number badge is inside the printer-safe area at the "+formatPrinterSafeMarginEdges(edges,safeMarginPx)+" on page "+pageNumber+". Move it inward by the listed clearance so the number is less likely to be clipped by the printer.",
           pageNumber,
           blockId:"page-number-badge",
           edges
@@ -3247,7 +3255,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
             id:"print-margin-overflow-"+pageNumber+"-"+block.id,
             severity:"warning",
             title:"Element overlaps the printer-safe margin",
-            detail:blockName+" enters the "+edges.join(", ")+" edge area on page "+pageNumber+". Move it inward or use the recommended 4 mm margins.",
+            detail:blockName+" enters the printer-safe area at the "+formatPrinterSafeMarginEdges(edges,safeMarginPx)+" on page "+pageNumber+". Move it inward by the listed clearance to reduce the risk of clipped printing.",
             pageNumber,
             blockId:block.id,
             blockType:block.type,

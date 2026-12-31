@@ -3360,6 +3360,9 @@ test("invoice item rows warn at all four printer-safe edges and respect larger c
         label:"Invoice items",
         bounds:{left:15,top:10,right:770,bottom:1090},
         rows
+      },{
+        id:"company-phone",type:"field",fieldKey:"company_phone",label:"Business phone",visible:true,
+        bounds:{left:15,top:100,right:200,bottom:140},rows:[],images:[]
       }]
     }]
   },{
@@ -3388,6 +3391,15 @@ test("invoice item rows warn at all four printer-safe edges and respect larger c
   const configured=warning(result,"item-row-printer-safe-margin-1-items-6");
   assert.deepEqual(configured.safeMarginsMm,{top:8,right:10,bottom:12,left:6},
     "the audit must apply the user's larger custom margins instead of only a four-millimetre minimum");
+  assert.match(configured.detail,/left edge \(6\.0 mm\)/,
+    "the warning must tell the user the exact configured clearance for the affected edge");
+  assert.doesNotMatch(configured.detail,/at least 4 mm/,
+    "a larger configured margin must not be described as only a four-millimetre minimum");
+  const elementMargin=warning(result,"print-margin-overflow-1-company-phone");
+  assert.deepEqual(elementMargin.edges,["left"]);
+  assert.match(elementMargin.detail,/left edge \(6\.0 mm\)/,
+    "ordinary invoice elements must also name the configured margin for the affected edge");
+
   const outside=warning(result,"item-row-page-boundary-1-items-8");
   assert.equal(outside?.severity,"error",
     "a row beyond the physical page is a blocking error, not only a safe-margin warning");

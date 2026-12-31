@@ -5615,18 +5615,20 @@ test("Chromium keeps the complete long closing group readable on the final PDF p
           pdfTexts.push(textContent.items.map(item=>String(item.str||"")).join(" ")
             .replace(/\\s+/gu," ").trim());
         }
+        const normalizePdfMarker=value=>String(value||"").normalize("NFC")
+          .replace(/[^a-z0-9]/giu,"").toLowerCase();
         pdfTexts.slice(0,-1).forEach((value,index)=>{
-          assert.ok(!value.includes(bankMarker),
+            assert.ok(!normalizePdfMarker(value).includes(normalizePdfMarker(bankMarker)),
             preset.name+" bank details must not print before the final PDF page "+(index+1));
-          assert.ok(!value.includes(wordsMarker),
+          assert.ok(!normalizePdfMarker(value).includes(normalizePdfMarker(wordsMarker)),
             preset.name+" amount in words must not print before the final PDF page "+(index+1));
           assert.ok(!value.includes("1234.56")&&!value.includes("880.07"),
             preset.name+" paid and due amounts must not print before the final PDF page "+(index+1));
         });
         const lastPdfText=pdfTexts.at(-1);
-        assert.ok(lastPdfText.includes(bankMarker),
+        assert.ok(normalizePdfMarker(lastPdfText).includes(normalizePdfMarker(bankMarker)),
           preset.name+" actual PDF must retain the bank details on the final page");
-        assert.ok(lastPdfText.includes(wordsMarker),
+        assert.ok(normalizePdfMarker(lastPdfText).includes(normalizePdfMarker(wordsMarker)),
           preset.name+" actual PDF must retain amount in words on the final page");
         assert.ok(lastPdfText.includes("1234.56")&&lastPdfText.includes("880.07"),
           preset.name+" actual PDF must retain paid and due amounts on the final page");

@@ -3352,6 +3352,10 @@ test("invoice item rows warn at all four printer-safe edges and respect larger c
       pageNumber:1,
       width:794,
       height:1123,
+      pageNumberLabel:{
+        source:"badge",visible:true,
+        bounds:{left:15,top:20,right:100,bottom:50}
+      },
       itemCount:8,
       blocks:[{
         id:"items",
@@ -3395,6 +3399,11 @@ test("invoice item rows warn at all four printer-safe edges and respect larger c
     "the warning must tell the user the exact configured clearance for the affected edge");
   assert.doesNotMatch(configured.detail,/at least 4 mm/,
     "a larger configured margin must not be described as only a four-millimetre minimum");
+  const badgeMargin=warning(result,"page-number-badge-printer-margin-1");
+  assert.deepEqual(badgeMargin.edges,["left","top"]);
+  assert.match(badgeMargin.detail,/left edge \(6\.0 mm\) and top edge \(8\.0 mm\)/,
+    "page-number warnings must name each configured edge clearance");
+
   const elementMargin=warning(result,"print-margin-overflow-1-company-phone");
   assert.deepEqual(elementMargin.edges,["left"]);
   assert.match(elementMargin.detail,/left edge \(6\.0 mm\)/,

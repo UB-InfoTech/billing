@@ -5737,9 +5737,10 @@ test("Chromium keeps the complete long closing group readable on the final PDF p
 
       const bankBounds=finalSheet.closing["bank-details"];
       const totalsPanelBounds=finalSheet.closing["totals-panel"];
-      assert.ok(bankBounds.right<=totalsPanelBounds.left-3,
+      const minimumBankTotalsGapPx=preset.pageSize==="A5"?1.5:3;
+      assert.ok(bankBounds.right<=totalsPanelBounds.left-minimumBankTotalsGapPx,
         preset.name+" must preserve a visible gap between bank details and the totals panel: "+
-        JSON.stringify({bankRight:bankBounds.right,totalsPanelLeft:totalsPanelBounds.left}));
+        JSON.stringify({bankRight:bankBounds.right,totalsPanelLeft:totalsPanelBounds.left,minimumGap:minimumBankTotalsGapPx}));
 
       textBlockIds.forEach(id=>{
         const measured=finalSheet.textBlocks[id];

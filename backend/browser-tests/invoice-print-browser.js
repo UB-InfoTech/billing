@@ -4525,6 +4525,108 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
 });
 
 
+test("Browser print audit allows a broken optional logo but blocks broken required artwork",{
+  timeout:180000
+},async()=>{
+  const browser=await launchPrintBrowser();
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    const requiredImagePng=createSolidPng(240,120,24,184,72);
+    template.blocks.push({
+      id:"required-artwork",type:"image",x:70,y:90,w:15,h:5,fontSize:8,
+      label:"Required invoice artwork",
+      imageUrl:"data:image/png;base64,"+requiredImagePng.toString("base64"),
+      visible:true
+    });
+    const items=makeItems(1);
+    const pages=buildInvoiceDesignPages(template,items,{
+      itemColumns:baseConfig.itemColumns,
+      discountRate:0
+    });
+    const invoiceConfig={
+      ...baseConfig,
+      pageSize:template.pageSize,
+      design:{enabled:true,activeTemplateId:template.id,templates:[template]}
+    };
+    const html=await ejs.renderFile(templatePath,{
+      ...locals,
+      profileLogoUrl:"data:image/png;base64,AAAA",
+      subOrders:items,
+      invoiceConfig,
+      invoicePages:pages
+    });
+
+    await page.setContent(html,{waitUntil:"load"});
+    await page.waitForFunction(()=>{
+      const logo=document.querySelector('.design-block[data-block-id="logo"] img');
+      const required=document.querySelector('.design-block[data-block-id="required-artwork"] img');
+      return Boolean(logo&&required&&logo.complete&&logo.naturalWidth===0&&
+        required.complete&&required.naturalWidth>0);
+    });
+    await page.emulateMedia({media:"print"});
+
+    const optionalAudit=await page.evaluate(async()=>{
+      const {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics}=await import(
+        "/src/utils/invoiceRenderedPrintCheck.js"
+      );
+      const measurements=measureRenderedInvoiceDocument(document);
+      const report=analyzeRenderedInvoiceMetrics(measurements,{
+        pageSize:"A4",orientation:"portrait"
+      });
+      const logo=measurements.pages[0]?.blocks?.find(block=>block.id==="logo")?.images?.[0];
+      const required=measurements.pages[0]?.blocks?.find(block=>block.id==="required-artwork")?.images?.[0];
+      return {
+        logo,
+        required,
+        warning:report.warnings.find(item=>item.id==="broken-image-1-logo-0")||null
+      };
+    });
+    assert.equal(optionalAudit.logo?.broken,true,
+      "the real rendered print audit must detect the optional logo's failed image request");
+    assert.equal(optionalAudit.logo?.required,false,
+      "the business logo must remain optional in the actual invoice HTML");
+    assert.equal(optionalAudit.warning?.severity,"warning",
+      "a broken optional logo must produce a non-blocking warning");
+    assert.match(optionalAudit.warning?.detail||/./,/printing can continue without it/i);
+    assert.equal(optionalAudit.required?.loaded,true,
+      "the required artwork must initially be measured as loaded");
+    assert.equal(optionalAudit.required?.required,true,
+      "the inserted artwork must carry the required-print marker in the actual invoice HTML");
+
+    await page.locator('.design-block[data-block-id="required-artwork"] img').evaluate(image=>{
+      image.src="data:image/png;base64,AAAA";
+    });
+    await page.waitForFunction(()=>{
+      const image=document.querySelector('.design-block[data-block-id="required-artwork"] img');
+      return Boolean(image&&image.complete&&image.naturalWidth===0);
+    });
+    const requiredFailure=await page.evaluate(async()=>{
+      const {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics}=await import(
+        "/src/utils/invoiceRenderedPrintCheck.js"
+      );
+      const measurements=measureRenderedInvoiceDocument(document);
+      const report=analyzeRenderedInvoiceMetrics(measurements,{
+        pageSize:"A4",orientation:"portrait"
+      });
+      return {
+        image:measurements.pages[0]?.blocks?.find(block=>block.id==="required-artwork")?.images?.[0]||null,
+        warning:report.warnings.find(item=>item.id==="broken-image-1-required-artwork-0")||null
+      };
+    });
+    assert.equal(requiredFailure.image?.broken,true,
+      "the actual print audit must detect a required artwork image after its source fails");
+    assert.equal(requiredFailure.image?.required,true);
+    assert.equal(requiredFailure.warning?.severity,"error",
+      "a broken required artwork image must become a blocking print error");
+    assert.match(requiredFailure.warning?.detail||/./,/printing is blocked/i);
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});
+
+
 test("Chromium prints a valid optional business logo into the exported invoice PDF",{
   timeout:180000
 },async()=>{

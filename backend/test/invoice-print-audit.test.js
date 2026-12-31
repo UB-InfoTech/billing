@@ -34,7 +34,7 @@ test("actual print audit checks table headers, horizontal overflow, page boundar
  assert.ok(result.warnings.some(issue=>issue.title==="Text or totals may be clipped"));
  assert.ok(result.warnings.some(issue=>issue.title==="An item row exceeds the table area"&&issue.itemNumber===7));
  assert.ok(result.warnings.some(issue=>issue.title==="Element extends beyond the paper"));
- assert.ok(result.warnings.some(issue=>issue.title==="An image could not be loaded"));
+ assert.ok(result.warnings.some(issue=>issue.title==="An optional image could not be loaded"));
  assert.ok(result.warnings.some(issue=>issue.title==="Item table may be too wide"));
  assert.ok(result.warnings.some(issue=>issue.title==="Item table heading is not visible"));
 });

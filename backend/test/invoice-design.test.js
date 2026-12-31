@@ -1123,7 +1123,7 @@ test("browser-measured invoice print check detects clipped text, overflowing row
  assert.ok(result.warnings.some(warning=>warning.title==="Text or totals may be clipped"));
  assert.ok(result.warnings.some(warning=>warning.title==="An item row exceeds the table area"&&warning.itemNumber===7));
  assert.ok(result.warnings.some(warning=>warning.title==="Element extends beyond the paper"));
- assert.ok(result.warnings.some(warning=>warning.title==="An image could not be loaded"));
+ assert.ok(result.warnings.some(warning=>warning.title==="An optional image could not be loaded"));
 });
 test("browser-measured invoice print check reports a clean multi-page layout",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");

@@ -1712,16 +1712,42 @@ test("actual print audit blocks overlapping totals, bank details and signature b
     blocks:[
       {id:"totals",type:"totals",label:"Invoice totals",hasContent:true,bounds:{left:500,top:700,right:760,bottom:810}},
       {id:"bank",type:"field",fieldKey:"bank_details",label:"Bank details",hasContent:true,bounds:{left:520,top:780,right:760,bottom:900}},
-      {id:"signature",type:"field",fieldKey:"signature",label:"Signature",hasContent:true,bounds:{left:600,top:860,right:760,bottom:940}}
+      {id:"signature",type:"field",fieldKey:"signature",label:"Signature",hasContent:true,bounds:{left:600,top:860,right:760,bottom:940}},
+      {id:"grand-total",type:"field",fieldKey:"grand_total",label:"Invoice total",hasContent:true,bounds:{left:500,top:790,right:740,bottom:835}}
     ]
   }]});
   const totalsBank=audit.warnings.find(issue=>issue.id==="closing-block-overlap-2-totals-bank");
   const bankSignature=audit.warnings.find(issue=>issue.id==="closing-block-overlap-2-bank-signature");
+  const totalsField=audit.warnings.find(issue=>issue.id==="closing-block-overlap-2-totals-grand-total");
   assert.ok(totalsBank);
   assert.ok(bankSignature);
+  assert.ok(totalsField);
   assert.equal(totalsBank.severity,"error");
   assert.ok(totalsBank.overlapHeightPx>0);
   assert.equal(audit.hasErrors,true);
+});
+
+test("actual print audit treats a standalone grand-total field as invoice closing content",()=>{
+ const audit=analyzeRenderedInvoiceMetrics({pages:[{
+  pageNumber:1,width:793.7,height:1122.5,contentAreaHeightPx:1000,
+  blocks:[
+   {
+    id:"items",type:"items_table",rows:[{
+     itemNumber:4,label:"Printed fabric",visible:true,geometryAvailable:true,
+     left:30,top:500,right:760,bottom:560,height:60
+    }]
+   },
+   {
+    id:"grand-total",type:"field",fieldKey:"grand_total",label:"Invoice total",hasContent:true,
+    bounds:{left:500,top:540,right:760,bottom:600}
+   }
+  ]
+ }]});
+ const issue=audit.warnings.find(item=>item.id==="item-closing-overlap-1-items-4-grand-total");
+ assert.ok(issue);
+ assert.equal(issue.severity,"error");
+ assert.equal(issue.overlappingBlockId,"grand-total");
+ assert.equal(audit.hasErrors,true);
 });
 
 test("actual print audit does not flag separated closing details or rows inside safe margins",()=>{
@@ -3636,6 +3662,8 @@ test("closing payment and signature fields are not shown before the final invoic
     {id:"items-1",type:"items_table",rows:[{itemNumber:1}]},
     {id:"bank",type:"field",fieldKey:"bank_details",label:"Bank details"},
     {id:"paid",type:"field",fieldKey:"amount_paid",label:"Amount paid"},
+    {id:"grand-total",type:"field",fieldKey:"grand_total",label:"Invoice total"},
+    {id:"cgst",type:"field",fieldKey:"cgst",label:"CGST"},
     {id:"customer",type:"field",fieldKey:"customer_name",label:"Customer"}
    ]
   },
@@ -3648,8 +3676,8 @@ test("closing payment and signature fields are not shown before the final invoic
   }
  ]);
  const earlyFields=warnings.filter(issue=>issue.id.startsWith("closing-field-before-final-items-"));
- assert.equal(earlyFields.length,2);
- assert.deepEqual(earlyFields.map(issue=>issue.blockId),["bank","paid"]);
+ assert.equal(earlyFields.length,4);
+ assert.deepEqual(earlyFields.map(issue=>issue.blockId),["bank","paid","grand-total","cgst"]);
  earlyFields.forEach(issue=>{
   assert.equal(issue.severity,"warning");
   assert.equal(issue.finalItemPageNumber,2);

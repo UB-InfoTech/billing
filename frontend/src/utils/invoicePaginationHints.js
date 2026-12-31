@@ -2,7 +2,7 @@
  * Conservative pagination hints for the invoice print preview.
  * These checks are advisory only: they never move rows or alter invoice data.
  */
-const CLOSING_FIELD_KEYS = new Set(["amount_words", "amount_paid", "credit_note_adjustment", "wallet_credit_applied", "balance_due", "bank_details", "terms", "signature"]);
+const CLOSING_FIELD_KEYS = new Set(["subtotal", "discount", "taxable_value", "cgst", "sgst", "igst", "round_off", "grand_total", "amount_words", "amount_paid", "credit_note_adjustment", "wallet_credit_applied", "balance_due", "bank_details", "terms", "signature"]);
 const MINIMUM_PAGE_BALANCE_IMPROVEMENT = 0.005;
 
 function getBlockBounds(block) {
@@ -759,7 +759,7 @@ export function analyzeInvoicePagination(pages = []) {
           id: "closing-field-before-final-items-" + page.pageNumber + "-" + (block.id || block.fieldKey),
           severity: "warning",
           title: "Invoice closing details appear before the final item page",
-          detail: fieldLabel + " appears on page " + page.pageNumber + " while item rows continue on page " + finalItemPageNumber + ". Keep payment, balance, bank, terms and signature details after the complete item list.",
+          detail: fieldLabel + " appears on page " + page.pageNumber + " while item rows continue on page " + finalItemPageNumber + ". Keep invoice totals, payment, bank, terms and signature details after the complete item list.",
           pageNumber: page.pageNumber,
           blockId: block.id,
           blockType: block.type,

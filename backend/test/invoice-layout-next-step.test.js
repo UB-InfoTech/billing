@@ -300,6 +300,14 @@ test("multipage invoices keep totals, payment details, terms and signature toget
   printMargins:{top:0,right:0,bottom:0,left:0},
   blocks:[
    {id:"company",type:"field",fieldKey:"company_name",x:6,y:5,w:50,h:5,visible:true},
+   {id:"subtotal",type:"field",fieldKey:"subtotal",x:6,y:20,w:24,h:3,visible:true},
+   {id:"discount",type:"field",fieldKey:"discount",x:36,y:20,w:24,h:3,visible:true},
+   {id:"taxable",type:"field",fieldKey:"taxable_value",x:66,y:20,w:28,h:3,visible:true},
+   {id:"cgst",type:"field",fieldKey:"cgst",x:6,y:24,w:24,h:3,visible:true},
+   {id:"sgst",type:"field",fieldKey:"sgst",x:36,y:24,w:24,h:3,visible:true},
+   {id:"igst",type:"field",fieldKey:"igst",x:66,y:24,w:28,h:3,visible:true},
+   {id:"round-off",type:"field",fieldKey:"round_off",x:6,y:28,w:24,h:3,visible:true},
+   {id:"grand-total",type:"field",fieldKey:"grand_total",x:36,y:28,w:58,h:3,visible:true},
    {id:"items",type:"items_table",x:6,y:40,w:88,h:35,visible:true,fontSize:8,tableCellPadding:4,tableBorderWidth:1,columns:[{key:"description",label:"Description",width:100,visible:true,order:0}]},
    {id:"note",type:"text",label:"Page note",text:"Keep on first page",x:6,y:50,w:35,h:4,visible:true},
    {id:"terms",type:"field",fieldKey:"terms",x:6,y:70,w:45,h:8,visible:true},
@@ -318,7 +326,7 @@ test("multipage invoices keep totals, payment details, terms and signature toget
  const lastIds=pages[1].blocks.map(block=>block.id);
  assert.ok(firstIds.includes("company"));
  assert.ok(firstIds.includes("note"));
- ["terms","words","bank","paid","due","signature","totals"].forEach(id=>{
+ ["subtotal","discount","taxable","cgst","sgst","igst","round-off","grand-total","terms","words","bank","paid","due","signature","totals"].forEach(id=>{
   assert.ok(!firstIds.includes(id),id+" must not appear before the final item page");
   assert.ok(lastIds.includes(id),id+" must appear on the final page");
  });

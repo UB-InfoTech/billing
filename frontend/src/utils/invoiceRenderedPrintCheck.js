@@ -1557,7 +1557,7 @@ function auditInvoiceItemRowGeometry(table,pageNumber,warnings){
   });
 }
 
-const CLOSING_FIELD_KEYS=new Set(["amount_words","amount_paid","credit_note_adjustment","wallet_credit_applied","balance_due","bank_details","terms","signature"]);
+const CLOSING_FIELD_KEYS=new Set(["subtotal","discount","taxable_value","cgst","sgst","igst","round_off","grand_total","amount_words","amount_paid","credit_note_adjustment","wallet_credit_applied","balance_due","bank_details","terms","signature"]);
 const CRITICAL_PRINT_FIELD_KEYS=new Set([
   "company_name","company_address","company_gstin",
   "customer_name","customer_address","customer_gstin","customer_state",

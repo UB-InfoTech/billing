@@ -7109,6 +7109,10 @@ test("multipage PDF page allocation matches preview sheets across every supporte
       ["Letter","portrait"],["Letter","landscape"]
     ];
     const items=makeItems(36,{longDescriptions:true,multilingual:true});
+    items.forEach((item,index)=>{
+      item.printMarker="ROWID"+String(index+1).padStart(4,"0");
+      item.orderName+=" "+item.printMarker;
+    });
     const frontendDirectory=path.join(__dirname,"../../frontend");
     const pdfjsPath=path.join(
       frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs"
@@ -7198,9 +7202,12 @@ test("multipage PDF page allocation matches preview sheets across every supporte
           const pageText=textContent.items.map(item=>String(item.str||"")).join(" ");
           assert.ok(pageText.trim().length>0,
             label+" physical page "+pageNumber+" must not be blank");
-          const printedItemNumbers=Array.from(pageText.matchAll(/#\\s*(\\d+)/gu),match=>Number(match[1]))
-            .sort((left,right)=>left-right);
-          const expectedItemNumbers=plannedByPage[pageNumber-1].slice().sort((left,right)=>left-right);
+          const normalizedPageText=pageText.replace(/\\s+/gu,"");
+          const printedItemNumbers=items.flatMap((item,index)=>{
+            const occurrences=normalizedPageText.split(item.printMarker).length-1;
+            return Array.from({length:occurrences},()=>index+1);
+          });
+          const expectedItemNumbers=plannedByPage[pageNumber-1].slice();
           assert.deepEqual(printedItemNumbers,expectedItemNumbers,
             label+" PDF page "+pageNumber+" must contain exactly its allocated item rows");
           actualAllItemNumbers.push(...printedItemNumbers);
@@ -7228,6 +7235,10 @@ test("multipage PDF page allocation matches preview sheets across every supporte
         }
         assert.deepEqual(actualAllItemNumbers,items.map((_,index)=>index+1),
           label+" physical PDF pages must preserve every invoice item exactly once and in order");
+        items.forEach(item=>{
+          assert.equal(actualAllItemNumbers.filter(number=>number===Number(item.printMarker.slice(5))).length,1,
+            label+" must export the unique marker for "+item.printMarker+" exactly once");
+        });
       }finally{
         await pdfDocument.destroy();
       }

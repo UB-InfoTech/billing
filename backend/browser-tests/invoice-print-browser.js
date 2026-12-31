@@ -7103,6 +7103,7 @@ test("multipage PDF page allocation matches preview sheets across every supporte
   let pdfjs=null;
   try{
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const {countRenderedTextLinesFromRects}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
     const formats=[
       ["A4","portrait"],["A4","landscape"],
       ["A5","portrait"],["A5","landscape"],
@@ -7140,6 +7141,20 @@ test("multipage PDF page allocation matches preview sheets across every supporte
           totalPages:Number(sheet.getAttribute("data-page-total-pages")),
           closingOnly:sheet.getAttribute("data-page-closing-only")==="true",
           itemNumbers:rows.map(row=>Number(row.getAttribute("data-item-number"))),
+          rowMetrics:rows.map(row=>{
+            const cell=row.querySelector('td[data-column-key="description"]');
+            const text=cell?.querySelector(".design-cell-text");
+            const range=document.createRange();
+            if(text)range.selectNodeContents(text);
+            const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
+            return {
+              itemNumber:Number(row.getAttribute("data-item-number"))||0,
+              estimatedLines:Number(cell?.getAttribute("data-estimated-lines"))||0,
+              estimatedRowHeightMm:Number(row.getAttribute("data-estimated-height-mm"))||0,
+              lineFragments:fragments.map(rect=>({top:Number(rect.top),height:Number(rect.height)})),
+              renderedRowHeightMm:(row.getBoundingClientRect().height||0)*25.4/96
+            };
+          }),
           headerVisible:Boolean(sheet.querySelector(".design-items thead")?.getBoundingClientRect().height>0),
           captionTitle:title?.textContent?.replace(/\\s+/gu," ").trim()||"",
           captionMeta:meta?.textContent?.replace(/\\s+/gu," ").trim()||"",
@@ -7157,6 +7172,19 @@ test("multipage PDF page allocation matches preview sheets across every supporte
         label+" the final sheet must cancel its trailing page break");
       assert.ok(preview.filter(sheet=>sheet.itemNumbers.length>0).every(sheet=>sheet.headerVisible),
         label+" every item page must retain its table heading");
+      preview.forEach(sheet=>{
+        sheet.rowMetrics.forEach(row=>{
+          const actualLines=countRenderedTextLinesFromRects(row.lineFragments);
+          assert.ok(actualLines>0,
+            label+" row "+row.itemNumber+" must expose browser-measurable description lines");
+          assert.ok(row.estimatedLines>=actualLines,
+            label+" row "+row.itemNumber+" pagination estimate must reserve every browser-measured line: "+
+              JSON.stringify({...row,actualLines}));
+          assert.ok(row.estimatedRowHeightMm+0.75>=row.renderedRowHeightMm,
+            label+" row "+row.itemNumber+" estimated height must not materially understate rendered height: "+
+              JSON.stringify({...row,actualLines}));
+        });
+      });
 
       const plannedByPage=pages.map(invoicePage=>invoicePage.rows.map(row=>Number(row.itemNumber)));
       assert.deepEqual(preview.map(sheet=>sheet.itemNumbers),plannedByPage,
@@ -7203,10 +7231,13 @@ test("multipage PDF page allocation matches preview sheets across every supporte
           assert.ok(pageText.trim().length>0,
             label+" physical page "+pageNumber+" must not be blank");
           const normalizedPageText=pageText.split(" ").join("");
-          const printedItemNumbers=items.flatMap((item,index)=>{
-            const occurrences=normalizedPageText.split(item.printMarker).length-1;
-            return Array.from({length:occurrences},()=>index+1);
-          });
+          const printedItemNumbers=items.map((item,index)=>({
+            itemNumber:index+1,
+            position:normalizedPageText.indexOf(item.printMarker),
+            occurrences:normalizedPageText.split(item.printMarker).length-1
+          })).filter(marker=>marker.occurrences>0)
+            .sort((left,right)=>left.position-right.position)
+            .flatMap(marker=>Array.from({length:marker.occurrences},()=>marker.itemNumber));
           const expectedItemNumbers=plannedByPage[pageNumber-1].slice();
           assert.deepEqual(printedItemNumbers,expectedItemNumbers,
             label+" PDF page "+pageNumber+" must contain exactly its allocated item rows");

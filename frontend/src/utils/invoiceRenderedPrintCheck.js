@@ -1382,44 +1382,70 @@ function auditInvoiceTableHeaderHeight(table,page,pageNumber,warnings){
 }
 
 function auditInvoiceItemRowHeightEstimate(row,table,pageNumber,warnings){
-  const estimatedHeightMm=Number(row.estimatedHeightMm);
-  const renderedHeightMm=Number(row.height)*25.4/96;
-  if(!Number.isFinite(estimatedHeightMm)||estimatedHeightMm<=0||
-    !Number.isFinite(renderedHeightMm)||renderedHeightMm<=0)return;
-
-  const heightDifferenceMm=renderedHeightMm-estimatedHeightMm;
-  const meaningfulDriftMm=Math.max(1.5,estimatedHeightMm*0.2);
-  if(heightDifferenceMm<=meaningfulDriftMm)return;
-
   const columnDrivers=(Array.isArray(row.cells)?row.cells:[])
-    .filter(cell=>cell?.hasContent&&Number.isFinite(Number(cell.estimatedLines))&&
+    .filter(cell=>cell?.hasContent&&cell.lineCountSource==="range"&&
+      Number.isFinite(Number(cell.estimatedLines))&&
       Number.isFinite(Number(cell.actualLines))&&Number(cell.actualLines)>Number(cell.estimatedLines))
     .sort((a,b)=>(Number(b.actualLines)-Number(b.estimatedLines))-(Number(a.actualLines)-Number(a.estimatedLines)));
   const driver=columnDrivers[0];
-  const itemName=String(row.label||"").trim();
-  const columnDetail=driver
-    ?" The "+(driver.columnLabel||"item detail")+" column wraps to "+driver.actualLines+" lines instead of the "+driver.estimatedLines+" estimated."
-    :" No single column explains the extra height; check the item-table font size, line spacing and cell padding.";
-  const recommendation=driver
-    ?" Widen that column, shorten this item's value or reduce the item-table text size."
-    :" Review the row's text size and cell spacing, then inspect its column widths.";
+  const estimatedHeightMm=Number(row.estimatedHeightMm);
+  const renderedHeightMm=Number(row.height)*25.4/96;
+  const hasComparableHeights=Number.isFinite(estimatedHeightMm)&&estimatedHeightMm>0&&
+    Number.isFinite(renderedHeightMm)&&renderedHeightMm>0;
+  const heightDifferenceMm=hasComparableHeights?renderedHeightMm-estimatedHeightMm:null;
+  const meaningfulDriftMm=hasComparableHeights?Math.max(1.5,estimatedHeightMm*0.2):Infinity;
 
+  if(hasComparableHeights&&heightDifferenceMm>meaningfulDriftMm){
+    const itemName=String(row.label||"").trim();
+    const columnDetail=driver
+      ?" The "+(driver.columnLabel||"item detail")+" column wraps to "+driver.actualLines+" lines instead of the "+driver.estimatedLines+" estimated."
+      :" No single column explains the extra height; check the item-table font size, line spacing and cell padding.";
+    const recommendation=driver
+      ?" Widen that column, shorten this item's value or reduce the item-table text size."
+      :" Review the row's text size and cell spacing, then inspect its column widths.";
+
+    addWarning(warnings,{
+      id:"item-row-height-estimate-"+pageNumber+"-"+table.id+"-"+row.itemNumber,
+      severity:"warning",
+      title:"An invoice item row is taller than planned",
+      detail:"Item "+row.itemNumber+(itemName?" (“"+itemName+"”)":"")+" measures "+renderedHeightMm.toFixed(1)+" mm, compared with "+estimatedHeightMm.toFixed(1)+" mm planned."+columnDetail+recommendation,
+      pageNumber,
+      blockId:table.id,
+      blockType:table.type,
+      itemNumber:row.itemNumber,
+      renderedHeightMm:Number(renderedHeightMm.toFixed(2)),
+      estimatedHeightMm:Number(estimatedHeightMm.toFixed(2)),
+      driftMm:Number(heightDifferenceMm.toFixed(2)),
+      columnKey:driver?.columnKey||null,
+      columnLabel:driver?.columnLabel||null,
+      estimatedLines:driver?Number(driver.estimatedLines):null,
+      actualLines:driver?Number(driver.actualLines):null
+    });
+    return;
+  }
+
+  // A row can stay within its 9 mm minimum height while still wrapping onto
+  // more lines than the planner expected. Trust only DOM Range line counts;
+  // fallback height-based counts are not precise enough for this diagnostic.
+  if(!driver)return;
+  const itemName=String(row.label||"").trim();
   addWarning(warnings,{
-    id:"item-row-height-estimate-"+pageNumber+"-"+table.id+"-"+row.itemNumber,
+    id:"item-row-wrap-estimate-"+pageNumber+"-"+table.id+"-"+row.itemNumber,
     severity:"warning",
-    title:"An invoice item row is taller than planned",
-    detail:"Item "+row.itemNumber+(itemName?" (“"+itemName+"”)":"")+" measures "+renderedHeightMm.toFixed(1)+" mm, compared with "+estimatedHeightMm.toFixed(1)+" mm planned."+columnDetail+recommendation,
+    title:"Item text wraps onto more lines than planned",
+    detail:"Item "+row.itemNumber+(itemName?" (“"+itemName+"”)":"")+" uses "+driver.actualLines+" browser-measured lines in the "+(driver.columnLabel||"item detail")+" column, but pagination estimated "+driver.estimatedLines+". This can change the space needed by the row and reduce how many items fit on the page. Check the actual print preview and adjust the column width or text spacing if needed.",
     pageNumber,
     blockId:table.id,
     blockType:table.type,
     itemNumber:row.itemNumber,
-    renderedHeightMm:Number(renderedHeightMm.toFixed(2)),
-    estimatedHeightMm:Number(estimatedHeightMm.toFixed(2)),
-    driftMm:Number(heightDifferenceMm.toFixed(2)),
-    columnKey:driver?.columnKey||null,
-    columnLabel:driver?.columnLabel||null,
-    estimatedLines:driver?Number(driver.estimatedLines):null,
-    actualLines:driver?Number(driver.actualLines):null
+    columnKey:driver.columnKey||null,
+    columnLabel:driver.columnLabel||null,
+    estimatedLines:Number(driver.estimatedLines),
+    actualLines:Number(driver.actualLines),
+    lineCountSource:"range",
+    renderedHeightMm:hasComparableHeights?Number(renderedHeightMm.toFixed(2)):null,
+    estimatedHeightMm:hasComparableHeights?Number(estimatedHeightMm.toFixed(2)):null,
+    driftMm:hasComparableHeights?Number(heightDifferenceMm.toFixed(2)):null
   });
 }
 

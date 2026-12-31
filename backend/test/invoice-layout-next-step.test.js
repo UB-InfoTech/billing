@@ -377,6 +377,53 @@ test("a closing block covering the item-table area creates a closing-only page w
  assert.deepEqual(pages.flatMap(page=>page.rows.map(row=>row.itemNumber)),[1,2]);
 });
 
+
+test("actual print audit reports browser-measured item wrapping even when row-height drift is below the height-warning threshold",async()=>{
+ const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const result=analyzeRenderedInvoiceMetrics({pages:[{
+  pageNumber:1,width:794,height:1123,
+  blocks:[{
+   id:"items",type:"items_table",bounds:{left:10,top:100,right:780,bottom:900},
+   rows:[{
+    itemNumber:7,label:"Gujarati embroidered item",visible:true,geometryAvailable:true,
+    top:120,bottom:157.8,left:10,right:780,height:37.8,estimatedHeightMm:9,
+    cells:[{
+     columnKey:"description",columnLabel:"Description",hasContent:true,
+     estimatedLines:2,actualLines:3,lineCountSource:"range"
+    }]
+   }],images:[]
+  }]
+ }]});
+ const warning=result.warnings.find(issue=>issue.id==="item-row-wrap-estimate-1-items-7");
+ assert.ok(warning);
+ assert.equal(warning.severity,"warning");
+ assert.equal(warning.columnKey,"description");
+ assert.equal(warning.estimatedLines,2);
+ assert.equal(warning.actualLines,3);
+ assert.equal(warning.lineCountSource,"range");
+ assert.ok(!result.warnings.some(issue=>issue.id==="item-row-height-estimate-1-items-7"),
+  "small height differences should use the more precise wrapping diagnostic");
+});
+
+test("item wrapping audit ignores fallback line counts when DOM Range measurements are unavailable",async()=>{
+ const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const result=analyzeRenderedInvoiceMetrics({pages:[{
+  pageNumber:1,width:794,height:1123,
+  blocks:[{
+   id:"items",type:"items_table",bounds:{left:10,top:100,right:780,bottom:900},
+   rows:[{
+    itemNumber:8,label:"Item with fallback metrics",visible:true,geometryAvailable:true,
+    top:120,bottom:156,left:10,right:780,height:36,estimatedHeightMm:9,
+    cells:[{
+     columnKey:"description",columnLabel:"Description",hasContent:true,
+     estimatedLines:1,actualLines:2,lineCountSource:"fallback"
+    }]
+   }],images:[]
+  }]
+ }]});
+ assert.ok(!result.warnings.some(issue=>issue.id==="item-row-wrap-estimate-1-items-8"));
+});
+
 test("rendered print audit exposes page-by-page item counts and reserved closing space",async()=>{
  const {measureRenderedInvoiceDocument,analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
  const rect={left:0,top:0,right:794,bottom:1123,width:794,height:1123};

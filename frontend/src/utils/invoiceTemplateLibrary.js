@@ -322,18 +322,18 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
   // the right footer gives totals a dedicated panel and keeps the signatory
   // below it rather than squeezing it into the calculation area.
   const wordsTop=footerTop+.6;
-  const bankTop=footerTop+4.8;
+  const bankTop=footerTop+4.5;
   // Remittance details need room for real account, branch and routing values.
   // A5 has a narrower printable width, so its bank block receives more height
   // and a slightly smaller type size. Terms and the signatory move together
   // rather than allowing long bank details to disappear behind the next block.
-  const bankHeight=compact?5.8:landscape?4.8:4.4;
+  const bankHeight=compact?7.0:landscape?4.8:3.8;
   const termsTitleTop=bankTop+bankHeight+.2;
   const termsTop=termsTitleTop+1.85;
   const totalsPanelHeight=Math.max(10,footerHeight-(compact?1.0:.8));
   const totalsTop=footerTop+.2;
   const totalsBlockTop=footerTop+.6;
-  const signatureHeight=compact?3.2:2.6;
+  const signatureHeight=compact?2.2:1.9;
   const signatureTop=footerTop+footerHeight-signatureHeight-.45;
   const signatureX=5.5;
   const signatureWidth=54;
@@ -346,7 +346,7 @@ function createInvoiceDesignTemplate(id,key="modern-business"){
     fontSize:smallFont,bold:true,color:preset.deep,fontFamily:brandFont,lineHeight:1.15
   }));
   blocks.push(field("bank-details","bank_details",5.5,bankTop,54,bankHeight,{
-    fontSize:compact?9.2:10.1,color:"#536477",lineHeight:1.12
+    fontSize:9.2,color:"#536477",lineHeight:1.08
   }));
   blocks.push(text("terms-heading","TERMS & CONDITIONS",5.5,termsTitleTop,54,1.7,{
     fontSize:9.6,bold:true,color:preset.accent,letterSpacing:.3

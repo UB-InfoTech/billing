@@ -4998,6 +4998,60 @@ test("Chromium prints the selected page of an imported multi-page PDF using its 
     assert.ok(mediaBoxes[0],"the invoice with a PDF reference must retain physical page dimensions");
     assertPdfCropBoxesMatchMediaBoxes(output,pages.length,"Imported PDF background invoice");
     assertPdfPageTransformsAreIdentity(output,pages.length,"Imported PDF background invoice");
+
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs");
+    const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
+    const pdfDocument=await pdfjs.getDocument({
+      data:new Uint8Array(output),
+      useSystemFonts:true,
+      isEvalSupported:false
+    }).promise;
+    let rasterDirectory=null;
+    try{
+      assert.equal(pdfDocument.numPages,pages.length,
+        "PDF.js must independently confirm every physical invoice page with its imported PDF reference");
+      const imagePaintOperators=new Set([
+        "paintImageXObject",
+        "paintInlineImageXObject",
+        "paintImageXObjectRepeat",
+        "paintImageMaskXObject",
+        "paintImageMaskXObjectGroup"
+      ].map(name=>pdfjs.OPS?.[name]).filter(Number.isInteger));
+      assert.ok(imagePaintOperators.size>0,
+        "PDF.js must expose image-paint operators for the imported PDF reference");
+      for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber+=1){
+        const pdfPage=await pdfDocument.getPage(pageNumber);
+        const operators=await pdfPage.getOperatorList();
+        assert.ok(operators.fnArray.some(operator=>imagePaintOperators.has(operator)),
+          "the exported PDF page "+pageNumber+" must contain the selected PDF page's raster image");
+      }
+
+      if(process.platform==="linux"){
+        rasterDirectory=fs.mkdtempSync(path.join(os.tmpdir(),"billing-imported-pdf-print-"));
+        const pdfPath=path.join(rasterDirectory,"invoice.pdf");
+        fs.writeFileSync(pdfPath,output);
+        const pagesToCheck=Array.from(new Set([1,pdfDocument.numPages]));
+        for(const pageNumber of pagesToCheck){
+          const outputPrefix=path.join(rasterDirectory,"page-"+pageNumber);
+          execFileSync("pdftoppm",[
+            "-f",String(pageNumber),"-l",String(pageNumber),
+            "-r","72","-singlefile",pdfPath,outputPrefix
+          ],{timeout:45000,maxBuffer:1024*1024});
+          const raster=readPortablePixmap(fs.readFileSync(outputPrefix+".ppm"));
+          const actual=raster.pixelAt(
+            Math.floor(raster.width*0.90),
+            Math.floor(raster.height*0.95)
+          );
+          assert.ok(actual[2]>actual[0]*1.5&&actual[2]>actual[1]*1.3,
+            "the final exported PDF page "+pageNumber+" must visibly retain the selected imported PDF page's blue reference image; "+
+            JSON.stringify({actual,width:raster.width,height:raster.height}));
+        }
+      }
+    }finally{
+      if(rasterDirectory)fs.rmSync(rasterDirectory,{recursive:true,force:true});
+      await pdfDocument.destroy();
+    }
     await page.close();
   }finally{
     await browser.close();

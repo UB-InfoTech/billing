@@ -2370,14 +2370,14 @@ test("low-resolution images create review warnings without blocking printing",()
 
 test("broken optional artwork warns without blocking while broken required artwork blocks printing",()=>{
   const pageWithImage=(id,image)=>{
-    const result=page(1,[1]);
+    const result=page(1,[]);
     result.blocks.push({
       id,type:id==="business-logo"?"logo":"image",visible:true,rows:[],
       images:[{rendered:true,naturalWidth:0,naturalHeight:0,alt:id==="business-logo"?"Business logo":"Required invoice artwork",...image}]
     });
     return result;
   };
-  const baseline=audit([page(1,[1])]);
+  const baseline=audit([page(1,[])]);
   const optionalBroken=audit([pageWithImage("business-logo",{
     sourceMissing:false,broken:true,incomplete:false,required:false
   })]);
@@ -2422,7 +2422,7 @@ test("broken optional artwork warns without blocking while broken required artwo
     "printing must stay paused until an image finishes loading or is confirmed broken");
   assert.match(loadingWarning?.detail||/./,/paused until the image finishes loading/i);
 
-  const hiddenPage=page(1,[1]);
+  const hiddenPage=page(1,[]);
   hiddenPage.blocks.push({
     id:"hidden-logo",type:"logo",visible:false,rows:[],
     images:[{rendered:false,sourceMissing:false,broken:true,incomplete:false,required:false,alt:"Hidden logo"}]

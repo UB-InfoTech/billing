@@ -3343,7 +3343,7 @@ test("invoice item rows warn at all four printer-safe edges and respect larger c
     {itemNumber:3,visible:true,geometryAvailable:true,left:40,top:10,right:200,bottom:50,height:40,renderedFragmentCount:1,cells:[]},
     {itemNumber:4,visible:true,geometryAvailable:true,left:500,top:100,right:770,bottom:140,height:40,renderedFragmentCount:1,cells:[]},
     {itemNumber:5,visible:true,geometryAvailable:true,left:40,top:1000,right:200,bottom:1090,height:90,renderedFragmentCount:1,cells:[]},
-    {itemNumber:6,visible:true,geometryAvailable:true,left:21,top:150,right:200,bottom:190,height:40,renderedFragmentCount:1,cells:[]},
+    {itemNumber:6,visible:true,geometryAvailable:true,left:18,top:150,right:200,bottom:190,height:40,renderedFragmentCount:1,cells:[]},
     {itemNumber:7,visible:true,geometryAvailable:true,left:23.5,top:200,right:200,bottom:240,height:40,renderedFragmentCount:1,cells:[]},
     {itemNumber:8,visible:true,geometryAvailable:true,left:-3,top:250,right:200,bottom:290,height:40,renderedFragmentCount:1,cells:[]}
   ];

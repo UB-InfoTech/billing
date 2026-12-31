@@ -4526,11 +4526,25 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
 
 
 test("Browser print audit allows a broken optional logo but blocks broken required artwork",{
-  timeout:180000
+  timeout:240000
 },async()=>{
-  const browser=await launchPrintBrowser();
+  const port=4181;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  const vite=spawn(process.execPath,[
+    viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  let browser=null;
   try{
+    await waitForHttp(baseUrl,vite);
+    browser=await launchPrintBrowser();
     const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
     const template=makeTemplate("A4","portrait");
     const requiredImagePng=createSolidPng(240,120,24,184,72);
     template.blocks.push({
@@ -4622,7 +4636,14 @@ test("Browser print audit allows a broken optional logo but blocks broken requir
     assert.match(requiredFailure.warning?.detail||/./,/printing is blocked/i);
     await page.close();
   }finally{
-    await browser.close();
+    if(browser)await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
   }
 });
 

@@ -164,6 +164,34 @@ test("wrapped item column headers reserve their actual estimated height before p
  assert.ok(wrappedPage.itemCapacityMm<shortPage.itemCapacityMm);
 });
 
+test("wrapped table headings reserve fixed vertical padding independent of editable cell padding",()=>{
+ const makeTemplate=tableCellPadding=>({
+  pageSize:"A4",
+  orientation:"portrait",
+  printMargins:{top:0,right:0,bottom:0,left:0},
+  blocks:[{
+   id:"items",type:"items_table",x:0,y:20,w:100,h:40,visible:true,
+   fontSize:24,tableCellPadding,tableBorderWidth:1,
+   columns:[{
+    key:"description",
+    label:"W".repeat(120),
+    width:100,visible:true,order:0
+   }]
+  }]
+ });
+ const compactPadding=buildInvoiceDesignPages(makeTemplate(1),[{orderName:"Item"}])[0];
+ const generousPadding=buildInvoiceDesignPages(makeTemplate(10),[{orderName:"Item"}])[0];
+
+ assert.ok(compactPadding.estimatedHeaderHeightMm>9,
+  "the long heading must exercise its measured multi-line height rather than the 9 mm minimum");
+ assert.ok(generousPadding.estimatedHeaderHeightMm>9);
+ assert.equal(generousPadding.estimatedHeaderHeightMm,compactPadding.estimatedHeaderHeightMm,
+  "the printed header keeps its fixed 2 mm top and bottom padding even when horizontal cell padding changes");
+ assert.ok(compactPadding.itemCapacityMm<compactPadding.tableHeightMm-9,
+  "the measured wrapped header height must be reserved before placing item rows");
+});
+
+
 test("over-wide invoice columns are proportionally fitted in both pagination and rendered page blocks",()=>{
  const columns=[
   {key:"description",label:"Description",width:70,visible:true,order:0},

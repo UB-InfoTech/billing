@@ -334,19 +334,22 @@ function estimateInvoiceTableHeaderHeightMm(columns,metrics,table){
   // table row at a minimum height of 9 mm, including the header row.
   const fontSize=clamp(table.fontSize,6,48,8);
   const paddingPx=clamp(table.tableCellPadding,1,10,4);
-  const paddingMm=paddingPx*25.4/96;
+  const horizontalPaddingMm=paddingPx*25.4/96;
+  // The renderer sets header vertical padding to 2 mm on both sides. The
+  // editable cell-padding setting changes horizontal padding only.
+  const verticalPaddingMm=4;
   const borderMm=Math.max(0.5,clamp(table.tableBorderWidth,0,3,1)*25.4/96);
   const lineHeightMm=fontSize*1.2*25.4/96;
   const headerTypography={...table,fontSize,bold:true,letterSpacing:0.05};
   let maximumLines=1;
   columns.forEach(column=>{
     const cellWidthMm=metrics.tableWidthMm*clamp(column.width,3,100,8)/100;
-    const usableWidthMm=Math.max(2,cellWidthMm-paddingMm*2-borderMm);
+    const usableWidthMm=Math.max(2,cellWidthMm-horizontalPaddingMm*2-borderMm);
     const availableUnits=(usableWidthMm*96/25.4)/fontSize;
     const lines=estimateWrappedLineCount(column.label||column.key||"Item detail",availableUnits,headerTypography);
     maximumLines=Math.max(maximumLines,lines);
   });
-  const estimatedHeight=maximumLines*lineHeightMm+paddingMm*2+borderMm;
+  const estimatedHeight=maximumLines*lineHeightMm+verticalPaddingMm+borderMm;
   return Math.max(HEADER_HEIGHT_MM,Math.ceil(estimatedHeight*4)/4);
 }
 

@@ -424,6 +424,30 @@ test("item wrapping audit ignores DOM Range counts when the pagination line esti
  assert.ok(!result.warnings.some(issue=>issue.id==="item-row-wrap-estimate-1-items-9"));
 });
 
+test("tall-row warnings retain fallback column diagnostics without trusting them for the wrap-only warning",async()=>{
+ const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
+ const result=analyzeRenderedInvoiceMetrics({pages:[{
+  pageNumber:1,width:794,height:1123,
+  blocks:[{
+   id:"items",type:"items_table",bounds:{left:10,top:100,right:780,bottom:900},
+   rows:[{
+    itemNumber:10,label:"Tall fallback-measured item",visible:true,geometryAvailable:true,
+    top:120,bottom:180,left:10,right:780,height:60,estimatedHeightMm:9,
+    cells:[{
+     columnKey:"description",columnLabel:"Description",hasContent:true,
+     estimatedLines:1,actualLines:3,lineCountSource:"fallback"
+    }]
+   }],images:[]
+  }]
+ }]});
+ const warning=result.warnings.find(issue=>issue.id==="item-row-height-estimate-1-items-10");
+ assert.ok(warning);
+ assert.equal(warning.columnKey,"description");
+ assert.equal(warning.estimatedLines,1);
+ assert.equal(warning.actualLines,3);
+ assert.ok(!result.warnings.some(issue=>issue.id==="item-row-wrap-estimate-1-items-10"));
+});
+
 test("item wrapping audit ignores fallback line counts when DOM Range measurements are unavailable",async()=>{
  const {analyzeRenderedInvoiceMetrics}=await import("../../frontend/src/utils/invoiceRenderedPrintCheck.js");
  const result=analyzeRenderedInvoiceMetrics({pages:[{

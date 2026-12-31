@@ -1383,12 +1383,13 @@ function auditInvoiceTableHeaderHeight(table,page,pageNumber,warnings){
 
 function auditInvoiceItemRowHeightEstimate(row,table,pageNumber,warnings){
   const columnDrivers=(Array.isArray(row.cells)?row.cells:[])
-    .filter(cell=>cell?.hasContent&&cell.lineCountSource==="range"&&
+    .filter(cell=>cell?.hasContent&&
       cell.estimatedLines!==null&&cell.estimatedLines!==undefined&&
       cell.actualLines!==null&&cell.actualLines!==undefined&&
       Number.isFinite(Number(cell.estimatedLines))&&
       Number.isFinite(Number(cell.actualLines))&&Number(cell.actualLines)>Number(cell.estimatedLines))
     .sort((a,b)=>(Number(b.actualLines)-Number(b.estimatedLines))-(Number(a.actualLines)-Number(a.estimatedLines)));
+  const rangeMeasuredDriver=columnDrivers.find(cell=>cell.lineCountSource==="range")||null;
   const driver=columnDrivers[0];
   const estimatedHeightMm=Number(row.estimatedHeightMm);
   const renderedHeightMm=Number(row.height)*25.4/96;
@@ -1429,21 +1430,21 @@ function auditInvoiceItemRowHeightEstimate(row,table,pageNumber,warnings){
   // A row can stay within its 9 mm minimum height while still wrapping onto
   // more lines than the planner expected. Trust only DOM Range line counts;
   // fallback height-based counts are not precise enough for this diagnostic.
-  if(!driver)return;
+  if(!rangeMeasuredDriver)return;
   const itemName=String(row.label||"").trim();
   addWarning(warnings,{
     id:"item-row-wrap-estimate-"+pageNumber+"-"+table.id+"-"+row.itemNumber,
     severity:"warning",
     title:"Item text wraps onto more lines than planned",
-    detail:"Item "+row.itemNumber+(itemName?" (“"+itemName+"”)":"")+" uses "+driver.actualLines+" browser-measured lines in the "+(driver.columnLabel||"item detail")+" column, but pagination estimated "+driver.estimatedLines+". This can change the space needed by the row and reduce how many items fit on the page. Check the actual print preview and adjust the column width or text spacing if needed.",
+    detail:"Item "+row.itemNumber+(itemName?" (“"+itemName+"”)":"")+" uses "+rangeMeasuredDriver.actualLines+" browser-measured lines in the "+(rangeMeasuredDriver.columnLabel||"item detail")+" column, but pagination estimated "+rangeMeasuredDriver.estimatedLines+". This can change the space needed by the row and reduce how many items fit on the page. Check the actual print preview and adjust the column width or text spacing if needed.",
     pageNumber,
     blockId:table.id,
     blockType:table.type,
     itemNumber:row.itemNumber,
-    columnKey:driver.columnKey||null,
-    columnLabel:driver.columnLabel||null,
-    estimatedLines:Number(driver.estimatedLines),
-    actualLines:Number(driver.actualLines),
+    columnKey:rangeMeasuredDriver.columnKey||null,
+    columnLabel:rangeMeasuredDriver.columnLabel||null,
+    estimatedLines:Number(rangeMeasuredDriver.estimatedLines),
+    actualLines:Number(rangeMeasuredDriver.actualLines),
     lineCountSource:"range",
     renderedHeightMm:hasComparableHeights?Number(renderedHeightMm.toFixed(2)):null,
     estimatedHeightMm:hasComparableHeights?Number(estimatedHeightMm.toFixed(2)):null,

@@ -4525,7 +4525,7 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
 });
 
 
-test("Chromium distinguishes a broken optional logo from a successfully loaded print background",{
+test("Chromium verifies required invoice images are painted into the exported PDF",{
   timeout:180000
 },async()=>{
   const browser=await launchPrintBrowser();
@@ -4535,9 +4535,11 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
     const backgroundSvg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600"><rect width="1200" height="600" fill="#f7fafc"/><path d="M0 0H1200V90H0Z" fill="#dce8f2"/></svg>';
     const backgroundUrl="data:image/svg+xml;base64,"+Buffer.from(backgroundSvg).toString("base64");
     template.background={type:"image",url:backgroundUrl,visible:true};
+    const requiredImagePng=createSolidPng(240,120,24,184,72);
+    const requiredImageUrl="data:image/png;base64,"+requiredImagePng.toString("base64");
     template.blocks.push({
       id:"required-image",type:"image",x:70,y:90,w:15,h:5,fontSize:8,
-      label:"Required invoice artwork",imageUrl:backgroundUrl,visible:true
+      label:"Required invoice artwork",imageUrl:requiredImageUrl,visible:true
     });
     const items=makeItems(1);
     const pages=buildInvoiceDesignPages(template,items,{
@@ -4561,7 +4563,9 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
     await page.waitForFunction(()=>{
       const logo=document.querySelector('.design-block[data-block-type="logo"] img');
       const background=document.querySelector(".design-background");
-      return Boolean(logo&&background&&logo.complete&&background.complete);
+      const requiredImage= document.querySelector('.design-block[data-block-id="required-image"] img');
+      return Boolean(logo&&background&&requiredImage&&logo.complete&&background.complete&&
+        requiredImage.complete&&requiredImage.naturalWidth>0);
     });
     const assets=await page.evaluate(()=>{
       const sheet=document.querySelector(".design-sheet");
@@ -4574,6 +4578,19 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
         logoRequired:logo.getAttribute("data-invoice-print-required")==="true",
         backgroundRequired:background.getAttribute("data-invoice-background-required")==="true",
         importedImageRequired:requiredImage?.getAttribute("data-invoice-print-required")==="true",
+        importedImageComplete:Boolean(requiredImage?.complete),
+        importedImageNaturalWidth:requiredImage?.naturalWidth||0,
+        importedImageNaturalHeight:requiredImage?.naturalHeight||0,
+        importedImageBounds:(()=>{
+          const imageRect=requiredImage?.getBoundingClientRect();
+          const sheetRect=sheet.getBoundingClientRect();
+          return imageRect?{
+            left:imageRect.left-sheetRect.left,
+            top:imageRect.top-sheetRect.top,
+            width:imageRect.width,
+            height:imageRect.height
+          }:null;
+        })(),
         backgroundComplete:background.complete,
         backgroundNaturalWidth:background.naturalWidth,
         backgroundNaturalHeight:background.naturalHeight,
@@ -4591,6 +4608,11 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
     assert.equal(assets.logoRequired,false,"the business logo remains optional and should produce a warning rather than a print-blocking error");
     assert.equal(assets.backgroundRequired,true,"the legacy imported page background marker remains supported");
     assert.equal(assets.importedImageRequired,true,"a deliberately placed invoice image must be marked as required in the real EJS output");
+    assert.equal(assets.importedImageComplete,true,"the inserted invoice image must finish decoding before print");
+    assert.equal(assets.importedImageNaturalWidth,240);
+    assert.equal(assets.importedImageNaturalHeight,120);
+    assert.ok(assets.importedImageBounds?.width>0&&assets.importedImageBounds?.height>0,
+      "the required image must occupy measurable print space on the physical sheet");
     assert.equal(assets.backgroundComplete,true,"the background image should finish loading");
     assert.ok(assets.backgroundNaturalWidth>0&&assets.backgroundNaturalHeight>0,
       "the background should expose real decoded image dimensions");
@@ -4618,8 +4640,60 @@ test("Chromium distinguishes a broken optional logo from a successfully loaded p
     });
     assert.equal(countPdfPages(pdf),1,"a broken optional logo must not create a blank or extra PDF page");
     assert.ok(readFirstMediaBox(pdf),"the PDF must retain its configured paper dimensions");
-    assertPdfCropBoxesMatchMediaBoxes(pdf,1,"Optional-logo invoice PDF");
-    assertPdfPageTransformsAreIdentity(pdf,1,"Optional-logo invoice PDF");
+    assertPdfCropBoxesMatchMediaBoxes(pdf,1,"Required-image invoice PDF");
+    assertPdfPageTransformsAreIdentity(pdf,1,"Required-image invoice PDF");
+
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs");
+    const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
+    const pdfDocument=await pdfjs.getDocument({
+      data:new Uint8Array(pdf),
+      useSystemFonts:true,
+      isEvalSupported:false
+    }).promise;
+    let rasterDirectory=null;
+    try{
+      assert.equal(pdfDocument.numPages,1,"the required image must not create an unexpected blank PDF page");
+      const pdfPage=await pdfDocument.getPage(1);
+      const operators=await pdfPage.getOperatorList();
+      const imagePaintOperators=new Set([
+        "paintImageXObject",
+        "paintInlineImageXObject",
+        "paintImageXObjectRepeat",
+        "paintImageMaskXObject",
+        "paintImageMaskXObjectGroup"
+      ].map(name=>pdfjs.OPS?.[name]).filter(Number.isInteger));
+      const imagePaintCount=operators.fnArray.filter(operator=>imagePaintOperators.has(operator)).length;
+      assert.ok(imagePaintCount>0,
+        "the exported PDF must contain a real image-paint operation for the inserted invoice artwork");
+
+      if(process.platform==="linux"){
+        rasterDirectory=fs.mkdtempSync(path.join(os.tmpdir(),"billing-required-image-"));
+        const rasterPdfPath=path.join(rasterDirectory,"invoice.pdf");
+        const outputPrefix=path.join(rasterDirectory,"page");
+        fs.writeFileSync(rasterPdfPath,pdf);
+        execFileSync("pdftoppm",[
+          "-f","1","-l","1","-r","72","-singlefile",rasterPdfPath,outputPrefix
+        ],{timeout:45000,maxBuffer:1024*1024});
+        const raster=readPortablePixmap(fs.readFileSync(outputPrefix+".ppm"));
+        const sampleX=Math.round(
+          (assets.importedImageBounds.left+assets.importedImageBounds.width/2)*
+          raster.width/assets.sheetWidth
+        );
+        const sampleY=Math.round(
+          (assets.importedImageBounds.top+assets.importedImageBounds.height/2)*
+          raster.height/assets.sheetHeight
+        );
+        const actual=raster.pixelAt(sampleX,sampleY);
+        const expected=[24,184,72];
+        assert.ok(actual.every((channel,index)=>Math.abs(channel-expected[index])<=18),
+          "the actual exported PDF must visibly contain the inserted image at its measured position; "+
+          JSON.stringify({sampleX,sampleY,actual,expected}));
+      }
+    }finally{
+      if(rasterDirectory)fs.rmSync(rasterDirectory,{recursive:true,force:true});
+      await pdfDocument.destroy();
+    }
     await page.close();
   }finally{
     await browser.close();

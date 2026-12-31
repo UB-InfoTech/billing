@@ -1530,7 +1530,9 @@ function auditInvoiceItemRowGeometry(table,pageNumber,warnings){
 
 const CLOSING_FIELD_KEYS=new Set(["amount_words","amount_paid","credit_note_adjustment","wallet_credit_applied","balance_due","bank_details","terms","signature"]);
 const CRITICAL_PRINT_FIELD_KEYS=new Set([
-  "invoice_no","company_gstin","customer_gstin","eway_bill",
+  "company_name","company_address","company_gstin",
+  "customer_name","customer_address","customer_gstin","customer_state",
+  "invoice_title","invoice_no","invoice_date","due_date","lr_no","challan_no","payment_terms","eway_bill",
   "subtotal","discount","taxable_value","cgst","sgst","igst","round_off",
   "grand_total","amount_paid","credit_note_adjustment","wallet_credit_applied","balance_due","amount_words",
   "bank_details","terms","signature"

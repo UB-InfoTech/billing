@@ -3192,6 +3192,72 @@ test("scroll-dimension fallback blocks printing when critical GST and totals con
 
 
 
+test("clipped business, customer and invoice identity fields block printing",()=>{
+  const criticalKeys=[
+    "company_name","company_address",
+    "customer_name","customer_address","customer_state",
+    "invoice_title","invoice_date","due_date","lr_no","challan_no","payment_terms"
+  ];
+  const blocks=criticalKeys.map((fieldKey,index)=>({
+    id:"critical-"+index,
+    type:"field",
+    fieldKey,
+    label:fieldKey.replace(/_/gu," "),
+    visible:true,
+    clippedTextElements:[{
+      elementIndex:0,
+      className:"field-value",
+      axes:["width"],
+      textLength:48
+    }],
+    rows:[],
+    images:[]
+  }));
+  blocks.push({
+    id:"optional-phone",
+    type:"field",
+    fieldKey:"company_phone",
+    label:"Business phone",
+    visible:true,
+    clippedTextElements:[{
+      elementIndex:0,
+      className:"field-value",
+      axes:["width"],
+      textLength:18
+    }],
+    rows:[],
+    images:[]
+  });
+  blocks.push({
+    id:"invoice-date-overflow",
+    type:"field",
+    fieldKey:"invoice_date",
+    label:"Invoice date",
+    visible:true,
+    contentWidth:120,
+    clientWidth:120,
+    contentHeight:42,
+    clientHeight:24,
+    textMetrics:{measured:true,overflowAxes:["height"],overflowEdges:["bottom"]},
+    clippedTextElements:[],
+    rows:[],
+    images:[]
+  });
+
+  const result=audit([page(1,[],{blocks})]);
+  criticalKeys.forEach((fieldKey,index)=>{
+    const issue=warning(result,"truncated-text-1-critical-"+index+"-0");
+    assert.ok(issue,"clipping "+fieldKey+" must be identified");
+    assert.equal(issue.severity,"error",fieldKey+" is essential invoice identity or transaction information");
+  });
+  assert.equal(warning(result,"truncated-text-1-optional-phone-0")?.severity,"warning",
+    "optional contact details remain review warnings rather than unnecessary print blockers");
+  assert.equal(warning(result,"rendered-text-overflow-1-invoice-date-overflow")?.severity,"error",
+    "block-level invoice-date overflow must use the same critical-field classification");
+  assert.equal(result.hasErrors,true);
+});
+
+
 test("hidden item rows reserve page capacity without counting as printed invoice items",()=>{
   const result=analyzeRenderedInvoiceMetrics({
     pages:[{

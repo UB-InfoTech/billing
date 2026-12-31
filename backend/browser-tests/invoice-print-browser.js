@@ -4525,6 +4525,127 @@ test("Chromium preserves long-invoice pagination in every built-in template",{
 });
 
 
+test("Chromium prints a valid optional business logo into the exported invoice PDF",{
+  timeout:180000
+},async()=>{
+  const browser=await launchPrintBrowser();
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:1600}});
+    const template=makeTemplate("A4","portrait");
+    const pages=buildInvoiceDesignPages(template,makeItems(1),{
+      itemColumns:baseConfig.itemColumns,
+      discountRate:0
+    });
+    const invoiceConfig={
+      ...baseConfig,
+      pageSize:template.pageSize,
+      design:{enabled:true,activeTemplateId:template.id,templates:[template]}
+    };
+    const logoPng=createSolidPng(240,120,190,45,120);
+    const logoUrl="data:image/png;base64,"+logoPng.toString("base64");
+    const html=await ejs.renderFile(templatePath,{
+      ...locals,
+      profileLogoUrl:logoUrl,
+      subOrders:makeItems(1),
+      invoiceConfig,
+      invoicePages:pages
+    });
+
+    await page.setContent(html,{waitUntil:"load"});
+    await page.waitForFunction(()=>{
+      const logo=document.querySelector('.design-block[data-block-id="logo"] img');
+      return Boolean(logo&&logo.complete&&logo.naturalWidth===240&&logo.naturalHeight===120);
+    });
+    await page.evaluate(()=>document.fonts.ready);
+    await page.emulateMedia({media:"print"});
+    const logoMetrics=await page.evaluate(()=>{
+      const sheet=document.querySelector(".design-sheet");
+      const logo=sheet.querySelector('.design-block[data-block-id="logo"] img');
+      const sheetRect=sheet.getBoundingClientRect();
+      const rect=logo.getBoundingClientRect();
+      return {
+        complete:logo.complete,
+        naturalWidth:logo.naturalWidth,
+        naturalHeight:logo.naturalHeight,
+        required:logo.getAttribute("data-invoice-print-required")==="true",
+        left:rect.left-sheetRect.left,
+        top:rect.top-sheetRect.top,
+        width:rect.width,
+        height:rect.height,
+        sheetWidth:sheetRect.width,
+        sheetHeight:sheetRect.height
+      };
+    });
+    assert.equal(logoMetrics.complete,true);
+    assert.equal(logoMetrics.naturalWidth,240);
+    assert.equal(logoMetrics.naturalHeight,120);
+    assert.equal(logoMetrics.required,false,
+      "a business logo remains optional even though a supplied logo should print");
+    assert.ok(logoMetrics.width>0&&logoMetrics.height>0,
+      "the optional business logo must occupy measurable space on the invoice page");
+
+    const pdf=await page.pdf({
+      preferCSSPageSize:true,
+      printBackground:true,
+      displayHeaderFooter:false
+    });
+    assert.equal(countPdfPages(pdf),1,
+      "a valid optional business logo must not add an unexpected blank page");
+    const frontendDirectory=path.join(__dirname,"../../frontend");
+    const pdfjsPath=path.join(frontendDirectory,"node_modules","pdfjs-dist","legacy","build","pdf.mjs");
+    const pdfjs=await import(require("node:url").pathToFileURL(pdfjsPath).href);
+    const pdfDocument=await pdfjs.getDocument({
+      data:new Uint8Array(pdf),
+      useSystemFonts:true,
+      isEvalSupported:false
+    }).promise;
+    let rasterDirectory=null;
+    try{
+      assert.equal(pdfDocument.numPages,1);
+      const pdfPage=await pdfDocument.getPage(1);
+      const operators=await pdfPage.getOperatorList();
+      const imagePaintOperators=new Set([
+        "paintImageXObject",
+        "paintInlineImageXObject",
+        "paintImageXObjectRepeat",
+        "paintImageMaskXObject",
+        "paintImageMaskXObjectGroup"
+      ].map(name=>pdfjs.OPS?.[name]).filter(Number.isInteger));
+      assert.ok(operators.fnArray.some(operator=>imagePaintOperators.has(operator)),
+        "the exported PDF must contain an actual image-paint operation for the business logo");
+
+      if(process.platform==="linux"){
+        rasterDirectory=fs.mkdtempSync(path.join(os.tmpdir(),"billing-invoice-logo-"));
+        const pdfPath=path.join(rasterDirectory,"invoice.pdf");
+        const outputPrefix=path.join(rasterDirectory,"page");
+        fs.writeFileSync(pdfPath,pdf);
+        execFileSync("pdftoppm",[
+          "-f","1","-l","1","-r","72","-singlefile",pdfPath,outputPrefix
+        ],{timeout:45000,maxBuffer:1024*1024});
+        const raster=readPortablePixmap(fs.readFileSync(outputPrefix+".ppm"));
+        const sampleX=Math.round(
+          (logoMetrics.left+logoMetrics.width/2)*raster.width/logoMetrics.sheetWidth
+        );
+        const sampleY=Math.round(
+          (logoMetrics.top+logoMetrics.height/2)*raster.height/logoMetrics.sheetHeight
+        );
+        const actual=raster.pixelAt(sampleX,sampleY);
+        const expected=[190,45,120];
+        assert.ok(actual.every((channel,index)=>Math.abs(channel-expected[index])<=18),
+          "the actual exported PDF must visibly contain the optional business logo at its measured position; "+
+          JSON.stringify({sampleX,sampleY,actual,expected}));
+      }
+    }finally{
+      if(rasterDirectory)fs.rmSync(rasterDirectory,{recursive:true,force:true});
+      await pdfDocument.destroy();
+    }
+    await page.close();
+  }finally{
+    await browser.close();
+  }
+});
+
+
 test("Chromium verifies required invoice images are painted into the exported PDF",{
   timeout:180000
 },async()=>{

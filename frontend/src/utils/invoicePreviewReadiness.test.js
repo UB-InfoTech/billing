@@ -523,3 +523,72 @@ test("visible CSS mask, border, list-marker and shape images are checked once be
     "https://billing.example/assets/text-wrap.png"
   ]);
 });
+
+
+test("required and optional pseudo-element artwork keeps blocking status when shared URLs are deduplicated",async()=>{
+  const requiredElement={
+    getAttribute:name=>name==="data-invoice-background-required"?"true":null
+  };
+  const optionalElement={getAttribute:()=>null};
+  const elements=[requiredElement,optionalElement];
+  const styles=new Map([
+    [requiredElement,{
+      "::before":{
+        display:"block",visibility:"visible",contentVisibility:"visible",opacity:"1",
+        backgroundImage:'url("/assets/shared-letterhead.png")',content:""
+      }
+    }],
+    [optionalElement,{
+      "::before":{
+        display:"block",visibility:"visible",contentVisibility:"visible",opacity:"1",
+        backgroundImage:'url("/assets/shared-letterhead.png")',content:""
+      },
+      "::after":{
+        display:"inline",visibility:"visible",contentVisibility:"visible",opacity:"1",
+        backgroundImage:'url("/assets/optional-decoration.png")',content:""
+      }
+    }]
+  ]);
+  const requested=[];
+  class MockImage{
+    set src(value){this.source=value;requested.push(value);}
+    decode(){return Promise.reject(new Error("missing invoice artwork"));}
+  }
+  const documentRef={
+    baseURI:"https://billing.example/preview.html",
+    images:[],
+    querySelectorAll:selector=>selector===".design-sheet, .design-sheet *"?elements:[],
+    defaultView:{
+      Image:MockImage,
+      getComputedStyle:(element,pseudo)=>{
+        if(pseudo)return styles.get(element)?.[pseudo]||{
+          display:"none",visibility:"hidden",contentVisibility:"visible",
+          opacity:"1",backgroundImage:"none",content:"none"
+        };
+        return {
+          display:"block",visibility:"visible",contentVisibility:"visible",
+          opacity:"1",backgroundImage:"none",content:"none"
+        };
+      }
+    }
+  };
+
+  const result=await waitForInvoicePreviewAssets(documentRef,{timeoutMs:50});
+  const warnings=buildInvoicePreviewAssetWarnings(result);
+  const requiredWarning=warnings.find(item=>item.id==="required-css-background-assets-failed");
+  const optionalWarning=warnings.find(item=>item.id==="css-background-assets-failed");
+
+  assert.equal(result.backgroundImageCount,2,
+    "a shared CSS image URL must be checked once even when both pseudo-elements use it");
+  assert.equal(result.failedBackgroundImageCount,2);
+  assert.equal(result.failedRequiredBackgroundImageCount,1,
+    "the shared URL must retain its required status when a required element references it");
+  assert.deepEqual(requested.sort(),[
+    "https://billing.example/assets/optional-decoration.png",
+    "https://billing.example/assets/shared-letterhead.png"
+  ]);
+  assert.equal(requiredWarning?.severity,"error",
+    "a failed required pseudo-element background must block invoice printing");
+  assert.equal(optionalWarning?.severity,"warning",
+    "an independent failed decorative pseudo-element must remain non-blocking");
+});

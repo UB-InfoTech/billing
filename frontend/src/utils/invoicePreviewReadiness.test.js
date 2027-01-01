@@ -737,3 +737,38 @@ test("literal CSS pseudo-element text containing url and image-set syntax is not
   assert.equal(result.failedBackgroundImageCount,0);
   assert.deepEqual(requested,["https://billing.example/assets/real-letterhead.png"]);
 });
+
+
+test("CSS image-set parses escaped parentheses and commas inside unquoted URL candidates",async()=>{
+  const slash=String.fromCharCode(92);
+  const element={
+    backgroundImage:
+      "image-set(url(/assets/letterhead"+slash+",final"+slash+")1x.png) 1x, "+
+      "url(/assets/letterhead"+slash+",final"+slash+")2x.png) 2x)"
+  };
+  const requested=[];
+  class MockImage{
+    set src(value){this.source=value;requested.push(value);}
+    decode(){return Promise.resolve();}
+  }
+  const result=await waitForInvoicePreviewAssets({
+    baseURI:"https://billing.example/preview.html",
+    images:[],
+    querySelectorAll:selector=>selector===".design-sheet, .design-sheet *"?[element]:[],
+    defaultView:{
+      Image:MockImage,
+      devicePixelRatio:2,
+      getComputedStyle:item=>({
+        display:"block",visibility:"visible",contentVisibility:"visible",
+        opacity:"1",backgroundImage:item.backgroundImage||"none",content:"none"
+      })
+    }
+  },{timeoutMs:50});
+
+  assert.equal(result.backgroundImageCount,1,
+    "escaped commas and closing parentheses must not split or truncate a CSS candidate");
+  assert.equal(result.failedBackgroundImageCount,0);
+  assert.deepEqual(requested,[
+    "https://billing.example/assets/letterhead,final)2x.png"
+  ]);
+});

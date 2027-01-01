@@ -91,8 +91,18 @@ function findInvoiceCssFunctionEnd(source,openIndex){
       else if(character===quote)quote="";
       continue;
     }
-    if(character==="\\"){escaped=true;continue;}
-    if(character==="\""||character==="'"){quote=character;continue;}
+    if(escaped){
+      escaped=false;
+      continue;
+    }
+    if(character==="\\"){
+      escaped=true;
+      continue;
+    }
+    if(character==="\""||character==="'"){
+      quote=character;
+      continue;
+    }
     if(character==="(")depth+=1;
     else if(character===")"){
       depth-=1;
@@ -119,8 +129,18 @@ function findInvoiceCssFunctionRanges(value,functionNames){
       else if(character===quote)quote="";
       continue;
     }
-    if(character==="\\"){escaped=true;continue;}
-    if(character==="\""||character==="'"){quote=character;continue;}
+    if(escaped){
+      escaped=false;
+      continue;
+    }
+    if(character==="\\"){
+      escaped=true;
+      continue;
+    }
+    if(character==="\""||character==="'"){
+      quote=character;
+      continue;
+    }
     const previous=source[index-1]||"";
     if(previous&&/[-_a-z0-9]/iu.test(previous))continue;
     const remaining=source.slice(index).toLowerCase();
@@ -175,8 +195,18 @@ function splitInvoiceCssTopLevelArguments(value){
       else if(character===quote)quote="";
       continue;
     }
-    if(character==="\\"){escaped=true;continue;}
-    if(character==="\""||character==="'"){quote=character;continue;}
+    if(escaped){
+      escaped=false;
+      continue;
+    }
+    if(character==="\\"){
+      escaped=true;
+      continue;
+    }
+    if(character==="\""||character==="'"){
+      quote=character;
+      continue;
+    }
     if(character==="(")depth+=1;
     else if(character===")")depth=Math.max(0,depth-1);
     else if(character===","&&depth===0){
@@ -201,12 +231,17 @@ function decodeInvoiceCssUrlSource(value){
 
 function parseInvoiceCssImageSetCandidate(candidate){
   const source=String(candidate||"").trim();
-  const urlMatch=/url\(\s*(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|([^)]*?))\s*\)/iu.exec(source);
+  const urlRange=findInvoiceCssFunctionRanges(source,["url"])[0];
   let rawSource="";
   let descriptorTail="";
-  if(urlMatch){
-    rawSource=String(urlMatch[1]??urlMatch[2]??urlMatch[3]??"").trim();
-    descriptorTail=source.slice(urlMatch.index+urlMatch[0].length);
+  if(urlRange){
+    rawSource=String(urlRange.inner||"").trim();
+    if(rawSource.length>=2&&
+      ((rawSource[0]==="\""&&rawSource[rawSource.length-1]==="\"")||
+      (rawSource[0]==="'"&&rawSource[rawSource.length-1]==="'"))){
+      rawSource=rawSource.slice(1,-1);
+    }
+    descriptorTail=source.slice(urlRange.end);
   }else{
     const stringMatch=/^\s*(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)')/u.exec(source);
     if(!stringMatch)return null;

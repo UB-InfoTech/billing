@@ -102,20 +102,63 @@ function findInvoiceCssFunctionEnd(source,openIndex){
   return -1;
 }
 
-function findInvoiceCssImageSetRanges(value){
+function findInvoiceCssFunctionRanges(value,functionNames){
   const source=String(value||"");
+  const names=(Array.isArray(functionNames)?functionNames:[])
+    .map(name=>String(name||"").toLowerCase())
+    .filter(Boolean)
+    .sort((left,right)=>right.length-left.length);
   const ranges=[];
-  const pattern=/(?:-webkit-)?image-set\s*\(/giu;
-  let match;
-  while((match=pattern.exec(source))){
-    const openIndex=pattern.lastIndex-1;
+  let quote="";
+  let escaped=false;
+  for(let index=0;index<source.length;index+=1){
+    const character=source[index];
+    if(quote){
+      if(escaped)escaped=false;
+      else if(character==="\\")escaped=true;
+      else if(character===quote)quote="";
+      continue;
+    }
+    if(character==="\\"){escaped=true;continue;}
+    if(character==="\""||character==="'"){quote=character;continue;}
+    const previous=source[index-1]||"";
+    if(previous&&/[-_a-z0-9]/iu.test(previous))continue;
+    const remaining=source.slice(index).toLowerCase();
+    const name=names.find(candidate=>remaining.startsWith(candidate));
+    if(!name)continue;
+    let openIndex=index+name.length;
+    while(/\s/u.test(source[openIndex]||""))openIndex+=1;
+    if(source[openIndex]!=="(")continue;
     const closeIndex=findInvoiceCssFunctionEnd(source,openIndex);
-    if(closeIndex<0)break;
-    ranges.push({start:match.index,end:closeIndex+1,inner:source.slice(openIndex+1,closeIndex)});
-    pattern.lastIndex=closeIndex+1;
+    if(closeIndex<0)continue;
+    ranges.push({
+      start:index,
+      end:closeIndex+1,
+      openIndex,
+      closeIndex,
+      inner:source.slice(openIndex+1,closeIndex)
+    });
   }
   return ranges;
 }
+
+function findInvoiceCssImageSetRanges(value){
+  return findInvoiceCssFunctionRanges(value,["-webkit-image-set","image-set"]);
+}
+
+function extractInvoiceCssUrlSources(value){
+  const source=String(value||"");
+  return findInvoiceCssFunctionRanges(source,["url"]).map(range=>{
+    let raw=String(range.inner||"").trim();
+    if(raw.length>=2&&
+      ((raw[0]==="\""&&raw[raw.length-1]==="\"")||
+      (raw[0]==="'"&&raw[raw.length-1]==="'"))){
+      raw=raw.slice(1,-1);
+    }
+    return decodeInvoiceCssUrlSource(raw);
+  }).filter(Boolean);
+}
+
 
 function splitInvoiceCssTopLevelArguments(value){
   const source=String(value||"");
@@ -208,13 +251,7 @@ function extractInvoiceCssImageSources(imageValue,pixelRatio){
     selectedSources.push(selected);
     ordinaryValue=ordinaryValue.slice(0,range.start)+" "+ordinaryValue.slice(range.end);
   }
-  const urlPattern=/url\(\s*(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|([^)]*?))\s*\)/giu;
-  const sources=[];
-  let match;
-  while((match=urlPattern.exec(ordinaryValue))){
-    const raw=String(match[1]??match[2]??match[3]??"").trim();
-    if(raw)sources.push(decodeInvoiceCssUrlSource(raw));
-  }
+  const sources=extractInvoiceCssUrlSources(ordinaryValue);
   return [...sources,...selectedSources];
 }
 

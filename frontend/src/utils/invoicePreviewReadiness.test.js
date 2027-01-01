@@ -700,3 +700,40 @@ test("CSS image-set with MIME type hints uses a conservative fallback instead of
     "https://billing.example/assets/paper.png"
   ]);
 });
+
+
+test("literal CSS pseudo-element text containing url and image-set syntax is not treated as image assets",async()=>{
+  const element={backgroundImage:'url("/assets/real-letterhead.png")'};
+  const requested=[];
+  class MockImage{
+    set src(value){this.source=value;requested.push(value);}
+    decode(){return Promise.resolve();}
+  }
+  const documentRef={
+    baseURI:"https://billing.example/preview.html",
+    images:[],
+    querySelectorAll:selector=>selector===".design-sheet, .design-sheet *"?[element]:[],
+    defaultView:{
+      Image:MockImage,
+      devicePixelRatio:2,
+      getComputedStyle:(item,pseudo)=>{
+        if(pseudo==="::before"){
+          return {
+            display:"block",visibility:"visible",contentVisibility:"visible",opacity:"1",
+            backgroundImage:"none",
+            content:'"Example text: url(/assets/not-an-image.png) image-set(url(/assets/not-1x.png) 1x, url(/assets/not-2x.png) 2x)"'
+          };
+        }
+        return {
+          display:"block",visibility:"visible",contentVisibility:"visible",opacity:"1",
+          backgroundImage:item.backgroundImage||"none",content:"none"
+        };
+      }
+    }
+  };
+  const result=await waitForInvoicePreviewAssets(documentRef,{timeoutMs:50});
+  assert.equal(result.backgroundImageCount,1,
+    "only a real CSS image function should be counted as a print asset");
+  assert.equal(result.failedBackgroundImageCount,0);
+  assert.deepEqual(requested,["https://billing.example/assets/real-letterhead.png"]);
+});

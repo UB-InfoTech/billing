@@ -592,3 +592,81 @@ test("required and optional pseudo-element artwork keeps blocking status when sh
   assert.equal(optionalWarning?.severity,"warning",
     "an independent failed decorative pseudo-element must remain non-blocking");
 });
+
+
+test("CSS image-set readiness validates only the resolution selected for the current device scale",async()=>{
+  const makeDocument=devicePixelRatio=>{
+    const element={backgroundImage:'image-set(url("/assets/letterhead-1x.png") 1x, url("/assets/letterhead-2x.png") 2x)'};
+    const requested=[];
+    class MockImage{
+      set src(value){this.source=value;requested.push(value);}
+      decode(){
+        return this.source.includes("-"+devicePixelRatio+"x.png")
+          ?Promise.resolve()
+          :Promise.reject(new Error("an unselected density file is unavailable"));
+      }
+    }
+    return {
+      documentRef:{
+        baseURI:"https://billing.example/preview.html",
+        images:[],
+        querySelectorAll:selector=>selector===".design-sheet, .design-sheet *"?[element]:[],
+        defaultView:{
+          Image:MockImage,
+          devicePixelRatio,
+          getComputedStyle:item=>({
+            display:"block",visibility:"visible",contentVisibility:"visible",
+            opacity:"1",backgroundImage:item.backgroundImage||"none",content:"none"
+          })
+        }
+      },
+      requested
+    };
+  };
+
+  const oneX=makeDocument(1);
+  const oneXResult=await waitForInvoicePreviewAssets(oneX.documentRef,{timeoutMs:50});
+  assert.equal(oneXResult.backgroundImageCount,1);
+  assert.equal(oneXResult.failedBackgroundImageCount,0);
+  assert.deepEqual(oneX.requested,["https://billing.example/assets/letterhead-1x.png"]);
+
+  const twoX=makeDocument(2);
+  const twoXResult=await waitForInvoicePreviewAssets(twoX.documentRef,{timeoutMs:50});
+  assert.equal(twoXResult.backgroundImageCount,1);
+  assert.equal(twoXResult.failedBackgroundImageCount,0);
+  assert.deepEqual(twoX.requested,["https://billing.example/assets/letterhead-2x.png"]);
+});
+
+test("CSS image-set selects the nearest available higher density and falls back to the highest lower density",async()=>{
+  const makeDocument=devicePixelRatio=>{
+    const element={backgroundImage:'-webkit-image-set(url("/assets/paper-1x.png") 1x, url("/assets/paper-2x.png") 2x)'};
+    const requested=[];
+    class MockImage{
+      set src(value){this.source=value;requested.push(value);}
+      decode(){return Promise.resolve();}
+    }
+    return {
+      documentRef:{
+        baseURI:"https://billing.example/preview.html",images:[],
+        querySelectorAll:selector=>selector===".design-sheet, .design-sheet *"?[element]:[],
+        defaultView:{
+          Image:MockImage,devicePixelRatio,
+          getComputedStyle:item=>({
+            display:"block",visibility:"visible",contentVisibility:"visible",
+            opacity:"1",backgroundImage:item.backgroundImage||"none",content:"none"
+          })
+        }
+      },
+      requested
+    };
+  };
+  const between=makeDocument(1.5);
+  const betweenResult=await waitForInvoicePreviewAssets(between.documentRef,{timeoutMs:50});
+  assert.equal(betweenResult.backgroundImageCount,1);
+  assert.deepEqual(between.requested,["https://billing.example/assets/paper-2x.png"]);
+
+  const above=makeDocument(3);
+  const aboveResult=await waitForInvoicePreviewAssets(above.documentRef,{timeoutMs:50});
+  assert.equal(aboveResult.backgroundImageCount,1);
+  assert.deepEqual(above.requested,["https://billing.example/assets/paper-2x.png"]);
+});

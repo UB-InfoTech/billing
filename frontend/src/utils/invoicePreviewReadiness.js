@@ -79,6 +79,142 @@ function isInvoicePreviewImageVisible(documentRef, image) {
  * support are left for the normal measurement audit to report.
  */
 
+function findInvoiceCssFunctionEnd(source,openIndex){
+  let depth=0;
+  let quote="";
+  let escaped=false;
+  for(let index=openIndex;index<source.length;index+=1){
+    const character=source[index];
+    if(quote){
+      if(escaped)escaped=false;
+      else if(character==="\\")escaped=true;
+      else if(character===quote)quote="";
+      continue;
+    }
+    if(character==="\\"){escaped=true;continue;}
+    if(character==="\""||character==="'"){quote=character;continue;}
+    if(character==="(")depth+=1;
+    else if(character===")"){
+      depth-=1;
+      if(depth===0)return index;
+    }
+  }
+  return -1;
+}
+
+function findInvoiceCssImageSetRanges(value){
+  const source=String(value||"");
+  const ranges=[];
+  const pattern=/(?:-webkit-)?image-set\s*\(/giu;
+  let match;
+  while((match=pattern.exec(source))){
+    const openIndex=pattern.lastIndex-1;
+    const closeIndex=findInvoiceCssFunctionEnd(source,openIndex);
+    if(closeIndex<0)break;
+    ranges.push({start:match.index,end:closeIndex+1,inner:source.slice(openIndex+1,closeIndex)});
+    pattern.lastIndex=closeIndex+1;
+  }
+  return ranges;
+}
+
+function splitInvoiceCssTopLevelArguments(value){
+  const source=String(value||"");
+  const parts=[];
+  let start=0;
+  let depth=0;
+  let quote="";
+  let escaped=false;
+  for(let index=0;index<source.length;index+=1){
+    const character=source[index];
+    if(quote){
+      if(escaped)escaped=false;
+      else if(character==="\\")escaped=true;
+      else if(character===quote)quote="";
+      continue;
+    }
+    if(character==="\\"){escaped=true;continue;}
+    if(character==="\""||character==="'"){quote=character;continue;}
+    if(character==="(")depth+=1;
+    else if(character===")")depth=Math.max(0,depth-1);
+    else if(character===","&&depth===0){
+      parts.push(source.slice(start,index).trim());
+      start=index+1;
+    }
+  }
+  parts.push(source.slice(start).trim());
+  return parts.filter(Boolean);
+}
+
+function decodeInvoiceCssUrlSource(value){
+  return String(value||"").replace(/\\([0-9a-f]{1,6})\s?|\\([^\r\n])/giu,(whole,hex,escaped)=>{
+    if(hex){
+      const codePoint=Number.parseInt(hex,16);
+      return Number.isFinite(codePoint)&&codePoint>0&&codePoint<=0x10ffff
+        ?String.fromCodePoint(codePoint):"";
+    }
+    return escaped||whole;
+  });
+}
+
+function parseInvoiceCssImageSetCandidate(candidate){
+  const source=String(candidate||"").trim();
+  const urlMatch=/url\(\s*(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|([^)]*?))\s*\)/iu.exec(source);
+  let rawSource="";
+  let descriptorTail="";
+  if(urlMatch){
+    rawSource=String(urlMatch[1]??urlMatch[2]??urlMatch[3]??"").trim();
+    descriptorTail=source.slice(urlMatch.index+urlMatch[0].length);
+  }else{
+    const stringMatch=/^\s*(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)')/u.exec(source);
+    if(!stringMatch)return null;
+    rawSource=String(stringMatch[1]??stringMatch[2]??"");
+    descriptorTail=source.slice(stringMatch[0].length);
+  }
+  if(!rawSource)return null;
+  const resolutionMatch=/\s+(\d+(?:\.\d+)?|\.\d+)\s*(x|dppx|dpi|dpcm)(?=\s|$)/iu.exec(descriptorTail);
+  let resolution=1;
+  if(resolutionMatch){
+    const amount=Number(resolutionMatch[1]);
+    const unit=resolutionMatch[2].toLowerCase();
+    if(!Number.isFinite(amount)||amount<=0)return null;
+    resolution=unit==="dpi"?amount/96:unit==="dpcm"?amount*2.54/96:amount;
+  }
+  return {source:decodeInvoiceCssUrlSource(rawSource),resolution};
+}
+
+function selectInvoiceCssImageSetSource(inner,pixelRatio){
+  const candidates=splitInvoiceCssTopLevelArguments(inner).map(parseInvoiceCssImageSetCandidate);
+  if(!candidates.length||candidates.some(candidate=>!candidate))return null;
+  const ratio=Math.max(0.1,Number(pixelRatio)||1);
+  const above=candidates.filter(candidate=>candidate.resolution>=ratio)
+    .sort((left,right)=>left.resolution-right.resolution);
+  if(above.length)return above[0].source;
+  return candidates.slice().sort((left,right)=>right.resolution-left.resolution)[0].source;
+}
+
+function extractInvoiceCssImageSources(imageValue,pixelRatio){
+  const source=String(imageValue||"");
+  const ranges=findInvoiceCssImageSetRanges(source);
+  let ordinaryValue=source;
+  const selectedSources=[];
+  for(let index=ranges.length-1;index>=0;index-=1){
+    const range=ranges[index];
+    const selected=selectInvoiceCssImageSetSource(range.inner,pixelRatio);
+    // Preserve unfamiliar image-set syntax for the generic URL scanner.
+    if(!selected)continue;
+    selectedSources.push(selected);
+    ordinaryValue=ordinaryValue.slice(0,range.start)+" "+ordinaryValue.slice(range.end);
+  }
+  const urlPattern=/url\(\s*(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|([^)]*?))\s*\)/giu;
+  const sources=[];
+  let match;
+  while((match=urlPattern.exec(ordinaryValue))){
+    const raw=String(match[1]??match[2]??match[3]??"").trim();
+    if(raw)sources.push(decodeInvoiceCssUrlSource(raw));
+  }
+  return [...sources,...selectedSources];
+}
+
 function collectVisibleInvoiceCssBackgroundImages(documentRef) {
   let elements = [];
   try {
@@ -87,7 +223,6 @@ function collectVisibleInvoiceCssBackgroundImages(documentRef) {
     return [];
   }
   const assets = new Map();
-  const urlPattern = /url\(\s*(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|([^)]*?))\s*\)/giu;
   elements.forEach(element => {
     if (!isInvoicePreviewImageVisible(documentRef, element)) return;
     const view = documentRef?.defaultView || element?.ownerDocument?.defaultView;
@@ -128,21 +263,10 @@ function collectVisibleInvoiceCssBackgroundImages(documentRef) {
       });
       imageSources.forEach(imageValue => {
         if (!imageValue || imageValue.toLowerCase() === "none" || imageValue.toLowerCase() === "normal") return;
-        urlPattern.lastIndex = 0;
-        let match;
-        while ((match = urlPattern.exec(imageValue))) {
-          const rawSource = String(match[1] ?? match[2] ?? match[3] ?? "").trim();
-          if (!rawSource) continue;
-          let source = rawSource.replace(/\\([0-9a-f]{1,6})\s?|\\([^\r\n])/giu, (whole, hex, escaped) => {
-            if (hex) {
-              const codePoint = Number.parseInt(hex, 16);
-              return Number.isFinite(codePoint) && codePoint > 0 && codePoint <= 0x10ffff
-                ? String.fromCodePoint(codePoint)
-                : "";
-            }
-            return escaped || whole;
-          });
-          if (!source || /^about:blank$/iu.test(source)) continue;
+        const rawSources=extractInvoiceCssImageSources(imageValue,view?.devicePixelRatio);
+        rawSources.forEach(rawSource=>{
+          let source=String(rawSource||"").trim();
+          if(!source||/^about:blank$/iu.test(source))return;
           try {
             source = new URL(source, documentRef?.baseURI || documentRef?.location?.href).href;
           } catch {
@@ -152,7 +276,7 @@ function collectVisibleInvoiceCssBackgroundImages(documentRef) {
           const existing = assets.get(source);
           if (existing) existing.required = existing.required || required;
           else assets.set(source, { source, required });
-        }
+        });
       });
     });
   });

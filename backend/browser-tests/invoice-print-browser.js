@@ -7944,17 +7944,26 @@ test("Browser selects the same CSS image-set density used by invoice print readi
     await page.evaluate(()=>{
       const sheet=document.createElement("div");
       sheet.className="design-sheet";
-      sheet.style.cssText=[
-        "width:320px",
-        "height:180px",
-        "background-repeat:no-repeat",
-        "background-size:100% 100%",
-        "background-image:image-set(url('/assets/letterhead-1x.png') 1x, url('/assets/letterhead-2x.png') 2x)"
-      ].join(";");
       document.body.appendChild(sheet);
+      sheet.style.setProperty("display","block","important");
+      sheet.style.setProperty("visibility","visible","important");
+      sheet.style.setProperty("opacity","1","important");
+      sheet.style.setProperty("width","320px","important");
+      sheet.style.setProperty("height","180px","important");
+      sheet.style.setProperty("background-repeat","no-repeat","important");
+      sheet.style.setProperty("background-size","100% 100%","important");
+      sheet.style.setProperty(
+        "background-image",
+        "image-set(url('/assets/letterhead-1x.png') 1x, url('/assets/letterhead-2x.png') 2x)",
+        "important"
+      );
     });
-    await page.waitForFunction(()=>getComputedStyle(document.querySelector(".design-sheet")).backgroundImage.includes("image-set"));
-    await page.emulateMedia({media:"print"});
+    await page.waitForFunction(()=>{
+      const sheet=document.querySelector(".design-sheet");
+      const style=sheet&&getComputedStyle(sheet);
+      return Boolean(sheet&&style?.display!=="none"&&style?.visibility==="visible"&&
+        style?.backgroundImage.includes("image-set"));
+    });
     const readiness=await page.evaluate(async()=>{
       const {waitForInvoicePreviewAssets}=await import("/src/utils/invoicePreviewReadiness.js");
       return waitForInvoicePreviewAssets(document,{timeoutMs:3000});

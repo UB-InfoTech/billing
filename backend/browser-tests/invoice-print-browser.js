@@ -7922,7 +7922,7 @@ test("Browser selects the same CSS image-set density used by invoice print readi
     env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
   });
   let browser=null;
-  const requestedAssets=[];
+  const actualBrowserRequests=[];
   try{
     await waitForHttp(baseUrl,vite);
     browser=await launchPrintBrowser();
@@ -7932,22 +7932,29 @@ test("Browser selects the same CSS image-set density used by invoice print readi
     });
     const oneX=createSolidPng(80,40,210,35,35);
     const twoX=createSolidPng(160,80,35,35,210);
-    await page.route("**/assets/letterhead-1x.png",async route=>{
-      requestedAssets.push("1x");
-      await route.fulfill({status:200,contentType:"image/png",body:oneX});
+    page.on("request",request=>{
+      const url=request.url();
+      if(/letterhead-[12]x[.]png/u.test(url))actualBrowserRequests.push(url);
     });
-    await page.route("**/assets/letterhead-2x.png",async route=>{
-      requestedAssets.push("2x");
-      await route.fulfill({status:200,contentType:"image/png",body:twoX});
-    });
+    await page.route("**/assets/letterhead-1x.png",route=>
+      route.fulfill({status:200,contentType:"image/png",body:oneX}));
+    await page.route("**/assets/letterhead-2x.png",route=>
+      route.fulfill({status:200,contentType:"image/png",body:twoX}));
     await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+    const browserTwoXRequest=page.waitForRequest(request=>
+      request.url().includes("/assets/letterhead-2x.png"));
     await page.evaluate(()=>{
       const sheet=document.createElement("div");
       sheet.className="design-sheet";
       document.body.appendChild(sheet);
       sheet.style.setProperty("display","block","important");
       sheet.style.setProperty("visibility","visible","important");
+      sheet.style.setProperty("content-visibility","visible","important");
       sheet.style.setProperty("opacity","1","important");
+      sheet.style.setProperty("position","fixed","important");
+      sheet.style.setProperty("left","0","important");
+      sheet.style.setProperty("top","0","important");
+      sheet.style.setProperty("z-index","99999","important");
       sheet.style.setProperty("width","320px","important");
       sheet.style.setProperty("height","180px","important");
       sheet.style.setProperty("background-repeat","no-repeat","important");
@@ -7961,9 +7968,16 @@ test("Browser selects the same CSS image-set density used by invoice print readi
     await page.waitForFunction(()=>{
       const sheet=document.querySelector(".design-sheet");
       const style=sheet&&getComputedStyle(sheet);
+      const rect=sheet?.getBoundingClientRect();
       return Boolean(sheet&&style?.display!=="none"&&style?.visibility==="visible"&&
-        style?.backgroundImage.includes("image-set"));
+        style?.backgroundImage.includes("image-set")&&rect?.width>0&&rect?.height>0);
     });
+    await browserTwoXRequest;
+    assert.ok(actualBrowserRequests.some(url=>url.includes("letterhead-2x.png")),
+      "the actual browser renderer must request the 2x CSS image-set candidate");
+    assert.equal(actualBrowserRequests.some(url=>url.includes("letterhead-1x.png")),false,
+      "the actual browser renderer must not request the unselected 1x candidate");
+
     const readiness=await page.evaluate(async()=>{
       const {waitForInvoicePreviewAssets}=await import("/src/utils/invoicePreviewReadiness.js");
       return waitForInvoicePreviewAssets(document,{timeoutMs:3000});
@@ -7973,17 +7987,6 @@ test("Browser selects the same CSS image-set density used by invoice print readi
     assert.equal(readiness.failedBackgroundImageCount,0,
       "the browser-selected 2x image must decode successfully");
     assert.equal(readiness.pendingBackgroundImageCount,0);
-    assert.ok(requestedAssets.includes("2x"),
-      "the invoice readiness check must request the 2x candidate at a 2x device scale");
-    assert.equal(requestedAssets.includes("1x"),false,
-      "the unselected 1x candidate must not be fetched or treated as a print dependency");
-    const selectedRequests=await page.evaluate(()=>performance.getEntriesByType("resource")
-      .filter(entry=>/letterhead-[12]x\\.png/u.test(entry.name))
-      .map(entry=>entry.name));
-    assert.ok(selectedRequests.some(url=>url.includes("letterhead-2x.png")),
-      "the actual browser renderer must select the 2x CSS image-set candidate");
-    assert.equal(selectedRequests.some(url=>url.includes("letterhead-1x.png")),false,
-      "the actual browser renderer must not request the unselected 1x candidate");
     await page.close();
   }finally{
     if(browser)await browser.close();
@@ -7996,3 +7999,5 @@ test("Browser selects the same CSS image-set density used by invoice print readi
     }
   }
 });
+
+

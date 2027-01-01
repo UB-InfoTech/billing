@@ -7904,3 +7904,86 @@ test("multipage PDF page allocation matches preview sheets across every supporte
     await browser.close();
   }
 });
+
+
+
+test("Browser selects the same CSS image-set density used by invoice print readiness at 2x",{
+  timeout:180000
+},async()=>{
+  const port=4182;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  const vite=spawn(process.execPath,[
+    viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  let browser=null;
+  const requestedAssets=[];
+  try{
+    await waitForHttp(baseUrl,vite);
+    browser=await launchPrintBrowser();
+    const page=await browser.newPage({
+      viewport:{width:1200,height:900},
+      deviceScaleFactor:2
+    });
+    const oneX=createSolidPng(80,40,210,35,35);
+    const twoX=createSolidPng(160,80,35,35,210);
+    await page.route("**/assets/letterhead-1x.png",async route=>{
+      requestedAssets.push("1x");
+      await route.fulfill({status:200,contentType:"image/png",body:oneX});
+    });
+    await page.route("**/assets/letterhead-2x.png",async route=>{
+      requestedAssets.push("2x");
+      await route.fulfill({status:200,contentType:"image/png",body:twoX});
+    });
+    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+    await page.evaluate(()=>{
+      const sheet=document.createElement("div");
+      sheet.className="design-sheet";
+      sheet.style.cssText=[
+        "width:320px",
+        "height:180px",
+        "background-repeat:no-repeat",
+        "background-size:100% 100%",
+        "background-image:image-set(url('/assets/letterhead-1x.png') 1x, url('/assets/letterhead-2x.png') 2x)"
+      ].join(";");
+      document.body.appendChild(sheet);
+    });
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector(".design-sheet")).backgroundImage.includes("image-set"));
+    await page.emulateMedia({media:"print"});
+    const readiness=await page.evaluate(async()=>{
+      const {waitForInvoicePreviewAssets}=await import("/src/utils/invoicePreviewReadiness.js");
+      return waitForInvoicePreviewAssets(document,{timeoutMs:3000});
+    });
+    assert.equal(readiness.backgroundImageCount,1,
+      "the asset readiness check should identify one selected image-set background");
+    assert.equal(readiness.failedBackgroundImageCount,0,
+      "the browser-selected 2x image must decode successfully");
+    assert.equal(readiness.pendingBackgroundImageCount,0);
+    assert.ok(requestedAssets.includes("2x"),
+      "the invoice readiness check must request the 2x candidate at a 2x device scale");
+    assert.equal(requestedAssets.includes("1x"),false,
+      "the unselected 1x candidate must not be fetched or treated as a print dependency");
+    const selectedRequests=await page.evaluate(()=>performance.getEntriesByType("resource")
+      .filter(entry=>/letterhead-[12]x\\.png/u.test(entry.name))
+      .map(entry=>entry.name));
+    assert.ok(selectedRequests.some(url=>url.includes("letterhead-2x.png")),
+      "the actual browser renderer must select the 2x CSS image-set candidate");
+    assert.equal(selectedRequests.some(url=>url.includes("letterhead-1x.png")),false,
+      "the actual browser renderer must not request the unselected 1x candidate");
+    await page.close();
+  }finally{
+    if(browser)await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+  }
+});

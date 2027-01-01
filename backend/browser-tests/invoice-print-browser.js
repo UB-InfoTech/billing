@@ -8001,3 +8001,121 @@ test("Browser selects the same CSS image-set density used by invoice print readi
 });
 
 
+test("print readiness ignores non-generated pseudo-element backgrounds in real browsers",{
+  timeout:180000
+},async()=>{
+  const port=4183;
+  const baseUrl="http://127.0.0.1:"+port;
+  const frontendDirectory=path.join(__dirname,"../../frontend");
+  const viteEntry=path.join(frontendDirectory,"node_modules","vite","bin","vite.js");
+  const vite=spawn(process.execPath,[
+    viteEntry,"--host","127.0.0.1","--port",String(port),"--strictPort"
+  ],{
+    cwd:frontendDirectory,
+    stdio:"ignore",
+    env:{...process.env,VITE_API_URL:"http://127.0.0.1:5000"}
+  });
+  let browser=null;
+  const pseudoAssetRequests=[];
+  try{
+    await waitForHttp(baseUrl,vite);
+    browser=await launchPrintBrowser();
+    const page=await browser.newPage({
+      viewport:{width:900,height:700},
+      deviceScaleFactor:1
+    });
+    const validPng=createSolidPng(80,40,35,135,85);
+    page.on("request",request=>{
+      const url=request.url();
+      if(url.includes("/assets/pseudo-"))pseudoAssetRequests.push(url);
+    });
+    await page.route("**/assets/pseudo-not-generated-none.png",route=>
+      route.fulfill({status:404,contentType:"text/plain",body:"not generated"}));
+    await page.route("**/assets/pseudo-not-generated-normal.png",route=>
+      route.fulfill({status:404,contentType:"text/plain",body:"not generated"}));
+    await page.route("**/assets/pseudo-generated-empty.png",route=>
+      route.fulfill({status:200,contentType:"image/png",body:validPng}));
+    await page.goto(baseUrl,{waitUntil:"domcontentloaded"});
+
+    const generatedRequest=page.waitForRequest(request=>
+      request.url().includes("/assets/pseudo-generated-empty.png"));
+    await page.evaluate(()=>{
+      const style=document.createElement("style");
+      style.textContent=`
+        .design-sheet{
+          display:block!important;
+          position:fixed!important;
+          left:0!important;
+          top:0!important;
+          width:240px!important;
+          height:50px!important;
+          opacity:1!important;
+          visibility:visible!important;
+          content-visibility:visible!important;
+        }
+        .design-sheet::before{
+          display:block!important;
+          width:80px!important;
+          height:40px!important;
+          background-repeat:no-repeat!important;
+          background-size:100% 100%!important;
+        }
+        .design-sheet.pseudo-none::before{
+          content:none!important;
+          background-image:url("/assets/pseudo-not-generated-none.png")!important;
+        }
+        .design-sheet.pseudo-normal::before{
+          content:normal!important;
+          background-image:url("/assets/pseudo-not-generated-normal.png")!important;
+        }
+        .design-sheet.pseudo-empty::before{
+          content:""!important;
+          background-image:url("/assets/pseudo-generated-empty.png")!important;
+        }
+      `;
+      document.head.appendChild(style);
+      ["pseudo-none","pseudo-normal","pseudo-empty"].forEach(className=>{
+        const sheet=document.createElement("div");
+        sheet.className="design-sheet "+className;
+        sheet.setAttribute("data-invoice-background-required","true");
+        document.body.appendChild(sheet);
+      });
+    });
+    await generatedRequest;
+    const pseudoContent=await page.evaluate(()=>[
+      ...document.querySelectorAll(".design-sheet")
+    ].map(sheet=>getComputedStyle(sheet,"::before").content));
+    assert.ok(["none","normal"].includes(pseudoContent[0]),
+      "the first test pseudo-element must not be generated");
+    assert.ok(["none","normal"].includes(pseudoContent[1]),
+      "normal content on ::before must resolve to a non-generated pseudo-element");
+    assert.notEqual(pseudoContent[2],"none",
+      "an empty-string content value must still generate the pseudo-element");
+
+    const readiness=await page.evaluate(async()=>{
+      const {waitForInvoicePreviewAssets}=await import("/src/utils/invoicePreviewReadiness.js");
+      return waitForInvoicePreviewAssets(document,{timeoutMs:3000});
+    });
+    assert.equal(readiness.backgroundImageCount,1,
+      "only the generated empty-content pseudo-element contributes a CSS image");
+    assert.equal(readiness.failedBackgroundImageCount,0);
+    assert.equal(readiness.failedRequiredBackgroundImageCount,0,
+      "unused required backgrounds must never become blocking print errors");
+    assert.ok(pseudoAssetRequests.some(url=>url.includes("pseudo-generated-empty.png")),
+      "the generated pseudo-element's artwork must still be requested");
+    assert.equal(pseudoAssetRequests.some(url=>
+      url.includes("pseudo-not-generated-none.png")||
+      url.includes("pseudo-not-generated-normal.png")
+    ),false,"backgrounds attached to ungenerated pseudo-elements must not be fetched");
+    await page.close();
+  }finally{
+    if(browser)await browser.close();
+    if(vite.exitCode===null){
+      vite.kill("SIGTERM");
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,5000);
+        vite.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+  }
+});

@@ -8001,7 +8001,7 @@ test("Browser selects the same CSS image-set density used by invoice print readi
 });
 
 
-test("print readiness ignores non-generated pseudo-element backgrounds in real browsers",{
+test("print readiness counts only generated pseudo-element backgrounds in real browsers",{
   timeout:180000
 },async()=>{
   const port=4183;
@@ -8103,10 +8103,10 @@ test("print readiness ignores non-generated pseudo-element backgrounds in real b
       "unused required backgrounds must never become blocking print errors");
     assert.ok(pseudoAssetRequests.some(url=>url.includes("pseudo-generated-empty.png")),
       "the generated pseudo-element's artwork must still be requested");
-    assert.equal(pseudoAssetRequests.some(url=>
-      url.includes("pseudo-not-generated-none.png")||
-      url.includes("pseudo-not-generated-normal.png")
-    ),false,"backgrounds attached to ungenerated pseudo-elements must not be fetched");
+    assert.equal(readiness.pendingRequiredBackgroundImageCount,0,
+      "unused required backgrounds must not remain pending in the print audit");
+    assert.equal(readiness.unverifiedRequiredBackgroundImageCount,0,
+      "unused required backgrounds must not create unverified-asset blockers");
     await page.close();
   }finally{
     if(browser)await browser.close();

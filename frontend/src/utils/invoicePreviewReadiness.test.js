@@ -421,7 +421,7 @@ test("required CSS background images are flagged as unverified when the browser 
 test("visible before and after pseudo-element image assets are included in print readiness", async () => {
   const sheet = {};
   const pseudoStyles = new Map([
-    ["::before", { display:"block", visibility:"visible", contentVisibility:"visible", opacity:"1", backgroundImage:'url("/assets/before.png")', content:"none" }],
+    ["::before", { display:"block", visibility:"visible", contentVisibility:"visible", opacity:"1", backgroundImage:'url("/assets/before.png")', content:'""' }],
     ["::after", { display:"inline", visibility:"visible", contentVisibility:"visible", opacity:"1", backgroundImage:"none", content:'url("/assets/after-logo.svg")' }]
   ]);
   const created = [];
@@ -448,6 +448,67 @@ test("visible before and after pseudo-element image assets are included in print
     "https://billing.example/assets/after-logo.svg",
     "https://billing.example/assets/before.png"
   ]);
+});
+
+test("pseudo-element backgrounds are ignored when content suppresses generation", async () => {
+  const inactive = {
+    id:"inactive-pseudo",
+    getAttribute:name=>name==="data-invoice-background-required"?"true":null
+  };
+  const generated = {
+    id:"generated-empty-pseudo",
+    getAttribute:name=>name==="data-invoice-background-required"?"true":null
+  };
+  const pseudoStyles = new Map([
+    [inactive.id+"::before", {
+      display:"block",visibility:"visible",contentVisibility:"visible",opacity:"1",
+      backgroundImage:'url("/assets/should-not-load-none.png")',content:"none"
+    }],
+    [inactive.id+"::after", {
+      display:"block",visibility:"visible",contentVisibility:"visible",opacity:"1",
+      backgroundImage:'url("/assets/should-not-load-normal.png")',content:"normal"
+    }],
+    [generated.id+"::before", {
+      display:"inline",visibility:"visible",contentVisibility:"visible",opacity:"1",
+      backgroundImage:'url("/assets/generated-empty-content.png")',content:'""'
+    }]
+  ]);
+  const created=[];
+  class MockImage {
+    set src(value){this.source=value;created.push(value);}
+    decode(){
+      return this.source.includes("should-not-load")
+        ?Promise.reject(new Error("An ungenerated pseudo-element must not be loaded"))
+        :Promise.resolve();
+    }
+  }
+  const documentRef={
+    baseURI:"https://billing.example/preview.html",
+    images:[],
+    querySelectorAll:selector=>selector===".design-sheet, .design-sheet *"?[inactive,generated]:[],
+    defaultView:{
+      Image:MockImage,
+      getComputedStyle:(element,pseudo)=>{
+        if(pseudo)return pseudoStyles.get(element.id+pseudo)||{
+          display:"none",visibility:"hidden",contentVisibility:"visible",
+          opacity:"1",backgroundImage:"none",content:"none"
+        };
+        return {
+          display:"block",visibility:"visible",contentVisibility:"visible",
+          opacity:"1",backgroundImage:"none",content:"none"
+        };
+      }
+    }
+  };
+
+  const result=await waitForInvoicePreviewAssets(documentRef,{timeoutMs:50});
+  assert.equal(result.backgroundImageCount,1,
+    "content:none and content:normal do not generate pseudo-elements, while content:\"\" does");
+  assert.equal(result.failedBackgroundImageCount,0,
+    "unused pseudo-element declarations must not create false image failures");
+  assert.equal(result.failedRequiredBackgroundImageCount,0,
+    "an unused required pseudo-element background must not block printing");
+  assert.deepEqual(created,["https://billing.example/assets/generated-empty-content.png"]);
 });
 
 test("hidden CSS pseudo-element backgrounds are excluded from print asset loading", async () => {

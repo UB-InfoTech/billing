@@ -313,12 +313,15 @@ function collectVisibleInvoiceCssBackgroundImages(documentRef) {
         const display = String(style.display || "").toLowerCase();
         const visibility = String(style.visibility || "").toLowerCase();
         const contentVisibility = String(style.contentVisibility || "").toLowerCase();
+        const content = String(style.content || "").trim().toLowerCase();
         const opacity = Number.parseFloat(style.opacity);
         if (
           display === "none" ||
           visibility === "hidden" ||
           visibility === "collapse" ||
           contentVisibility === "hidden" ||
+          content === "none" ||
+          content === "normal" ||
           (Number.isFinite(opacity) && opacity <= 0)
         ) return;
       }

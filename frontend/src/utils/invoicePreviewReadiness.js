@@ -171,6 +171,9 @@ function parseInvoiceCssImageSetCandidate(candidate){
     descriptorTail=source.slice(stringMatch[0].length);
   }
   if(!rawSource)return null;
+  // A MIME type hint can exclude formats unsupported by the active browser.
+  // Leave that image-set intact for the conservative all-URL fallback.
+  if(/\btype\s*\(/iu.test(descriptorTail))return null;
   const resolutionMatch=/\s+(\d+(?:\.\d+)?|\.\d+)\s*(x|dppx|dpi|dpcm)(?=\s|$)/iu.exec(descriptorTail);
   let resolution=1;
   if(resolutionMatch){

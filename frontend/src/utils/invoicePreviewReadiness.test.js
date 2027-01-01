@@ -670,3 +670,33 @@ test("CSS image-set selects the nearest available higher density and falls back 
   assert.equal(aboveResult.backgroundImageCount,1);
   assert.deepEqual(above.requested,["https://billing.example/assets/paper-2x.png"]);
 });
+
+
+test("CSS image-set with MIME type hints uses a conservative fallback instead of guessing browser format support",async()=>{
+  const element={
+    backgroundImage:'image-set(url("/assets/paper.png") 1x type("image/png"), url("/assets/paper.avif") 2x type("image/avif"))'
+  };
+  const requested=[];
+  class MockImage{
+    set src(value){this.source=value;requested.push(value);}
+    decode(){return Promise.resolve();}
+  }
+  const result=await waitForInvoicePreviewAssets({
+    baseURI:"https://billing.example/preview.html",images:[],
+    querySelectorAll:selector=>selector===".design-sheet, .design-sheet *"?[element]:[],
+    defaultView:{
+      Image:MockImage,devicePixelRatio:1,
+      getComputedStyle:item=>({
+        display:"block",visibility:"visible",contentVisibility:"visible",
+        opacity:"1",backgroundImage:item.backgroundImage,content:"none"
+      })
+    }
+  },{timeoutMs:50});
+
+  assert.equal(result.backgroundImageCount,2,
+    "MIME-hinted candidates remain visible to the fallback scanner when their browser support cannot be inferred safely");
+  assert.deepEqual(requested.sort(),[
+    "https://billing.example/assets/paper.avif",
+    "https://billing.example/assets/paper.png"
+  ]);
+});

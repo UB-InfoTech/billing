@@ -2188,9 +2188,9 @@ const styles = {
                 }}>
                     <i className="bi bi-plus-lg"></i> New invoice
                 </button>
-                <Link to="/bulk-payment" className="btn btn-light border d-inline-flex align-items-center gap-2">
+               {/* <Link to="/bulk-payment" className="btn btn-light border d-inline-flex align-items-center gap-2">
                     <i className="bi bi-cash-stack"></i> Record a payment
-                </Link>
+                </Link>*/}
             </BusinessPageHeader>
 
             {ordersError&&(

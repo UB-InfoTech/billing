@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { getPublicOrganizationLogoUrl } = require("./organizationLogo");
 
 const TOKEN_BYTES = 32;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -69,7 +70,7 @@ function publicQuotationPayload(quote) {
       state: String(business.state || ""),
       phone: String(business.phone || ""),
       email: String(business.email || ""),
-      logoUrl: String(business.logoUrl || "")
+      logoUrl: getPublicOrganizationLogoUrl(business.logoUrl, quote.createdBy)
     },
     customer: {
       displayName: String(customer.displayName || "Customer"),

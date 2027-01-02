@@ -8199,6 +8199,9 @@ test("public quotation page loads without login, renders totals, and records acc
     ["A".repeat(43), createQuotation("QT-BROWSER-ACCEPT")],
     ["B".repeat(43), createQuotation("QT-BROWSER-REJECT")]
   ]);
+  for (const quotation of quotations.values()) {
+    quotation.business.logoUrl = "/uploads/organization-logos/0123456789abcdef01234567-89abcdef0123456789abcdef.png";
+  }
   const requests = [];
 
   try {
@@ -8209,6 +8212,15 @@ test("public quotation page loads without login, renders totals, and records acc
       deviceScaleFactor: 1
     });
 
+    const logoRequests = [];
+    await page.route(apiBase + "/uploads/organization-logos/**", async route => {
+      logoRequests.push(route.request().url());
+      await route.fulfill({
+        status: 200,
+        contentType: "image/png",
+        body: createSolidPng(80, 40, 35, 135, 85)
+      });
+    });
     await page.route("**/api/public/quotations/**", async route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -8277,6 +8289,15 @@ test("public quotation page loads without login, renders totals, and records acc
     await page.getByText("QT-BROWSER-ACCEPT", { exact: true }).waitFor();
     await page.getByText("Cotton fabric", { exact: true }).waitFor();
     await page.getByText("₹240.00", { exact: true }).waitFor();
+    const logo = page.locator(".public-quotation-logo");
+    await logo.waitFor();
+    await page.waitForFunction(() => {
+      const image = document.querySelector(".public-quotation-logo");
+      return image && image.complete && image.naturalWidth > 0;
+    });
+    assert.ok(logoRequests.some(url => url.startsWith(apiBase + "/uploads/organization-logos/")),
+      "an organization logo must be fetched from the configured API origin, not the public frontend origin");
+    assert.equal(await logo.evaluate(element => new URL(element.src).origin), new URL(apiBase).origin);
     assert.equal(await page.evaluate(() => Boolean(localStorage.getItem("token"))), false,
       "the customer page must not require an authenticated business login");
 

@@ -159,6 +159,10 @@ export default function PublicQuotation() {
 
   const business = quotation?.business || {};
   const customer = quotation?.customer || {};
+  const organizationLogoPath = String(business.logoUrl || "");
+  const organizationLogoUrl = organizationLogoPath.startsWith("/uploads/organization-logos/")
+    ? API + organizationLogoPath
+    : "";
 
   return (
     <main className="public-quotation-page">
@@ -186,7 +190,7 @@ export default function PublicQuotation() {
           <article className="public-quotation-document">
             <header className="public-quotation-document-header">
               <div className="public-quotation-business">
-                {business.logoUrl && <img src={business.logoUrl} alt="" className="public-quotation-logo" referrerPolicy="no-referrer"/>}
+                {organizationLogoUrl && <img src={organizationLogoUrl} alt="" className="public-quotation-logo" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = "none"; }}/>}
                 <div>
                   <h1>{business.companyName || "Quotation"}</h1>
                   {business.address && <p>{business.address}</p>}

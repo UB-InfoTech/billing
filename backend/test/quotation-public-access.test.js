@@ -59,7 +59,7 @@ test("customer portal serializer exposes commercial details but never internal a
   const result = publicQuotationPayload({
     quoteNumber: "QT-00001",
     status: "Sent",
-    createdBy: "private-user-id",
+    createdBy: new (require("mongoose").Types.ObjectId)("0123456789abcdef01234567"),
     clientId: "private-client-id",
     internalNotes: "Staff-only margin discussion.",
     customFields: { margin: 42 },
@@ -72,7 +72,10 @@ test("customer portal serializer exposes commercial details but never internal a
       billingAddress: "Surat",
       gstNumber: "24ABCDE1234F1Z5"
     },
-    businessSnapshot: { companyName: "Supplier" },
+    businessSnapshot: {
+      companyName: "Supplier",
+      logoUrl: "/uploads/organization-logos/0123456789abcdef01234567-89abcdef0123456789abcdef.png"
+    },
     items: [{
       productId: "private-product-id",
       name: "Material",
@@ -88,6 +91,7 @@ test("customer portal serializer exposes commercial details but never internal a
   assert.equal(result.quoteNumber, "QT-00001");
   assert.equal(result.customer.displayName, "Customer");
   assert.equal(result.items[0].name, "Material");
+  assert.equal(result.business.logoUrl, "/uploads/organization-logos/0123456789abcdef01234567-89abcdef0123456789abcdef.png");
   for (const field of [
     "createdBy", "clientId", "internalNotes", "customFields",
     "emailSendingToken", "publicAccessTokenHash", "rejectionReason"
@@ -112,6 +116,18 @@ test("production customer links reject insecure HTTP application URLs", () => {
     if (previousEnvironment === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previousEnvironment;
   }
+});
+
+test("customer-safe quotation payload never returns a logo URL owned by another account", () => {
+  const result = publicQuotationPayload({
+    quoteNumber: "QT-00002",
+    createdBy: new (require("mongoose").Types.ObjectId)("0123456789abcdef01234567"),
+    businessSnapshot: {
+      companyName: "Supplier",
+      logoUrl: "https://tracker.example.test/track.gif"
+    }
+  });
+  assert.equal(result.business.logoUrl, "");
 });
 
 test("the quotation schema hides the token hash and indexes it uniquely", () => {

@@ -230,8 +230,8 @@ test("comparison identifies custom print layout changes even when element counts
   );
   const layout=rows.find(row=>row.label==="Custom print layout");
   assert.ok(layout);
-  assert.match(layout.before,/Executive quotation · A4 portrait · 1 elements \(previous layout\)/);
-  assert.match(layout.after,/Executive quotation · A4 portrait · 1 elements \(updated layout\)/);
+  assert.match(layout.before,/Executive quotation · A4 portrait · 1 element \(previous layout\)/);
+  assert.match(layout.after,/Executive quotation · A4 portrait · 1 element \(updated layout\)/);
 });
 
 test("an unchanged custom print design does not add a revision comparison row",()=>{

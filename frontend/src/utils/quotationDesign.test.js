@@ -51,7 +51,8 @@ test("quotation builder and custom PDF preview are wired through quotation-only 
   assert.ok(page.includes("Customize layout"));
   assert.ok(page.includes('"/api/order/"+encodeURIComponent(quote._id)+"/quotation-design-preview"'));
   assert.ok(page.includes("frame.contentWindow.print()"));
-  assert.ok(builder.includes('documentType="invoice"')===false || builder.includes('documentType="quotation"'));
+  assert.ok(builder.includes('documentType="invoice"'),"invoice must remain the shared builder's default mode");
+  assert.ok(builder.includes('documentType==="quotation"'),"quotation mode must switch its labels and totals");
   assert.ok(builder.includes("previewRecordsEndpoint"));
   assert.ok(builder.includes("samplePreviewEndpoint"));
 });

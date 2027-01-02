@@ -41,6 +41,14 @@ test("secure customer links can be shared through WhatsApp without claiming they
   assert.ok(page.includes("publicUrl: publicLinkUrl"));
 });
 
+test("staff can send a customer reminder without changing the saved quotation version", () => {
+  assert.ok(page.includes('const [emailIsReminder, setEmailIsReminder] = useState(false)'));
+  assert.ok(page.includes('startEmailSend(viewing, true, true)'));
+  assert.ok(page.includes("Send reminder"));
+  assert.ok(page.includes('emailIsReminder ? "/send-reminder"'));
+  assert.ok(page.includes("The quotation status, prices, taxes and terms stay unchanged."));
+});
+
 test("quotation settings are accessible from the main quotation toolbar", () => {
   assert.ok(page.includes("onClick={openSettings}"));
   assert.ok(page.includes("Settings</button>"));

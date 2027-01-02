@@ -73,6 +73,22 @@ test("quotation email contains the item lines and reconciled GST and charge brea
   assert.match(email.html, /Please review the attached details./);
 });
 
+test("quotation reminder email has a distinct subject and clear follow-up wording", () => {
+  const email = buildQuotationEmail(
+    sampleQuotation(),
+    "Just checking whether you had a chance to review this proposal.",
+    "https://billing.example.test/quotation/" + "R".repeat(43),
+    { pdfAttached: true, reminder: true }
+  );
+  assert.match(email.subject, /^Reminder: Quotation QT-00042 from Example Supplier$/);
+  assert.match(email.html, /Quotation reminder/);
+  assert.match(email.html, /friendly reminder to review the quotation/i);
+  assert.match(email.text, /friendly reminder to review the quotation/i);
+  assert.match(email.html, /PDF copy of the saved quotation design is attached/);
+  assert.match(email.text, /Review and respond securely:/);
+  assert.match(email.text, /Just checking whether you had a chance to review this proposal/);
+});
+
 test("quotation email includes the saved business bank details in HTML and plain text",()=>{
   const email=buildQuotationEmail(sampleQuotation({
     businessSnapshot:{

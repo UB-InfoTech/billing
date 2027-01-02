@@ -58,9 +58,13 @@ function buildQuotationEmail(quote, message = "", publicUrl = "", options = {}) 
   const businessName = safeHeader(business.companyName || "Your supplier", 180);
   const customerName = safeHeader(customer.displayName || "Customer", 180);
   const quoteNumber = safeHeader(quote.quoteNumber || "Quotation", 60);
-  const subject = safeHeader("Quotation " + quoteNumber + " from " + businessName, 240);
+  const isReminder = options?.reminder === true;
+  const subject = safeHeader((isReminder ? "Reminder: " : "") + "Quotation " + quoteNumber + " from " + businessName, 240);
   const customerMessage = String(message ?? "").trim().slice(0, 2000);
   const pdfAttached = options?.pdfAttached === true;
+  const introduction = isReminder
+    ? "This is a friendly reminder to review the quotation and let us know if you have any questions or need more time."
+    : "Please find the quotation details below. Contact us if you would like any changes or clarification.";
   const safePortalUrl = safePublicQuotationUrl(publicUrl);
   const currencyCode = String(quote.currency || "INR").toUpperCase();
 
@@ -142,7 +146,7 @@ function buildQuotationEmail(quote, message = "", publicUrl = "", options = {}) 
 <body style="margin:0;padding:24px 10px;background:#f3f6fa;font-family:Arial,Helvetica,sans-serif;color:#27384d">
   <div style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e5ebf2;border-radius:14px;overflow:hidden">
     <div style="padding:26px 28px;background:#173b62;color:#ffffff">
-      <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;opacity:.8">Quotation</div>
+      <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;opacity:.8">${isReminder ? "Quotation reminder" : "Quotation"}</div>
       <div style="margin-top:8px;font-size:25px;font-weight:700">${escapeHtml(business.companyName || "Your supplier")}</div>
       ${business.address ? `<div style="margin-top:7px;font-size:12px;line-height:1.6;color:#e1eaf3">${escapeHtml(business.address)}</div>` : ""}
       ${business.gstin ? `<div style="margin-top:4px;font-size:11px;color:#e1eaf3">GSTIN: ${escapeHtml(business.gstin)}</div>` : ""}
@@ -150,7 +154,7 @@ function buildQuotationEmail(quote, message = "", publicUrl = "", options = {}) 
     <div style="padding:28px">
       <p style="margin:0 0 12px;color:#64758a;font-size:13px">Dear ${escapeHtml(customer.displayName || "Customer")},</p>
       <h1 style="margin:0 0 9px;color:#203a56;font-size:21px;line-height:1.35">${escapeHtml(quote.subject || "Your quotation is ready")}</h1>
-      <p style="margin:0;color:#6d7c90;font-size:13px;line-height:1.7">Please find the quotation details below. Contact us if you would like any changes or clarification.</p>
+      <p style="margin:0;color:#6d7c90;font-size:13px;line-height:1.7">${escapeHtml(introduction)}</p>
       ${customerMessageHtml}
       ${pdfAttachmentNoticeHtml}
       ${customerPortalHtml}
@@ -207,6 +211,7 @@ function buildQuotationEmail(quote, message = "", publicUrl = "", options = {}) 
   const textLines = [
     "Dear " + (customer.displayName || "Customer") + ",",
     "",
+    ...(isReminder ? [introduction, ""] : []),
     quote.subject || "Your quotation is ready",
     "Quotation: " + quoteNumber,
     "Date: " + dateText(quote.quoteDate),

@@ -1851,7 +1851,7 @@ router.post("/:id/revoke-link", auth, async (req, res) => {
   }
 });
 
-const sendQuotationEmail = async (req, res, resendMode = false) => {
+const sendQuotationEmail = async (req, res, resendMode = false, reminderMode = false) => {
   const createdBy = owner(req);
   let transporter = null;
   let sendingToken = "";
@@ -1893,7 +1893,10 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
     if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
       throw fail(400, "Enter a valid customer email address.");
     }
-    const customerMessage = String(req.body?.message || "").trim().slice(0, 2000);
+    const suppliedCustomerMessage = String(req.body?.message || "").trim().slice(0, 2000);
+    const customerMessage = suppliedCustomerMessage || (reminderMode
+      ? "Just following up on quotation " + quote.quoteNumber + ". Please let us know if you have any questions or would like any changes."
+      : "");
     const now = new Date();
     sendingToken = new mongoose.Types.ObjectId().toString();
 
@@ -1953,7 +1956,10 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
       : customerMessage;
     const quotationHtml = await orderDocumentRenderer.renderQuotationHtmlForEmail(claimed, req);
     const quotationPdf = await renderQuotationPdfBuffer(quotationHtml);
-    const email = buildQuotationEmail(claimed, emailMessage, publicUrl, { pdfAttached: true });
+    const email = buildQuotationEmail(claimed, emailMessage, publicUrl, {
+      pdfAttached: true,
+      reminder: reminderMode
+    });
     transporter = createQuotationMailTransport();
 
     let delivery;
@@ -2003,9 +2009,11 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
               result: deliveryUnknown ? "recorded" : "failed",
               note: deliveryUnknown
                 ? "Delivery outcome is unknown. Check the sender's Sent folder and customer mailbox before retrying."
-                : resendMode
-                  ? "The mail server rejected this resend. The saved quotation version and current status are unchanged."
-                  : "The email service rejected the message. The quotation remains a draft."
+                : reminderMode
+                  ? "The mail server rejected this quotation reminder. The saved quotation and its current status are unchanged."
+                  : resendMode
+                    ? "The mail server rejected this resend. The saved quotation version and current status are unchanged."
+                    : "The email service rejected the message. The quotation remains a draft."
             }
           }
         },
@@ -2067,9 +2075,11 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
               recordedAt: sentAt,
               recordedBy: createdBy,
               result: "sent",
-              note: resendMode
-                ? "Resent email accepted by the configured mail server; the quotation version and status were preserved."
-                : "Email accepted by the configured mail server."
+              note: reminderMode
+                ? "Quotation reminder email accepted by the configured mail server; the quotation version, status and commercial values were preserved."
+                : resendMode
+                  ? "Resent email accepted by the configured mail server; the quotation version and status were preserved."
+                  : "Email accepted by the configured mail server."
             }
           }
         },
@@ -2104,9 +2114,11 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
       return res.status(202).json({
         success: false,
         emailSent: true,
-        message: resendMode
-          ? "The resend was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
-          : "The email was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+        message: reminderMode
+          ? "The reminder was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+          : resendMode
+            ? "The resend was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+            : "The email was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
       });
     }
 
@@ -2114,7 +2126,11 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
       success: true,
       emailSent: true,
       quotation: updated,
-      message: (resendMode ? "Quotation resent successfully to " : "Quotation emailed successfully to ") + recipient + "."
+      message: (reminderMode
+        ? "Quotation reminder sent successfully to "
+        : resendMode
+          ? "Quotation resent successfully to "
+          : "Quotation emailed successfully to ") + recipient + "."
     });
   } catch (error) {
     if (claimed && sendingToken) {
@@ -2141,9 +2157,11 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
         return res.status(202).json({
           success: false,
           emailSent: true,
-          message: resendMode
-          ? "The resend was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
-          : "The email was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+          message: reminderMode
+          ? "The reminder was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+          : resendMode
+            ? "The resend was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+            : "The email was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
         });
       }
       if (mailAttemptStarted) {
@@ -2167,6 +2185,7 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
 
 router.post("/:id/send-email", auth, (req, res) => sendQuotationEmail(req, res, false));
 router.post("/:id/resend-email", auth, (req, res) => sendQuotationEmail(req, res, true));
+router.post("/:id/send-reminder", auth, (req, res) => sendQuotationEmail(req, res, true, true));
 
 router.post("/:id/recover-email", auth, async (req, res) => {
   try {

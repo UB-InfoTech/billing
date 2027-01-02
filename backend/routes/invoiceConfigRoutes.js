@@ -204,7 +204,7 @@ router.post("/background-discard",auth,async(req,res)=>{
       try{
         const quotationAssetCandidates = Object.values(req.body || {})
           .filter(value => typeof value === "string" && value.trim() && /[\\/.]/.test(value))
-          .map(value => path.basename(value.trim()).toLowerCase())
+          .map(value => require("path").basename(value.trim()).toLowerCase())
           .filter(Boolean);
         const quotationDesignReferences = quotationAssetCandidates.length
           ? await Quotation.find({ createdBy: req.user?.id || req.user?._id, documentDesign: { $ne: null } })

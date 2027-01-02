@@ -4,7 +4,8 @@ function buildQuotationReportMetrics(row={}){
  const converted=Math.max(0,Math.floor(Number(row.convertedCount)||0));
  const rejected=Math.max(0,Math.floor(Number(row.rejectedCount)||0));
  const responded=accepted+rejected;
- const days=Number(row.averageDaysToAcceptance);
+ const rawDays=row.averageDaysToAcceptance;
+ const days=rawDays===null||rawDays===undefined||rawDays===""?null:Number(rawDays);
  return {
   totalQuotes:Math.max(0,Math.floor(Number(row.totalQuotes)||0)),
   quotedValue:round2(row.quotedValue),

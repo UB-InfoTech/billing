@@ -1580,7 +1580,9 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
               result: deliveryUnknown ? "recorded" : "failed",
               note: deliveryUnknown
                 ? "Delivery outcome is unknown. Check the sender's Sent folder and customer mailbox before retrying."
-                : "The email service rejected the message. The quotation remains a draft."
+                : resendMode
+                  ? "The mail server rejected this resend. The saved quotation version and current status are unchanged."
+                  : "The email service rejected the message. The quotation remains a draft."
             }
           }
         },

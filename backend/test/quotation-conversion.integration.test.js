@@ -370,10 +370,18 @@ test("quotation revisions preserve history and accepted conversion creates one f
       createTransport: nodemailer.createTransport
     };
     const mailMessages = [];
+    let rejectNextMail = false;
     process.env.EMAIL_USER = "billing@example.test";
     process.env.EMAIL_PASS = "integration-test-password";
     nodemailer.createTransport = () => ({
       sendMail: async message => {
+        if (rejectNextMail) {
+          rejectNextMail = false;
+          const rejection = new Error("Injected SMTP recipient rejection.");
+          rejection.responseCode = 550;
+          rejection.code = "EENVELOPE";
+          throw rejection;
+        }
         mailMessages.push(message);
         return { messageId: "<quotation-test-" + mailMessages.length + "@example.test>" };
       },
@@ -396,6 +404,27 @@ test("quotation revisions preserve history and accepted conversion creates one f
       const beforeResend = await Quotation.findById(emailTestQuotation.payload.quotation._id)
         .select("+publicAccessTokenHash")
         .lean();
+      rejectNextMail = true;
+      const rejectedResend = await request("/quotations/" + emailTestQuotation.payload.quotation._id + "/resend-email", {
+        method: "POST",
+        body: { recipient: client.email, message: "Retrying the same proposal after a deliberate mail rejection." }
+      });
+      assert.equal(rejectedResend.response.status, 502, JSON.stringify(rejectedResend.payload));
+      assert.equal(rejectedResend.payload.deliveryUnknown, false);
+      assert.equal(rejectedResend.payload.quotation.status, "Viewed",
+        "a rejected resend must preserve the existing customer response state.");
+      assert.equal(rejectedResend.payload.quotation.emailDeliveryStatus, "Failed");
+      assert.equal(rejectedResend.payload.quotation.sharingHistory.at(-1).result, "failed");
+      assert.match(rejectedResend.payload.quotation.sharingHistory.at(-1).note,
+        /saved quotation version and current status are unchanged/i);
+      const afterRejectedResend = await Quotation.findById(emailTestQuotation.payload.quotation._id)
+        .select("+publicAccessTokenHash")
+        .lean();
+      assert.equal(afterRejectedResend.publicAccessTokenHash, beforeResend.publicAccessTokenHash,
+        "a definite SMTP rejection during resend must not revoke the already active customer link.");
+      assert.equal(afterRejectedResend.publicAccessTokenRevokedAt, null);
+      assert.equal(mailMessages.length, 1, "the SMTP mock must not count a rejected attempt as accepted.");
+
       const resentEmail = await request("/quotations/" + emailTestQuotation.payload.quotation._id + "/resend-email", {
         method: "POST",
         body: { recipient: client.email, message: "Sharing the same proposal again." }

@@ -1172,7 +1172,7 @@ export default function InvoicePrintBuilder({
       window.requestAnimationFrame(()=>{
         const fieldsPanel=document.querySelector(".invoice-builder-fields");
         fieldsPanel?.scrollIntoView?.({behavior:"smooth",block:"nearest"});
-        fieldsPanel?.querySelector('input[aria-label="Search "+documentType+" details"]')?.focus({preventScroll:true});
+        fieldsPanel?.querySelector('input[aria-label={"Search "+documentType+" details"}]')?.focus({preventScroll:true});
       });
       return;
     }

@@ -51,7 +51,7 @@ function safePublicQuotationUrl(value) {
   }
 }
 
-function buildQuotationEmail(quote, message = "", publicUrl = "") {
+function buildQuotationEmail(quote, message = "", publicUrl = "", options = {}) {
   const business = quote.businessSnapshot || {};
   const customer = quote.customerSnapshot || {};
   const items = Array.isArray(quote.items) ? quote.items : [];
@@ -60,6 +60,7 @@ function buildQuotationEmail(quote, message = "", publicUrl = "") {
   const quoteNumber = safeHeader(quote.quoteNumber || "Quotation", 60);
   const subject = safeHeader("Quotation " + quoteNumber + " from " + businessName, 240);
   const customerMessage = String(message ?? "").trim().slice(0, 2000);
+  const pdfAttached = options?.pdfAttached === true;
   const safePortalUrl = safePublicQuotationUrl(publicUrl);
   const currencyCode = String(quote.currency || "INR").toUpperCase();
 
@@ -128,6 +129,12 @@ function buildQuotationEmail(quote, message = "", publicUrl = "") {
       <div style="margin-top:8px;color:#8794a5;font-size:10px">Use this secure link to review the quotation and record your response.</div>
     </div>`
     : "";
+  const pdfAttachmentNoticeHtml = pdfAttached
+    ? `<div style="margin:16px 0;padding:11px 14px;border:1px solid #dce8f2;border-radius:8px;background:#f5f9fc;color:#425c74;font-size:12px;line-height:1.6">A PDF copy of the saved quotation design is attached for your records.</div>`
+    : "";
+  const pdfAttachmentNoticeText = pdfAttached
+    ? "A PDF copy of the saved quotation design is attached for your records."
+    : "";
 
   const html = `<!doctype html>
 <html lang="en">
@@ -145,6 +152,7 @@ function buildQuotationEmail(quote, message = "", publicUrl = "") {
       <h1 style="margin:0 0 9px;color:#203a56;font-size:21px;line-height:1.35">${escapeHtml(quote.subject || "Your quotation is ready")}</h1>
       <p style="margin:0;color:#6d7c90;font-size:13px;line-height:1.7">Please find the quotation details below. Contact us if you would like any changes or clarification.</p>
       ${customerMessageHtml}
+      ${pdfAttachmentNoticeHtml}
       ${customerPortalHtml}
       <div style="display:flex;flex-wrap:wrap;gap:10px;margin:21px 0">
         <div style="flex:1;min-width:150px;padding:12px 14px;border:1px solid #e7edf4;border-radius:9px">
@@ -205,6 +213,7 @@ function buildQuotationEmail(quote, message = "", publicUrl = "") {
     "Valid until: " + dateText(quote.expiryDate),
     "",
     customerMessage,
+    pdfAttachmentNoticeText,
     safePortalUrl ? "Review and respond securely: " + safePortalUrl : "",
     "",
     "Items:",

@@ -396,6 +396,13 @@ test("quotation revisions preserve history and accepted conversion creates one f
       assert.equal(initialEmail.payload.quotation.status, "Sent");
       assert.equal(initialEmail.payload.quotation.emailDeliveryStatus, "Sent");
       assert.equal(mailMessages.length, 1);
+      assert.equal(mailMessages[0].attachments?.length, 1);
+      assert.match(mailMessages[0].attachments[0].filename, /\.pdf$/i);
+      assert.equal(mailMessages[0].attachments[0].contentType, "application/pdf");
+      assert.ok(Buffer.isBuffer(mailMessages[0].attachments[0].content));
+      assert.equal(mailMessages[0].attachments[0].content.subarray(0, 5).toString(), "%PDF-");
+      assert.ok(mailMessages[0].attachments[0].content.length > 1000);
+      assert.match(mailMessages[0].text, /PDF copy of the saved quotation design is attached/i);
       const originalCustomerLink = mailMessages[0].html.match(/https:\/\/billing\.example\.test\/quotation\/([A-Za-z0-9_-]{43})/);
       assert.ok(originalCustomerLink, "the first email should include the secure customer quotation link.");
       const viewedEmailQuotation = await request("/public/quotations/" + originalCustomerLink[1], { anonymous: true });
@@ -434,6 +441,8 @@ test("quotation revisions preserve history and accepted conversion creates one f
         "resending must not reset a customer's Viewed quotation to Sent.");
       assert.equal(resentEmail.payload.quotation.emailDeliveryStatus, "Sent");
       assert.equal(mailMessages.length, 2);
+      assert.equal(mailMessages[1].attachments?.length, 1);
+      assert.equal(mailMessages[1].attachments[0].content.subarray(0, 5).toString(), "%PDF-");
       assert.match(mailMessages[1].text, /previously shared secure quotation link remains active/i);
       assert.doesNotMatch(mailMessages[1].html, /Review and respond to quotation/,
         "resending the same version must not invent or rotate a raw customer token.");

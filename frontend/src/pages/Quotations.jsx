@@ -1689,8 +1689,8 @@ export default function Quotations() {
           <form className="quotation-reject-dialog quotation-email-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-email-title" onSubmit={submitEmailSend}>
             <h2 id="quotation-email-title">{emailIsResend ? "Resend quotation by email" : "Send quotation by email"}</h2>
             <p>{emailIsResend
-              ? "This sends the same saved quotation version again; prices, taxes and terms are not changed. An active customer link stays valid, or a new secure link is included when needed. No PDF is attached yet."
-              : "The customer will receive the full quotation by email. When customer links are configured, the email also includes a secure link to review and respond. No PDF is attached yet."}</p>
+              ? "This sends the same saved quotation version again with its PDF copy attached; prices, taxes and terms are not changed. An active customer link stays valid, or a new secure link is included when needed."
+              : "The customer will receive the quotation and a PDF copy of the saved design. When customer links are configured, the email also includes a secure link to review and respond."}</p>
             <label className="form-label" htmlFor="quotation-email-recipient">Customer email address</label>
             <input
               id="quotation-email-recipient"

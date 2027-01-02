@@ -1962,9 +1962,11 @@ async function renderInvoice(order,res,request,designOverride,renderOptions={}){
       clientChallanNumber:order.challanNumber||"",orderLrNo:order.lrNo||"",clientCompanyName:order.companyName||"",clientAddress:order.Address||"",clientPhoneNumber:client?.phone||"",clientGstNumber:order.gstNumber||"",clientState:client?.state||order.State||"",
       orderNumber:order.orderNumber||"",createdAt:new Date(order.orderDate).toLocaleDateString("en-IN"),dueDate:dueDate.toLocaleDateString("en-IN"),paymentTerm:order.paymentTerms||"",ewayBillNo:order.ewbDetails?.ewbNo||"N/A",subOrders:order.subOrders||[],orderPaidAmount:renderOptions.documentType==="quotation"?0:Number(order.paidAmount??(order.payments||[]).reduce((sum,payment)=>sum+Number(payment.amount||0),0)),orderTotalCost:order.totalCost||0,orderSubTotal:orderSubTotal,orderDisRate:order.discountRate||0,orderDiscountAmount:order.discountAmount||0,orderShippingCharges:Number(order.shippingCharges||0),orderOtherCharges:Number(order.otherCharges||0),isInterStateSupply:taxBreakdown.isInterStateSupply,orderTax:taxBreakdown.orderTax,orderTaxAmount:taxBreakdown.orderTaxAmount,orderSgstTaxAmount:taxBreakdown.orderSgstTaxAmount,orderIgstTax:taxBreakdown.orderIgstTax,orderIgstTaxAmount:taxBreakdown.orderIgstTaxAmount,orderFinalRevenue:order.finalRevenue||0,orderFinalRevenueRoundOff:round2(getInvoiceRevenue(order)-Number(order.finalRevenue||0)),orderFinalRevenueAfterRoundOff:getInvoiceRevenue(order),orderFinalRevenueInWords:numberToWords(getInvoiceRevenue(order)),paymentStatus:renderOptions.documentType==="quotation"?"Not applicable":order.paymentStatus,dueAmount:renderOptions.documentType==="quotation"?0:(order.dueAmount||0),creditAppliedAmount:renderOptions.documentType==="quotation"?0:(order.creditAppliedAmount||0),customerCreditAppliedAmount:renderOptions.documentType==="quotation"?0:(order.customerCreditAppliedAmount||0),payments:renderOptions.documentType==="quotation"?[]:(order.payments||[])
     });
+    if(renderOptions.returnHtml === true) return html;
     return res.type("html").send(html);
   }catch(error){
     console.error("Invoice template render failed:",error);
+    if(renderOptions.returnHtml === true) throw error;
     if(renderOptions.documentType==="quotation")return res.status(500).type("text").send("Unable to render this quotation design.");
     return res.type("html").send(renderSimpleInvoiceHtml({order,profile,client}));
   }
@@ -2071,6 +2073,28 @@ function quotationRenderOptions(quotation,request){
     documentDesignValues:preview.fields
   };
 }
+
+router.renderQuotationHtmlForEmail = async (quotation, request) => {
+  const design = sanitizeQuotationDesign(
+    quotation.documentDesign,
+    String(quotation.createdBy)
+  );
+  const html = await renderInvoice(
+    quotationToDesignOrder(quotation),
+    null,
+    request,
+    design,
+    {
+      ...quotationRenderOptions(quotation, request),
+      returnHtml: true,
+      isPublicPrintView: false
+    }
+  );
+  if (typeof html !== "string" || !/<html[\s>]/i.test(html)) {
+    throw new Error("The saved quotation design did not produce a printable document.");
+  }
+  return html;
+};
 
 router.get("/public-quotation-print/:token",publicQuotationPrintLimiter,async(req,res)=>{
   try{

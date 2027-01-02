@@ -1,5 +1,6 @@
 const express = require("express");
 const nodemailer = require("nodemailer");
+const htmlPdf = require("html-pdf");
 const mongoose = require("mongoose");
 const auth = require("../middleware/auth");
 const Quotation = require("../models/Quotation");
@@ -44,6 +45,58 @@ const { getTrackedProductUnitError } = require("../utils/trackedProductUnitValid
 const { syncClientDataSafely } = require("../utils/syncClientData");
 const { buildQuotationReportMetrics } = require("../utils/quotationReportMetrics");
 const { sanitizeQuotationDesign } = require("../utils/quotationDesign");
+const orderDocumentRenderer = require("./orderRoutes2");
+
+const MAX_QUOTATION_EMAIL_PDF_BYTES = 12 * 1024 * 1024;
+
+function buildQuotationPdfOptions(quotation) {
+  const design = sanitizeQuotationDesign(
+    quotation.documentDesign,
+    String(quotation.createdBy)
+  );
+  const template = design?.templates?.find(item => item.id === design.activeTemplateId)
+    || design?.templates?.[0];
+  const requestedSize = template?.pageSize || quotation.pageSize || "A4";
+  const requestedOrientation = template?.orientation || quotation.orientation || "portrait";
+  return {
+    format: ["A4", "A5", "Letter"].includes(requestedSize) ? requestedSize : "A4",
+    orientation: ["portrait", "landscape"].includes(requestedOrientation)
+      ? requestedOrientation
+      : "portrait",
+    border: "0",
+    timeout: 45000,
+    renderDelay: 750
+  };
+}
+
+function renderQuotationPdfBuffer(html, quotation) {
+  const options = buildQuotationPdfOptions(quotation);
+  return new Promise((resolve, reject) => {
+    try {
+      htmlPdf.create(html, options).toBuffer((error, buffer) => {
+        if (error) return reject(error);
+        if (!Buffer.isBuffer(buffer) || buffer.length < 512 || buffer.subarray(0, 5).toString() !== "%PDF-") {
+          return reject(new Error("The quotation PDF renderer returned an invalid document."));
+        }
+        if (buffer.length > MAX_QUOTATION_EMAIL_PDF_BYTES) {
+          return reject(fail(413, "This quotation PDF is too large to attach. Use the secure customer link to share it instead."));
+        }
+        return resolve(buffer);
+      });
+    } catch (error) {
+      return reject(error);
+    }
+  });
+}
+
+function quotationAttachmentFilename(quote) {
+  const safeNumber = safeHeader(quote.quoteNumber || "Quotation", 80)
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "") || "Quotation";
+  return safeNumber + ".pdf";
+}
+
 
 const router = express.Router();
 const QUOTATION_DOCUMENT_TEMPLATES = new Set([
@@ -1529,7 +1582,9 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
     const emailMessage = resendMode && currentLinkIsActive
       ? [customerMessage, "Your previously shared secure quotation link remains active. You can continue using it to review and respond to this quotation."].filter(Boolean).join("\n\n")
       : customerMessage;
-    const email = buildQuotationEmail(claimed, emailMessage, publicUrl);
+    const quotationHtml = await orderDocumentRenderer.renderQuotationHtmlForEmail(claimed, req);
+    const quotationPdf = await renderQuotationPdfBuffer(quotationHtml, claimed);
+    const email = buildQuotationEmail(claimed, emailMessage, publicUrl, { pdfAttached: true });
     transporter = nodemailer.createTransport({
       service: "gmail",
       auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
@@ -1547,7 +1602,12 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
         to: recipient,
         subject: email.subject,
         text: email.text,
-        html: email.html
+        html: email.html,
+        attachments: [{
+          filename: quotationAttachmentFilename(claimed),
+          content: quotationPdf,
+          contentType: "application/pdf"
+        }]
       });
       mailAcceptedAt = new Date();
       acceptedMessageId = safeHeader(delivery?.messageId || "", 240);

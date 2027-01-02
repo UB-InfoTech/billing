@@ -490,13 +490,6 @@ test("quotation revisions preserve history and accepted conversion creates one f
 
     const publicQuotationDesign=createDefaultInvoiceDesign();
     publicQuotationDesign.enabled=true;
-    const quoteSafeDesignFields=new Set([
-      "company_name","company_address","company_gstin","company_phone","company_email",
-      "customer_name","customer_address","customer_phone","customer_gstin","customer_state",
-      "invoice_title","invoice_no","invoice_date","due_date","payment_terms",
-      "subtotal","discount","taxable_value","cgst","sgst","igst","shipping_charges",
-      "other_charges","round_off","grand_total","amount_words","bank_details","terms","signature"
-    ]);
     publicQuotationDesign.templates[0].blocks=publicQuotationDesign.templates[0].blocks.filter(block=>
       block.type!=="field"||quoteSafeDesignFields.has(block.fieldKey)
     );

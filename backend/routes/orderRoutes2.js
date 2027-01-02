@@ -17,6 +17,7 @@ const StockMovement=require("../models/StockMovement");
 const {synchronizeInvoiceStock,rollbackStockMovements}=require("../utils/stockMovement");
 const InvoiceConfiguration=require("../models/InvoiceConfiguration");
 const {sanitizeInvoiceDesign}=require("../utils/invoiceDesign");
+const {sanitizeQuotationDesign}=require("../utils/quotationDesign");
 const {buildInvoiceDesignPages}=require("../utils/invoiceDesignPagination");
 const {buildSampleInvoiceOrder}=require("../utils/invoiceSampleData");
 const PaymentLog=require("../models/PaymentLog2");
@@ -2077,7 +2078,7 @@ router.get("/public-quotation-print/:token",publicQuotationPrintLimiter,async(re
       quotationToDesignOrder(quotation),
       res,
       req,
-      quotation.documentDesign,
+      sanitizeQuotationDesign(quotation.documentDesign,String(quotation.createdBy)),
       {...quotationRenderOptions(quotation,req),isPublicPrintView:true}
     );
   }catch(error){
@@ -2129,7 +2130,7 @@ router.post("/sample-quotation-design-preview",auth,async(req,res)=>{
       roundOff:0,grandTotal:2065,isInterStateSupply:false,amountInWords:"Two thousand sixty five only",
       termsAndConditions:["Prices are valid until the expiry date.","Delivery as per agreed schedule."]
     };
-    await renderInvoice(quotationToDesignOrder(sample),res,req,req.body.design,quotationRenderOptions(sample,req));
+    await renderInvoice(quotationToDesignOrder(sample),res,req,sanitizeQuotationDesign(req.body.design,String(ownerId)),quotationRenderOptions(sample,req));
   }catch(error){
     console.error("Sample quotation design preview failed:",error);
     return res.status(500).json({message:"Unable to render the sample quotation preview."});
@@ -2146,7 +2147,7 @@ router.post("/:quotationId/quotation-design-preview",auth,async(req,res)=>{
       _id:req.params.quotationId,createdBy:userId(req),isCurrentRevision:true
     }).lean();
     if(!quote)return res.status(404).json({message:"Quotation not found."});
-    await renderInvoice(quotationToDesignOrder(quote),res,req,req.body.design,quotationRenderOptions(quote,req));
+    await renderInvoice(quotationToDesignOrder(quote),res,req,sanitizeQuotationDesign(req.body.design,String(quote.createdBy)),quotationRenderOptions(quote,req));
   }catch(error){
     console.error("Quotation design preview failed:",error);
     return res.status(500).json({message:"Unable to render this quotation preview."});

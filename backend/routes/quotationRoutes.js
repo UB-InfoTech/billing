@@ -43,7 +43,7 @@ const { assertValidInvoiceItemRows } = require("../utils/invoiceItemValidation")
 const { getTrackedProductUnitError } = require("../utils/trackedProductUnitValidation");
 const { syncClientDataSafely } = require("../utils/syncClientData");
 const { buildQuotationReportMetrics } = require("../utils/quotationReportMetrics");
-const { sanitizeInvoiceDesign } = require("../utils/invoiceDesign");
+const { sanitizeQuotationDesign } = require("../utils/quotationDesign");
 
 const router = express.Router();
 const QUOTATION_DOCUMENT_TEMPLATES = new Set([
@@ -245,7 +245,7 @@ async function buildQuotationPayload(rawInput, createdBy, settings) {
       ? input.orientation
       : (["portrait", "landscape"].includes(settings.defaultOrientation) ? settings.defaultOrientation : "portrait"),
     ...(input.documentDesign && typeof input.documentDesign === "object"
-      ? { documentDesign: sanitizeInvoiceDesign(input.documentDesign, String(createdBy)) }
+      ? { documentDesign: sanitizeQuotationDesign(input.documentDesign, String(createdBy)) }
       : {}),
     customFields: cleanCustomFields(input.customFields)
   };
@@ -956,7 +956,7 @@ router.patch("/:id/design", auth, async (req,res) => {
     if (!req.body?.design || typeof req.body.design !== "object" || Array.isArray(req.body.design)) {
       throw fail(400, "Choose a valid quotation design.");
     }
-    const design = sanitizeInvoiceDesign(req.body.design, owner(req));
+    const design = sanitizeQuotationDesign(req.body.design, owner(req));
     const updated = await Quotation.findOneAndUpdate(
       { _id: quote._id, createdBy: owner(req), status: "Draft", isCurrentRevision: true, emailDeliveryStatus: { $ne: "Sending" } },
       { $set: { documentDesign: design } },
@@ -1086,6 +1086,9 @@ router.post("/:id/revisions", auth, async (req, res) => {
       const sourceSnapshot = source.toObject({ depopulate: true, flattenMaps: true });
       const revisionData = {
         ...sourceSnapshot,
+        documentDesign:sourceSnapshot.documentDesign
+          ?sanitizeQuotationDesign(sourceSnapshot.documentDesign,String(owner(req)))
+          :null,
         _id: revisionId,
         quoteNumber,
         quoteDate: now,

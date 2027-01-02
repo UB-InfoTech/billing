@@ -44,6 +44,16 @@ test("quotation designer preview values use the saved proposal snapshots",()=>{
   assert.equal(values.grand_total,"₹ 1,180.00");
 });
 
+test("quotation field palette and backend design API share an invoice-safe field policy",()=>{
+  const backend=readFileSync(new URL("../../../backend/utils/quotationDesign.js",import.meta.url),"utf8");
+  for(const forbidden of ["amount_paid","credit_note_adjustment","wallet_credit_applied","balance_due","eway_bill","lr_no","challan_no"]){
+    assert.ok(!backend.includes('"'+forbidden+'"'),"backend quotation allow-list must exclude "+forbidden);
+  }
+  for(const allowed of ["grand_total","payment_terms","terms","signature"]){
+    assert.ok(backend.includes('"'+allowed+'"'),"backend quotation allow-list must include "+allowed);
+  }
+});
+
 test("quotation builder and custom PDF preview are wired through quotation-only routes",()=>{
   const page=readFileSync(new URL("../pages/Quotations.jsx",import.meta.url),"utf8");
   const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");

@@ -37,6 +37,7 @@ const {
 const { assertValidInvoiceItemRows } = require("../utils/invoiceItemValidation");
 const { getTrackedProductUnitError } = require("../utils/trackedProductUnitValidation");
 const { syncClientDataSafely } = require("../utils/syncClientData");
+const { buildQuotationReportMetrics } = require("../utils/quotationReportMetrics");
 
 const router = express.Router();
 const QUOTATION_DOCUMENT_TEMPLATES = new Set([
@@ -798,6 +799,32 @@ router.patch("/settings", auth, async (req, res) => {
     });
   } catch (error) {
     res.status(error.status || 400).json({ message: error.message || "Unable to save quotation settings." });
+  }
+});
+
+router.get("/reports", auth, async (req,res) => {
+  try {
+    await expireDueQuotations(owner(req));
+    const from=safeDate(req.query.from,"start date",true);
+    const to=safeDate(req.query.to,"end date",true);
+    if(from&&to&&from>to)throw fail(400,"The end date must be on or after the start date.");
+    const match={createdBy:new mongoose.Types.ObjectId(owner(req)),isCurrentRevision:true};
+    if(from||to){match.quoteDate={};if(from)match.quoteDate.$gte=from;if(to)match.quoteDate.$lt=new Date(to.getTime()+86400000);}
+    const accepted={$in:["Accepted","Converted"]};
+    const [summaryRows,statusBreakdown,monthlyTrend,topCustomers,topItems]=await Promise.all([
+      Quotation.aggregate([{$match:match},{$group:{_id:null,totalQuotes:{$sum:1},quotedValue:{$sum:{$ifNull:["$grandTotal",0]}},draftCount:{$sum:{$cond:[{$eq:["$status","Draft"]},1,0]}},pendingCount:{$sum:{$cond:[{$in:["$status",["Sent","Viewed"]]},1,0]}},acceptedCount:{$sum:{$cond:[accepted,1,0]}},rejectedCount:{$sum:{$cond:[{$eq:["$status","Rejected"]},1,0]}},convertedCount:{$sum:{$cond:[{$eq:["$status","Converted"]},1,0]}},acceptedValue:{$sum:{$cond:[accepted,{$ifNull:["$grandTotal",0]},0]}},convertedValue:{$sum:{$cond:[{$eq:["$status","Converted"]},{$ifNull:["$grandTotal",0]},0]}},averageValue:{$avg:"$grandTotal"},averageDaysToAcceptance:{$avg:{$cond:[{$and:[accepted,{$ne:["$acceptedAt",null]}]},{$divide:[{$subtract:["$acceptedAt","$quoteDate"]},86400000]},null]}}}}]),
+      Quotation.aggregate([{$match:match},{$group:{_id:"$status",count:{$sum:1},value:{$sum:{$ifNull:["$grandTotal",0]}}}},{$sort:{count:-1,_id:1}}]),
+      Quotation.aggregate([{$match:match},{$group:{_id:{$dateToString:{format:"%Y-%m",date:"$quoteDate",timezone:"Asia/Kolkata"}},count:{$sum:1},value:{$sum:{$ifNull:["$grandTotal",0]}}}},{$sort:{_id:-1}},{$limit:24},{$sort:{_id:1}}]),
+      Quotation.aggregate([{$match:match},{$group:{_id:{customerId:"$clientId",name:"$customerSnapshot.displayName"},count:{$sum:1},value:{$sum:{$ifNull:["$grandTotal",0]}}}},{$sort:{value:-1,count:-1}},{$limit:10},{$project:{_id:0,customerId:"$_id.customerId",name:"$_id.name",count:1,value:1}}]),
+      Quotation.aggregate([{$match:match},{$unwind:"$items"},{$group:{_id:{name:"$items.name",sku:"$items.sku"},quoteIds:{$addToSet:"$_id"},quantity:{$sum:{$ifNull:["$items.quantity",0]}},value:{$sum:{$ifNull:["$items.amount",0]}}}},{$project:{_id:0,name:"$_id.name",sku:"$_id.sku",quotes:{$size:"$quoteIds"},quantity:1,value:1}},{$sort:{value:-1,quotes:-1}},{$limit:10}])
+    ]);
+    return res.json({
+      metrics:buildQuotationReportMetrics(summaryRows[0]||{}),
+      statusBreakdown,monthlyTrend,topCustomers,topItems,
+      reportingNote:"These are quotation and commercial-pipeline figures, not realised sales or revenue. Use Sales Analytics for actual invoiced sales."
+    });
+  } catch(error) {
+    return res.status(error.status||500).json({message:error.message||"Unable to load quotation performance report."});
   }
 });
 

@@ -241,6 +241,38 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.accountNo,"123456789012");
     assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.branchName,"Ring Road, Surat");
     assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.ifsc,"HDFC0000123");
+    const quotationBankPreviewDesign=createDefaultInvoiceDesign();
+    quotationBankPreviewDesign.enabled=true;
+    quotationBankPreviewDesign.templates[0].blocks.push({
+      id:"quotation-bank-details-snapshot",type:"field",fieldKey:"bank_details",
+      label:"Bank details",x:5,y:90,w:45,h:5,fontSize:8,visible:true
+    });
+    await Profile.updateOne({createdBy:String(ownerId)},{$set:{
+      bankName:"Changed after quotation",
+      accountNo:"999999999999",
+      branchName:"Different branch",
+      ifsc:"NEWBANK0001"
+    }});
+    let quotationBankPreview;
+    try{
+      quotationBankPreview=await request("/order/"+defaultsQuotation.payload.quotation._id+"/quotation-design-preview",{
+        method:"POST",body:{design:quotationBankPreviewDesign}
+      });
+    }finally{
+      await Profile.updateOne({createdBy:String(ownerId)},{$set:{
+        bankName:"HDFC Bank",
+        accountNo:"123456789012",
+        branchName:"Ring Road, Surat",
+        ifsc:"HDFC0000123"
+      }});
+    }
+    assert.equal(quotationBankPreview.response.status,200,String(quotationBankPreview.payload).slice(0,500));
+    assert.ok(String(quotationBankPreview.payload).includes("HDFC Bank"),
+      "quotation print must use the bank name captured when the quotation was created.");
+    assert.ok(String(quotationBankPreview.payload).includes("123456789012"),
+      "quotation print must use the saved account number, not a live profile edit.");
+    assert.ok(!String(quotationBankPreview.payload).includes("Changed after quotation"));
+
     assert.equal(defaultsQuotation.payload.quotation.paymentTerms, "60",
       "a quotation without customer-specific terms uses the business default.");
 

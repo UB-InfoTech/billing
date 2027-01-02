@@ -1894,6 +1894,10 @@ async function renderInvoice(order,res,request,designOverride,renderOptions={}){
     phoneNumber2:"",
     emailAddress:businessSnapshot.email||"",
     stateCode:businessSnapshot.stateCode||"",
+    bankName:businessSnapshot.bankName??storedProfile.bankName??"",
+    accountNo:businessSnapshot.accountNo??storedProfile.accountNo??"",
+    branchName:businessSnapshot.branchName??storedProfile.branchName??"",
+    ifsc:businessSnapshot.ifsc??storedProfile.ifsc??"",
     logoUrl:businessSnapshot.logoUrl||storedProfile.logoUrl||""
   }:storedProfile;
   const storedInvoiceConfig=await InvoiceConfiguration.findOne({createdBy:String(order.createdBy)}).lean()||defaultInvoiceConfiguration();

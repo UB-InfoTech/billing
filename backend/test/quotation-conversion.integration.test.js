@@ -1281,7 +1281,8 @@ test("quotation revisions preserve history and accepted conversion creates one f
     const originalDetailExpiryCalendarUpdateMany = CalendarEvent.updateMany;
     try {
       CalendarEvent.updateMany = async function(filter, update, options) {
-        if (String(filter?.relatedQuotationId) === String(detailExpiryScenario.quotationId) &&
+        const ids = filter?.relatedQuotationId?.$in || [];
+        if (ids.some(id => String(id) === String(detailExpiryScenario.quotationId)) &&
             filter?.status === "open") {
           throw new Error("Injected detail staff expiry calendar failure.");
         }

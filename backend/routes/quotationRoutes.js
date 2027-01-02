@@ -564,30 +564,54 @@ async function loadQuote(req) {
 
 async function transitionQuote(req, fromStatuses, status, note, extraSet = {}, extraPush = {}) {
   const now = new Date();
-  const updated = await Quotation.findOneAndUpdate(
-    { _id: req.params.id, createdBy: owner(req), status: { $in: fromStatuses }, isCurrentRevision: true, emailDeliveryStatus: { $ne: "Sending" } },
-    {
-      $set: {
-        ...extraSet,
-        status,
-        ...(status === "Cancelled" ? { publicAccessTokenRevokedAt: now } : {})
-      },
-      $push: {
-        ...extraPush,
-        statusHistory: {
-          status, timestamp: now, actor: owner(req), note: String(note || "").slice(0, 500)
-        }
+  const createdBy = owner(req);
+  const closesFollowUps = ["Accepted", "Rejected", "Expired", "Cancelled", "Converted"].includes(status);
+  let session;
+  let updated = null;
+
+  try {
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      updated = await Quotation.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          createdBy,
+          status: { $in: fromStatuses },
+          isCurrentRevision: true,
+          emailDeliveryStatus: { $ne: "Sending" }
+        },
+        {
+          $set: {
+            ...extraSet,
+            status,
+            ...(status === "Cancelled" ? { publicAccessTokenRevokedAt: now } : {})
+          },
+          $push: {
+            ...extraPush,
+            statusHistory: {
+              status,
+              timestamp: now,
+              actor: createdBy,
+              note: String(note || "").slice(0, 500)
+            }
+          }
+        },
+        { new: true, runValidators: true, session }
+      );
+
+      if (!updated) {
+        throw fail(409, "This quotation has changed since you opened it. Refresh the page and try again.");
       }
-    },
-    { new: true, runValidators: true }
-  );
-  if (!updated) {
-    throw fail(409, "This quotation has changed since you opened it. Refresh the page and try again.");
+
+      if (closesFollowUps) {
+        await cancelQuotationFollowUps(updated._id, createdBy, session);
+      }
+    });
+
+    return updated;
+  } finally {
+    if (session) await session.endSession().catch(() => null);
   }
-  if (["Accepted", "Rejected", "Expired", "Cancelled", "Converted"].includes(status)) {
-    await cancelQuotationFollowUps(updated._id, owner(req));
-  }
-  return updated;
 }
 
 async function validateQuotationProductsForInvoice(items, createdBy, session) {

@@ -1309,6 +1309,128 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(detailExpiredActivity.status, "cancelled");
     assert.equal(detailExpiredEvent.status, "cancelled");
 
+    async function createStaffDecisionScenario(subject) {
+      const draft = await request("/quotations", {
+        method: "POST",
+        body: {
+          quoteDate,
+          expiryDate,
+          validityDays: 14,
+          clientId,
+          subject,
+          taxPercentage: 5,
+          discountRate: 0,
+          items: [{ name: "Consulting service", description: "Staff decision test", qtyUnit: "HOUR", quantity: 1, unitPrice: 500 }]
+        }
+      });
+      assert.equal(draft.response.status, 201, JSON.stringify(draft.payload));
+      const quotationId = draft.payload.quotation._id;
+      const sent = await request("/quotations/" + quotationId + "/send", {
+        method: "POST",
+        body: { method: "In person" }
+      });
+      assert.equal(sent.response.status, 200, JSON.stringify(sent.payload));
+      const followUp = await request("/quotations/" + quotationId + "/follow-ups", {
+        method: "POST",
+        body: {
+          subject: "Staff decision follow-up",
+          dueAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString()
+        }
+      });
+      assert.equal(followUp.response.status, 201, JSON.stringify(followUp.payload));
+      const link = await request("/quotations/" + quotationId + "/share-link", {
+        method: "POST",
+        body: {}
+      });
+      assert.equal(link.response.status, 201, JSON.stringify(link.payload));
+      return {
+        quotationId,
+        activityId: followUp.payload.activity._id,
+        calendarEventId: followUp.payload.calendarEvent._id,
+        token: new URL(link.payload.publicUrl).pathname.split("/").pop()
+      };
+    }
+
+    async function verifyStaffTerminalTransition({ subject, action, body, expectedStatus }) {
+      const scenario = await createStaffDecisionScenario(subject);
+      const originalCalendarUpdateMany = CalendarEvent.updateMany;
+      try {
+        CalendarEvent.updateMany = async function(filter, update, options) {
+          const ids = filter?.relatedQuotationId?.$in || [];
+          if (ids.some(id => String(id) === String(scenario.quotationId)) &&
+              filter?.status === "open") {
+            throw new Error("Injected staff terminal-transition calendar failure.");
+          }
+          return originalCalendarUpdateMany.apply(this, [filter, update, options]);
+        };
+        const failedTransition = await request(
+          "/quotations/" + scenario.quotationId + "/" + action,
+          { method: "POST", body }
+        );
+        assert.equal(failedTransition.response.status, 500,
+          "a calendar persistence failure must roll back the staff " + action + " transition.");
+      } finally {
+        CalendarEvent.updateMany = originalCalendarUpdateMany;
+      }
+
+      const quoteAfterFailure = await Quotation.findById(scenario.quotationId)
+        .select("status publicAccessTokenRevokedAt")
+        .lean();
+      const activityAfterFailure = await ClientActivity.findById(scenario.activityId).lean();
+      const eventAfterFailure = await CalendarEvent.findById(scenario.calendarEventId).lean();
+      assert.equal(quoteAfterFailure.status, "Sent",
+        "a failed staff " + action + " must leave the quotation open.");
+      assert.equal(quoteAfterFailure.publicAccessTokenRevokedAt, null,
+        "a failed staff " + action + " must not apply cancellation link revocation.");
+      assert.equal(activityAfterFailure.status, "open",
+        "a failed staff " + action + " must retain the CRM follow-up.");
+      assert.equal(eventAfterFailure.status, "open",
+        "a failed staff " + action + " must retain the calendar reminder.");
+
+      const successfulTransition = await request(
+        "/quotations/" + scenario.quotationId + "/" + action,
+        { method: "POST", body }
+      );
+      assert.equal(successfulTransition.response.status, 200, JSON.stringify(successfulTransition.payload));
+      assert.equal(successfulTransition.payload.quotation.status, expectedStatus);
+      const activityAfterSuccess = await ClientActivity.findById(scenario.activityId).lean();
+      const eventAfterSuccess = await CalendarEvent.findById(scenario.calendarEventId).lean();
+      const quoteAfterSuccess = await Quotation.findById(scenario.quotationId)
+        .select("status publicAccessTokenRevokedAt")
+        .lean();
+      assert.equal(quoteAfterSuccess.status, expectedStatus);
+      assert.equal(activityAfterSuccess.status, "cancelled");
+      assert.equal(eventAfterSuccess.status, "cancelled");
+
+      if (expectedStatus === "Cancelled") {
+        assert.ok(quoteAfterSuccess.publicAccessTokenRevokedAt,
+          "a successful cancellation must revoke the customer link in the same transaction.");
+        const revokedLink = await request("/public/quotations/" + scenario.token, { anonymous: true });
+        assert.equal(revokedLink.response.status, 404);
+      } else {
+        assert.equal(quoteAfterSuccess.publicAccessTokenRevokedAt, null);
+      }
+    }
+
+    await verifyStaffTerminalTransition({
+      subject: "Staff acceptance transaction test",
+      action: "accept",
+      body: { method: "Approved after discussion" },
+      expectedStatus: "Accepted"
+    });
+    await verifyStaffTerminalTransition({
+      subject: "Staff rejection transaction test",
+      action: "reject",
+      body: { reason: "The customer selected another proposal." },
+      expectedStatus: "Rejected"
+    });
+    await verifyStaffTerminalTransition({
+      subject: "Staff cancellation transaction test",
+      action: "cancel",
+      body: { reason: "The customer no longer needs this proposal." },
+      expectedStatus: "Cancelled"
+    });
+
     const rejectedDraft = await request("/quotations", {
       method: "POST",
       body: {

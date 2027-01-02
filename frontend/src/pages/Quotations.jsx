@@ -321,7 +321,7 @@ function PrintQuotation({ quote, onClose }) {
             : <><div><span>CGST ({Number(quote.taxPercentage || 0) / 2}%)</span><strong>{money(quote.cgstAmount)}</strong></div><div><span>SGST ({Number(quote.taxPercentage || 0) / 2}%)</span><strong>{money(quote.sgstAmount)}</strong></div></>}
           {Number(quote.shippingCharges || 0) > 0 && <div><span>Shipping</span><strong>{money(quote.shippingCharges)}</strong></div>}
           {Number(quote.otherCharges || 0) > 0 && <div><span>Other charges</span><strong>{money(quote.otherCharges)}</strong></div>}
-          <div className="quotation-print-grand"><span>Grand total</span><strong>{money(totals.grandTotal)}</strong></div>
+          <div className="quotation-print-grand"><span>Quotation total</span><strong>{money(totals.grandTotal)}</strong></div>
         </section>
         {Number(quote.roundOff || 0) !== 0 && <div className="quotation-print-round-off"><span>Round-off</span><strong>{money(quote.roundOff)}</strong></div>}
         {quote.amountInWords && <div className="quotation-print-amount-words"><strong>Amount in words:</strong> {quote.amountInWords}</div>}

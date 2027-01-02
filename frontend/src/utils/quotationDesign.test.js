@@ -62,6 +62,7 @@ test("quotation builder and custom PDF preview are wired through quotation-only 
   assert.ok(publicPage.includes("/api/order/public-quotation-print/"));
   assert.ok(publicPage.includes('window.open(customPrintUrl,"_blank","noopener,noreferrer")'));
   assert.ok(page.includes("InvoicePrintBuilder"));
+  assert.ok(page.includes("<span>Quotation total</span>"),"built-in quotation print must use quotation-specific totals");
   assert.ok(page.includes("Customize layout"));
   assert.ok(page.includes('"/api/order/"+encodeURIComponent(quote._id)+"/quotation-design-preview"'));
   assert.ok(page.includes("frame.contentWindow.print()"));

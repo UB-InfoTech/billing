@@ -165,6 +165,48 @@ test("supplier and customer snapshot fields appear in revision comparison", () =
   assert.equal(byLabel.get("Business location").after, "Vadodara, Gujarat, 24");
 });
 
+test("supplier bank snapshot changes appear in revision history comparisons",()=>{
+  const rows=buildQuotationRevisionComparison(
+    {
+      ...previous,
+      businessSnapshot:{
+        companyName:"Sample Supplier",
+        bankName:"HDFC Bank",
+        accountNo:"123456789012",
+        branchName:"Ring Road, Surat",
+        ifsc:"HDFC0000123"
+      }
+    },
+    {
+      ...previous,
+      businessSnapshot:{
+        companyName:"Sample Supplier",
+        bankName:"ICICI Bank",
+        accountNo:"987654321000",
+        branchName:"Adajan, Surat",
+        ifsc:"ICIC0000987"
+      }
+    }
+  );
+  const byLabel=new Map(rows.map(row=>[row.label,row]));
+  assert.equal(byLabel.get("Bank name").before,"HDFC Bank");
+  assert.equal(byLabel.get("Bank name").after,"ICICI Bank");
+  assert.equal(byLabel.get("Account number").before,"123456789012");
+  assert.equal(byLabel.get("Account number").after,"987654321000");
+  assert.equal(byLabel.get("Bank branch").before,"Ring Road, Surat");
+  assert.equal(byLabel.get("Bank branch").after,"Adajan, Surat");
+  assert.equal(byLabel.get("IFSC").before,"HDFC0000123");
+  assert.equal(byLabel.get("IFSC").after,"ICIC0000987");
+});
+
+test("comparison does not expose unchanged supplier bank fields",()=>{
+  const rows=buildQuotationRevisionComparison(
+    {...previous,businessSnapshot:{bankName:"HDFC Bank",accountNo:"123456789012"}},
+    {...previous,businessSnapshot:{bankName:"HDFC Bank",accountNo:"123456789012"}}
+  );
+  assert.equal(rows.some(row=>["Bank name","Account number","Bank branch","IFSC"].includes(row.label)),false);
+});
+
 test("comparison formats each version using the currency saved on that version", () => {
   const rows = buildQuotationRevisionComparison(
     { ...previous, currency: "INR" },

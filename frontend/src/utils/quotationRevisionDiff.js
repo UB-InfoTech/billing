@@ -104,6 +104,10 @@ function buildQuotationRevisionComparison(previous, current) {
   add("Supplier details", "Business address", oldBusiness.address, newBusiness.address);
   add("Supplier details", "Business location", [oldBusiness.city, oldBusiness.state, oldBusiness.stateCode].filter(Boolean).join(", "), [newBusiness.city, newBusiness.state, newBusiness.stateCode].filter(Boolean).join(", "));
   add("Supplier details", "Business contact", [oldBusiness.phone, oldBusiness.email].filter(Boolean).join(" · "), [newBusiness.phone, newBusiness.email].filter(Boolean).join(" · "));
+  add("Supplier banking", "Bank name", oldBusiness.bankName, newBusiness.bankName);
+  add("Supplier banking", "Account number", oldBusiness.accountNo, newBusiness.accountNo);
+  add("Supplier banking", "Bank branch", oldBusiness.branchName, newBusiness.branchName);
+  add("Supplier banking", "IFSC", oldBusiness.ifsc, newBusiness.ifsc);
   add("Quotation details", "Subject", previous.subject, current.subject);
   add("Quotation details", "Reference number", previous.referenceNumber, current.referenceNumber);
   add("Quotation details", "Project reference", previous.projectReference, current.projectReference);

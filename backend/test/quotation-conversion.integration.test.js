@@ -527,6 +527,12 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(previousSnapshot.taxPercentage, 18);
     assert.equal(previousSnapshot.shippingCharges, 10);
     assert.ok(previousSnapshot.businessSnapshot?.companyName);
+    assert.equal(previousSnapshot.businessSnapshot.bankName,"HDFC Bank");
+    assert.equal(previousSnapshot.businessSnapshot.accountNo,"123456789012");
+    assert.equal(previousSnapshot.businessSnapshot.branchName,"Ring Road, Surat");
+    assert.equal(previousSnapshot.businessSnapshot.ifsc,"HDFC0000123");
+    assert.equal(currentSnapshot.businessSnapshot.bankName,"HDFC Bank",
+      "a new revision must preserve the original banking details from its source quotation.");
     assert.equal(previousSnapshot.customerSnapshot.email, created.payload.quotation.customerSnapshot.email);
     assert.equal(previousSnapshot.currency, "INR");
     assert.equal(previousSnapshot.documentTemplate, "textile-wholesale");

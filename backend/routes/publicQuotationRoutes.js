@@ -77,21 +77,70 @@ async function expireQuotationIfDue(quote, filter, now = new Date()) {
     return quote;
   }
 
-  await Quotation.updateOne(
-    { ...filter, _id: quote._id, status: { $in: RESPONDABLE_STATUSES } },
-    {
-      $set: { status: "Expired", publicViewedAt: quote.publicViewedAt || now },
-      $push: {
-        statusHistory: {
-          status: "Expired",
-          timestamp: now,
-          actor: null,
-          note: "Quotation expired before the customer opened the public quotation page."
-        }
+  let session;
+  let currentQuote = quote;
+  try {
+    session = await Quotation.startSession();
+    await session.withTransaction(async () => {
+      const expired = await Quotation.findOneAndUpdate(
+        {
+          ...filter,
+          _id: quote._id,
+          status: { $in: RESPONDABLE_STATUSES },
+          isCurrentRevision: true,
+          expiryDate: { $lt: indiaDayStart(now) }
+        },
+        {
+          $set: { status: "Expired", publicViewedAt: quote.publicViewedAt || now },
+          $push: {
+            statusHistory: {
+              status: "Expired",
+              timestamp: now,
+              actor: null,
+              note: "Quotation expired before the customer opened the public quotation page."
+            }
+          }
+        },
+        { new: true, runValidators: true, session }
+      ).select("+publicAccessTokenHash");
+
+      if (expired) {
+        // Expiry is a terminal proposal state. Close both reminder surfaces in
+        // the same transaction so a failed calendar write cannot leave an
+        // apparently actionable CRM follow-up behind.
+        await ClientActivity.updateMany(
+          {
+            createdBy: expired.createdBy,
+            relatedQuotationId: expired._id,
+            type: "follow_up",
+            status: "open"
+          },
+          { $set: { status: "cancelled", completedAt: null } },
+          { session }
+        );
+        await CalendarEvent.updateMany(
+          {
+            createdBy: expired.createdBy,
+            relatedQuotationId: expired._id,
+            status: "open"
+          },
+          { $set: { status: "cancelled", color: "#94a3b8" } },
+          { session }
+        );
+        currentQuote = expired.toObject();
+      } else {
+        // Another request may have completed the expiry transition first.
+        // Read its committed state rather than returning the stale snapshot.
+        currentQuote = await Quotation.findById(quote._id)
+          .select("+publicAccessTokenHash")
+          .session(session)
+          .lean();
       }
-    }
-  );
-  return Quotation.findById(quote._id).select("+publicAccessTokenHash").lean();
+    });
+    return currentQuote;
+  } finally {
+    if (session) await session.endSession().catch(() => null);
+  }
 }
 
 async function recordPublicView(quote, filter, now = new Date()) {

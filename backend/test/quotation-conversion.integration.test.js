@@ -1121,6 +1121,81 @@ test("quotation revisions preserve history and accepted conversion creates one f
     const revokedAfterConversion = await request("/public/quotations/" + currentPublicToken, { anonymous: true });
     assert.equal(revokedAfterConversion.response.status, 404);
 
+    const expiryDraft = await request("/quotations", {
+      method: "POST",
+      body: {
+        quoteDate,
+        expiryDate,
+        validityDays: 14,
+        clientId,
+        subject: "Proposal expiry reminder cleanup test",
+        taxPercentage: 5,
+        discountRate: 0,
+        items: [{ name: "Consulting service", description: "Proposal expiry test", qtyUnit: "HOUR", quantity: 1, unitPrice: 500 }]
+      }
+    });
+    assert.equal(expiryDraft.response.status, 201, JSON.stringify(expiryDraft.payload));
+    const expiryQuotationId = expiryDraft.payload.quotation._id;
+    const expirySent = await request("/quotations/" + expiryQuotationId + "/send", {
+      method: "POST",
+      body: { method: "In person" }
+    });
+    assert.equal(expirySent.response.status, 200, JSON.stringify(expirySent.payload));
+    const expiryFollowUp = await request("/quotations/" + expiryQuotationId + "/follow-ups", {
+      method: "POST",
+      body: {
+        subject: "Follow up before proposal expiry",
+        dueAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+      }
+    });
+    assert.equal(expiryFollowUp.response.status, 201, JSON.stringify(expiryFollowUp.payload));
+    const expiryLink = await request("/quotations/" + expiryQuotationId + "/share-link", {
+      method: "POST",
+      body: {}
+    });
+    assert.equal(expiryLink.response.status, 201, JSON.stringify(expiryLink.payload));
+    const expiryToken = new URL(expiryLink.payload.publicUrl).pathname.split("/").pop();
+    await Quotation.updateOne(
+      { _id: expiryQuotationId, createdBy: ownerId },
+      { $set: { expiryDate: new Date(Date.now() - 48 * 60 * 60 * 1000) } }
+    );
+
+    const originalExpiryCalendarUpdateMany = CalendarEvent.updateMany;
+    try {
+      CalendarEvent.updateMany = async function(filter, update, options) {
+        if (String(filter?.relatedQuotationId) === String(expiryQuotationId) && filter?.status === "open") {
+          throw new Error("Injected expiry calendar cancellation failure.");
+        }
+        return originalExpiryCalendarUpdateMany.apply(this, [filter, update, options]);
+      };
+      const failedExpiryPage = await request("/public/quotations/" + expiryToken, { anonymous: true });
+      assert.equal(failedExpiryPage.response.status, 500,
+        "a failed calendar cancellation must prevent a partially committed quotation expiry.");
+    } finally {
+      CalendarEvent.updateMany = originalExpiryCalendarUpdateMany;
+    }
+
+    const quoteAfterFailedExpiry = await Quotation.findById(expiryQuotationId).select("status").lean();
+    const followUpAfterFailedExpiry = await ClientActivity.findById(expiryFollowUp.payload.activity._id).lean();
+    const calendarAfterFailedExpiry = await CalendarEvent.findById(expiryFollowUp.payload.calendarEvent._id).lean();
+    assert.equal(quoteAfterFailedExpiry.status, "Sent",
+      "a calendar failure must roll the quotation expiry transition back.");
+    assert.equal(followUpAfterFailedExpiry.status, "open",
+      "a calendar failure must retain the CRM follow-up as open.");
+    assert.equal(calendarAfterFailedExpiry.status, "open",
+      "a calendar failure must retain the calendar reminder as open.");
+
+    const expiredPublicPage = await request("/public/quotations/" + expiryToken, { anonymous: true });
+    assert.equal(expiredPublicPage.response.status, 200, JSON.stringify(expiredPublicPage.payload));
+    assert.equal(expiredPublicPage.payload.quotation.status, "Expired");
+    assert.equal(expiredPublicPage.payload.canRespond, false);
+    const expiredFollowUp = await ClientActivity.findById(expiryFollowUp.payload.activity._id).lean();
+    const expiredCalendarEvent = await CalendarEvent.findById(expiryFollowUp.payload.calendarEvent._id).lean();
+    assert.equal(expiredFollowUp.status, "cancelled",
+      "successful public expiry must cancel the outstanding CRM follow-up.");
+    assert.equal(expiredCalendarEvent.status, "cancelled",
+      "successful public expiry must cancel the linked calendar reminder.");
+
     const rejectedDraft = await request("/quotations", {
       method: "POST",
       body: {

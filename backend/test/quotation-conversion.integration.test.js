@@ -665,6 +665,8 @@ test("quotation revisions preserve history and accepted conversion creates one f
       "requesting a revision must not turn the quotation into a rejection.");
     assert.equal(changeRequest.payload.quotation.publicResponseAt, null,
       "a revision request is not a formal acceptance or rejection.");
+    assert.equal(Object.hasOwn(changeRequest.payload.quotation, "revisionRequests"), false,
+      "the public serializer must not expose the supplier's internal revision-request audit array.");
     const quotationAfterChangeRequest = await Quotation.findById(revisionId)
       .select("grandTotal taxAmount subTotal discountAmount taxableValue items status revisionRequests")
       .lean();
@@ -689,7 +691,53 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(staffVisibleChangeRequest.payload.revisionRequests.length, 1);
     assert.equal(staffVisibleChangeRequest.payload.revisionRequests[0].note, quotationAfterChangeRequest.revisionRequests[0].note);
 
-    const accepted = await request("/public/quotations/" + publicToken + "/respond", {
+    const previousRevisionId = revisionId;
+    const nextRevision = await request("/quotations/" + revisionId + "/revisions", {
+      method: "POST",
+      body: { reason: "Customer requested changes to delivery and installation." }
+    });
+    assert.equal(nextRevision.response.status, 201, JSON.stringify(nextRevision.payload));
+    revisionId = nextRevision.payload.quotation._id;
+    assert.equal(nextRevision.payload.quotation.revisionRequests.length, 0,
+      "a new quotation version must start with an empty change-request history.");
+    const previousVersion = await Quotation.findById(previousRevisionId)
+      .select("isCurrentRevision revisionRequests publicAccessTokenRevokedAt")
+      .lean();
+    assert.equal(previousVersion.isCurrentRevision, false);
+    assert.equal(previousVersion.revisionRequests.length, 1,
+      "the original customer's change request must remain attached to the version it concerned.");
+    assert.ok(previousVersion.publicAccessTokenRevokedAt,
+      "superseding a quotation must revoke its old customer link.");
+    const supersededCustomerLink = await request("/public/quotations/" + publicToken, { anonymous: true });
+    assert.equal(supersededCustomerLink.response.status, 404);
+
+    const nextMarkedSent = await request("/quotations/" + revisionId + "/send", {
+      method: "POST",
+      body: { method: "In person" }
+    });
+    assert.equal(nextMarkedSent.response.status, 200, JSON.stringify(nextMarkedSent.payload));
+    const nextFollowUp = await request("/quotations/" + revisionId + "/follow-ups", {
+      method: "POST",
+      body: {
+        subject: "Confirm updated proposal",
+        dueAt: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString()
+      }
+    });
+    assert.equal(nextFollowUp.response.status, 201, JSON.stringify(nextFollowUp.payload));
+    activeFollowUpId = nextFollowUp.payload.activity._id;
+    activeCalendarEventId = nextFollowUp.payload.calendarEvent._id;
+    const nextCustomerLink = await request("/quotations/" + revisionId + "/share-link", {
+      method: "POST",
+      body: {}
+    });
+    assert.equal(nextCustomerLink.response.status, 201, JSON.stringify(nextCustomerLink.payload));
+    const currentPublicToken = new URL(nextCustomerLink.payload.publicUrl).pathname.split("/").pop();
+    const nextPublicView = await request("/public/quotations/" + currentPublicToken, { anonymous: true });
+    assert.equal(nextPublicView.response.status, 200, JSON.stringify(nextPublicView.payload));
+    assert.equal(nextPublicView.payload.quotation.status, "Viewed");
+    assert.equal(Object.hasOwn(nextPublicView.payload.quotation, "revisionRequests"), false);
+
+    const accepted = await request("/public/quotations/" + currentPublicToken + "/respond", {
       method: "POST",
       anonymous: true,
       body: {
@@ -723,7 +771,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(reopenReminderAfterAcceptance.response.status, 409,
       "a closed quotation must not reopen a completed or cancelled reminder.");
 
-    const duplicatePublicResponse = await request("/public/quotations/" + publicToken + "/respond", {
+    const duplicatePublicResponse = await request("/public/quotations/" + currentPublicToken + "/respond", {
       method: "POST",
       anonymous: true,
       body: { response: "accepted", name: "Another person" }
@@ -772,7 +820,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.ok(original.publicAccessTokenRevokedAt);
     assert.equal(String(original.supersededBy), String(revisionId));
 
-    const revokedAfterConversion = await request("/public/quotations/" + publicToken, { anonymous: true });
+    const revokedAfterConversion = await request("/public/quotations/" + currentPublicToken, { anonymous: true });
     assert.equal(revokedAfterConversion.response.status, 404);
 
     const rejectedDraft = await request("/quotations", {

@@ -1115,6 +1115,7 @@ router.post("/:id/revisions", auth, async (req, res) => {
           note: "Revision created from " + source.quoteNumber + ". " + reason
         }],
         sharingHistory: [],
+        revisionRequests: [],
         emailDeliveryStatus: "Not sent",
         emailSendingToken: "",
         emailSendingAt: null,

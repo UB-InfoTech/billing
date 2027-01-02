@@ -189,5 +189,5 @@ test("the quotation schema hides the token hash and indexes it uniquely", () => 
   ]) {
     assert.equal(Quotation.schema.path(field).options.select, false, field + " must be excluded from default queries");
   }
-  assert.equal(Quotation.schema.path("requireEmailVerification").default, false);
+  assert.equal(Quotation.schema.path("requireEmailVerification").defaultValue, false);
 });

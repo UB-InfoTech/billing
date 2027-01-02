@@ -715,6 +715,14 @@ test("quotation revisions preserve history and accepted conversion creates one f
         .lean();
       assert.equal(afterVerifiedRevision.publicResponseOtpHash, undefined);
       assert.equal(afterVerifiedRevision.publicResponseOtpVerifiedAt, undefined);
+      const closedVerificationRequestQueue = await request("/quotations/" + emailRevisionQuoteId + "/revisions", {
+        method: "POST",
+        body: { reason: "Close the email verification integration scenario." }
+      });
+      assert.equal(closedVerificationRequestQueue.response.status, 201,
+        JSON.stringify(closedVerificationRequestQueue.payload));
+      assert.equal(closedVerificationRequestQueue.payload.quotation.status, "Draft",
+        "creating the next revision moves the OTP test request out of the active needs-revision queue.");
 
       const preservedVerificationDraft = await request("/quotations", {
         method: "POST",

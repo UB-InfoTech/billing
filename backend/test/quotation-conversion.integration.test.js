@@ -1317,27 +1317,39 @@ test("quotation revisions preserve history and accepted conversion creates one f
       { _id: revisionId, createdBy: ownerId },
       { $set: { "emailReminder.dueAt": new Date(Date.now() - 1000) } }
     );
+    const previousRaceEmailUser = process.env.EMAIL_USER;
+    const previousRaceEmailPass = process.env.EMAIL_PASS;
+    process.env.EMAIL_USER = "billing@example.test";
+    process.env.EMAIL_PASS = "integration-test-password";
     let abortedReminderMailCalls = 0;
-    const abortedDuringPdf = await quotationReminderWorker.processDueQuotationReminders({
-      now: new Date(),
-      batchSize: 1,
-      dependencies: {
-        renderHtml: async () => "<html><body>Customer response race test</body></html>",
-        renderPdf: async () => Buffer.concat([Buffer.from("%PDF-1.4\\n"), Buffer.alloc(700)]),
-        afterPublicLinkPersisted: async () => {
-          // Simulate a customer change request arriving after link rotation
-          // but before SMTP is contacted.
-          await Quotation.updateOne(
-            { _id: revisionId, createdBy: ownerId },
-            { $unset: { emailReminder: "" } }
-          );
-        },
-        sendMail: async () => {
-          abortedReminderMailCalls += 1;
-          return { messageId: "<should-not-send@example.test>" };
+    let abortedDuringPdf;
+    try {
+      abortedDuringPdf = await quotationReminderWorker.processDueQuotationReminders({
+        now: new Date(),
+        batchSize: 1,
+        dependencies: {
+          renderHtml: async () => "<html><body>Customer response race test</body></html>",
+          renderPdf: async () => Buffer.concat([Buffer.from("%PDF-1.4\\n"), Buffer.alloc(700)]),
+          afterPublicLinkPersisted: async () => {
+            // Simulate a customer change request arriving after link rotation
+            // but before SMTP is contacted.
+            await Quotation.updateOne(
+              { _id: revisionId, createdBy: ownerId },
+              { $unset: { emailReminder: "" } }
+            );
+          },
+          sendMail: async () => {
+            abortedReminderMailCalls += 1;
+            return { messageId: "<should-not-send@example.test>" };
+          }
         }
-      }
-    });
+      });
+    } finally {
+      if (previousRaceEmailUser === undefined) delete process.env.EMAIL_USER;
+      else process.env.EMAIL_USER = previousRaceEmailUser;
+      if (previousRaceEmailPass === undefined) delete process.env.EMAIL_PASS;
+      else process.env.EMAIL_PASS = previousRaceEmailPass;
+    }
     assert.equal(abortedDuringPdf.cancelled, 1, JSON.stringify(abortedDuringPdf));
     assert.equal(abortedReminderMailCalls, 0,
       "a customer response during PDF preparation must stop the reminder before SMTP is called.");

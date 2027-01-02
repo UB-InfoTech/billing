@@ -63,8 +63,8 @@ test("quotation email contains the item lines and reconciled GST and charge brea
   assert.match(email.text, /Subtotal: ₹200.00/);
   assert.match(email.text, /Discount: − ₹10.00/);
   assert.match(email.text, /Taxable value: ₹190.00/);
-  assert.match(email.text, /CGST (9%): ₹17.10/);
-  assert.match(email.text, /SGST (9%): ₹17.10/);
+  assert.ok(email.text.includes("CGST (9%): ₹17.10"));
+  assert.ok(email.text.includes("SGST (9%): ₹17.10"));
   assert.match(email.text, /Shipping charges: ₹10.00/);
   assert.match(email.text, /Other charges: ₹5.00/);
   assert.match(email.text, /Quotation total: ₹240.00/);
@@ -81,7 +81,7 @@ test("inter-state email presents IGST only, not CGST and SGST", () => {
     igstAmount: 34.2
   }));
 
-  assert.match(email.text, /IGST (18%): ₹34.20/);
+  assert.ok(email.text.includes("IGST (18%): ₹34.20"));
   assert.doesNotMatch(email.text, /CGST/);
   assert.doesNotMatch(email.text, /SGST/);
 });

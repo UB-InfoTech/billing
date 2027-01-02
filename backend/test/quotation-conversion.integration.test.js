@@ -281,6 +281,26 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(created.payload.quotation.otherCharges, 5);
     originalQuotationId = created.payload.quotation._id;
 
+    const initialQuotationDesign = await request("/quotations/" + originalQuotationId + "/design", {
+      method: "PATCH",
+      body: { design: { enabled: false, templates: [] } }
+    });
+    assert.equal(initialQuotationDesign.response.status, 200, JSON.stringify(initialQuotationDesign.payload));
+    assert.equal(initialQuotationDesign.payload.quotation.documentDesign.enabled, false);
+
+    const savedQuotationDesign = await request("/quotations/" + originalQuotationId);
+    assert.equal(savedQuotationDesign.response.status, 200, JSON.stringify(savedQuotationDesign.payload));
+    assert.equal(savedQuotationDesign.payload.documentDesign.enabled, false,
+      "quotation design is saved only on its source quotation");
+
+    const foreignQuotationDesign = await request("/quotations/" + originalQuotationId + "/design", {
+      method: "PATCH",
+      token: otherToken,
+      body: { design: { enabled: false, templates: [] } }
+    });
+    assert.equal(foreignQuotationDesign.response.status, 404,
+      "a different business cannot change this quotation's design.");
+
     const quotationReport = await request("/quotations/reports?from=" + quoteDate + "&to=" + quoteDate);
     assert.equal(quotationReport.response.status, 200, JSON.stringify(quotationReport.payload));
     assert.ok(quotationReport.payload.metrics.totalQuotes >= 1);

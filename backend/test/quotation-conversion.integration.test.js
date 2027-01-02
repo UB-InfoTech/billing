@@ -542,6 +542,79 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(foreignFollowUp.response.status, 404,
       "a different business must not schedule a reminder on another business's quotation.");
 
+    const failedCreateSubject = "Injected calendar creation failure";
+    const originalCalendarCreate = CalendarEvent.create;
+    const failedCreateActivityCount = await ClientActivity.countDocuments({
+      createdBy: ownerId, relatedQuotationId: originalQuotationId, type: "follow_up",
+      subject: failedCreateSubject
+    });
+    try {
+      CalendarEvent.create = async function(records, options) {
+        const candidate = Array.isArray(records) ? records[0] : records;
+        if (candidate?.title === failedCreateSubject
+          && String(candidate?.relatedQuotationId) === String(originalQuotationId)) {
+          throw new Error("Injected calendar creation failure.");
+        }
+        return originalCalendarCreate.apply(this, [records, options]);
+      };
+      const failedFollowUpCreate = await request("/quotations/" + originalQuotationId + "/follow-ups", {
+        method: "POST",
+        body: { subject: failedCreateSubject, dueAt: futureFollowUpAt.toISOString() }
+      });
+      assert.equal(failedFollowUpCreate.response.status, 500,
+        "unexpected calendar persistence errors must be reported as server failures.");
+    } finally {
+      CalendarEvent.create = originalCalendarCreate;
+    }
+    assert.equal(await ClientActivity.countDocuments({
+      createdBy: ownerId, relatedQuotationId: originalQuotationId, type: "follow_up",
+      subject: failedCreateSubject
+    }), failedCreateActivityCount,
+    "a calendar insert failure must roll back the matching CRM follow-up insert.");
+
+    const beforeFailedEditActivity = await ClientActivity.findOne({
+      _id: firstFollowUpId, createdBy: ownerId
+    }).lean();
+    const beforeFailedEditEvent = await CalendarEvent.findOne({
+      _id: firstCalendarEventId, createdBy: ownerId
+    }).lean();
+    const originalActivitySave = ClientActivity.prototype.save;
+    const failedEditSubject = "Injected activity save failure";
+    try {
+      ClientActivity.prototype.save = function(...args) {
+        if (String(this._id) === String(firstFollowUpId) && this.subject === failedEditSubject) {
+          return Promise.reject(new Error("Injected activity save failure."));
+        }
+        return originalActivitySave.apply(this, args);
+      };
+      const failedFollowUpEdit = await request("/quotations/" + originalQuotationId + "/follow-ups/" + firstFollowUpId, {
+        method: "PATCH",
+        body: {
+          subject: failedEditSubject,
+          description: "This update must roll back.",
+          dueAt: new Date(futureFollowUpAt.getTime() + 15 * 60 * 1000).toISOString()
+        }
+      });
+      assert.equal(failedFollowUpEdit.response.status, 500,
+        "an activity save failure after a calendar save must be reported as a server failure.");
+    } finally {
+      ClientActivity.prototype.save = originalActivitySave;
+    }
+    const afterFailedEditActivity = await ClientActivity.findOne({
+      _id: firstFollowUpId, createdBy: ownerId
+    }).lean();
+    const afterFailedEditEvent = await CalendarEvent.findOne({
+      _id: firstCalendarEventId, createdBy: ownerId
+    }).lean();
+    assert.equal(afterFailedEditActivity.subject, beforeFailedEditActivity.subject,
+      "a failed follow-up edit must not persist its CRM activity changes.");
+    assert.equal(new Date(afterFailedEditActivity.dueAt).toISOString(),
+      new Date(beforeFailedEditActivity.dueAt).toISOString());
+    assert.equal(afterFailedEditEvent.title, beforeFailedEditEvent.title,
+      "a failed follow-up edit must roll back its preceding calendar event update.");
+    assert.equal(new Date(afterFailedEditEvent.start).toISOString(),
+      new Date(beforeFailedEditEvent.start).toISOString());
+
     const editedFollowUpAt = new Date(futureFollowUpAt.getTime() + 30 * 60 * 1000);
     const editedFollowUp = await request("/quotations/" + originalQuotationId + "/follow-ups/" + firstFollowUpId, {
       method: "PATCH",

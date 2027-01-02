@@ -65,6 +65,7 @@ test("customer portal serializer exposes commercial details but never internal a
     customFields: { margin: 42 },
     emailSendingToken: "private-send-token",
     publicAccessTokenHash: "private-hash",
+    documentDesign: { enabled: true, templates: [{ id: "private-layout" }] },
     customerSnapshot: {
       displayName: "Customer",
       email: "private@example.test",
@@ -89,6 +90,9 @@ test("customer portal serializer exposes commercial details but never internal a
   });
 
   assert.equal(result.quoteNumber, "QT-00001");
+  assert.equal(result.hasCustomPrintDesign,true);
+  assert.equal(Object.hasOwn(result,"documentDesign"),false,
+    "the public payload may expose design availability but never the saved design itself");
   assert.equal(result.customer.displayName, "Customer");
   assert.equal(result.items[0].name, "Material");
   assert.equal(result.business.logoUrl, "/uploads/organization-logos/0123456789abcdef01234567-89abcdef0123456789abcdef.png");

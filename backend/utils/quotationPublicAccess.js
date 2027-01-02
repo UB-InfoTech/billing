@@ -60,6 +60,7 @@ function publicQuotationPayload(quote) {
     projectReference: String(quote.projectReference || ""),
     status: String(quote.status || ""),
     revisionNumber: Number(quote.revisionNumber || 0),
+    hasCustomPrintDesign: quote.documentDesign?.enabled===true,
     currency: String(quote.currency || "INR"),
     business: {
       companyName: String(business.companyName || "Supplier"),

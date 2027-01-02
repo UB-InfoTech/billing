@@ -15,6 +15,7 @@ const Profile = require("../models/Profile");
 const StockMovement = require("../models/StockMovement");
 const ClientActivity = require("../models/ClientActivity");
 const CalendarEvent = require("../models/Calendar");
+const {createDefaultInvoiceDesign}=require("../utils/invoiceDesign");
 
 const mongoUri = process.env.MONGO_URI;
 const originalPublicAppUrl = process.env.PUBLIC_APP_URL;
@@ -487,6 +488,24 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(foreignRead.response.status, 404,
       "Quotation revisions remain scoped to their business account.");
 
+    const publicQuotationDesign=createDefaultInvoiceDesign();
+    publicQuotationDesign.enabled=true;
+    const quoteSafeDesignFields=new Set([
+      "company_name","company_address","company_gstin","company_phone","company_email",
+      "customer_name","customer_address","customer_phone","customer_gstin","customer_state",
+      "invoice_title","invoice_no","invoice_date","due_date","payment_terms",
+      "subtotal","discount","taxable_value","cgst","sgst","igst","shipping_charges",
+      "other_charges","round_off","grand_total","amount_words","bank_details","terms","signature"
+    ]);
+    publicQuotationDesign.templates[0].blocks=publicQuotationDesign.templates[0].blocks.filter(block=>
+      block.type!=="field"||quoteSafeDesignFields.has(block.fieldKey)
+    );
+    const savedPublicDesign=await request("/quotations/"+revisionId+"/design",{
+      method:"PATCH",body:{design:publicQuotationDesign}
+    });
+    assert.equal(savedPublicDesign.response.status,200,JSON.stringify(savedPublicDesign.payload));
+    assert.equal(savedPublicDesign.payload.quotation.documentDesign.enabled,true);
+
     const markedSent = await request("/quotations/" + revisionId + "/send", {
       method: "POST",
       body: { method: "In person" }
@@ -531,6 +550,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
     });
     assert.equal(publicView.response.status, 200, JSON.stringify(publicView.payload));
     assert.equal(publicView.payload.quotation.status, "Viewed");
+    assert.equal(publicView.payload.quotation.hasCustomPrintDesign,true);
     assert.equal(publicView.payload.canRespond, true);
     assert.equal(publicView.payload.quotation.customer.displayName, "Quotation Business " + suffix);
     assert.equal(Object.hasOwn(publicView.payload.quotation, "internalNotes"), false);
@@ -538,6 +558,17 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(Object.hasOwn(publicView.payload.quotation, "createdBy"), false);
     assert.equal(Object.hasOwn(publicView.payload.quotation, "customFields"), false);
     assert.equal(Object.hasOwn(publicView.payload.quotation.items[0], "productId"), false);
+
+    const publicPrint=await request("/order/public-quotation-print/"+publicToken,{anonymous:true});
+    assert.equal(publicPrint.response.status,200,String(publicPrint.payload).slice(0,500));
+    assert.match(String(publicPrint.payload),/QUOTATION/);
+    assert.match(String(publicPrint.payload),/Quotation total/i);
+    assert.match(String(publicPrint.payload),/public-quotation-print-toolbar/);
+    assert.doesNotMatch(String(publicPrint.payload),/Paid\\s*<b>|Due\\s*<b>/i,
+      "a customer print view must not disclose invoice settlements.");
+    const revokedPublicPrint=await request("/order/public-quotation-print/"+firstPublicToken,{anonymous:true});
+    assert.equal(revokedPublicPrint.response.status,404,
+      "a rotated customer token cannot be used to print an older quotation revision.");
 
     const accepted = await request("/public/quotations/" + publicToken + "/respond", {
       method: "POST",

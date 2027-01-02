@@ -52,6 +52,8 @@ export default function PublicQuotation() {
   const [responseName, setResponseName] = useState("");
   const [responseNote, setResponseNote] = useState("");
   const [confirmation, setConfirmation] = useState(false);
+  const [customPrintReady,setCustomPrintReady]=useState(false);
+  const [customPrintError,setCustomPrintError]=useState(false);
 
   const loadQuotation = useCallback(async () => {
     if (!token) {
@@ -61,6 +63,8 @@ export default function PublicQuotation() {
     }
     setLoading(true);
     setError("");
+    setCustomPrintReady(false);
+    setCustomPrintError(false);
     try {
       const result = await axios.get(
         API + "/api/public/quotations/" + encodeURIComponent(token),
@@ -163,6 +167,14 @@ export default function PublicQuotation() {
   const organizationLogoUrl = organizationLogoPath.startsWith("/uploads/organization-logos/")
     ? API + organizationLogoPath
     : "";
+  const customPrintUrl=API+"/api/order/public-quotation-print/"+encodeURIComponent(token);
+  const printQuotation=()=>{
+    if(quotation?.hasCustomPrintDesign){
+      if(customPrintReady)window.open(customPrintUrl,"_blank","noopener,noreferrer");
+      return;
+    }
+    window.print();
+  };
 
   return (
     <main className="public-quotation-page">
@@ -187,7 +199,22 @@ export default function PublicQuotation() {
         </section>
       ) : quotation ? (
         <div className="public-quotation-layout">
-          <article className="public-quotation-document">
+          <article className={"public-quotation-document"+(quotation.hasCustomPrintDesign?" has-custom-print":"")}>
+            {quotation.hasCustomPrintDesign ? (
+              <div className="public-quotation-designed-frame-wrap">
+                {!customPrintReady&&!customPrintError&&<div className="public-quotation-designed-frame-loading" role="status"><span className="spinner-border spinner-border-sm" aria-hidden="true"/>Preparing the saved quotation layout…</div>}
+                {customPrintError&&<div className="public-quotation-designed-frame-error" role="alert">The saved print layout could not be opened. Contact the supplier for help.</div>}
+                <iframe
+                  className="public-quotation-designed-frame"
+                  title="Saved quotation print layout"
+                  src={customPrintUrl}
+                  loading="eager"
+                  onLoad={()=>setCustomPrintReady(true)}
+                  onError={()=>setCustomPrintError(true)}
+                />
+              </div>
+            ) : (
+              <>
             <header className="public-quotation-document-header">
               <div className="public-quotation-business">
                 {organizationLogoUrl && <img src={organizationLogoUrl} alt="" className="public-quotation-logo" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = "none"; }}/>}
@@ -272,6 +299,8 @@ export default function PublicQuotation() {
               <span>Thank you for considering this proposal.</span>
               <strong>{business.companyName || "Supplier"}</strong>
             </footer>
+              </>
+            )}
           </article>
 
           <aside className="public-quotation-response-panel">
@@ -333,8 +362,8 @@ export default function PublicQuotation() {
 
       <div className="public-quotation-bottom-bar">
         <span>Secure quotation review</span>
-        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => window.print()} disabled={!quotation}>
-          <i className="bi bi-printer me-1" aria-hidden="true"/>Print / Save PDF
+        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={printQuotation} disabled={!quotation||(quotation.hasCustomPrintDesign&&!customPrintReady)}>
+          <i className="bi bi-printer me-1" aria-hidden="true"/>{quotation?.hasCustomPrintDesign?"Open print / Save PDF":"Print / Save PDF"}
         </button>
       </div>
     </main>

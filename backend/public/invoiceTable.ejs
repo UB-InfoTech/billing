@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <% const isQuotationDocument=typeof documentType!=="undefined"&&String(documentType)==="quotation"; %>
+<% const isPublicQuotationPrintView=typeof isPublicPrintView!=="undefined"&&isPublicPrintView===true; %>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -232,8 +233,19 @@
     @media screen{.design-sheet{margin-bottom:8mm;box-shadow:0 0 0 1px #d8e0e9}.design-sheet.is-last-page{margin-bottom:0}}
 
   </style>
+<% if(isPublicQuotationPrintView){ %>
+<style>
+  .public-quotation-print-toolbar{position:sticky;top:0;z-index:1000;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 16px;background:#172f4d;color:#fff;font:12px Arial,Helvetica,sans-serif;box-shadow:0 2px 10px rgba(15,23,42,.14)}
+  .public-quotation-print-toolbar span{font-weight:700;letter-spacing:.2px}
+  .public-quotation-print-toolbar button{border:0;border-radius:7px;padding:9px 14px;background:#fff;color:#173b62;font-size:12px;font-weight:800;cursor:pointer}
+  @media print{.public-quotation-print-toolbar{display:none!important}}
+</style>
+<% } %>
 </head>
 <body>
+<% if(isPublicQuotationPrintView){ %>
+  <div class="public-quotation-print-toolbar"><span>Customer quotation · <%= orderNumber %></span><button type="button" onclick="window.print()">Print / Save PDF</button></div>
+<% } %>
 <%
   const hasInterStateSupply=typeof isInterStateSupply==="boolean"?isInterStateSupply:Number(orderIgstTax||0)>0;
   const sgstTaxAmount=typeof orderSgstTaxAmount==="undefined"?Number(orderTaxAmount||0):Number(orderSgstTaxAmount||0);

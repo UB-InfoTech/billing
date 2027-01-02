@@ -1,4 +1,5 @@
 const express=require("express");
+const rateLimit=require("express-rate-limit");
 const {applyWorkflows}=require("../utils/workflowEngine");
 const mongoose=require("mongoose");
 const fs=require("fs");
@@ -37,7 +38,15 @@ const {getInvoiceTaxBreakdown}=require("../utils/invoiceTaxBreakdown");
 const {buildInvoiceLineFinancials}=require("../utils/orderLineFinancials");
 const {nextOrderNumber}=require("../utils/orderNumber");
 const {buildInvoiceFinancialSnapshot}=require("../utils/invoiceFinancialSnapshot");
+const {hashPublicQuotationToken,isValidPublicQuotationToken}=require("../utils/quotationPublicAccess");
 const router=express.Router();
+const publicQuotationPrintLimiter=rateLimit({
+  windowMs:15*60*1000,
+  limit:45,
+  standardHeaders:"draft-7",
+  legacyHeaders:false,
+  message:{message:"Too many quotation print requests. Wait a few minutes and try again."}
+});
 
 const STATUSES=["Pending","In Process","Completed","Cancelled","Dispatched"];
 const METHODS=["Cash","Bank Transfer","UPI","Cheque","Bank"];
@@ -1932,6 +1941,7 @@ async function renderInvoice(order,res,request,designOverride,renderOptions={}){
       invoicePages,
       invoiceLineFinancials,
       documentType:renderOptions.documentType||"invoice",
+      isPublicPrintView:renderOptions.isPublicPrintView===true,
       quotationTerms:Array.isArray(renderOptions.termsAndConditions)?renderOptions.termsAndConditions:[],
       documentDesignValues:renderOptions.documentDesignValues||null,
       profileLogoUrl,
@@ -2043,6 +2053,38 @@ function quotationRenderOptions(quotation,request){
     documentDesignValues:preview.fields
   };
 }
+
+router.get("/public-quotation-print/:token",publicQuotationPrintLimiter,async(req,res)=>{
+  try{
+    const token=String(req.params.token||"");
+    if(!isValidPublicQuotationToken(token)){
+      return res.status(404).type("text").send("This quotation link is unavailable or has expired.");
+    }
+    const quotation=await Quotation.findOne({
+      publicAccessTokenHash:hashPublicQuotationToken(token),
+      publicAccessTokenExpiresAt:{$gt:new Date()},
+      publicAccessTokenRevokedAt:null,
+      isCurrentRevision:true,
+      status:{$in:["Sent","Viewed","Expired","Accepted","Rejected"]}
+    }).select("+publicAccessTokenHash").lean();
+    if(!quotation){
+      return res.status(404).type("text").send("This quotation link is unavailable or has expired.");
+    }
+    res.set("Cache-Control","no-store, private");
+    res.set("Referrer-Policy","no-referrer");
+    res.set("X-Robots-Tag","noindex, nofollow, noarchive");
+    return renderInvoice(
+      quotationToDesignOrder(quotation),
+      res,
+      req,
+      quotation.documentDesign,
+      {...quotationRenderOptions(quotation,req),isPublicPrintView:true}
+    );
+  }catch(error){
+    console.error("Public quotation print failed:",error);
+    return res.status(500).type("text").send("Unable to prepare this quotation for printing. Refresh the customer link and try again.");
+  }
+});
 
 router.get("/quotation-design/preview-records",auth,async(req,res)=>{
   try{

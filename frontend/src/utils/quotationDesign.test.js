@@ -47,6 +47,10 @@ test("quotation designer preview values use the saved proposal snapshots",()=>{
 test("quotation builder and custom PDF preview are wired through quotation-only routes",()=>{
   const page=readFileSync(new URL("../pages/Quotations.jsx",import.meta.url),"utf8");
   const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+  const publicPage=readFileSync(new URL("../pages/PublicQuotation.jsx",import.meta.url),"utf8");
+  assert.ok(publicPage.includes("hasCustomPrintDesign"));
+  assert.ok(publicPage.includes("/api/order/public-quotation-print/"));
+  assert.ok(publicPage.includes('window.open(customPrintUrl,"_blank","noopener,noreferrer")'));
   assert.ok(page.includes("InvoicePrintBuilder"));
   assert.ok(page.includes("Customize layout"));
   assert.ok(page.includes('"/api/order/"+encodeURIComponent(quote._id)+"/quotation-design-preview"'));

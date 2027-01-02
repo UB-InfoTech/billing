@@ -259,7 +259,7 @@ function buildQuotationWorkbook(quotations = []) {
       : { e: { r: 0 } };
     for (let row = 1; row <= range.e.r; row += 1) {
       const cell = summarySheet[XLSX.utils.encode_cell({ r: row, c: column })];
-      if (cell && cell.v instanceof Date) cell.z = "dd-mmm-yyyy";
+      if (cell && (cell.t === "d" || cell.t === "n")) cell.z = "dd-mmm-yyyy";
     }
   }
 

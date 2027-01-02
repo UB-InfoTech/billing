@@ -435,7 +435,7 @@ test("quotation export downloads all filtered pages into separate summary and li
 
 test("quotation export has a clear safety limit for oversized workbooks and concurrent changes", () => {
   assert.ok(quotationPage.includes("maximumRecords: 20000"));
-  assert.ok(quotationPage.includes("lineItems.length > 1048575"));
+  assert.ok(quotationExportUtility.includes("lineItems.length > 1048575"));
   assert.ok(quotationExportUtility.includes("The quotation list changed during export"));
   assert.ok(quotationPage.includes("quotation export could not be created"));
 });

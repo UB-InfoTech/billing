@@ -490,9 +490,6 @@ test("quotation revisions preserve history and accepted conversion creates one f
 
     const publicQuotationDesign=createDefaultInvoiceDesign();
     publicQuotationDesign.enabled=true;
-    publicQuotationDesign.templates[0].blocks=publicQuotationDesign.templates[0].blocks.filter(block=>
-      block.type!=="field"||quoteSafeDesignFields.has(block.fieldKey)
-    );
     const savedPublicDesign=await request("/quotations/"+revisionId+"/design",{
       method:"PATCH",body:{design:publicQuotationDesign}
     });

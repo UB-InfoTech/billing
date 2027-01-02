@@ -1947,6 +1947,168 @@ async function renderInvoice(order,res,request,designOverride,renderOptions={}){
   }
 }
 
+function buildQuotationDesignPreview(quotation,request){
+  const customer=quotation.customerSnapshot||{};
+  const business=quotation.businessSnapshot||{};
+  const apiBase=request?.protocol&&request?.get?.("host")?request.protocol+"://"+request.get("host"):"";
+  const logoPath=getPublicOrganizationLogoUrl(business.logoUrl,quotation.createdBy);
+  const money=value=>"₹ "+Number(value||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const date=value=>value?new Date(value).toLocaleDateString("en-IN"):"—";
+  const items=(quotation.items||[]).map((item,index)=>({
+    sr:String(index+1),description:item.name||"",designNumber:item.sku||"",hsnCode:item.hsnSac||"",
+    quantity:String(item.quantity??0),qtyUnit:item.qtyUnit||"PCS",cut:String(item.cut||0),
+    MTR:String(item.MTR||0),shortPcs:String(item.shortPcs||0),
+    unitPrice:Number(item.unitPrice||0).toFixed(2),amount:Number(item.amount||0).toFixed(2),
+    discount:Number(quotation.discountRate||0).toFixed(2)+"%",taxable:Number(item.taxableAmount||0).toFixed(2)
+  }));
+  const fields={
+    company_name:business.companyName||business.legalName||"Company",
+    company_address:business.address||"",company_gstin:business.gstin||"",
+    company_phone:business.phone||"",company_email:business.email||"",
+    customer_name:customer.displayName||customer.companyName||"",
+    customer_address:customer.billingAddress||"",customer_phone:customer.phone||"",
+    customer_gstin:customer.gstNumber||"",customer_state:customer.state||"",
+    invoice_title:"QUOTATION",invoice_no:quotation.quoteNumber||"",
+    invoice_date:date(quotation.quoteDate),due_date:date(quotation.expiryDate),
+    payment_terms:quotation.paymentTerms==="Advance"?"Pay in advance":"Net "+String(quotation.paymentTerms||"30")+" days",
+    subtotal:money(quotation.subTotal),discount:money(quotation.discountAmount),
+    taxable_value:money(quotation.taxableValue),cgst:money(quotation.cgstAmount),
+    sgst:money(quotation.sgstAmount),igst:money(quotation.igstAmount),
+    shipping_charges:money(quotation.shippingCharges),other_charges:money(quotation.otherCharges),
+    round_off:money(quotation.roundOff),grand_total:money(quotation.grandTotal),
+    amount_words:quotation.amountInWords||"",bank_details:"",
+    terms:(quotation.termsAndConditions||[]).join("\n"),
+    signature:"For, "+(business.companyName||business.legalName||"Company")+" · Authorised Signatory"
+  };
+  return {
+    fields,items,itemColumns:defaultInvoiceConfiguration().itemColumns,
+    totals:{
+      subtotal:money(quotation.subTotal),discount:money(quotation.discountAmount),
+      taxableValue:money(quotation.taxableValue),tax:money(quotation.taxAmount),
+      grandTotal:money(quotation.grandTotal),paid:"—",due:"—"
+    },
+    logoUrl:logoPath?(logoPath.startsWith("http")?logoPath:apiBase+logoPath):""
+  };
+}
+
+function quotationToDesignOrder(quotation){
+  const customer=quotation.customerSnapshot||{};
+  return {
+    _id:quotation._id,createdBy:quotation.createdBy,orderNumber:quotation.quoteNumber,
+    orderDate:quotation.quoteDate||new Date(),
+    companyName:customer.companyName||customer.displayName||"",
+    Address:customer.billingAddress||"",State:customer.state||"",City:customer.city||"",
+    pinCode:customer.pinCode||"",stateCode:customer.stateCode||"",gstNumber:customer.gstNumber||"",
+    paymentTerms:quotation.paymentTerms||"30",
+    discountRate:Number(quotation.discountRate||0),discountAmount:Number(quotation.discountAmount||0),
+    totalCost:Number(quotation.taxableValue||0),shippingCharges:Number(quotation.shippingCharges||0),
+    otherCharges:Number(quotation.otherCharges||0),taxPercentage:Number(quotation.taxPercentage||0),
+    taxAmount:Number(quotation.taxAmount||0),totalAmount:Number(quotation.grandTotal||0),
+    finalRevenue:Number(quotation.grandTotal||0)-Number(quotation.roundOff||0),
+    roundOffFinalRevenue:Number(quotation.grandTotal||0),
+    paidAmount:0,dueAmount:0,payments:[],paymentStatus:"Unpaid",ewbDetails:{},
+    subOrders:(quotation.items||[]).map(item=>({
+      productId:item.productId||null,orderName:item.name||"",designNumber:item.sku||"",
+      hsnCode:item.hsnSac||"",qtyUnit:item.qtyUnit||"PCS",quantity:Number(item.quantity||0),
+      cut:Number(item.cut||0),MTR:Number(item.MTR||0),shortPcs:Number(item.shortPcs||0),
+      unitPrice:Number(item.unitPrice||0)
+    }))
+  };
+}
+
+function quotationRenderOptions(quotation,request){
+  const preview=buildQuotationDesignPreview(quotation,request);
+  return {
+    documentType:"quotation",
+    businessSnapshot:quotation.businessSnapshot||{},
+    customerSnapshot:quotation.customerSnapshot||{},
+    dueDate:quotation.expiryDate||null,
+    orderSubTotal:quotation.subTotal,
+    itemColumns:preview.itemColumns,
+    invoiceLineFinancials:(quotation.items||[]).map(item=>({
+      amount:Number(item.amount||0),
+      discountAmount:Number(item.discountAmount||0),
+      taxableAmount:Number(item.taxableAmount||0)
+    })),
+    taxBreakdown:{
+      isInterStateSupply:Boolean(quotation.isInterStateSupply),
+      orderTax:Number(quotation.taxPercentage||0),
+      orderTaxAmount:Number(quotation.taxAmount||0),
+      orderSgstTaxAmount:Number(quotation.sgstAmount||0),
+      orderIgstTax:Number(quotation.taxPercentage||0),
+      orderIgstTaxAmount:Number(quotation.igstAmount||0)
+    },
+    documentDesignValues:preview.fields
+  };
+}
+
+router.get("/quotation-design/preview-records",auth,async(req,res)=>{
+  try{
+    const records=await Quotation.find({
+      createdBy:userId(req),isCurrentRevision:true,status:{$in:["Draft","Sent","Viewed"]}
+    }).sort({quoteDate:-1,_id:-1}).limit(60).select("quoteNumber customerSnapshot").lean();
+    return res.json({records:records.map(quote=>({
+      id:String(quote._id),orderNumber:quote.quoteNumber,
+      companyName:quote.customerSnapshot?.displayName||quote.customerSnapshot?.companyName||"Customer"
+    }))});
+  }catch(error){return res.status(500).json({message:"Unable to load quotation preview records."});}
+});
+
+router.get("/quotation-design/preview/:quotationId",auth,async(req,res)=>{
+  try{
+    if(!mongoose.isValidObjectId(req.params.quotationId))return res.status(400).json({message:"Invalid quotation ID."});
+    const quote=await Quotation.findOne({
+      _id:req.params.quotationId,createdBy:userId(req),isCurrentRevision:true
+    }).lean();
+    if(!quote)return res.status(404).json({message:"Quotation not found."});
+    return res.json({preview:buildQuotationDesignPreview(quote,req)});
+  }catch(error){return res.status(500).json({message:"Unable to load this quotation preview."});}
+});
+
+router.post("/sample-quotation-design-preview",auth,async(req,res)=>{
+  try{
+    if(!req.body?.design||typeof req.body.design!=="object"||Array.isArray(req.body.design)){
+      return res.status(400).json({message:"Choose a valid quotation design to preview."});
+    }
+    const ownerId=userId(req),quoteDate=new Date();
+    const sample={
+      _id:new mongoose.Types.ObjectId(),createdBy:ownerId,quoteNumber:"QT-SAMPLE-0001",
+      quoteDate,expiryDate:new Date(quoteDate.getTime()+15*86400000),paymentTerms:"30",
+      businessSnapshot:{companyName:"Sample Business",address:"Business address · City · PIN",gstin:"24ABCDE1234F1Z5",phone:"+91 98765 43210",email:"hello@yourbusiness.com"},
+      customerSnapshot:{displayName:"Customer / Company name",companyName:"Customer / Company name",billingAddress:"Customer billing address",phone:"+91 98765 43210",gstNumber:"",state:"Gujarat"},
+      items:[
+        {name:"Sample product",sku:"ITEM-001",hsnSac:"6204",qtyUnit:"PCS",quantity:2,unitPrice:500,amount:1000,taxableAmount:1000},
+        {name:"Another product",sku:"ITEM-002",hsnSac:"6204",qtyUnit:"PCS",quantity:1,unitPrice:750,amount:750,taxableAmount:750}
+      ],
+      subTotal:1750,discountAmount:0,taxableValue:1750,taxPercentage:18,taxAmount:315,
+      cgstAmount:157.5,sgstAmount:157.5,igstAmount:0,shippingCharges:0,otherCharges:0,
+      roundOff:0,grandTotal:2065,isInterStateSupply:false,amountInWords:"Two thousand sixty five only",
+      termsAndConditions:["Prices are valid until the expiry date.","Delivery as per agreed schedule."]
+    };
+    await renderInvoice(quotationToDesignOrder(sample),res,req,req.body.design,quotationRenderOptions(sample,req));
+  }catch(error){
+    console.error("Sample quotation design preview failed:",error);
+    return res.status(500).json({message:"Unable to render the sample quotation preview."});
+  }
+});
+
+router.post("/:quotationId/quotation-design-preview",auth,async(req,res)=>{
+  try{
+    if(!mongoose.isValidObjectId(req.params.quotationId))return res.status(400).json({message:"Invalid quotation ID."});
+    if(!req.body?.design||typeof req.body.design!=="object"||Array.isArray(req.body.design)){
+      return res.status(400).json({message:"Choose a valid quotation design to preview."});
+    }
+    const quote=await Quotation.findOne({
+      _id:req.params.quotationId,createdBy:userId(req),isCurrentRevision:true
+    }).lean();
+    if(!quote)return res.status(404).json({message:"Quotation not found."});
+    await renderInvoice(quotationToDesignOrder(quote),res,req,req.body.design,quotationRenderOptions(quote,req));
+  }catch(error){
+    console.error("Quotation design preview failed:",error);
+    return res.status(500).json({message:"Unable to render this quotation preview."});
+  }
+});
+
 router.post("/sample-invoice-preview",auth,async(req,res)=>{
   try{
     if(!req.body?.design||typeof req.body.design!=="object"||Array.isArray(req.body.design)){

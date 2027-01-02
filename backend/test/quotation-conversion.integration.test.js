@@ -701,9 +701,11 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(nextRevision.payload.quotation.revisionRequests.length, 0,
       "a new quotation version must start with an empty change-request history.");
     const previousVersion = await Quotation.findById(previousRevisionId)
-      .select("isCurrentRevision revisionRequests publicAccessTokenRevokedAt")
+      .select("isCurrentRevision revisionRequests publicAccessTokenRevokedAt supersededBy")
       .lean();
     assert.equal(previousVersion.isCurrentRevision, false);
+    assert.equal(String(previousVersion.supersededBy), String(revisionId),
+      "the preceding quotation version must point to the newly created revision.");
     assert.equal(previousVersion.revisionRequests.length, 1,
       "the original customer's change request must remain attached to the version it concerned.");
     assert.ok(previousVersion.publicAccessTokenRevokedAt,

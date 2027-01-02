@@ -4,6 +4,7 @@ const mongoose=require("mongoose");
 const Client=require("../models/Client");
 const Order=require("../models/Order2");
 const CreditNote=require("../models/CreditNote");
+const Quotation=require("../models/Quotation");
 const CustomerWalletMutation=require("../models/CustomerWalletMutation");
 const ClientActivity=require("../models/ClientActivity");
 const Deal=require("../models/Deal");
@@ -674,6 +675,7 @@ router.get("/:id/activities",auth,async(req,res)=>{
   const includeExpenses=includeAll||categoryFilter==="finance";
   const includeCalendar=includeAll||categoryFilter==="interaction"||feedIsActivitiesOnly;
   const includeCreditNotes=includeAll||categoryFilter==="billing"||categoryFilter==="finance";
+  const includeQuotations=includeAll||categoryFilter==="billing";
   const includeDeals=includeAll||categoryFilter==="opportunity";
   const includeDealActivities=includeAll||categoryFilter==="interaction"||categoryFilter==="follow_up"||feedIsActivitiesOnly;
   const includeWallet=includeAll||categoryFilter==="finance";
@@ -681,7 +683,7 @@ router.get("/:id/activities",auth,async(req,res)=>{
   const sourceLimit=sourceWindow;
   const walletLimit=Math.max(5000,sourceLimit);
   const needsDeals=includeDeals||includeDealActivities;
-  const [manualActivities,orders,expenses,calendarEvents,deals,walletMutations]=await Promise.all([
+  const [manualActivities,orders,expenses,calendarEvents,deals,walletMutations,quotations]=await Promise.all([
    includeManual?ClientActivity.find({clientId:client._id,createdBy:owner(req)}).sort({occurredAt:-1}).limit(sourceLimit).lean():[],
    includeOrders?Order.find({createdBy:owner(req),$or:[
     {clientId:client._id},
@@ -696,7 +698,10 @@ router.get("/:id/activities",auth,async(req,res)=>{
    needsDeals?Deal.find({clientId:client._id,createdBy:owner(req)}).select("title value stageKey status probability createdAt closedAt stageHistory")
      .sort({updatedAt:-1}).limit(sourceLimit).lean():[],
    includeWallet?CustomerWalletMutation.find({clientId:client._id,createdBy:owner(req)})
-     .sort({effectiveAt:-1,_id:-1}).limit(walletLimit).lean():[]
+     .sort({effectiveAt:-1,_id:-1}).limit(walletLimit).lean():[],
+   includeQuotations?Quotation.find({clientId:client._id,createdBy:owner(req)})
+     .select("quoteNumber subject status statusHistory sharingHistory grandTotal revisionNumber quoteDate createdAt updatedAt convertedOrderId")
+     .sort({updatedAt:-1,createdAt:-1}).limit(sourceLimit).lean():[]
   ]);
   const dealIds=deals.map(deal=>deal._id);
   const dealActivities=includeDealActivities&&dealIds.length?await DealActivity.find({dealId:{$in:dealIds},createdBy:owner(req)})
@@ -712,12 +717,13 @@ router.get("/:id/activities",auth,async(req,res)=>{
    (includeExpenses&&expenses.length===sourceLimit)||
    (includeCalendar&&calendarEvents.length===sourceLimit)||
    (includeCreditNotes&&creditNotes.length===sourceLimit)||
+   (includeQuotations&&quotations.length===sourceLimit)||
    ((includeDeals||includeDealActivities)&&deals.length===sourceLimit)||
    (includeDealActivities&&dealActivities.length===sourceLimit)||
    (includeWallet&&walletMutations.length===walletLimit)
   );
   const builtTimeline=buildClientActivityTimeline({
-   client,manualActivities,orders,creditNotes,expenses,calendarEvents,deals,dealActivities,walletMutations,
+   client,manualActivities,orders,creditNotes,quotations,expenses,calendarEvents,deals,dealActivities,walletMutations,
    limit:1,sourceTruncated,cursorState,includeAll:true
   });
   const snapshot=await createClientActivitySnapshot({

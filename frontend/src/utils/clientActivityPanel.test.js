@@ -7,6 +7,7 @@ const panel=readFileSync(new URL("../components/ClientActivityPanel.jsx",import.
 const styles=readFileSync(new URL("../components/ClientActivityPanel.css",import.meta.url),"utf8");
 const followUps=readFileSync(new URL("../pages/ClientFollowUps.jsx",import.meta.url),"utf8");
 const followUpStyles=readFileSync(new URL("../pages/ClientFollowUps.css",import.meta.url),"utf8");
+const quotationsPage=readFileSync(new URL("../pages/Quotations.jsx",import.meta.url),"utf8");
 
 test("customer activity shows the current balance beside a linked invoice follow-up",()=>{
   assert.ok(panel.includes("activity.linkedInvoice"));
@@ -17,6 +18,24 @@ test("customer activity shows the current balance beside a linked invoice follow
   assert.ok(panel.includes('calendarDate(linkedInvoiceDueStatus.dueDate)'));
   assert.ok(panel.includes('activity.linkedInvoice.status==="Cancelled"'));
   assert.ok(panel.includes('activity.relatedOrderId?"Open invoice":"Open record"'));
+});
+
+test("quotation lifecycle events from the CRM timeline open the exact quotation record",()=>{
+  assert.ok(panel.includes('quotation_created:"Quotation created"'));
+  assert.ok(panel.includes('quotation_revised:"Quotation revised"'));
+  assert.ok(panel.includes('quotation_sent:"Quotation sent"'));
+  assert.ok(panel.includes('quotation_viewed:"Quotation viewed"'));
+  assert.ok(panel.includes('quotation_accepted:"Quotation accepted"'));
+  assert.ok(panel.includes('quotation_rejected:"Quotation declined"'));
+  assert.ok(panel.includes('quotation_converted:"Quotation converted"'));
+  assert.ok(panel.includes('quotation_link_created:"Customer quotation link created"'));
+  assert.ok(panel.includes('label:"Quotations, bills & payments"'));
+  assert.ok(panel.includes("quotations, invoices, payments and account changes"));
+  assert.ok(panel.includes('activity.source==="quotation"'));
+  assert.ok(panel.includes('/quotations?openQuotation='));
+  assert.ok(quotationsPage.includes('useSearchParams'));
+  assert.ok(quotationsPage.includes('searchParams.get("openQuotation")'));
+  assert.ok(quotationsPage.includes('openView({ _id: requestedQuotationId })'));
 });
 
 test("linked invoice balance states remain visually distinct and readable on mobile",()=>{

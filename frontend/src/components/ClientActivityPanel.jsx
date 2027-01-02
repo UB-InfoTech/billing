@@ -29,7 +29,7 @@ const ACTIVITY_TYPES=[
 const FILTERS=[
  {value:"all",label:"Everything"},
  {value:"interaction",label:"Conversations"},
- {value:"billing",label:"Bills & payments"},
+ {value:"billing",label:"Quotations, bills & payments"},
  {value:"opportunity",label:"Opportunities"},
  {value:"follow_up",label:"Reminders"},
  {value:"finance",label:"Financial activity"}
@@ -45,6 +45,10 @@ const TYPE_LABELS={
  client_created:"Customer added",profile_update:"Details changed",calendar_event:"Calendar event",
  deal_created:"Sales opportunity created",deal_stage_changed:"Opportunity stage changed",deal_won:"Opportunity won",deal_lost:"Opportunity lost",
  invoice_created:"Invoice created",invoice_updated:"Invoice updated",invoice_status:"Invoice status",
+ quotation_created:"Quotation created",quotation_revised:"Quotation revised",quotation_sent:"Quotation sent",
+ quotation_viewed:"Quotation viewed",quotation_accepted:"Quotation accepted",quotation_rejected:"Quotation declined",
+ quotation_expired:"Quotation expired",quotation_cancelled:"Quotation cancelled",quotation_converted:"Quotation converted",
+ quotation_link_created:"Customer quotation link created",quotation_email_failed:"Quotation email failed",
  payment_added:"Payment received",payment_edited:"Payment changed",payment_deleted:"Payment removed",
  payment_received:"Payment received",credit_note_posted:"Credit Note posted",credit_note_edited:"Credit Note updated",
  credit_note_cancelled:"Credit Note cancelled",credit_note_created:"Credit Note created",
@@ -63,6 +67,10 @@ const ICONS={
  client_created:"bi-person-plus",profile_update:"bi-person-gear",calendar_event:"bi-calendar-event",
  deal_created:"bi-kanban",deal_stage_changed:"bi-arrow-left-right",deal_won:"bi-trophy",deal_lost:"bi-flag",
  invoice_created:"bi-receipt",invoice_updated:"bi-pencil-square",invoice_status:"bi-arrow-left-right",
+ quotation_created:"bi-file-earmark-text",quotation_revised:"bi-file-earmark-diff",quotation_sent:"bi-send",
+ quotation_viewed:"bi-eye",quotation_accepted:"bi-check-circle",quotation_rejected:"bi-x-circle",
+ quotation_expired:"bi-clock-history",quotation_cancelled:"bi-slash-circle",quotation_converted:"bi-receipt",
+ quotation_link_created:"bi-link-45deg",quotation_email_failed:"bi-envelope-exclamation",
  payment_added:"bi-cash-coin",payment_edited:"bi-cash",payment_deleted:"bi-cash-stack",
  payment_received:"bi-cash-coin",credit_note_posted:"bi-file-earmark-minus",
  credit_note_edited:"bi-file-earmark-text",credit_note_cancelled:"bi-file-earmark-x",
@@ -297,6 +305,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
   else if(activity.source==="expense")navigate("/edit-expense/"+id);
   else if(activity.source==="deal")navigate("/deals?dealId="+id);
   else if(activity.source==="deal_activity"&&activity.dealId)navigate("/deals?dealId="+encodeURIComponent(activity.dealId));
+  else if(activity.source==="quotation")navigate("/quotations?openQuotation="+id);
  };
 
  const needsDueDate=type==="task"||type==="follow_up";
@@ -306,7 +315,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
    <div className="client-activity-heading">
     <div>
      <h3>{mode==="activities"?"Activities":"Customer timeline"}</h3>
-     <p>{mode==="activities"?"Record calls, messages, meetings, tasks and customer follow-ups.":"A chronological view of customer conversations, account changes, bills and payments."}</p>
+     <p>{mode==="activities"?"Record calls, messages, meetings, tasks and customer follow-ups.":"A chronological view of customer conversations, quotations, invoices, payments and account changes."}</p>
     </div>
     <div className="client-activity-heading-actions">
      <button type="button" className="btn btn-light border" onClick={refreshActivityHistory} disabled={loading} aria-label="Refresh activity">
@@ -414,7 +423,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
           :linkedInvoiceDueAmount+" due · "+calendarDate(linkedInvoiceDueStatus.dueDate)
         :linkedInvoiceDueAmount+" due";
        const linked=Boolean(activity.relatedOrderId)
-        ||["invoice","payment","credit_note","calendar","expense","deal"].includes(activity.source)&&Boolean(activity.sourceId)
+        ||["invoice","payment","credit_note","calendar","expense","deal","quotation"].includes(activity.source)&&Boolean(activity.sourceId)
         ||activity.source==="deal_activity"&&Boolean(activity.dealId);
        return (
         <article className="client-activity-entry" key={activity.id}>

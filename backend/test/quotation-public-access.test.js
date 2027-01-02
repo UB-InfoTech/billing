@@ -139,4 +139,10 @@ test("the quotation schema hides the token hash and indexes it uniquely", () => 
   );
   assert.ok(index);
   assert.equal(index[1].unique, true);
+  const activityIndex = Quotation.schema.indexes().find(([keys, options]) =>
+    keys.createdBy === 1 && keys.clientId === 1 &&
+    keys.updatedAt === -1 && keys.createdAt === -1 &&
+    options.name === "quotation_customer_activity_lookup"
+  );
+  assert.ok(activityIndex, "the customer timeline lookup should have a tenant-scoped compound index");
 });

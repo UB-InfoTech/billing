@@ -48,7 +48,7 @@ function decodeClientActivityCursor(value){
  }
 }
 
-function buildClientActivityTimeline({client,manualActivities=[],orders=[],creditNotes=[],expenses=[],calendarEvents=[],deals=[],dealActivities=[],walletMutations=[],limit=100,sourceTruncated=false,cursorState=null,includeAll=false}){
+function buildClientActivityTimeline({client,manualActivities=[],orders=[],creditNotes=[],quotations=[],expenses=[],calendarEvents=[],deals=[],dealActivities=[],walletMutations=[],limit=100,sourceTruncated=false,cursorState=null,includeAll=false}){
  const entries=[];
  const clientId=client?._id;
  const add=entry=>{
@@ -357,6 +357,94 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
     date:invoice.orderDate||invoice.createdAt,
     paymentTerms:invoice.paymentTerms||"30"
    }:null
+  });
+ }
+ const quotationEventTypes={
+  Draft:"quotation_created",
+  Sent:"quotation_sent",
+  Viewed:"quotation_viewed",
+  Accepted:"quotation_accepted",
+  Rejected:"quotation_rejected",
+  Expired:"quotation_expired",
+  Cancelled:"quotation_cancelled",
+  Converted:"quotation_converted"
+ };
+ const quotationEventTitles={
+  Draft:"Quotation created",
+  Sent:"Quotation sent",
+  Viewed:"Customer viewed quotation",
+  Accepted:"Quotation accepted",
+  Rejected:"Quotation declined",
+  Expired:"Quotation expired",
+  Cancelled:"Quotation cancelled",
+  Converted:"Quotation converted to invoice"
+ };
+ for(const quotation of quotations){
+  const reference=String(quotation.quoteNumber||"Quotation");
+  const subject=String(quotation.subject||"").trim();
+  const history=Array.isArray(quotation.statusHistory)?quotation.statusHistory:[];
+  const addQuotationStatus=(item,index)=>{
+   const status=String(item?.status||quotation.status||"Draft");
+   const eventType=quotationEventTypes[status]||"quotation_activity";
+   const isCreated=status==="Draft";
+   const title=isCreated&&Number(quotation.revisionNumber||0)>0
+    ?"Quotation revision created"
+    :(quotationEventTitles[status]||"Quotation updated");
+   const convertedOrder=quotation.convertedOrderId
+    ?orderById.get(String(quotation.convertedOrderId))
+    :null;
+   add({
+    id:"quotation-history-"+String(quotation._id)+"-"+index,
+    source:"quotation",
+    sourceId:quotation._id,
+    type:isCreated&&Number(quotation.revisionNumber||0)>0?"quotation_revised":eventType,
+    category:"billing",
+    title,
+    description:[subject,item?.note].filter(Boolean).join(" · "),
+    occurredAt:item?.timestamp||quotation.createdAt||quotation.quoteDate,
+    reference,
+    amount:quotation.grandTotal,
+    status,
+    relatedOrderId:status==="Converted"?quotation.convertedOrderId:null,
+    linkedInvoice:status==="Converted"&&convertedOrder?{
+     _id:convertedOrder._id,
+     orderNumber:convertedOrder.orderNumber,
+     status:convertedOrder.status,
+     paymentStatus:convertedOrder.paymentStatus,
+     dueAmount:convertedOrder.dueAmount,
+     date:convertedOrder.orderDate||convertedOrder.createdAt,
+     paymentTerms:convertedOrder.paymentTerms||"30"
+    }:null
+   });
+  };
+  if(history.length){
+   history.forEach(addQuotationStatus);
+  }else{
+   addQuotationStatus({
+    status:quotation.status||"Draft",
+    timestamp:quotation.updatedAt||quotation.createdAt||quotation.quoteDate,
+    note:subject
+   },0);
+  }
+
+  (Array.isArray(quotation.sharingHistory)?quotation.sharingHistory:[]).forEach((item,index)=>{
+   const method=String(item?.method||"").trim();
+   const result=String(item?.result||"recorded").trim();
+   if(method!=="Link"&&!(method==="Email"&&result==="failed"))return;
+   const linkCreated=method==="Link";
+   add({
+    id:"quotation-sharing-"+String(quotation._id)+"-"+index,
+    source:"quotation",
+    sourceId:quotation._id,
+    type:linkCreated?"quotation_link_created":"quotation_email_failed",
+    category:"billing",
+    title:linkCreated?"Secure quotation link created":"Quotation email failed",
+    description:[reference,item?.note].filter(Boolean).join(" · "),
+    occurredAt:item?.recordedAt||quotation.updatedAt||quotation.createdAt,
+    reference,
+    amount:quotation.grandTotal,
+    status:result
+   });
   });
  }
  for(const expense of expenses)add({

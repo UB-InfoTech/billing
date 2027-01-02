@@ -39,7 +39,8 @@
 | WhatsApp delivery and additional verified customer identity options | Provider-backed WhatsApp integration and stronger customer identity assurance still required | Not complete |
 | Visual before/after comparison between quotation revisions | Version history is available; a field-level comparison view remains | Not complete |
 | Shared invoice visual builder and professionally designed quotation templates | Quotation still uses its own print layout; full invoice-builder/template-library integration remains | Not complete |
-| Follow-ups, CRM timeline, calendar automation, exports and advanced quotation analytics | Integration with current CRM/calendar/report conventions remains | Not complete |
+| Quotation lifecycle in customer CRM timeline | backend/routes/clientRoutes.js, backend/utils/clientActivityTimeline.js, frontend/src/components/ClientActivityPanel.jsx, frontend/src/pages/Quotations.jsx | Implemented for draft, revision, send, view, accept, reject, expiry, cancellation, conversion and link activity; tenant-scoped lookup is indexed and converted quotations open their invoice |
+| Automated follow-ups, calendar automation, exports and advanced quotation analytics | Further integration with existing CRM/calendar/report conventions remains | Not complete |
 | Detailed permission roles and organization-level quotation preferences | Existing authorization model needs to be extended | Not complete |
 
 ## Quality and verification notes

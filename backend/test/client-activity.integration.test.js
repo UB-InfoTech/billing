@@ -10,6 +10,7 @@ const Client=require("../models/Client");
 const ClientActivity=require("../models/ClientActivity");
 const Order=require("../models/Order2");
 const CalendarEvent=require("../models/Calendar");
+const Quotation=require("../models/Quotation");
 
 const mongoUri=process.env.MONGO_URI;
 
@@ -24,7 +25,7 @@ test("client activity APIs preserve business ownership and allow task completion
  let invoiceId;
  try{
   await mongoose.connect(mongoUri,{serverSelectionTimeoutMS:10000});
-  await Promise.all([Client.init(),ClientActivity.init(),Order.init()]);
+  await Promise.all([Client.init(),ClientActivity.init(),Order.init(),Quotation.init()]);
   ownerId=new mongoose.Types.ObjectId();
   otherOwnerId=new mongoose.Types.ObjectId();
   const ownerToken=jwt.sign({user:{id:String(ownerId)}},process.env.JWT_SECRET);
@@ -246,10 +247,67 @@ test("client activity APIs preserve business ownership and allow task completion
   assert.ok(profile.payload.nextFollowUpAt);
   assert.ok(profile.payload.lastCrmActivityAt);
 
+  const quotation=await Quotation.create({
+   quoteNumber:"QT-ACT-"+suffix,
+   quoteDate:new Date("2026-11-01T09:00:00.000Z"),
+   expiryDate:new Date("2026-11-16T09:00:00.000Z"),
+   validityDays:15,
+   subject:"Customer quotation timeline proposal",
+   clientId,
+   customerSnapshot:{
+    displayName:client.companyName||client.name,
+    companyName:client.companyName||client.name
+   },
+   items:[{name:"Consulting service",quantity:1,unitPrice:250}],
+   grandTotal:250,
+   status:"Viewed",
+   statusHistory:[
+    {status:"Draft",timestamp:new Date("2026-11-01T09:00:00.000Z"),note:"Quotation created."},
+    {status:"Sent",timestamp:new Date("2026-11-01T10:00:00.000Z"),note:"Quotation sent to customer."},
+    {status:"Viewed",timestamp:new Date("2026-11-01T11:00:00.000Z"),note:"Customer opened the quotation link."}
+   ],
+   sharingHistory:[
+    {method:"Link",result:"recorded",recordedAt:new Date("2026-11-01T10:30:00.000Z"),note:"Secure customer link created."}
+   ],
+   createdBy:ownerId
+  });
+  quotationId=quotation._id;
+  const otherTenantQuotation=await Quotation.create({
+   quoteNumber:"QT-OTHER-"+suffix,
+   quoteDate:new Date("2026-11-01T09:00:00.000Z"),
+   subject:"Must not appear in another business timeline",
+   clientId,
+   customerSnapshot:{displayName:"Other business customer"},
+   items:[{name:"Private proposal",quantity:1,unitPrice:999}],
+   grandTotal:999,
+   status:"Accepted",
+   statusHistory:[{status:"Accepted",timestamp:new Date("2026-11-01T12:00:00.000Z")}],
+   createdBy:otherOwnerId
+  });
+  otherQuotationId=otherTenantQuotation._id;
+
   const list=await request("/clients/"+clientId+"/activities");
   assert.equal(list.response.status,200,JSON.stringify(list.payload));
   assert.ok(list.payload.activities.some(item=>item.title==="Updated design discussion"));
   assert.ok(list.payload.activities.some(item=>item.title==="Customer review meeting"));
+  const quotationTimelineEvents=list.payload.activities.filter(item=>
+   item.source==="quotation"&&String(item.sourceId)===String(quotationId)
+  );
+  assert.equal(quotationTimelineEvents.length,4);
+  assert.ok(quotationTimelineEvents.some(item=>item.type==="quotation_created"));
+  assert.ok(quotationTimelineEvents.some(item=>item.type==="quotation_sent"));
+  assert.ok(quotationTimelineEvents.some(item=>item.type==="quotation_viewed"));
+  assert.ok(quotationTimelineEvents.some(item=>item.type==="quotation_link_created"));
+  assert.ok(quotationTimelineEvents.every(item=>item.category==="billing"));
+  assert.ok(quotationTimelineEvents.every(item=>item.reference==="QT-ACT-"+suffix));
+  assert.ok(!list.payload.activities.some(item=>String(item.sourceId)===String(otherQuotationId)),
+   "a quotation saved by another business must never appear in this customer's timeline");
+  const billingTimeline=await request("/clients/"+clientId+"/activities?category=billing");
+  assert.equal(billingTimeline.response.status,200,JSON.stringify(billingTimeline.payload));
+  assert.ok(billingTimeline.payload.activities.some(item=>item.source==="quotation"&&String(item.sourceId)===String(quotationId)));
+  const interactionTimeline=await request("/clients/"+clientId+"/activities?category=interaction");
+  assert.equal(interactionTimeline.response.status,200,JSON.stringify(interactionTimeline.payload));
+  assert.ok(!interactionTimeline.payload.activities.some(item=>item.source==="quotation"));
   const profileUpdate=list.payload.activities.find(item=>item.type==="profile_update");
   assert.ok(profileUpdate);
   assert.ok(profileUpdate.description.includes("Notes"));
@@ -341,6 +399,7 @@ test("client activity APIs preserve business ownership and allow task completion
    await ClientActivity.deleteMany({createdBy:ownerId});
    await Order.deleteMany({createdBy:ownerId});
    await CalendarEvent.deleteMany({createdBy:ownerId});
+   await Quotation.deleteMany({$or:[{createdBy:ownerId},{createdBy:otherOwnerId}]});
    await Client.deleteMany({createdBy:ownerId,name:/Activity Integration/});
   }
   if(mongoose.connection.readyState===1)await mongoose.disconnect();

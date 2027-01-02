@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { getQuotationPrintPageSetup } from "../utils/quotationPrintSettings.js";
+import { useSearchParams } from "react-router-dom";
 import BusinessPageHeader from "../components/BusinessPageHeader";
 import InvoiceCustomerPicker from "../components/InvoiceCustomerPicker";
 import InvoiceProductPicker from "../components/InvoiceProductPicker";
@@ -215,6 +216,9 @@ function PrintQuotation({ quote, onClose }) {
 }
 
 export default function Quotations() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedQuotationId = searchParams.get("openQuotation") || "";
+  const openingQuotationRef = useRef("");
   const token = localStorage.getItem("token") || "";
   const authConfig = useMemo(() => ({ headers: { "x-auth-token": token } }), [token]);
   const [quotations, setQuotations] = useState([]);
@@ -303,7 +307,7 @@ export default function Quotations() {
     return response.data?.products || [];
   }, [authConfig]);
 
-  const openView = async quote => {
+  const openView = useCallback(async quote => {
     const requestId = ++detailRequestRef.current;
     setViewing(quote);
     setRevisions([]);
@@ -323,7 +327,16 @@ export default function Quotations() {
     } finally {
       if (requestId === detailRequestRef.current) setRevisionLoading(false);
     }
-  };
+  }, [authConfig]);
+
+  useEffect(() => {
+    if (!requestedQuotationId || openingQuotationRef.current === requestedQuotationId) return;
+    openingQuotationRef.current = requestedQuotationId;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("openQuotation");
+    setSearchParams(nextParams, { replace: true });
+    openView({ _id: requestedQuotationId });
+  }, [openView, requestedQuotationId, searchParams, setSearchParams]);
 
   const openNew = () => {
     setEditingId("");

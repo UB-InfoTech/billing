@@ -28,6 +28,107 @@ test("combines interactions, invoices, payments, credit notes and expenses in ne
  assert.equal(result.hasMore,false);
 });
 
+test("quotation status and sharing history appear in the customer billing timeline",()=>{
+ const result=buildClientActivityTimeline({
+  client:{_id:"client-quotation"},
+  quotations:[{
+   _id:"quotation-1",
+   clientId:"client-quotation",
+   quoteNumber:"QT-00042",
+   subject:"Fabric supply proposal",
+   status:"Viewed",
+   revisionNumber:0,
+   grandTotal:1234.56,
+   createdAt:"2026-08-01T09:00:00.000Z",
+   statusHistory:[
+    {status:"Draft",timestamp:"2026-08-01T09:00:00.000Z",note:"Initial quotation created."},
+    {status:"Sent",timestamp:"2026-08-01T10:00:00.000Z",note:"Quotation emailed to customer."},
+    {status:"Viewed",timestamp:"2026-08-01T11:00:00.000Z",note:"Customer opened the secure quotation link."}
+   ],
+   sharingHistory:[
+    {method:"Link",result:"recorded",recordedAt:"2026-08-01T10:30:00.000Z",note:"A secure link was created."}
+   ]
+  }],
+  limit:50
+ });
+ const events=result.activities.filter(item=>item.source==="quotation");
+ assert.equal(events.length,4);
+ assert.deepEqual(
+  events.map(item=>item.type).sort(),
+  ["quotation_created","quotation_link_created","quotation_sent","quotation_viewed"].sort()
+ );
+ const viewed=events.find(item=>item.type==="quotation_viewed");
+ assert.equal(viewed.reference,"QT-00042");
+ assert.equal(viewed.category,"billing");
+ assert.equal(viewed.amount,1234.56);
+ assert.equal(viewed.status,"Viewed");
+ assert.ok(viewed.description.includes("Fabric supply proposal"));
+ assert.equal(events.every(item=>item.sourceId==="quotation-1"),true);
+});
+
+test("a quotation converted to an invoice keeps the invoice navigation and live balance in its CRM event",()=>{
+ const result=buildClientActivityTimeline({
+  client:{_id:"client-quotation"},
+  orders:[{
+   _id:"invoice-from-quotation",
+   orderNumber:"INV-FROM-QT",
+   orderDate:"2026-08-01T10:00:00.000Z",
+   status:"Pending",
+   paymentStatus:"Partial",
+   dueAmount:125,
+   paymentTerms:"30"
+  }],
+  quotations:[{
+   _id:"quotation-converted",
+   quoteNumber:"QT-CONVERTED",
+   status:"Converted",
+   convertedOrderId:"invoice-from-quotation",
+   grandTotal:500,
+   statusHistory:[{
+    status:"Converted",
+    timestamp:"2026-08-01T11:00:00.000Z",
+    note:"Converted into invoice INV-FROM-QT."
+   }]
+  }],
+  limit:20
+ });
+ const event=result.activities.find(item=>item.type==="quotation_converted");
+ assert.ok(event);
+ assert.equal(event.relatedOrderId,"invoice-from-quotation");
+ assert.deepEqual(event.linkedInvoice,{
+  _id:"invoice-from-quotation",
+  orderNumber:"INV-FROM-QT",
+  status:"Pending",
+  paymentStatus:"Partial",
+  dueAmount:125,
+  date:new Date("2026-08-01T10:00:00.000Z"),
+  paymentTerms:"30"
+ });
+});
+
+test("quotation lifecycle events respect billing and activity-only filters",()=>{
+ const quotations=[{
+  _id:"quotation-filtered",
+  quoteNumber:"QT-FILTERED",
+  status:"Accepted",
+  grandTotal:250,
+  createdAt:"2026-08-01T09:00:00.000Z",
+  statusHistory:[{status:"Accepted",timestamp:"2026-08-01T09:00:00.000Z"}]
+ }];
+ const billing=buildClientActivityTimeline({
+  client:{_id:"client-quotation"},quotations,limit:50,
+  cursorState:{version:1,asOf:new Date("2026-08-02T00:00:00.000Z"),beforeAt:null,beforeId:"",sourceWindow:1000,categoryFilter:"billing",activityMode:"timeline"}
+ });
+ assert.equal(billing.activities.length,1);
+ assert.equal(billing.activities[0].type,"quotation_accepted");
+
+ const activitiesOnly=buildClientActivityTimeline({
+  client:{_id:"client-quotation"},quotations,limit:50,
+  cursorState:{version:1,asOf:new Date("2026-08-02T00:00:00.000Z"),beforeAt:null,beforeId:"",sourceWindow:1000,categoryFilter:"all",activityMode:"activities"}
+ });
+ assert.equal(activitiesOnly.activities.length,0);
+});
+
 test("keeps task completion and due dates in the activity timeline",()=>{
  const result=buildClientActivityTimeline({client,manualActivities:[
   {_id:"task-1",type:"task",subject:"Send quotation",occurredAt:"2026-02-01T09:00:00.000Z",dueAt:"2026-02-02T09:00:00.000Z",status:"open"}

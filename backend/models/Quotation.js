@@ -141,6 +141,10 @@ const quotationSchema = new mongoose.Schema({
 quotationSchema.index({ createdBy: 1, quoteNumber: 1 }, { unique: true, name: "unique_quotation_number_per_business" });
 quotationSchema.index({ createdBy: 1, status: 1, quoteDate: -1 });
 quotationSchema.index({ createdBy: 1, clientId: 1, quoteDate: -1 });
+quotationSchema.index(
+  { createdBy: 1, clientId: 1, updatedAt: -1, createdAt: -1 },
+  { name: "quotation_customer_activity_lookup" }
+);
 quotationSchema.index({ createdBy: 1, isCurrentRevision: 1, quoteDate: -1 });
 quotationSchema.index(
   { createdBy: 1, rootQuotationId: 1 },

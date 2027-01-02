@@ -818,7 +818,8 @@ test("quotation revisions preserve history and accepted conversion creates one f
     const original = await Quotation.findOne({ _id: originalQuotationId, createdBy: ownerId }).lean();
     assert.equal(original.isCurrentRevision, false);
     assert.ok(original.publicAccessTokenRevokedAt);
-    assert.equal(String(original.supersededBy), String(revisionId));
+    assert.equal(String(original.supersededBy), String(previousRevisionId),
+      "each quotation revision points to its immediate successor, preserving the full revision chain.");
 
     const revokedAfterConversion = await request("/public/quotations/" + currentPublicToken, { anonymous: true });
     assert.equal(revokedAfterConversion.response.status, 404);

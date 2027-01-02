@@ -16,6 +16,7 @@ const Profile = require("../models/Profile");
 const StockMovement = require("../models/StockMovement");
 const ClientActivity = require("../models/ClientActivity");
 const CalendarEvent = require("../models/Calendar");
+const quotationReminderWorker = require("../utils/quotationReminderWorker");
 const {createDefaultInvoiceDesign}=require("../utils/invoiceDesign");
 
 const mongoUri = process.env.MONGO_URI;
@@ -1114,6 +1115,169 @@ test("quotation revisions preserve history and accepted conversion creates one f
     activeFollowUpId = activeFollowUp.payload.activity._id;
     activeCalendarEventId = activeFollowUp.payload.calendarEvent._id;
 
+    const previousReminderEmailUser = process.env.EMAIL_USER;
+    const previousReminderEmailPass = process.env.EMAIL_PASS;
+    process.env.EMAIL_USER = "billing@example.test";
+    process.env.EMAIL_PASS = "integration-test-password";
+    const reminderDueAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const scheduledReminder = await request("/quotations/" + revisionId + "/reminder", {
+      method: "POST",
+      body: { dueAt: reminderDueAt, message: "A friendly reminder to review this proposal." }
+    });
+    assert.equal(scheduledReminder.response.status, 201, JSON.stringify(scheduledReminder.payload));
+    assert.equal(scheduledReminder.payload.quotation.emailReminder.status, "Pending");
+    assert.equal(scheduledReminder.payload.quotation.emailReminder.recipient, client.email);
+    assert.equal(scheduledReminder.payload.quotation.emailReminder.attemptToken, undefined,
+      "worker attempt tokens must never be returned by the quotation API.");
+
+    const tooSoonReminder = await request("/quotations/" + revisionId + "/reminder", {
+      method: "POST",
+      body: { dueAt: new Date(Date.now() + 60 * 1000).toISOString() }
+    });
+    assert.equal(tooSoonReminder.response.status, 400,
+      "a reminder must have enough lead time for an intentional schedule.");
+
+    const replacementReminderDueAt = new Date(Date.now() + 12 * 60 * 1000).toISOString();
+    const replacedReminder = await request("/quotations/" + revisionId + "/reminder", {
+      method: "POST",
+      body: { dueAt: replacementReminderDueAt, message: "Updated reminder time." }
+    });
+    assert.equal(replacedReminder.response.status, 201, JSON.stringify(replacedReminder.payload));
+    assert.equal(new Date(replacedReminder.payload.quotation.emailReminder.dueAt).toISOString(), replacementReminderDueAt);
+
+    const foreignReminder = await request("/quotations/" + revisionId + "/reminder", {
+      token: otherToken,
+      method: "POST",
+      body: { dueAt: new Date(Date.now() + 15 * 60 * 1000).toISOString() }
+    });
+    assert.equal(foreignReminder.response.status, 404, "a different business cannot schedule reminders on this quotation.");
+
+    const cancelledReminder = await request("/quotations/" + revisionId + "/reminder/cancel", {
+      method: "POST",
+      body: {}
+    });
+    assert.equal(cancelledReminder.response.status, 200, JSON.stringify(cancelledReminder.payload));
+    assert.equal(cancelledReminder.payload.quotation.emailReminder.status, "Cancelled");
+
+    const workerDueAt = new Date(Date.now() - 1000);
+    await Quotation.updateOne(
+      { _id: revisionId, createdBy: ownerId },
+      { $set: { "emailReminder.status": "Pending", "emailReminder.dueAt": workerDueAt } }
+    );
+    const scheduledReminderMessages = [];
+    const workerDependencies = {
+      renderHtml: async () => "<html><body>Scheduled quotation PDF test</body></html>",
+      renderPdf: async () => Buffer.concat([Buffer.from("%PDF-1.4\\n"), Buffer.alloc(700)]),
+      sendMail: async message => {
+        scheduledReminderMessages.push(message);
+        return { messageId: "<scheduled-reminder-" + scheduledReminderMessages.length + "@example.test>" };
+      }
+    };
+    const simultaneousWorkers = await Promise.all([
+      quotationReminderWorker.processDueQuotationReminders({ now: new Date(), batchSize: 2, dependencies: workerDependencies }),
+      quotationReminderWorker.processDueQuotationReminders({ now: new Date(), batchSize: 2, dependencies: workerDependencies })
+    ]);
+    assert.equal(simultaneousWorkers.reduce((total, result) => total + result.sent, 0), 1,
+      "two concurrent workers must atomically claim and send a due reminder only once.");
+    assert.equal(scheduledReminderMessages.length, 1);
+    assert.match(scheduledReminderMessages[0].subject, /^Reminder: Quotation /);
+    assert.equal(scheduledReminderMessages[0].attachments.length, 1);
+    assert.equal(scheduledReminderMessages[0].attachments[0].content.subarray(0, 5).toString(), "%PDF-");
+    assert.ok(scheduledReminderMessages[0].html.includes("https://billing.example.test/quotation/"));
+    const sentScheduledReminder = await Quotation.findById(revisionId).lean();
+    assert.equal(sentScheduledReminder.emailReminder.status, "Sent");
+    assert.equal(sentScheduledReminder.emailReminder.messageId, "<scheduled-reminder-1@example.test>");
+    const beforeRejectedScheduledSend = await Quotation.findById(revisionId)
+      .select("+publicAccessTokenHash")
+      .lean();
+    const rejectedScheduledReminder = await request("/quotations/" + revisionId + "/reminder", {
+      method: "POST",
+      body: { dueAt: new Date(Date.now() + 16 * 60 * 1000).toISOString(), message: "Test definite SMTP rejection." }
+    });
+    assert.equal(rejectedScheduledReminder.response.status, 201, JSON.stringify(rejectedScheduledReminder.payload));
+    await Quotation.updateOne(
+      { _id: revisionId, createdBy: ownerId },
+      { $set: { "emailReminder.status": "Pending", "emailReminder.dueAt": new Date(Date.now() - 1000) } }
+    );
+    const rejectedScheduledResult = await quotationReminderWorker.processDueQuotationReminders({
+      now: new Date(),
+      batchSize: 1,
+      dependencies: {
+        renderHtml: async () => "<html><body>Rejected reminder test</body></html>",
+        renderPdf: async () => Buffer.concat([Buffer.from("%PDF-1.4\\n"), Buffer.alloc(700)]),
+        sendMail: async () => {
+          const rejection = new Error("Injected SMTP recipient rejection.");
+          rejection.responseCode = 550;
+          rejection.code = "EENVELOPE";
+          throw rejection;
+        }
+      }
+    });
+    assert.equal(rejectedScheduledResult.failed, 1, JSON.stringify(rejectedScheduledResult));
+    const afterRejectedScheduledSend = await Quotation.findById(revisionId)
+      .select("+publicAccessTokenHash")
+      .lean();
+    assert.equal(afterRejectedScheduledSend.emailReminder.status, "Failed");
+    assert.equal(afterRejectedScheduledSend.publicAccessTokenHash, beforeRejectedScheduledSend.publicAccessTokenHash,
+      "a definite SMTP rejection restores the earlier active customer link instead of leaving an undelivered replacement link.");
+    const duplicateWorkerResult = await quotationReminderWorker.processDueQuotationReminders({
+      now: new Date(),
+      batchSize: 2,
+      dependencies: {
+        renderHtml: async () => "<html><body>Should not render a second time</body></html>",
+        renderPdf: async () => Buffer.concat([Buffer.from("%PDF-1.4\\n"), Buffer.alloc(700)]),
+        sendMail: async message => {
+          scheduledReminderMessages.push(message);
+          return { messageId: "<duplicate-scheduled-reminder@example.test>" };
+        }
+      }
+    });
+    assert.equal(duplicateWorkerResult.claimed, 0);
+    assert.equal(scheduledReminderMessages.length, 1, "a completed reminder must never be automatically sent twice.");
+
+    const uncertainReminder = await request("/quotations/" + revisionId + "/reminder", {
+      method: "POST",
+      body: { dueAt: new Date(Date.now() + 18 * 60 * 1000).toISOString(), message: "Check uncertain email handling." }
+    });
+    assert.equal(uncertainReminder.response.status, 201, JSON.stringify(uncertainReminder.payload));
+    await Quotation.updateOne(
+      { _id: revisionId, createdBy: ownerId },
+      { $set: { "emailReminder.status": "Pending", "emailReminder.dueAt": new Date(Date.now() - 1000) } }
+    );
+    const uncertainResult = await quotationReminderWorker.processDueQuotationReminders({
+      now: new Date(),
+      batchSize: 1,
+      dependencies: {
+        renderHtml: async () => "<html><body>Uncertain delivery test</body></html>",
+        renderPdf: async () => Buffer.concat([Buffer.from("%PDF-1.4\\n"), Buffer.alloc(700)]),
+        sendMail: async () => { throw new Error("Socket ended before SMTP acceptance could be confirmed."); }
+      }
+    });
+    assert.equal(uncertainResult.needsReview, 1, JSON.stringify(uncertainResult));
+    const uncertainStoredReminder = await Quotation.findById(revisionId).lean();
+    assert.equal(uncertainStoredReminder.emailReminder.status, "Needs review");
+    const noAutomaticRetry = await quotationReminderWorker.processDueQuotationReminders({
+      now: new Date(),
+      batchSize: 1,
+      dependencies: {
+        renderHtml: async () => "<html><body>Must not retry uncertain reminder</body></html>",
+        renderPdf: async () => Buffer.concat([Buffer.from("%PDF-1.4\\n"), Buffer.alloc(700)]),
+        sendMail: async () => { throw new Error("Unexpected duplicate send."); }
+      }
+    });
+    assert.equal(noAutomaticRetry.claimed, 0,
+      "uncertain email delivery must require manual review and must not be automatically retried.");
+
+    const pendingBeforeCustomerResponse = await request("/quotations/" + revisionId + "/reminder", {
+      method: "POST",
+      body: { dueAt: new Date(Date.now() + 20 * 60 * 1000).toISOString() }
+    });
+    assert.equal(pendingBeforeCustomerResponse.response.status, 201, JSON.stringify(pendingBeforeCustomerResponse.payload));
+    if (previousReminderEmailUser === undefined) delete process.env.EMAIL_USER;
+    else process.env.EMAIL_USER = previousReminderEmailUser;
+    if (previousReminderEmailPass === undefined) delete process.env.EMAIL_PASS;
+    else process.env.EMAIL_PASS = previousReminderEmailPass;
+
     const firstCustomerLink = await request("/quotations/" + revisionId + "/share-link", {
       method: "POST",
       body: {}
@@ -1240,10 +1404,12 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(Object.hasOwn(changeRequest.payload.quotation, "revisionRequests"), false,
       "the public serializer must not expose the supplier's internal revision-request audit array.");
     const quotationAfterChangeRequest = await Quotation.findById(revisionId)
-      .select("grandTotal taxAmount subTotal discountAmount taxableValue items status revisionRequests")
+      .select("grandTotal taxAmount subTotal discountAmount taxableValue items status revisionRequests emailReminder")
       .lean();
     assert.equal(quotationAfterChangeRequest.status, "Viewed");
     assert.equal(quotationAfterChangeRequest.revisionRequests.length, 1);
+    assert.equal(quotationAfterChangeRequest.emailReminder, undefined,
+      "a customer change request cancels any pending automatic email reminder.");
     assert.equal(quotationAfterChangeRequest.revisionRequests[0].name, "Customer Authorised Signatory");
     assert.equal(quotationAfterChangeRequest.revisionRequests[0].note, "Please revise the delivery schedule and include installation.");
     for (const key of ["grandTotal", "taxAmount", "subTotal", "discountAmount", "taxableValue", "items"]) {

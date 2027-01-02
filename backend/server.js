@@ -210,6 +210,7 @@ async function start(){
     console.error("Stock movement startup reconciliation could not finish:",error);
   }
   console.log("MongoDB Connected");
+  require("./utils/quotationReminderWorker").startQuotationReminderWorker();
   app.listen(PORT,()=>console.log("Server running on port "+PORT));
 }
 // Importing the app for tests or tooling must not open a database connection

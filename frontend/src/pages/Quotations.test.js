@@ -49,6 +49,24 @@ test("staff can send a customer reminder without changing the saved quotation ve
   assert.ok(page.includes("The quotation status, prices, taxes and terms stay unchanged."));
 });
 
+test("scheduled quotation email reminders can be scheduled, rescheduled and cancelled from quotation details", () => {
+  assert.ok(page.includes('"/api/quotations/" + encodeURIComponent(emailReminderSource._id) + "/reminder"'));
+  assert.ok(page.includes('"/api/quotations/" + encodeURIComponent(quote._id) + "/reminder/cancel"'));
+  assert.ok(page.includes("Schedule email"));
+  assert.ok(page.includes("Cancel reminder"));
+  assert.ok(page.includes("A fresh response link is created at send time and replaces the earlier link."));
+  assert.ok(page.includes("Failed or uncertain delivery is not automatically retried"));
+});
+
+test("scheduled quotation email reminders can be scheduled, rescheduled and cancelled from quotation details", () => {
+  assert.ok(page.includes('"/api/quotations/" + encodeURIComponent(emailReminderSource._id) + "/reminder"'));
+  assert.ok(page.includes('"/api/quotations/" + encodeURIComponent(quote._id) + "/reminder/cancel"'));
+  assert.ok(page.includes("Schedule email"));
+  assert.ok(page.includes("Cancel reminder"));
+  assert.ok(page.includes("fresh response link is created at send time and replaces the earlier link."));
+  assert.ok(page.includes("Failed or uncertain delivery is not automatically retried"));
+});
+
 test("quotation settings are accessible from the main quotation toolbar", () => {
   assert.ok(page.includes("onClick={openSettings}"));
   assert.ok(page.includes("Settings</button>"));

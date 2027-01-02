@@ -154,6 +154,7 @@ async function expireQuotationIfDue(quote, filter, now = new Date()) {
             publicResponseOtpLastSentAt: null,
             publicResponseOtpVerifiedAt: null
           },
+          $unset: { emailReminder: "" },
           $push: {
             statusHistory: {
               status: "Expired",
@@ -518,7 +519,8 @@ router.post("/:token/respond", responseLimiter, async (req, res) => {
             publicResponseOtpExpiresAt: "",
             publicResponseOtpAttempts: "",
             publicResponseOtpLastSentAt: "",
-            publicResponseOtpVerifiedAt: ""
+            publicResponseOtpVerifiedAt: "",
+            emailReminder: ""
           },
           $push: {
             statusHistory: {
@@ -632,7 +634,8 @@ router.post("/:token/request-revision", responseLimiter, async (req, res) => {
             publicResponseOtpExpiresAt: "",
             publicResponseOtpAttempts: "",
             publicResponseOtpLastSentAt: "",
-            publicResponseOtpVerifiedAt: ""
+            publicResponseOtpVerifiedAt: "",
+            emailReminder: ""
           },
           $push: {
             revisionRequests: { name: responseName, note: responseNote, requestedAt: now },

@@ -437,6 +437,10 @@ export default function Quotations() {
   const [followUpDueAt, setFollowUpDueAt] = useState("");
   const [followUpSaving, setFollowUpSaving] = useState(false);
   const [followUpUpdatingIds, setFollowUpUpdatingIds] = useState([]);
+  const [emailReminderSource, setEmailReminderSource] = useState(null);
+  const [emailReminderDueAt, setEmailReminderDueAt] = useState("");
+  const [emailReminderMessage, setEmailReminderMessage] = useState("");
+  const [emailReminderSaving, setEmailReminderSaving] = useState(false);
   const totals = useMemo(() => calculatePreview(form), [form]);
   const previousRevision = useMemo(() => {
     const previousId = String(viewing?.revisionOf || "");
@@ -1101,6 +1105,63 @@ export default function Quotations() {
     setFollowUpDueAt(dateTimeInputValue(activity.dueAt));
   };
 
+  const openEmailReminderDialog = quote => {
+    setEmailReminderSource(quote);
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    tomorrow.setHours(10, 0, 0, 0);
+    setEmailReminderDueAt(dateTimeInputValue(tomorrow));
+    setEmailReminderMessage("");
+    setError("");
+  };
+
+  const submitScheduledEmailReminder = async event => {
+    event.preventDefault();
+    if (!emailReminderSource || emailReminderSaving) return;
+    const dueAt = emailReminderDueAt ? new Date(emailReminderDueAt) : null;
+    if (!dueAt || Number.isNaN(dueAt.getTime())) {
+      setError("Choose a valid reminder date and time.");
+      return;
+    }
+    setEmailReminderSaving(true);
+    setError("");
+    try {
+      const response = await axios.post(
+        API + "/api/quotations/" + encodeURIComponent(emailReminderSource._id) + "/reminder",
+        { dueAt: dueAt.toISOString(), message: emailReminderMessage.trim() },
+        authConfig
+      );
+      setViewing(response.data.quotation);
+      setEmailReminderSource(null);
+      setMessage(response.data.message || "Customer email reminder scheduled.");
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "The customer email reminder could not be scheduled.");
+    } finally {
+      setEmailReminderSaving(false);
+    }
+  };
+
+  const cancelScheduledEmailReminder = async quote => {
+    if (!quote?.emailReminder || quote.emailReminder.status !== "Pending") return;
+    if (!window.confirm("Cancel the scheduled customer email reminder? The quotation itself will remain unchanged.")) return;
+    setEmailReminderSaving(true);
+    setError("");
+    try {
+      const response = await axios.post(
+        API + "/api/quotations/" + encodeURIComponent(quote._id) + "/reminder/cancel",
+        {},
+        authConfig
+      );
+      setViewing(response.data.quotation);
+      setMessage(response.data.message || "Scheduled customer email reminder cancelled.");
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "The scheduled reminder could not be cancelled.");
+    } finally {
+      setEmailReminderSaving(false);
+    }
+  };
+
   const submitFollowUp = async event => {
     event.preventDefault();
     if (!followUpSource || followUpSaving) return;
@@ -1582,6 +1643,46 @@ export default function Quotations() {
                   })}
                 </div> : <p className="quotation-follow-up-empty">No follow-ups scheduled for this quotation yet.</p>}
               </section>
+              {["Sent", "Viewed"].includes(viewing.status) && viewing.isCurrentRevision !== false && (
+                <section className="quotation-follow-up-panel quotation-email-reminder-panel">
+                  <div className="quotation-follow-up-heading">
+                    <div>
+                      <strong>Automatic customer email</strong>
+                      <small>Send the saved quotation PDF by email at a chosen date and time.</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-primary"
+                      onClick={() => openEmailReminderDialog(viewing)}
+                      disabled={emailReminderSaving || viewing.emailDeliveryStatus === "Sending" || viewing.emailReminder?.status === "Sending" || !viewing.customerSnapshot?.email}
+                    >
+                      <i className="bi bi-envelope-clock me-1" aria-hidden="true"/>
+                      {viewing.emailReminder?.status === "Pending" ? "Reschedule" : "Schedule email"}
+                    </button>
+                  </div>
+                  {viewing.emailReminder ? (
+                    <article className="quotation-follow-up-item">
+                      <div className="quotation-follow-up-copy">
+                        <strong>{viewing.emailReminder.status === "Pending" ? "Reminder scheduled" : "Reminder " + String(viewing.emailReminder.status || "").toLowerCase()}</strong>
+                        <small>{dateTimeText(viewing.emailReminder.dueAt)} · {viewing.emailReminder.recipient || viewing.customerSnapshot?.email}</small>
+                        {viewing.emailReminder.sentAt && <small>Accepted by email server {dateTimeText(viewing.emailReminder.sentAt)}</small>}
+                        {viewing.emailReminder.lastError && <p className="text-danger mb-0">{viewing.emailReminder.lastError}</p>}
+                        {viewing.emailReminder.status === "Needs review" && <small>Check the sender’s Sent folder and the customer’s mailbox before scheduling another attempt.</small>}
+                      </div>
+                      {viewing.emailReminder.status === "Pending" && (
+                        <div className="quotation-follow-up-actions">
+                          <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => cancelScheduledEmailReminder(viewing)} disabled={emailReminderSaving}>
+                            {emailReminderSaving ? "Saving…" : "Cancel reminder"}
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  ) : (
+                    <p className="quotation-follow-up-empty">No automatic email reminder is scheduled.</p>
+                  )}
+                  {!viewing.customerSnapshot?.email && <small className="text-danger">Add an email address to the customer’s saved details to schedule an email reminder.</small>}
+                </section>
+              )}
               {!!viewing.statusHistory?.length && <div className="quotation-history"><strong>Activity</strong>{viewing.statusHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.status}</b><small>{dateText(item.timestamp)} · {item.note || ""}</small></span></div>)}</div>}
               {!!viewing.revisionRequests?.length && <div className="quotation-history quotation-revision-requests"><strong>Customer change requests</strong>{viewing.revisionRequests.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>Requested by {item.name || "Customer"}</b><small>{dateTimeText(item.requestedAt)} · {item.note || ""}</small></span></div>)}</div>}
               {!!viewing.sharingHistory?.length && <div className="quotation-history quotation-sharing-history"><strong>Sharing and delivery history</strong>{viewing.sharingHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.method} · {item.result === "sent" ? "Delivered to mail server" : item.result === "failed" ? "Failed" : "Recorded / needs verification"}</b><small>{dateText(item.recordedAt)}{item.recipient ? " · " + item.recipient : ""}{item.note ? " · " + item.note : ""}</small></span></div>)}</div>}
@@ -1592,7 +1693,7 @@ export default function Quotations() {
               <button type="button" className="btn btn-outline-secondary" onClick={() => duplicateQuote(viewing)}><i className="bi bi-copy me-1" aria-hidden="true"/>Duplicate</button>
               {viewing.status === "Draft" && <><button type="button" className="btn btn-outline-secondary" onClick={() => { const q = viewing; setViewing(null); openEdit(q); }} disabled={viewing.emailDeliveryStatus === "Sending"}>Edit</button><button type="button" className="btn btn-primary" onClick={() => startEmailSend(viewing)} disabled={viewing.emailDeliveryStatus === "Sending"}>{viewing.emailDeliveryStatus === "Failed" || viewing.emailDeliveryStatus === "Needs review" ? "Retry email" : "Send email"}</button><button type="button" className="btn btn-outline-secondary" onClick={() => runAction(viewing, "send", { method: "Other" })} disabled={viewing.emailDeliveryStatus === "Sending"}>Mark sent manually</button><button type="button" className="btn btn-outline-danger" onClick={() => runAction(viewing, "delete")} disabled={viewing.emailDeliveryStatus === "Sending"}>Delete draft</button></>}
               {["Draft", "Sent", "Viewed"].includes(viewing.status) && viewing.emailDeliveryStatus === "Sending" && viewing.emailSendingAt && (Date.now() - new Date(viewing.emailSendingAt).getTime() > 120000) && <button type="button" className="btn btn-warning" onClick={() => recoverEmailStatus(viewing)} disabled={emailSending}>Resolve interrupted email</button>}
-              {["Sent", "Viewed"].includes(viewing.status) && <><button type="button" className="btn btn-outline-primary" onClick={() => createCustomerLink(viewing)} disabled={publicLinkCreating}><i className="bi bi-link-45deg me-1" aria-hidden="true"/>{publicLinkCreating ? "Creating link…" : "Create customer link"}</button><button type="button" className="btn btn-outline-primary" onClick={() => startEmailSend(viewing, true, true)} disabled={viewing.emailDeliveryStatus === "Sending"}><i className="bi bi-envelope-paper me-1" aria-hidden="true"/>Send reminder</button><button type="button" className="btn btn-outline-secondary" onClick={() => startEmailSend(viewing, true)} disabled={viewing.emailDeliveryStatus === "Sending"}>{viewing.emailDeliveryStatus === "Sent" ? "Resend email" : viewing.emailDeliveryStatus === "Needs review" || viewing.emailDeliveryStatus === "Failed" ? "Retry email" : "Send email"}</button><button type="button" className="btn btn-outline-danger" onClick={() => setRejecting(viewing)}>Reject</button><button type="button" className="btn btn-success" onClick={() => runAction(viewing, "accept")}>Mark accepted</button></>}
+              {["Sent", "Viewed"].includes(viewing.status) && <><button type="button" className="btn btn-outline-primary" onClick={() => createCustomerLink(viewing)} disabled={publicLinkCreating}><i className="bi bi-link-45deg me-1" aria-hidden="true"/>{publicLinkCreating ? "Creating link…" : "Create customer link"}</button><button type="button" className="btn btn-outline-primary" onClick={() => startEmailSend(viewing, true, true)} disabled={viewing.emailDeliveryStatus === "Sending" || viewing.emailReminder?.status === "Pending" || viewing.emailReminder?.status === "Sending"} title={viewing.emailReminder?.status === "Pending" ? "Cancel the scheduled reminder before sending one immediately." : undefined}><i className="bi bi-envelope-paper me-1" aria-hidden="true"/>Send reminder</button><button type="button" className="btn btn-outline-secondary" onClick={() => startEmailSend(viewing, true)} disabled={viewing.emailDeliveryStatus === "Sending"}>{viewing.emailDeliveryStatus === "Sent" ? "Resend email" : viewing.emailDeliveryStatus === "Needs review" || viewing.emailDeliveryStatus === "Failed" ? "Retry email" : "Send email"}</button><button type="button" className="btn btn-outline-danger" onClick={() => setRejecting(viewing)}>Reject</button><button type="button" className="btn btn-success" onClick={() => runAction(viewing, "accept")}>Mark accepted</button></>}
               {viewing.publicAccessTokenIssuedAt && !viewing.publicAccessTokenRevokedAt && viewing.publicAccessTokenExpiresAt && new Date(viewing.publicAccessTokenExpiresAt).getTime() > Date.now() && <button type="button" className="btn btn-outline-danger" onClick={() => revokeCustomerLink(viewing)} disabled={publicLinkCreating}><i className="bi bi-shield-x me-1" aria-hidden="true"/>{publicLinkCreating ? "Revoking…" : "Revoke customer link"}</button>}
               {viewing.status === "Accepted" && <button type="button" className="btn btn-success" onClick={() => runAction(viewing, "convert")}>Create invoice</button>}
               {viewing.status === "Converted" && viewing.convertedOrderId && <a className="btn btn-success" href={"/orders?openInvoice=" + encodeURIComponent(viewing.convertedOrderId)}>Open invoice</a>}
@@ -1603,6 +1704,42 @@ export default function Quotations() {
         </div>
       )}
 
+      {emailReminderSource && (
+        <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !emailReminderSaving) setEmailReminderSource(null); }}>
+          <form className="quotation-reject-dialog quotation-follow-up-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-email-reminder-title" onSubmit={submitScheduledEmailReminder}>
+            <h2 id="quotation-email-reminder-title">Schedule customer email reminder</h2>
+            <p>The customer will receive the saved quotation PDF at the selected time. The quotation status, prices, taxes and terms will not change.</p>
+            <div className="quotation-email-sender-note mb-3">To: {emailReminderSource.customerSnapshot?.email || "Customer email not set"}. The reminder uses the server email account. When secure customer links are enabled, a fresh response link is created at send time and replaces the earlier link.</div>
+            <label className="form-label" htmlFor="quotation-email-reminder-due">Send reminder on</label>
+            <input
+              id="quotation-email-reminder-due"
+              className="form-control mb-3"
+              type="datetime-local"
+              value={emailReminderDueAt}
+              onChange={event => setEmailReminderDueAt(event.target.value)}
+              required
+              autoFocus
+            />
+            <label className="form-label" htmlFor="quotation-email-reminder-message">Personal message (optional)</label>
+            <textarea
+              id="quotation-email-reminder-message"
+              className="form-control mb-3"
+              rows={3}
+              maxLength={2000}
+              value={emailReminderMessage}
+              onChange={event => setEmailReminderMessage(event.target.value)}
+              placeholder="Add a short follow-up note for the customer."
+            />
+            <div className="quotation-email-sender-note">The reminder is sent once. Failed or uncertain delivery is not automatically retried; uncertain attempts require checking the sender’s Sent folder first.</div>
+            <div className="d-flex justify-content-end gap-2 mt-3">
+              <button type="button" className="btn btn-light border" onClick={() => setEmailReminderSource(null)} disabled={emailReminderSaving}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={emailReminderSaving || !emailReminderDueAt || !emailReminderSource.customerSnapshot?.email}>
+                {emailReminderSaving ? "Scheduling…" : "Schedule reminder"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {followUpSource && (
         <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !followUpSaving) closeFollowUpDialog(); }}>
           <form className="quotation-reject-dialog quotation-follow-up-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-follow-up-title" onSubmit={submitFollowUp}>

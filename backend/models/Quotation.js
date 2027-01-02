@@ -79,6 +79,27 @@ const revisionRequestSchema = new mongoose.Schema({
   requestedAt: { type: Date, required: true, default: Date.now }
 }, { _id: false });
 
+const emailReminderSchema = new mongoose.Schema({
+  dueAt: { type: Date, required: true },
+  recipient: { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
+  message: { type: String, trim: true, default: "", maxlength: 2000 },
+  status: {
+    type: String,
+    enum: ["Pending", "Sending", "Sent", "Failed", "Needs review", "Cancelled"],
+    default: "Pending"
+  },
+  createdAt: { type: Date, required: true, default: Date.now },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  startedAt: { type: Date, default: null },
+  sentAt: { type: Date, default: null },
+  cancelledAt: { type: Date, default: null },
+  cancelledReason: { type: String, trim: true, default: "", maxlength: 300 },
+  attempts: { type: Number, min: 0, max: 100, default: 0 },
+  attemptToken: { type: String, default: "", select: false, maxlength: 80 },
+  lastError: { type: String, trim: true, default: "", maxlength: 500 },
+  messageId: { type: String, trim: true, default: "", maxlength: 240 }
+}, { _id: false });
+
 const quotationSchema = new mongoose.Schema({
   quoteNumber: { type: String, required: true, trim: true, maxlength: 60 },
   quoteDate: { type: Date, required: true, default: Date.now },
@@ -142,6 +163,7 @@ const quotationSchema = new mongoose.Schema({
   showSignature: { type: Boolean, default: false },
   signatureLabel: { type: String, trim: true, default: "Authorized Signatory", maxlength: 80 },
   requireEmailVerification: { type: Boolean, default: false },
+  emailReminder: { type: emailReminderSchema, default: null },
   publicResponseOtpChallengeHash: { type: String, default: "", select: false, maxlength: 64 },
   publicResponseOtpHash: { type: String, default: "", select: false, maxlength: 64 },
   publicResponseOtpExpiresAt: { type: Date, default: null, select: false },
@@ -188,6 +210,7 @@ quotationSchema.index(
   }
 );
 quotationSchema.index({ createdBy: 1, "items.productId": 1, quoteDate: -1 });
+quotationSchema.index({ "emailReminder.status": 1, "emailReminder.dueAt": 1, isCurrentRevision: 1, status: 1 }, { name: "quotation_email_reminder_queue" });
 quotationSchema.index(
   { publicAccessTokenHash: 1 },
   {

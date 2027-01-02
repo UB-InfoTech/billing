@@ -1,13 +1,6 @@
 const express = require("express");
 const { createQuotationMailTransport } = require("../utils/quotationMailTransport");
 const mongoose = require("mongoose");
-const fsPromises = require("fs/promises");
-const os = require("os");
-const path = require("path");
-const { execFile } = require("child_process");
-const { promisify } = require("util");
-const { pathToFileURL } = require("url");
-const execFileAsync = promisify(execFile);
 const auth = require("../middleware/auth");
 const Quotation = require("../models/Quotation");
 const QuotationCounter = require("../models/QuotationCounter");
@@ -19,6 +12,7 @@ const { sanitizeQuotationInput, cleanCustomFields } = require("../utils/quotatio
 const { calculateQuotationFinancials } = require("../utils/quotationFinancials");
 const { numberToWords } = require("../utils/numberToWords");
 const { buildQuotationEmail, safeHeader } = require("../utils/quotationEmail");
+const { normalizeScheduledQuotationReminderInput } = require("../utils/quotationReminder");
 const {
   buildPublicQuotationUrl,
   createPublicQuotationTokenRecord,
@@ -53,128 +47,7 @@ const { buildQuotationReportMetrics } = require("../utils/quotationReportMetrics
 const { sanitizeQuotationDesign } = require("../utils/quotationDesign");
 const orderDocumentRenderer = require("./orderRoutes2");
 
-const MAX_QUOTATION_EMAIL_PDF_BYTES = 12 * 1024 * 1024;
-
-function quotationPdfBrowserCandidates() {
-  const candidates = [
-    process.env.QUOTATION_PDF_BROWSER_PATH,
-    process.env.CHROME_BIN
-  ];
-  if (process.platform === "win32") {
-    for (const base of [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA]) {
-      if (!base) continue;
-      candidates.push(
-        path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
-        path.join(base, "Google", "Chrome", "Application", "chrome.exe")
-      );
-    }
-  } else if (process.platform === "darwin") {
-    candidates.push(
-      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
-    );
-  }
-  candidates.push(
-    "chromium",
-    "chromium-browser",
-    "google-chrome",
-    "google-chrome-stable",
-    "chrome",
-    "microsoft-edge",
-    "msedge"
-  );
-  return [...new Set(candidates.filter(value => typeof value === "string" && value.trim()))];
-}
-
-async function resolveQuotationPdfBrowser() {
-  for (const executable of quotationPdfBrowserCandidates()) {
-    try {
-      await execFileAsync(executable, ["--version"], {
-        timeout: 10000,
-        windowsHide: true,
-        maxBuffer: 1024 * 1024
-      });
-      return executable;
-    } catch {
-      // Continue through standard install locations and PATH commands.
-    }
-  }
-  throw fail(
-    503,
-    "Quotation PDF attachments require Chromium, Google Chrome or Microsoft Edge on the server. Install a supported browser or set QUOTATION_PDF_BROWSER_PATH to its executable."
-  );
-}
-
-async function renderQuotationPdfBuffer(html) {
-  if (typeof html !== "string" || !/<html[\s>]/i.test(html)) {
-    throw new Error("The saved quotation design did not produce printable HTML.");
-  }
-  const executable = await resolveQuotationPdfBrowser();
-  const temporaryDirectory = await fsPromises.mkdtemp(path.join(os.tmpdir(), "billing-quotation-pdf-"));
-  const htmlPath = path.join(temporaryDirectory, "quotation.html");
-  const pdfPath = path.join(temporaryDirectory, "quotation.pdf");
-  const profilePath = path.join(temporaryDirectory, "browser-profile");
-
-  try {
-    await fsPromises.writeFile(htmlPath, html, { encoding: "utf8", mode: 0o600, flag: "wx" });
-    const args = [
-      "--headless=new",
-      "--disable-gpu",
-      "--disable-dev-shm-usage",
-      "--disable-extensions",
-      "--disable-background-networking",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--no-pdf-header-footer",
-      "--hide-scrollbars",
-      "--run-all-compositor-stages-before-draw",
-      "--virtual-time-budget=10000",
-      "--disable-features=Translate",
-      "--user-data-dir=" + profilePath,
-      "--print-to-pdf=" + pdfPath,
-      pathToFileURL(htmlPath).href
-    ];
-    if (process.env.QUOTATION_PDF_NO_SANDBOX === "true") {
-      args.unshift("--no-sandbox");
-    }
-    await execFileAsync(executable, args, {
-      timeout: 60000,
-      windowsHide: true,
-      maxBuffer: 2 * 1024 * 1024
-    });
-    const buffer = await fsPromises.readFile(pdfPath);
-    if (!Buffer.isBuffer(buffer) || buffer.length < 512 || buffer.subarray(0, 5).toString() !== "%PDF-") {
-      throw new Error("The browser did not produce a valid quotation PDF.");
-    }
-    if (buffer.length > MAX_QUOTATION_EMAIL_PDF_BYTES) {
-      throw fail(413, "This quotation PDF is too large to attach. Use the secure customer link to share it instead.");
-    }
-    return buffer;
-  } catch (error) {
-    if (error.status) throw error;
-    console.error("Quotation PDF browser rendering failed:", {
-      browser: executable,
-      error: error?.message || "Unknown rendering error"
-    });
-    throw fail(
-      503,
-      "Unable to prepare the quotation PDF. Check the server's browser installation, sandbox support, QUOTATION_PDF_BROWSER_PATH and QUOTATION_PDF_NO_SANDBOX settings."
-    );
-  } finally {
-    await fsPromises.rm(temporaryDirectory, { recursive: true, force: true }).catch(cleanupError => {
-      console.error("Quotation PDF temporary files could not be removed:", cleanupError?.message || "Unknown cleanup error");
-    });
-  }
-}
-
-function quotationAttachmentFilename(quote) {
-  const safeNumber = safeHeader(quote.quoteNumber || "Quotation", 80)
-    .replace(/[^A-Za-z0-9._-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^[.-]+|[.-]+$/g, "") || "Quotation";
-  return safeNumber + ".pdf";
-}
-
+const { renderQuotationPdfBuffer, quotationAttachmentFilename } = require("../utils/quotationPdf");
 
 const router = express.Router();
 const QUOTATION_DOCUMENT_TEMPLATES = new Set([
@@ -524,6 +397,7 @@ async function expireDueQuotations(createdBy) {
             publicResponseOtpAttempts: 0,
             publicResponseOtpLastSentAt: null,
             publicResponseOtpVerifiedAt: null },
+          $unset: { emailReminder: "" },
           $push: {
             statusHistory: {
               status: "Expired",
@@ -570,6 +444,7 @@ async function loadQuote(req) {
             publicResponseOtpAttempts: 0,
             publicResponseOtpLastSentAt: null,
             publicResponseOtpVerifiedAt: null },
+            $unset: { emailReminder: "" },
             $push: {
               statusHistory: {
                 status: "Expired",
@@ -626,7 +501,8 @@ async function transitionQuote(req, fromStatuses, status, note, extraSet = {}, e
               publicResponseOtpExpiresAt: "",
               publicResponseOtpAttempts: "",
               publicResponseOtpLastSentAt: "",
-              publicResponseOtpVerifiedAt: ""
+              publicResponseOtpVerifiedAt: "",
+              emailReminder: ""
             }
           } : {}),
           $push: {
@@ -781,6 +657,7 @@ async function createInvoiceFromAcceptedQuotation(quotationId, createdBy) {
               convertedOrderId: existing._id,
               publicAccessTokenRevokedAt: new Date()
             },
+            $unset: { emailReminder: "" },
             $push: { statusHistory: {
               status: "Converted", timestamp: new Date(), actor: createdBy,
               note: "Linked to the existing invoice " + existing.orderNumber + "."
@@ -919,6 +796,7 @@ async function createInvoiceFromAcceptedQuotation(quotationId, createdBy) {
             convertedOrderId: order._id,
             publicAccessTokenRevokedAt: new Date()
           },
+          $unset: { emailReminder: "" },
           $push: { statusHistory: {
             status: "Converted",
             timestamp: new Date(),
@@ -1101,6 +979,127 @@ router.patch("/settings", auth, async (req, res) => {
     });
   } catch (error) {
     res.status(error.status || 400).json({ message: error.message || "Unable to save quotation settings." });
+  }
+});
+
+router.post("/:id/reminder", auth, async (req, res) => {
+  try {
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      throw fail(503, "Scheduled quotation reminders require the server email account to be configured.");
+    }
+    const quote = await loadQuote(req);
+    if (!quote.isCurrentRevision || !["Sent", "Viewed"].includes(quote.status)) {
+      throw fail(409, "A customer email reminder can be scheduled only for the current sent quotation awaiting a response.");
+    }
+    if (quote.emailDeliveryStatus === "Sending" || quote.emailReminder?.status === "Sending") {
+      throw fail(409, "An email is already being sent for this quotation. Try scheduling the reminder again after it finishes.");
+    }
+    const recipient = String(quote.customerSnapshot?.email || "").trim().toLowerCase();
+    if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+      throw fail(400, "Add a valid email address to this customer's saved details before scheduling a reminder.");
+    }
+
+    const input = normalizeScheduledQuotationReminderInput(req.body || {});
+    if (quote.expiryDate && new Date(quote.expiryDate) < indiaDayStart(input.dueAt)) {
+      throw fail(400, "Schedule the reminder before the quotation's validity period ends.");
+    }
+    const now = new Date();
+    const updated = await Quotation.findOneAndUpdate(
+      {
+        _id: quote._id,
+        createdBy: owner(req),
+        status: { $in: ["Sent", "Viewed"] },
+        isCurrentRevision: true,
+        emailDeliveryStatus: { $ne: "Sending" },
+        "emailReminder.status": { $ne: "Sending" }
+      },
+      {
+        $set: {
+          emailReminder: {
+            ...input,
+            recipient,
+            status: "Pending",
+            createdAt: now,
+            createdBy: owner(req),
+            startedAt: null,
+            sentAt: null,
+            cancelledAt: null,
+            cancelledReason: "",
+            attempts: 0,
+            attemptToken: "",
+            messageId: "",
+            lastError: ""
+          }
+        },
+        $push: {
+          sharingHistory: {
+            method: "Email",
+            recipient,
+            recordedAt: now,
+            recordedBy: owner(req),
+            result: "recorded",
+            note: "An automatic customer email reminder was scheduled for " + input.dueAt.toISOString() + "."
+          }
+        }
+      },
+      { new: true, runValidators: true }
+    );
+    if (!updated) {
+      throw fail(409, "This quotation changed while the reminder was being scheduled. Refresh and try again.");
+    }
+    return res.status(201).json({
+      success: true,
+      quotation: updated,
+      message: "Customer email reminder scheduled. It will be sent automatically at the selected time."
+    });
+  } catch (error) {
+    return res.status(error.status || 400).json({
+      success: false,
+      message: error.message || "Unable to schedule the customer email reminder."
+    });
+  }
+});
+
+router.post("/:id/reminder/cancel", auth, async (req, res) => {
+  try {
+    const quote = await loadQuote(req);
+    if (quote.emailReminder?.status !== "Pending") {
+      throw fail(409, "There is no pending customer email reminder to cancel. A reminder already being sent cannot be stopped.");
+    }
+    const now = new Date();
+    const updated = await Quotation.findOneAndUpdate(
+      {
+        _id: quote._id,
+        createdBy: owner(req),
+        "emailReminder.status": "Pending"
+      },
+      {
+        $set: {
+          "emailReminder.status": "Cancelled",
+          "emailReminder.attemptToken": "",
+          "emailReminder.cancelledAt": now,
+          "emailReminder.cancelledReason": "Cancelled by the business user."
+        },
+        $push: {
+          sharingHistory: {
+            method: "Email",
+            recipient: quote.emailReminder.recipient || quote.customerSnapshot?.email || "",
+            recordedAt: now,
+            recordedBy: owner(req),
+            result: "recorded",
+            note: "The scheduled customer email reminder was cancelled by the business user."
+          }
+        }
+      },
+      { new: true, runValidators: true }
+    );
+    if (!updated) throw fail(409, "The reminder has already started or changed. Refresh the quotation.");
+    return res.json({ success: true, quotation: updated, message: "Scheduled customer email reminder cancelled." });
+  } catch (error) {
+    return res.status(error.status || 400).json({
+      success: false,
+      message: error.message || "Unable to cancel the scheduled customer email reminder."
+    });
   }
 });
 
@@ -1529,6 +1528,7 @@ router.post("/:id/revisions", auth, async (req, res) => {
         emailSentAt: null,
         emailMessageId: "",
         emailDeliveryError: "",
+        emailReminder: null,
         publicAccessTokenHash: undefined,
         publicAccessTokenIssuedAt: null,
         publicAccessTokenExpiresAt: null,
@@ -1585,7 +1585,8 @@ router.post("/:id/revisions", auth, async (req, res) => {
             publicResponseOtpAttempts: 0,
             publicResponseOtpLastSentAt: null,
             publicResponseOtpVerifiedAt: null
-          }
+          },
+          $unset: { emailReminder: "" }
         },
         { session }
       );
@@ -1760,7 +1761,8 @@ router.post("/:id/share-link", auth, async (req, res) => {
         createdBy: owner(req),
         status: { $in: ["Sent", "Viewed"] },
         isCurrentRevision: true,
-        emailDeliveryStatus: { $ne: "Sending" }
+        emailDeliveryStatus: { $ne: "Sending" },
+        "emailReminder.status": { $ne: "Sending" }
       },
       {
         $set: {
@@ -1816,7 +1818,8 @@ router.post("/:id/revoke-link", auth, async (req, res) => {
         isCurrentRevision: true,
         publicAccessTokenHash: { $type: "string" },
         publicAccessTokenRevokedAt: null,
-        publicAccessTokenExpiresAt: { $gt: now }
+        publicAccessTokenExpiresAt: { $gt: now },
+        "emailReminder.status": { $ne: "Sending" }
       },
       {
         $set: { publicAccessTokenRevokedAt: now },
@@ -1906,7 +1909,8 @@ const sendQuotationEmail = async (req, res, resendMode = false, reminderMode = f
         createdBy,
         status: { $in: eligibleStatuses },
         isCurrentRevision: true,
-        emailDeliveryStatus: { $ne: "Sending" }
+        emailDeliveryStatus: { $ne: "Sending" },
+        "emailReminder.status": { $ne: "Sending" }
       },
       {
         $set: {
@@ -1935,7 +1939,7 @@ const sendQuotationEmail = async (req, res, resendMode = false, reminderMode = f
       const issuedAt = new Date();
       const expiresAt = new Date(issuedAt.getTime() + 90 * 24 * 60 * 60 * 1000);
       const linkedQuote = await Quotation.findOneAndUpdate(
-        { _id: claimed._id, createdBy, status: { $in: eligibleStatuses }, isCurrentRevision: true, emailSendingToken: sendingToken },
+        { _id: claimed._id, createdBy, status: { $in: eligibleStatuses }, isCurrentRevision: true, emailSendingToken: sendingToken, "emailReminder.status": { $ne: "Sending" } },
         {
           $set: {
             publicAccessTokenHash: publicLink.tokenHash,

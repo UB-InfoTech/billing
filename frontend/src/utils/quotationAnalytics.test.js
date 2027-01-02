@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 
 const page=readFileSync(new URL("../pages/Quotations.jsx",import.meta.url),"utf8");
 const panel=readFileSync(new URL("../components/QuotationAnalyticsPanel.jsx",import.meta.url),"utf8");
+const api=readFileSync(new URL("../../../backend/routes/quotationRoutes.js",import.meta.url),"utf8");
 
 test("quotation performance report is reachable from the quotation workspace",()=>{
   assert.ok(page.includes("QuotationAnalyticsPanel"));
@@ -14,7 +15,8 @@ test("quotation performance report is reachable from the quotation workspace",()
 test("quotation analytics presents proposal pipeline separately from invoiced sales",()=>{
   assert.ok(panel.includes("Accepted pipeline"));
   assert.ok(panel.includes("Converted proposals"));
-  assert.ok(panel.includes("actual invoiced sales"));
+  assert.ok(panel.includes("report.reportingNote"));
+  assert.ok(api.includes("not realised sales or revenue"));
   assert.ok(panel.includes("Quoted value by month"));
 });
 

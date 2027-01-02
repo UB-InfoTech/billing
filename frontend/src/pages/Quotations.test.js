@@ -10,7 +10,7 @@ const analyticsPanel = readFileSync(new URL("../components/QuotationAnalyticsPan
 test("quotation reporting separates pipeline values from realised sales", () => {
   assert.ok(page.includes("QuotationAnalyticsPanel"));
   assert.ok(page.includes("Performance"));
-  assert.ok(analyticsPanel.includes("actual invoiced sales"));
+  assert.ok(analyticsPanel.includes("report.reportingNote"));
   assert.ok(analyticsPanel.includes("Accepted pipeline"));
   assert.ok(analyticsPanel.includes("Converted proposals"));
 });

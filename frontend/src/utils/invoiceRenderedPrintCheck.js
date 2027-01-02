@@ -2380,6 +2380,26 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
       detail:"The preview loaded, but no custom invoice page was found. Check the selected design and preview again."
     });
   }
+
+  // A page that exists in the preview but paints no invoice content is a
+  // real blank-sheet risk. Only run this audit when the DOM visibility pass
+  // supplied all counters; older or partial measurements remain advisory.
+  pages.forEach((page,index)=>{
+    if(page?.visibilityMeasured!==true)return;
+    const visibleBlockCount=Number(page?.visibleBlockCount);
+    const visibleBackgroundImageCount=Number(page?.visibleBackgroundImageCount);
+    const visibleBackgroundFrameCount=Number(page?.visibleBackgroundFrameCount);
+    if(![visibleBlockCount,visibleBackgroundImageCount,visibleBackgroundFrameCount].every(Number.isFinite))return;
+    if(visibleBlockCount>0||visibleBackgroundImageCount>0||visibleBackgroundFrameCount>0)return;
+    const pageNumber=pageLabel(page,index);
+    addWarning(warnings,{
+      id:"blank-rendered-page-"+pageNumber,
+      severity:"error",
+      title:"A blank invoice page will be printed",
+      detail:"Page "+pageNumber+" contains no visible invoice blocks, background images or background frames in the rendered preview. Remove the empty page or restore its intended content, then check the actual print preview again.",
+      pageNumber
+    });
+  });
   const pageSpec=expectedPage&&Object.keys(expectedPage).length?expectedPage:measurements.expectedPage||{};
   analyzeInvoicePrintStyles(measurements.printStyles,pageSpec).forEach(issue=>addWarning(warnings,issue));
   const expected=expectedPageDimensions(pageSpec.pageSize,pageSpec.orientation||"portrait");

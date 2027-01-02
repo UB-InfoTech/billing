@@ -16,6 +16,43 @@ const page=(pageNumber,itemNumbers,metadata={})=>({
 const audit=pages=>analyzeRenderedInvoiceMetrics({pages},{pageSize:"A4",orientation:"portrait"});
 const warning=(result,id)=>result.warnings.find(item=>item.id===id);
 
+test("a measured empty invoice sheet is reported as a blank printed page",()=>{
+  const result=audit([
+    page(1,[1],{
+      width:794,height:1123,visibilityMeasured:true,
+      visibleBlockCount:1,visibleBackgroundImageCount:0,visibleBackgroundFrameCount:0
+    }),
+    page(2,[],{
+      width:794,height:1123,visibilityMeasured:true,
+      visibleBlockCount:0,visibleBackgroundImageCount:0,visibleBackgroundFrameCount:0
+    })
+  ]);
+  const issue=warning(result,"blank-rendered-page-2");
+  assert.ok(issue,"an empty rendered sheet must not silently pass print validation");
+  assert.equal(issue.severity,"error");
+  assert.equal(issue.pageNumber,2);
+});
+
+test("intentional visible page artwork prevents a false blank-page warning",()=>{
+  const cases=[
+    {visibleBlockCount:0,visibleBackgroundImageCount:1,visibleBackgroundFrameCount:0},
+    {visibleBlockCount:0,visibleBackgroundImageCount:0,visibleBackgroundFrameCount:1},
+    {visibleBlockCount:1,visibleBackgroundImageCount:0,visibleBackgroundFrameCount:0}
+  ];
+  cases.forEach(metadata=>{
+    const result=audit([page(1,[],{
+      width:794,height:1123,visibilityMeasured:true,
+      ...metadata
+    })]);
+    assert.equal(warning(result,"blank-rendered-page-1"),undefined);
+  });
+});
+
+test("partial legacy measurements do not guess that an invoice page is blank",()=>{
+  const result=audit([page(1,[],{width:794,height:1123})]);
+  assert.equal(warning(result,"blank-rendered-page-1"),undefined);
+});
+
 test("Range fragments from mixed script fonts are grouped by visual line centre",()=>{
   // Gujarati glyph boxes and Latin glyph boxes can start at different vertical
   // coordinates while sharing a baseline. They must still count as one line.

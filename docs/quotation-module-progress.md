@@ -19,7 +19,7 @@
 | Requirement area | Implementation location | Current slice |
 |---|---|---|
 | Tenant-scoped quotation records and commercial snapshots | backend/models/Quotation.js | Implemented |
-| Independent per-business quotation numbering and defaults | backend/models/QuotationCounter.js, backend/routes/quotationRoutes.js | Implemented |
+| Independent per-business quotation numbering and defaults | backend/models/QuotationCounter.js, backend/routes/quotationRoutes.js, frontend/src/pages/Quotations.jsx, frontend/src/pages/Quotations.css | Implemented: business settings dialog edits prefix/suffix/digit padding, default validity, GST and reusable terms; settings load independently, can be retried, are tenant-isolated and apply only to new quotations |
 | Server-side input allow-list and paise-safe financial calculation | backend/utils/quotationInput.js, backend/utils/quotationFinancials.js | Implemented |
 | Dashboard, search, filters, summary and pagination API | backend/routes/quotationRoutes.js | Implemented |
 | Draft create/edit/delete, duplicate, send-recording, accept/reject/cancel | backend/routes/quotationRoutes.js | Implemented |
@@ -59,3 +59,5 @@
 - The quotation print page supports A4/A5 and portrait/landscape with browser-generated named page rules. Automated Chromium and Edge tests compare actual PDF MediaBox dimensions for all four formats.
 - Revision comparison uses immutable saved revision snapshots and a restricted response projection. It excludes internal notes and compares each revision using its own currency.
 - The quotation print page is still a dedicated quotation layout. It is not yet a fully editable quotation version of the invoice visual builder.
+
+- Quotation numbering and new-document defaults are configurable per business; settings changes do not rewrite existing quotation snapshots or numbers.

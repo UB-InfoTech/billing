@@ -232,6 +232,12 @@ export default function Quotations() {
   const [clients, setClients] = useState([]);
   const [products, setProducts] = useState([]);
   const [settings, setSettings] = useState({ prefix: "QT-", suffix: "", padding: 5, defaultValidityDays: 15, defaultTaxPercentage: 5, defaultTerms: [] });
+  const [settingsDraft, setSettingsDraft] = useState({ prefix: "QT-", suffix: "", padding: 5, defaultValidityDays: 15, defaultTaxPercentage: 5, defaultTerms: [] });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsLoadError, setSettingsLoadError] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [clientFilter, setClientFilter] = useState("");
@@ -305,6 +311,47 @@ export default function Quotations() {
     }
   }, [authConfig, clientFilter, dateFrom, dateTo, page, search, status]);
 
+  const openSettings = () => {
+    setSettingsDraft({
+      ...settings,
+      defaultTerms: Array.isArray(settings.defaultTerms) ? [...settings.defaultTerms] : []
+    });
+    setError("");
+    setSettingsOpen(true);
+  };
+
+  const saveSettings = async event => {
+    event.preventDefault();
+    if (settingsSaving) return;
+    setSettingsSaving(true);
+    setError("");
+    try {
+      const payload = {
+        prefix: String(settingsDraft.prefix ?? "").trim().slice(0, 20),
+        suffix: String(settingsDraft.suffix ?? "").trim().slice(0, 20),
+        padding: Number(settingsDraft.padding),
+        defaultValidityDays: Number(settingsDraft.defaultValidityDays),
+        defaultTaxPercentage: Number(settingsDraft.defaultTaxPercentage),
+        defaultTerms: (Array.isArray(settingsDraft.defaultTerms) ? settingsDraft.defaultTerms : [])
+          .map(value => String(value || "").trim().slice(0, 1000))
+          .filter(Boolean)
+          .slice(0, 50)
+      };
+      const response = await axios.patch(API + "/api/quotations/settings", payload, authConfig);
+      const saved = response.data || payload;
+      setSettings(saved);
+      setSettingsDraft(saved);
+      setSettingsLoaded(true);
+      setSettingsLoadError(false);
+      setSettingsOpen(false);
+      setMessage("Quotation settings saved. They will apply to new quotations; existing quotations are unchanged.");
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Quotation settings could not be saved. Check the values and try again.");
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
   const exportQuotations = useCallback(async () => {
     if (exporting) return;
     setExporting(true);
@@ -365,22 +412,44 @@ export default function Quotations() {
 
   useEffect(() => { refresh(); }, [refresh]);
 
+  const loadQuotationSettings = useCallback(async () => {
+    setSettingsLoading(true);
+    setSettingsLoadError(false);
+    try {
+      const response = await axios.get(API + "/api/quotations/settings", authConfig);
+      const saved = response.data || {};
+      setSettings(previous => ({ ...previous, ...saved }));
+      setSettingsLoaded(true);
+      setMessage("");
+    } catch (requestError) {
+      setSettingsLoadError(true);
+      setMessage(requestError.response?.data?.message || "Quotation settings could not be loaded. Retry before changing your defaults.");
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, [authConfig]);
+
   useEffect(() => {
     let active = true;
-    Promise.all([
+    Promise.allSettled([
       axios.get(API + "/api/clients", authConfig),
-      axios.get(API + "/api/products?page=1&limit=100", authConfig),
-      axios.get(API + "/api/quotations/settings", authConfig)
-    ]).then(([clientResponse, productResponse, settingsResponse]) => {
+      axios.get(API + "/api/products?page=1&limit=100", authConfig)
+    ]).then(([clientResult, productResult]) => {
       if (!active) return;
-      setClients(Array.isArray(clientResponse.data) ? clientResponse.data : []);
-      setProducts(productResponse.data?.products || []);
-      setSettings(previous => ({ ...previous, ...(settingsResponse.data || {}) }));
-    }).catch(() => {
-      if (active) setMessage("Customer or product suggestions could not be fully loaded. You can still retry from the selectors.");
+      if (clientResult.status === "fulfilled") {
+        setClients(Array.isArray(clientResult.value.data) ? clientResult.value.data : []);
+      } else {
+        setMessage("Customer suggestions could not be fully loaded. You can still search when creating a quotation.");
+      }
+      if (productResult.status === "fulfilled") {
+        setProducts(productResult.value.data?.products || []);
+      } else {
+        setMessage("Product suggestions could not be fully loaded. You can still retry from the product selector.");
+      }
     });
+    loadQuotationSettings();
     return () => { active = false; };
-  }, [authConfig]);
+  }, [authConfig, loadQuotationSettings]);
 
   const productSearch = useCallback(async query => {
     const response = await axios.get(API + "/api/products?search=" + encodeURIComponent(query) + "&page=1&limit=20", authConfig);
@@ -826,6 +895,16 @@ export default function Quotations() {
             <div className="quotation-list-heading">
               <div><h2>All quotations</h2><p>Search proposals and keep track of the next action.</p></div>
               <div className="quotation-list-heading-actions">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm"
+                  onClick={settingsLoaded ? openSettings : loadQuotationSettings}
+                  disabled={loading || settingsSaving || settingsLoading}
+                  aria-label={settingsLoaded ? "Open quotation settings" : settingsLoadError ? "Retry loading quotation settings" : "Loading quotation settings"}
+                >
+                  <i className={"bi " + (settingsLoaded ? "bi-gear" : settingsLoading ? "bi-arrow-repeat" : settingsLoadError ? "bi-arrow-clockwise" : "bi-gear") + " me-1"} aria-hidden="true"/>
+                  {settingsLoaded ? "Settings" : settingsLoading ? "Loading settings…" : settingsLoadError ? "Retry settings" : "Settings"}
+                </button>
                 <button type="button" className="btn btn-outline-primary btn-sm" onClick={exportQuotations} disabled={loading || exporting}>
                   {exporting
                     ? <><span className="spinner-border spinner-border-sm me-1" aria-hidden="true"/>Exporting…</>
@@ -1075,6 +1154,76 @@ export default function Quotations() {
         </div>
       )}
 
+      {settingsOpen && (
+        <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !settingsSaving) setSettingsOpen(false); }}>
+          <form className="quotation-reject-dialog quotation-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-settings-title" onSubmit={saveSettings}>
+            <div className="quotation-settings-header">
+              <div>
+                <span className="quotation-comparison-kicker">BUSINESS DEFAULTS</span>
+                <h2 id="quotation-settings-title">Quotation settings</h2>
+                <p>Set the numbering format and defaults used when you create a new quotation.</p>
+              </div>
+              <button type="button" className="btn-close" aria-label="Close settings" onClick={() => setSettingsOpen(false)} disabled={settingsSaving}/>
+            </div>
+            <section className="quotation-settings-section">
+              <div className="quotation-settings-section-heading">
+                <i className="bi bi-hash" aria-hidden="true"/>
+                <div><strong>Quotation numbering</strong><small>Keep your quotation references consistent and easy to recognise.</small></div>
+              </div>
+              <div className="row g-3">
+                <div className="col-12 col-sm-5">
+                  <label className="form-label" htmlFor="quotation-settings-prefix">Prefix</label>
+                  <input id="quotation-settings-prefix" className="form-control" type="text" maxLength={20} value={settingsDraft.prefix ?? ""} onChange={event => setSettingsDraft(previous => ({ ...previous, prefix: event.target.value }))} placeholder="QT-"/>
+                </div>
+                <div className="col-12 col-sm-4">
+                  <label className="form-label" htmlFor="quotation-settings-suffix">Suffix</label>
+                  <input id="quotation-settings-suffix" className="form-control" type="text" maxLength={20} value={settingsDraft.suffix ?? ""} onChange={event => setSettingsDraft(previous => ({ ...previous, suffix: event.target.value }))} placeholder="Optional"/>
+                </div>
+                <div className="col-12 col-sm-3">
+                  <label className="form-label" htmlFor="quotation-settings-padding">Digits</label>
+                  <input id="quotation-settings-padding" className="form-control" type="number" min="3" max="10" step="1" required value={settingsDraft.padding ?? 5} onChange={event => setSettingsDraft(previous => ({ ...previous, padding: event.target.value === "" ? "" : Number(event.target.value) }))}/>
+                </div>
+                <div className="col-12">
+                  <div className="quotation-number-preview">
+                    <small>Example quotation number</small>
+                    <strong>{String(settingsDraft.prefix ?? "") + "1".padStart(Math.max(1, Math.min(10, Number(settingsDraft.padding) || 5)), "0") + String(settingsDraft.suffix ?? "")}</strong>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section className="quotation-settings-section">
+              <div className="quotation-settings-section-heading">
+                <i className="bi bi-sliders" aria-hidden="true"/>
+                <div><strong>New quotation defaults</strong><small>These defaults can still be changed on each quotation.</small></div>
+              </div>
+              <div className="row g-3">
+                <div className="col-12 col-sm-6">
+                  <label className="form-label" htmlFor="quotation-settings-validity">Default validity (days)</label>
+                  <input id="quotation-settings-validity" className="form-control" type="number" min="1" max="365" step="1" required value={settingsDraft.defaultValidityDays ?? 15} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultValidityDays: event.target.value === "" ? "" : Number(event.target.value) }))}/>
+                </div>
+                <div className="col-12 col-sm-6">
+                  <label className="form-label" htmlFor="quotation-settings-tax">Default GST rate (%)</label>
+                  <input id="quotation-settings-tax" className="form-control" type="number" min="0" max="100" step="0.01" required value={settingsDraft.defaultTaxPercentage ?? 5} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultTaxPercentage: event.target.value === "" ? "" : Number(event.target.value) }))}/>
+                </div>
+                <div className="col-12">
+                  <label className="form-label" htmlFor="quotation-settings-terms">Default terms and conditions</label>
+                  <textarea id="quotation-settings-terms" className="form-control" rows="5" maxLength={50000} value={(settingsDraft.defaultTerms || []).join("\n")} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultTerms: event.target.value.split("\n").slice(0, 50) }))} placeholder={"Payment due within 30 days\nDelivery as per agreed schedule\nPrices are valid until the quotation expiry date."}/>
+                  <small className="quotation-settings-help">Enter one term per line. You can edit or remove these terms on any individual quotation.</small>
+                </div>
+              </div>
+            </section>
+            <div className="quotation-settings-footer">
+              <span>Existing quotation numbers and saved values will not be changed.</span>
+              <div className="d-flex justify-content-end gap-2">
+                <button type="button" className="btn btn-light border" onClick={() => setSettingsOpen(false)} disabled={settingsSaving}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={settingsSaving}>
+                  {settingsSaving ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Saving…</> : "Save settings"}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
       {revisionComparisonOpen && viewing && previousRevision && (
         <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setRevisionComparisonOpen(false); }}>
           <section className="quotation-reject-dialog quotation-comparison-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-comparison-title">

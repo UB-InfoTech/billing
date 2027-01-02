@@ -122,7 +122,65 @@ test("quotation revisions preserve history and accepted conversion creates one f
       return { response, payload };
     }
 
+    const initialSettings = await request("/quotations/settings");
+    assert.equal(initialSettings.response.status, 200, JSON.stringify(initialSettings.payload));
+    assert.equal(initialSettings.payload.prefix, "QT-");
+    assert.equal(initialSettings.payload.defaultValidityDays, 15);
+
+    const configuredSettings = await request("/quotations/settings", {
+      method: "PATCH",
+      body: {
+        prefix: "QTS-" + suffix + "-",
+        suffix: "-27",
+        padding: 6,
+        defaultValidityDays: 30,
+        defaultTaxPercentage: 12.5,
+        defaultTerms: ["Payment due within 30 days.", "Delivery date to be confirmed."]
+      }
+    });
+    assert.equal(configuredSettings.response.status, 200, JSON.stringify(configuredSettings.payload));
+    assert.equal(configuredSettings.payload.prefix, "QTS-" + suffix + "-");
+    assert.equal(configuredSettings.payload.suffix, "-27");
+    assert.equal(configuredSettings.payload.padding, 6);
+    assert.equal(configuredSettings.payload.defaultValidityDays, 30);
+    assert.equal(configuredSettings.payload.defaultTaxPercentage, 12.5);
+    assert.deepEqual(configuredSettings.payload.defaultTerms, [
+      "Payment due within 30 days.",
+      "Delivery date to be confirmed."
+    ]);
+
+    const otherTenantSettings = await request("/quotations/settings", { token: otherToken });
+    assert.equal(otherTenantSettings.response.status, 200, JSON.stringify(otherTenantSettings.payload));
+    assert.equal(otherTenantSettings.payload.prefix, "QT-");
+    assert.equal(otherTenantSettings.payload.defaultValidityDays, 15);
+    assert.notEqual(otherTenantSettings.payload.prefix, configuredSettings.payload.prefix);
+
+    const invalidSettings = await request("/quotations/settings", {
+      method: "PATCH",
+      body: { padding: 2, defaultValidityDays: 500, defaultTaxPercentage: 120 }
+    });
+    assert.equal(invalidSettings.response.status, 400,
+      "settings outside the supported ranges must be rejected");
+
     const quoteDate = istDateString();
+    const defaultsQuotation = await request("/quotations", {
+      method: "POST",
+      body: {
+        quoteDate,
+        clientId,
+        subject: "Quotation defaults integration check",
+        items: [{ name: "Defaulted service", qtyUnit: "JOB", quantity: 1, unitPrice: 100 }]
+      }
+    });
+    assert.equal(defaultsQuotation.response.status, 201, JSON.stringify(defaultsQuotation.payload));
+    assert.match(defaultsQuotation.payload.quotation.quoteNumber, new RegExp("^QTS-" + suffix + "-\\d{6}-27$"));
+    assert.equal(defaultsQuotation.payload.quotation.validityDays, 30);
+    assert.equal(defaultsQuotation.payload.quotation.taxPercentage, 12.5);
+    assert.deepEqual(defaultsQuotation.payload.quotation.termsAndConditions, [
+      "Payment due within 30 days.",
+      "Delivery date to be confirmed."
+    ]);
+
     const expiryDate = addCalendarDays(quoteDate, 14);
     const created = await request("/quotations", {
       method: "POST",
@@ -414,7 +472,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
     if (mongoose.connection.readyState === 1 && ownerId) {
       await Promise.all([
         Quotation.deleteMany({ createdBy: ownerId }),
-        QuotationCounter.deleteMany({ createdBy: ownerId }),
+        QuotationCounter.deleteMany({ createdBy: { $in: [ownerId, otherOwnerId] } }),
         Order.deleteMany({ createdBy: ownerId }),
         StockMovement.deleteMany({ createdBy: ownerId }),
         Product.deleteMany({ createdBy: ownerId }),

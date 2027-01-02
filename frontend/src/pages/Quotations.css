@@ -262,3 +262,38 @@
   .quotation-list-heading { align-items: flex-start; flex-wrap: wrap; }
   .quotation-list-heading-actions .btn { flex: 1 1 auto; }
 }
+
+.quotation-settings-dialog {
+  width: min(700px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.quotation-settings-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.quotation-settings-header h2 { margin: 4px 0 5px; color: #293d55; font-size: 20px; font-weight: 800; }
+.quotation-settings-header p { max-width: 500px; margin: 0; color: #76869a; font-size: 11px; line-height: 1.6; }
+.quotation-settings-section { padding: 15px; border: 1px solid #e6ecf2; border-radius: 11px; background: #fff; }
+.quotation-settings-section-heading { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+.quotation-settings-section-heading > i { display: grid; flex: 0 0 auto; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: #f0f4f8; color: #5b7898; font-size: 14px; }
+.quotation-settings-section-heading strong { display: block; color: #40566f; font-size: 12px; font-weight: 800; }
+.quotation-settings-section-heading small { display: block; margin-top: 3px; color: #8a98a9; font-size: 10px; line-height: 1.45; }
+.quotation-settings-dialog .form-label { display: block; margin-bottom: 6px; color: #53677e; font-size: 10px; font-weight: 750; }
+.quotation-settings-dialog .form-control { border-color: #dfe6ee; border-radius: 8px; font-size: 12px; }
+.quotation-settings-dialog .form-control:focus { border-color: #92b2d1; box-shadow: 0 0 0 .18rem rgba(77, 128, 175, .12); }
+.quotation-number-preview { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px dashed #d9e3ec; border-radius: 8px; background: #f8fafc; }
+.quotation-number-preview small { color: #7e8fa2; font-size: 10px; }
+.quotation-number-preview strong { color: #2b5278; font-size: 15px; font-weight: 850; letter-spacing: .3px; overflow-wrap: anywhere; text-align: right; }
+.quotation-settings-help { display: block; margin-top: 6px; color: #8b98a7; font-size: 9px; line-height: 1.5; }
+.quotation-settings-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 2px; }
+.quotation-settings-footer > span { max-width: 290px; color: #8a97a7; font-size: 9px; line-height: 1.5; }
+@media (max-width: 600px) {
+  .quotation-settings-dialog { width: calc(100vw - 18px); max-height: calc(100dvh - 18px); padding: 16px; gap: 12px; }
+  .quotation-settings-section { padding: 12px; }
+  .quotation-settings-footer { flex-direction: column; align-items: stretch; }
+  .quotation-settings-footer > span { max-width: none; }
+  .quotation-settings-footer > div { width: 100%; }
+  .quotation-settings-footer .btn { flex: 1 1 auto; }
+}

@@ -152,6 +152,31 @@ function buildQuotationRevisionComparison(previous, current) {
   add("Terms and document", "Page layout", (previous.pageSize || "A4") + " " + (previous.orientation || "portrait"), (current.pageSize || "A4") + " " + (current.orientation || "portrait"));
   add("Terms and document", "Customer-facing notes", previous.customerNotes, current.customerNotes);
 
+  const previousDesign=previous.documentDesign??null;
+  const currentDesign=current.documentDesign??null;
+  const previousDesignJson=JSON.stringify(previousDesign);
+  const currentDesignJson=JSON.stringify(currentDesign);
+  if(previousDesignJson!==currentDesignJson){
+    const describeDesign=design=>{
+      if(!design||typeof design!=="object")return "Standard quotation layout";
+      const templates=Array.isArray(design.templates)?design.templates:[];
+      const activeTemplate=templates.find(template=>template.id===design.activeTemplateId)||templates[0]||{};
+      if(design.enabled!==true)return "Standard quotation layout";
+      const templateName=normalizedText(activeTemplate.name)||"Custom quotation layout";
+      const pageSize=normalizedText(activeTemplate.pageSize)||"A4";
+      const orientation=normalizedText(activeTemplate.orientation)||"portrait";
+      const elementCount=Array.isArray(activeTemplate.blocks)?activeTemplate.blocks.length:0;
+      return templateName+" · "+pageSize+" "+orientation+" · "+elementCount+" elements";
+    };
+    let before=describeDesign(previousDesign);
+    let after=describeDesign(currentDesign);
+    if(before===after){
+      before+=" (previous layout)";
+      after+=" (updated layout)";
+    }
+    add("Terms and document","Custom print layout",before,after,previousDesignJson,currentDesignJson);
+  }
+
   return rows;
 }
 

@@ -527,6 +527,8 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(previousSnapshot.taxPercentage, 18);
     assert.equal(previousSnapshot.shippingCharges, 10);
     assert.ok(previousSnapshot.businessSnapshot?.companyName);
+    assert.ok(previousSnapshot.documentDesign,
+      "revision history must include the immutable saved document design.");
     assert.equal(previousSnapshot.businessSnapshot.bankName,"HDFC Bank");
     assert.equal(previousSnapshot.businessSnapshot.accountNo,"123456789012");
     assert.equal(previousSnapshot.businessSnapshot.branchName,"Ring Road, Surat");

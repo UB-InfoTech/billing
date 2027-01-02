@@ -207,6 +207,46 @@ test("comparison does not expose unchanged supplier bank fields",()=>{
   assert.equal(rows.some(row=>["Bank name","Account number","Bank branch","IFSC"].includes(row.label)),false);
 });
 
+test("comparison identifies custom print layout changes even when element counts remain the same",()=>{
+  const previousDesign={
+    enabled:true,
+    activeTemplateId:"template-one",
+    templates:[{
+      id:"template-one",name:"Executive quotation",pageSize:"A4",orientation:"portrait",
+      blocks:[{id:"business",type:"field",fieldKey:"company_name",x:5,y:5,w:40,h:6}]
+    }]
+  };
+  const currentDesign={
+    enabled:true,
+    activeTemplateId:"template-one",
+    templates:[{
+      id:"template-one",name:"Executive quotation",pageSize:"A4",orientation:"portrait",
+      blocks:[{id:"business",type:"field",fieldKey:"company_name",x:12,y:8,w:52,h:6}]
+    }]
+  };
+  const rows=buildQuotationRevisionComparison(
+    {...previous,documentDesign:previousDesign},
+    {...previous,documentDesign:currentDesign}
+  );
+  const layout=rows.find(row=>row.label==="Custom print layout");
+  assert.ok(layout);
+  assert.match(layout.before,/Executive quotation · A4 portrait · 1 elements \(previous layout\)/);
+  assert.match(layout.after,/Executive quotation · A4 portrait · 1 elements \(updated layout\)/);
+});
+
+test("an unchanged custom print design does not add a revision comparison row",()=>{
+  const design={
+    enabled:true,
+    activeTemplateId:"template-one",
+    templates:[{id:"template-one",name:"Executive quotation",pageSize:"A4",orientation:"portrait",blocks:[]}]
+  };
+  const rows=buildQuotationRevisionComparison(
+    {...previous,documentDesign:design},
+    {...previous,documentDesign:design}
+  );
+  assert.equal(rows.some(row=>row.label==="Custom print layout"),false);
+});
+
 test("comparison formats each version using the currency saved on that version", () => {
   const rows = buildQuotationRevisionComparison(
     { ...previous, currency: "INR" },

@@ -1023,6 +1023,7 @@ router.get("/:id/revisions", auth, async (req, res) => {
         "businessSnapshot.accountNo",
         "businessSnapshot.branchName",
         "businessSnapshot.ifsc",
+        "documentDesign",
         "customerSnapshot.billingAddress",
         "customerSnapshot.shippingAddress",
         "customerSnapshot.state",

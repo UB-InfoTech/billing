@@ -190,6 +190,21 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(history.response.status, 200, JSON.stringify(history.payload));
     assert.equal(history.payload.revisions.length, 2);
     assert.equal(history.payload.revisions.filter(item => item.isCurrentRevision).length, 1);
+    const previousSnapshot = history.payload.revisions.find(item => String(item._id) === String(originalQuotationId));
+    const currentSnapshot = history.payload.revisions.find(item => String(item._id) === String(revisionId));
+    assert.ok(previousSnapshot?.customerSnapshot?.displayName);
+    assert.equal(previousSnapshot.items[0].name, product.productName);
+    assert.equal(previousSnapshot.taxPercentage, 18);
+    assert.equal(previousSnapshot.shippingCharges, 10);
+    assert.ok(previousSnapshot.businessSnapshot?.companyName);
+    assert.equal(previousSnapshot.customerSnapshot.email, created.payload.quotation.customerSnapshot.email);
+    assert.equal(previousSnapshot.currency, "INR");
+    assert.equal(previousSnapshot.pageSize, "A4");
+    assert.equal(previousSnapshot.orientation, "portrait");
+    assert.equal(currentSnapshot.items[0].name, product.productName);
+    assert.equal(currentSnapshot.revisionReason, "Customer requested a revised proposal.");
+    assert.equal(Object.hasOwn(previousSnapshot, "internalNotes"), false,
+      "revision comparison data must not return staff-only notes.");
 
     const staleSend = await request("/quotations/" + originalQuotationId + "/send", {
       method: "POST",

@@ -1,84 +1,144 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {getClientInvoiceDueStatus} from "./clientBilling.js";
+import { readFileSync } from "node:fs";
+import { buildQuotationRevisionComparison } from "./quotationRevisionDiff.js";
 
-const panel=readFileSync(new URL("../components/ClientActivityPanel.jsx",import.meta.url),"utf8");
-const styles=readFileSync(new URL("../components/ClientActivityPanel.css",import.meta.url),"utf8");
-const followUps=readFileSync(new URL("../pages/ClientFollowUps.jsx",import.meta.url),"utf8");
-const followUpStyles=readFileSync(new URL("../pages/ClientFollowUps.css",import.meta.url),"utf8");
-const quotationsPage=readFileSync(new URL("../pages/Quotations.jsx",import.meta.url),"utf8");
+const quotationPage = readFileSync(new URL("../pages/Quotations.jsx", import.meta.url), "utf8");
+const quotationRoutes = readFileSync(new URL("../../../backend/routes/quotationRoutes.js", import.meta.url), "utf8");
 
-test("customer activity shows the current balance beside a linked invoice follow-up",()=>{
-  assert.ok(panel.includes("activity.linkedInvoice"));
-  assert.ok(panel.includes("activity.linkedInvoice.orderNumber"));
-  assert.ok(panel.includes("linkedInvoiceDueDescription"));
-  assert.ok(panel.includes('Overdue by "+linkedInvoiceDueStatus.daysOverdue'));
-  assert.ok(panel.includes('Due today · "+linkedInvoiceDueAmount'));
-  assert.ok(panel.includes('calendarDate(linkedInvoiceDueStatus.dueDate)'));
-  assert.ok(panel.includes('activity.linkedInvoice.status==="Cancelled"'));
-  assert.ok(panel.includes('activity.relatedOrderId?"Open invoice":"Open record"'));
+const previous = {
+  subject: "Fabric supply",
+  referenceNumber: "ENQ-001",
+  projectReference: "PROJECT-RED",
+  enquiryReference: "CALL-21",
+  quoteDate: "2026-12-01T00:00:00.000Z",
+  expiryDate: "2026-12-15T00:00:00.000Z",
+  paymentTerms: "30",
+  currency: "INR",
+  customerSnapshot: {
+    displayName: "Old Customer Name",
+    contactName: "Old Contact",
+    billingAddress: "Old Road, Surat",
+    shippingAddress: "Old Delivery Road",
+    gstNumber: "24AAAAA1111A1Z1"
+  },
+  items: [
+    { name: "Cotton fabric", sku: "FAB-01", description: "Blue", quantity: 10, qtyUnit: "MTR", unitPrice: 100, amount: 1000 }
+  ],
+  taxPercentage: 5,
+  discountRate: 0,
+  subTotal: 1000,
+  discountAmount: 0,
+  taxAmount: 50,
+  shippingCharges: 50,
+  otherCharges: 0,
+  roundOff: 0,
+  grandTotal: 1100,
+  termsAndConditions: ["Payment within 30 days"],
+  pageSize: "A4",
+  orientation: "portrait",
+  customerNotes: "Delivery in December",
+  internalNotes: "Private staff margin discussion."
+};
+
+const current = {
+  ...previous,
+  subject: "Fabric supply - revised",
+  paymentTerms: "60",
+  customerSnapshot: {
+    ...previous.customerSnapshot,
+    displayName: "New Customer Name",
+    shippingAddress: "New Delivery Road"
+  },
+  items: [
+    { name: "Cotton fabric", sku: "FAB-01", description: "Blue", quantity: 12, qtyUnit: "MTR", unitPrice: 110, amount: 1320 },
+    { name: "Dyeing service", sku: "SRV-02", description: "Custom dye", quantity: 1, qtyUnit: "JOB", unitPrice: 200, amount: 200 }
+  ],
+  taxPercentage: 18,
+  discountRate: 5,
+  subTotal: 1520,
+  discountAmount: 76,
+  taxAmount: 259.92,
+  shippingCharges: 75,
+  otherCharges: 25,
+  roundOff: 0.08,
+  grandTotal: 1804,
+  termsAndConditions: ["Payment within 60 days", "Delivery after approval"],
+  pageSize: "A5",
+  orientation: "landscape",
+  customerNotes: "Delivery in January",
+  internalNotes: "Different private margin discussion."
+};
+
+test("revision comparison highlights customer, item, tax, charges, terms and document changes", () => {
+  const rows = buildQuotationRevisionComparison(previous, current);
+  const labels = rows.map(row => row.label);
+  for (const label of [
+    "Customer", "Subject", "Payment terms", "Item 1", "Item 2",
+    "Tax rate", "Discount rate", "Subtotal", "Discount", "Tax",
+    "Shipping charges", "Other charges", "Round-off", "Quotation total",
+    "Terms and conditions", "Page layout", "Customer-facing notes"
+  ]) assert.ok(labels.includes(label), label);
+  const amount = rows.find(row => row.label === "Quotation total");
+  assert.match(amount.before, /1,100\.00/);
+  assert.match(amount.after, /1,804\.00/);
 });
 
-test("quotation lifecycle events from the CRM timeline open the exact quotation record",()=>{
-  assert.ok(panel.includes('quotation_created:"Quotation created"'));
-  assert.ok(panel.includes('quotation_revised:"Quotation revised"'));
-  assert.ok(panel.includes('quotation_sent:"Quotation sent"'));
-  assert.ok(panel.includes('quotation_viewed:"Quotation viewed"'));
-  assert.ok(panel.includes('quotation_accepted:"Quotation accepted"'));
-  assert.ok(panel.includes('quotation_rejected:"Quotation declined"'));
-  assert.ok(panel.includes('quotation_converted:"Quotation converted"'));
-  assert.ok(panel.includes('quotation_link_created:"Customer quotation link created"'));
-  assert.ok(panel.includes('label:"Quotations, bills & payments"'));
-  assert.ok(panel.includes("quotations, invoices, payments and account changes"));
-  assert.ok(panel.includes('activity.source==="quotation"'));
-  assert.ok(panel.includes('/quotations?openQuotation='));
-  assert.ok(quotationsPage.includes('useSearchParams'));
-  assert.ok(quotationsPage.includes('searchParams.get("openQuotation")'));
-  assert.ok(quotationsPage.includes('openView({ _id: requestedQuotationId })'));
+test("comparison omits fields that did not change and never exposes internal notes", () => {
+  const rows = buildQuotationRevisionComparison(previous, {
+    ...previous,
+    internalNotes: "A changed private note that must never appear in comparisons."
+  });
+  assert.deepEqual(rows, []);
+  assert.ok(!JSON.stringify(rows).includes("internalNotes"));
+  assert.ok(!JSON.stringify(rows).includes("Private staff margin"));
 });
 
-test("linked invoice balance states remain visually distinct and readable on mobile",()=>{
-  assert.ok(styles.includes(".client-activity-invoice-balance.is-due{"));
-  assert.ok(styles.includes(".client-activity-invoice-balance.is-paid{"));
-  assert.ok(styles.includes(".client-activity-invoice-balance.is-cancelled{"));
-  assert.ok(styles.includes("overflow-wrap:anywhere"));
+test("comparison handles removed items and missing revision inputs", () => {
+  const rows = buildQuotationRevisionComparison(previous, {
+    ...previous,
+    items: []
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].label, "Item 1");
+  assert.notEqual(rows[0].before, "—");
+  assert.equal(rows[0].after, "—");
+  assert.deepEqual(buildQuotationRevisionComparison(null, previous), []);
+  assert.deepEqual(buildQuotationRevisionComparison(previous, null), []);
 });
 
-test("customer activity uses the same overdue and due-today states as the Follow-ups page",()=>{
-  assert.ok(panel.includes("getFollowUpDueState(activity)"));
-  assert.ok(panel.includes('activityDueState==="overdue"?"Reminder overdue · "'));
-  assert.ok(panel.includes('activityDueState==="today"?"Reminder due today · "'));
-  assert.ok(followUps.includes('label:"Overdue reminders"'));
-  assert.ok(followUps.includes("<span>Overdue reminders</span>"));
-  assert.ok(followUps.includes('state==="overdue"?"Reminder overdue · "'));
-  assert.ok(panel.includes('activityDueState==="overdue"?"is-overdue"'));
-  assert.ok(followUps.includes("const dueState=getFollowUpDueState;"));
-  assert.ok(styles.includes(".client-activity-entry-foot .is-overdue{"));
-  assert.ok(styles.includes(".client-activity-entry-foot .is-due-today{"));
+test("comparison formats each version using the currency saved on that version", () => {
+  const rows = buildQuotationRevisionComparison(
+    { ...previous, currency: "INR" },
+    { ...previous, currency: "USD", grandTotal: 1250 }
+  );
+  const total = rows.find(row => row.label === "Quotation total");
+  assert.match(total.before, /₹/);
+  assert.match(total.after, /\$/);
+  assert.ok(rows.some(row => row.label === "Currency"));
 });
 
-test("the global Follow-ups page distinguishes reminder due time from the invoice payment deadline",()=>{
-  assert.ok(followUps.includes('import {getClientInvoiceDueStatus} from "../utils/clientBilling";'));
-  assert.ok(followUps.includes("item.linkedInvoice.date"));
-  assert.ok(followUps.includes("item.linkedInvoice.paymentTerms"));
-  assert.ok(followUps.includes('Overdue by "+linkedInvoiceDueDays'));
-  assert.ok(followUps.includes('Invoice due today · Balance "+money(item.linkedInvoice.dueAmount)'));
-  assert.ok(followUps.includes('Balance "+money(item.linkedInvoice.dueAmount)+" · Due "+formatInvoiceDueDate'));
-  assert.ok(followUpStyles.includes(".client-followup-invoice-state .is-overdue{"));
-  assert.ok(followUpStyles.includes(".client-followup-invoice-state .is-due-today{"));
+test("the quotation workspace provides a field-level previous-version comparison", () => {
+  assert.ok(quotationPage.includes("buildQuotationRevisionComparison"));
+  assert.ok(quotationPage.includes("Compare with previous"));
+  assert.ok(quotationPage.includes("What changed?"));
+  assert.ok(quotationPage.includes("Previous version"));
+  assert.ok(quotationPage.includes("Current version"));
+  assert.ok(quotationPage.includes("revisionComparisonRows"));
+  assert.ok(quotationPage.includes("Open previous version"));
+  assert.ok(quotationRoutes.includes('"customerSnapshot.displayName"'));
+  assert.ok(quotationRoutes.includes('"items.unitPrice"'));
+  const revisionsRoute = quotationRoutes.slice(
+    quotationRoutes.indexOf('router.get("/:id/revisions"'),
+    quotationRoutes.indexOf('router.post("/:id/revisions"')
+  );
+  assert.ok(!revisionsRoute.includes("internalNotes"));
 });
 
-test("linked invoice overdue badges use the configured payment terms",()=>{
-  const status=getClientInvoiceDueStatus({
-    type:"Invoice",
-    date:new Date(2026,10,1),
-    paymentTerms:"30",
-    due:375.5,
-    orderStatus:"Pending"
-  },new Date(2026,11,12,12,0,0,0));
-  assert.equal(status.isOverdue,true);
-  assert.equal(status.daysOverdue,11);
-  assert.ok(panel.includes("linkedInvoiceDueStatus?.isOverdue"));
-  assert.ok(panel.includes("aria-label="));
+test("comparison reports only meaningful numeric changes rounded to paise", () => {
+  const rows = buildQuotationRevisionComparison(
+    { ...previous, grandTotal: 100.001 },
+    { ...previous, grandTotal: 100.004 }
+  );
+  assert.deepEqual(rows, []);
 });

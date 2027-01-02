@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import axios from "axios";
 import { getQuotationPrintPageSetup } from "../utils/quotationPrintSettings.js";
 import { useSearchParams } from "react-router-dom";
+import { buildQuotationRevisionComparison } from "../utils/quotationRevisionDiff.js";
 import BusinessPageHeader from "../components/BusinessPageHeader";
 import InvoiceCustomerPicker from "../components/InvoiceCustomerPicker";
 import InvoiceProductPicker from "../components/InvoiceProductPicker";
@@ -246,6 +247,7 @@ export default function Quotations() {
   const [revisionLoading, setRevisionLoading] = useState(false);
   const [revisionSource, setRevisionSource] = useState(null);
   const [revisionReason, setRevisionReason] = useState("");
+  const [revisionComparisonOpen, setRevisionComparisonOpen] = useState(false);
   const [emailSource, setEmailSource] = useState(null);
   const [emailRecipient, setEmailRecipient] = useState("");
   const [emailMessage, setEmailMessage] = useState("");
@@ -258,6 +260,18 @@ export default function Quotations() {
   const [printing, setPrinting] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const totals = useMemo(() => calculatePreview(form), [form]);
+  const previousRevision = useMemo(() => {
+    const previousId = String(viewing?.revisionOf || "");
+    return previousId
+      ? revisions.find(item => String(item._id) === previousId) || null
+      : null;
+  }, [revisions, viewing?.revisionOf]);
+  const revisionComparisonRows = useMemo(
+    () => previousRevision && viewing
+      ? buildQuotationRevisionComparison(previousRevision, viewing)
+      : [],
+    [previousRevision, viewing]
+  );
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -310,6 +324,7 @@ export default function Quotations() {
   const openView = useCallback(async quote => {
     const requestId = ++detailRequestRef.current;
     setViewing(quote);
+    setRevisionComparisonOpen(false);
     setRevisions([]);
     setRevisionLoading(true);
     try {
@@ -961,7 +976,7 @@ export default function Quotations() {
               {viewing.customerNotes && <div className="quotation-internal-note"><strong>Customer-facing notes</strong><p>{viewing.customerNotes}</p></div>}
               {!!viewing.termsAndConditions?.length && <div className="quotation-internal-note"><strong>Terms and conditions</strong><ol>{viewing.termsAndConditions.map((term, index) => <li key={index}>{term}</li>)}</ol></div>}
               {viewing.internalNotes && <div className="quotation-internal-note"><strong>Internal note</strong><p>{viewing.internalNotes}</p></div>}
-              <section className="quotation-revision-history"><div className="quotation-revision-heading"><strong>Version history</strong>{revisionLoading && <span className="spinner-border spinner-border-sm" aria-label="Loading versions"/>}</div>{!revisionLoading && revisions.map(item => <button type="button" className={"quotation-revision-row" + (String(item._id) === String(viewing._id) ? " is-active" : "")} key={item._id} onClick={() => openView(item)}><span className="quotation-revision-number">V{Number(item.revisionNumber || 0) + 1}</span><span className="quotation-revision-copy"><b>{item.quoteNumber}</b><small>{dateText(item.quoteDate)} · {item.status}{item.revisionReason ? " · " + item.revisionReason : ""}</small></span>{item.isCurrentRevision && <span className="quotation-revision-current">Current</span>}</button>)}{!revisionLoading && !revisions.length && <small className="text-secondary">No previous versions.</small>}</section>
+              <section className="quotation-revision-history"><div className="quotation-revision-heading"><strong>Version history</strong><div className="quotation-revision-heading-actions">{previousRevision && <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setRevisionComparisonOpen(true)}>Compare with previous</button>}{revisionLoading && <span className="spinner-border spinner-border-sm" aria-label="Loading versions"/>}</div></div>{!revisionLoading && revisions.map(item => <button type="button" className={"quotation-revision-row" + (String(item._id) === String(viewing._id) ? " is-active" : "")} key={item._id} onClick={() => openView(item)}><span className="quotation-revision-number">V{Number(item.revisionNumber || 0) + 1}</span><span className="quotation-revision-copy"><b>{item.quoteNumber}</b><small>{dateText(item.quoteDate)} · {item.status}{item.revisionReason ? " · " + item.revisionReason : ""}</small></span>{item.isCurrentRevision && <span className="quotation-revision-current">Current</span>}</button>)}{!revisionLoading && !revisions.length && <small className="text-secondary">No previous versions.</small>}</section>
               {!!viewing.statusHistory?.length && <div className="quotation-history"><strong>Activity</strong>{viewing.statusHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.status}</b><small>{dateText(item.timestamp)} · {item.note || ""}</small></span></div>)}</div>}
               {!!viewing.sharingHistory?.length && <div className="quotation-history quotation-sharing-history"><strong>Sharing and delivery history</strong>{viewing.sharingHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.method} · {item.result === "sent" ? "Delivered to mail server" : item.result === "failed" ? "Failed" : "Recorded / needs verification"}</b><small>{dateText(item.recordedAt)}{item.recipient ? " · " + item.recipient : ""}{item.note ? " · " + item.note : ""}</small></span></div>)}</div>}
             </div>
@@ -981,6 +996,46 @@ export default function Quotations() {
         </div>
       )}
 
+      {revisionComparisonOpen && viewing && previousRevision && (
+        <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setRevisionComparisonOpen(false); }}>
+          <section className="quotation-reject-dialog quotation-comparison-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-comparison-title">
+            <div className="quotation-comparison-header">
+              <div>
+                <span className="quotation-comparison-kicker">REVISION COMPARISON</span>
+                <h2 id="quotation-comparison-title">What changed?</h2>
+                <p>V{Number(previousRevision.revisionNumber || 0) + 1} · {previousRevision.quoteNumber} <i className="bi bi-arrow-right" aria-hidden="true"/> V{Number(viewing.revisionNumber || 0) + 1} · {viewing.quoteNumber}</p>
+              </div>
+              <button type="button" className="btn-close" aria-label="Close comparison" onClick={() => setRevisionComparisonOpen(false)}/>
+            </div>
+            {viewing.revisionReason && <div className="quotation-comparison-reason"><strong>Reason for this revision</strong><p>{viewing.revisionReason}</p></div>}
+            {revisionComparisonRows.length ? (
+              <div className="quotation-comparison-table-wrap">
+                <table className="quotation-comparison-table">
+                  <thead><tr><th>Changed field</th><th>Previous version</th><th>Current version</th></tr></thead>
+                  <tbody>
+                    {revisionComparisonRows.map((row, index) => (
+                      <tr key={row.group + "-" + row.label + "-" + index}>
+                        <th scope="row"><small>{row.group}</small><strong>{row.label}</strong></th>
+                        <td>{row.before}</td>
+                        <td>{row.after}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="quotation-comparison-empty"><i className="bi bi-check2-circle" aria-hidden="true"/><strong>No field changes were detected.</strong><span>The two saved quotation versions have the same customer and commercial details.</span></div>
+            )}
+            <div className="quotation-comparison-footer">
+              <span>{revisionComparisonRows.length} changed field{revisionComparisonRows.length === 1 ? "" : "s"}</span>
+              <div className="d-flex justify-content-end gap-2">
+                <button type="button" className="btn btn-light border" onClick={() => setRevisionComparisonOpen(false)}>Close</button>
+                <button type="button" className="btn btn-outline-primary" onClick={() => openView(previousRevision)}>Open previous version</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
       {revisionSource && (
         <div className="quotation-detail-backdrop">
           <section className="quotation-reject-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-revision-title">

@@ -113,6 +113,19 @@ test("email subject removes header newlines and limits the length", () => {
   assert.match(email.subject, /QT-00042 Bcc:/);
 });
 
+test("quotation email includes a secure response link only when a valid URL is supplied", () => {
+  const url = "https://billing.example.test/quotation/" + "A".repeat(43);
+  const email = buildQuotationEmail(sampleQuotation(), "", url);
+  assert.match(email.html, /Review and respond to quotation/);
+  assert.match(email.html, /https:\/\/billing\.example\.test\/quotation\//);
+  assert.match(email.text, /Review and respond securely:/);
+  assert.ok(email.text.includes(url));
+
+  const unsafe = buildQuotationEmail(sampleQuotation(), "", "javascript:alert(1)");
+  assert.doesNotMatch(unsafe.html, /Review and respond to quotation/);
+  assert.doesNotMatch(unsafe.text, /javascript:/);
+});
+
 test("quotation schema tracks actual email delivery and hides its internal send lock", () => {
   const status = Quotation.schema.path("emailDeliveryStatus");
   const token = Quotation.schema.path("emailSendingToken");

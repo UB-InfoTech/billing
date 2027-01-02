@@ -11,6 +11,7 @@ const Deals=lazy(()=>import("./pages/Deals.jsx"));
 const SalesPerformance=lazy(()=>import("./pages/SalesPerformance.jsx"));
 const Orders2=lazy(()=>import("./pages/Order2.jsx"));
 const Quotations=lazy(()=>import("./pages/Quotations.jsx"));
+const PublicQuotation=lazy(()=>import("./pages/PublicQuotation.jsx"));
 const Calendar=lazy(()=>import("./pages/Calendar.jsx"));
 const SalesAnalytics=lazy(()=>import("./pages/SalesAnalytics.jsx"));
 const Expenses=lazy(()=>import("./pages/Expenses.jsx"));
@@ -88,6 +89,7 @@ export default function App(){
     <Routes>
       <Route path="/login" element={<RouteErrorBoundary><Suspense fallback={<RouteLoading/>}><Login/></Suspense></RouteErrorBoundary>}/>
       <Route path="/register" element={<RouteErrorBoundary><Suspense fallback={<RouteLoading/>}><Register/></Suspense></RouteErrorBoundary>}/>
+      <Route path="/quotation/:token" element={<RouteErrorBoundary><Suspense fallback={<RouteLoading/>}><PublicQuotation/></Suspense></RouteErrorBoundary>}/>
       <Route path="/" element={<Layout/>}>
         <Route index element={protectedPage(Home)}/>
         <Route path="dashboard" element={protectedPage(Home)}/>

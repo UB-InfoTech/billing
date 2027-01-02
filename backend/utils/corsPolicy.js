@@ -8,18 +8,29 @@ const DEVELOPMENT_ORIGINS = Object.freeze([
 function getCorsPolicy({
   nodeEnv = process.env.NODE_ENV,
   frontendUrls = process.env.FRONTEND_URLS,
-  frontendUrl = process.env.FRONTEND_URL
+  frontendUrl = process.env.FRONTEND_URL,
+  publicAppUrl = process.env.PUBLIC_APP_URL
 } = {}) {
   const isProduction = nodeEnv === "production";
-  const rawOrigins = String(frontendUrls || frontendUrl || "")
+  const frontendOrigins = String(frontendUrls || frontendUrl || "")
     .split(",")
     .map(origin => origin.trim())
     .filter(Boolean);
-  const hasWildcard = rawOrigins.includes("*");
+  const publicOrigin = (() => {
+    try {
+      const url = new URL(String(publicAppUrl || "").trim());
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return "";
+      return url.origin;
+    } catch {
+      return "";
+    }
+  })();
+  const rawOrigins = [...frontendOrigins, ...(publicOrigin ? [publicOrigin] : [])];
+  const hasWildcard = frontendOrigins.includes("*");
   const configuredOrigins = [...new Set(rawOrigins.filter(origin => origin !== "*"))];
 
   let configurationError = "";
-  if (isProduction && (!configuredOrigins.length || hasWildcard)) {
+  if (isProduction && (!frontendOrigins.length || hasWildcard)) {
     configurationError =
       "In production, set FRONTEND_URLS to one or more exact frontend origins. Wildcard origins are not allowed.";
   }

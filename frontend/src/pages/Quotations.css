@@ -183,3 +183,7 @@
 .quotation-email-status { color: #61758c; font-size: 10px; font-weight: 650; }
 .quotation-sharing-history { margin-top: 14px; }
 .quotation-sharing-history .quotation-history-dot { background: #7394b7; }
+
+.quotation-link-dialog { width: min(620px, calc(100vw - 28px)); }
+.quotation-link-dialog .form-label { display: block; margin-bottom: 6px; color: #455970; font-size: 12px; font-weight: 700; }
+.quotation-link-dialog-note { margin-top: 15px; padding: 11px 12px; border: 1px solid #e5ebf2; border-radius: 8px; background: #f7f9fc; color: #718197; font-size: 11px; line-height: 1.55; }

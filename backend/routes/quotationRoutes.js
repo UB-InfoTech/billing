@@ -12,6 +12,11 @@ const { sanitizeQuotationInput, cleanCustomFields } = require("../utils/quotatio
 const { calculateQuotationFinancials } = require("../utils/quotationFinancials");
 const { numberToWords } = require("../utils/numberToWords");
 const { buildQuotationEmail, safeHeader } = require("../utils/quotationEmail");
+const {
+  buildPublicQuotationUrl,
+  createPublicQuotationTokenRecord,
+  getPublicAppBaseUrl
+} = require("../utils/quotationPublicAccess");
 const Order = require("../models/Order2");
 const { nextOrderNumber } = require("../utils/orderNumber");
 const { buildInvoiceFinancialSnapshot } = require("../utils/invoiceFinancialSnapshot");
@@ -316,7 +321,11 @@ async function transitionQuote(req, fromStatuses, status, note, extraSet = {}, e
   const updated = await Quotation.findOneAndUpdate(
     { _id: req.params.id, createdBy: owner(req), status: { $in: fromStatuses }, isCurrentRevision: true, emailDeliveryStatus: { $ne: "Sending" } },
     {
-      $set: { ...extraSet, status },
+      $set: {
+        ...extraSet,
+        status,
+        ...(status === "Cancelled" ? { publicAccessTokenRevokedAt: now } : {})
+      },
       $push: {
         ...extraPush,
         statusHistory: {
@@ -451,7 +460,11 @@ async function createInvoiceFromAcceptedQuotation(quotationId, createdBy) {
         const updated = await Quotation.findOneAndUpdate(
           { _id: quote._id, createdBy, status: "Accepted", isCurrentRevision: true },
           {
-            $set: { status: "Converted", convertedOrderId: existing._id },
+            $set: {
+              status: "Converted",
+              convertedOrderId: existing._id,
+              publicAccessTokenRevokedAt: new Date()
+            },
             $push: { statusHistory: {
               status: "Converted", timestamp: new Date(), actor: createdBy,
               note: "Linked to the existing invoice " + existing.orderNumber + "."
@@ -584,7 +597,11 @@ async function createInvoiceFromAcceptedQuotation(quotationId, createdBy) {
           convertedOrderId: null
         },
         {
-          $set: { status: "Converted", convertedOrderId: order._id },
+          $set: {
+            status: "Converted",
+            convertedOrderId: order._id,
+            publicAccessTokenRevokedAt: new Date()
+          },
           $push: { statusHistory: {
             status: "Converted",
             timestamp: new Date(),
@@ -814,6 +831,15 @@ router.post("/:id/revisions", auth, async (req, res) => {
         emailSentAt: null,
         emailMessageId: "",
         emailDeliveryError: "",
+        publicAccessTokenHash: undefined,
+        publicAccessTokenIssuedAt: null,
+        publicAccessTokenExpiresAt: null,
+        publicAccessTokenRevokedAt: null,
+        publicViewedAt: null,
+        publicViewCount: 0,
+        publicResponseAt: null,
+        publicResponseName: "",
+        publicResponseNote: "",
         sentAt: null,
         acceptedAt: null,
         acceptedBy: null,
@@ -847,7 +873,8 @@ router.post("/:id/revisions", auth, async (req, res) => {
           $set: {
             isCurrentRevision: false,
             rootQuotationId: rootId,
-            supersededBy: revisionId
+            supersededBy: revisionId,
+            publicAccessTokenRevokedAt: now
           }
         },
         { session }
@@ -992,6 +1019,69 @@ router.post("/:id/convert", auth, async (req, res) => {
   }
 });
 
+router.post("/:id/share-link", auth, async (req, res) => {
+  try {
+    if (!getPublicAppBaseUrl()) {
+      throw fail(503, "Customer quotation links are not configured. Ask your administrator to set PUBLIC_APP_URL.");
+    }
+    const quote = await loadQuote(req);
+    if (!quote.isCurrentRevision || !["Sent", "Viewed"].includes(quote.status)) {
+      throw fail(409, "Only the current sent quotation can have a customer link.");
+    }
+    const now = new Date();
+    if (quote.expiryDate && quote.expiryDate < indiaDayStart(now)) {
+      throw fail(409, "This quotation has expired. Create a new revision before sharing it.");
+    }
+
+    const link = createPublicQuotationTokenRecord();
+    const expiresAt = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+    const updated = await Quotation.findOneAndUpdate(
+      {
+        _id: quote._id,
+        createdBy: owner(req),
+        status: { $in: ["Sent", "Viewed"] },
+        isCurrentRevision: true,
+        emailDeliveryStatus: { $ne: "Sending" }
+      },
+      {
+        $set: {
+          publicAccessTokenHash: link.tokenHash,
+          publicAccessTokenIssuedAt: now,
+          publicAccessTokenExpiresAt: expiresAt,
+          publicAccessTokenRevokedAt: null
+        },
+        $push: {
+          sharingHistory: {
+            method: "Link",
+            recipient: quote.customerSnapshot?.email || "",
+            recordedAt: now,
+            recordedBy: owner(req),
+            result: "recorded",
+            note: "A new secure customer quotation link was created. Earlier links are no longer valid."
+          }
+        }
+      },
+      { new: true, runValidators: true }
+    );
+    if (!updated) {
+      throw fail(409, "This quotation changed while the customer link was being created. Refresh and try again.");
+    }
+
+    return res.status(201).json({
+      success: true,
+      publicUrl: link.url,
+      expiresAt,
+      quotation: updated,
+      message: "Secure customer link created. Copy it and share it with your customer."
+    });
+  } catch (error) {
+    return res.status(error.status || (error.code === 11000 ? 409 : 400)).json({
+      success: false,
+      message: error.message || "Unable to create a customer quotation link."
+    });
+  }
+});
+
 router.post("/:id/send-email", auth, async (req, res) => {
   const createdBy = owner(req);
   let transporter = null;
@@ -1054,7 +1144,29 @@ router.post("/:id/send-email", auth, async (req, res) => {
       throw fail(409, "This quotation is already being emailed by another request. Refresh before trying again.");
     }
 
-    const email = buildQuotationEmail(claimed, customerMessage);
+    let publicUrl = null;
+    if (getPublicAppBaseUrl()) {
+      const publicLink = createPublicQuotationTokenRecord();
+      const issuedAt = new Date();
+      const expiresAt = new Date(issuedAt.getTime() + 90 * 24 * 60 * 60 * 1000);
+      const linkedQuote = await Quotation.findOneAndUpdate(
+        { _id: claimed._id, createdBy, status: "Draft", isCurrentRevision: true, emailSendingToken: sendingToken },
+        {
+          $set: {
+            publicAccessTokenHash: publicLink.tokenHash,
+            publicAccessTokenIssuedAt: issuedAt,
+            publicAccessTokenExpiresAt: expiresAt,
+            publicAccessTokenRevokedAt: null
+          }
+        },
+        { new: true }
+      ).select("+emailSendingToken");
+      if (!linkedQuote) throw fail(409, "The quotation changed while its customer link was being prepared. Refresh and try again.");
+      claimed = linkedQuote;
+      publicUrl = buildPublicQuotationUrl(publicLink.token);
+    }
+
+    const email = buildQuotationEmail(claimed, customerMessage, publicUrl);
     transporter = nodemailer.createTransport({
       service: "gmail",
       auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
@@ -1093,7 +1205,8 @@ router.post("/:id/send-email", auth, async (req, res) => {
             emailSendingAt: null,
             emailDeliveryError: deliveryUnknown
               ? "The connection ended before the mail server confirmed whether it accepted the message."
-              : "The configured email service rejected the message."
+              : "The configured email service rejected the message.",
+            ...(deliveryUnknown ? {} : { publicAccessTokenRevokedAt: new Date() })
           },
           $push: {
             sharingHistory: {
@@ -1219,6 +1332,7 @@ router.post("/:id/send-email", auth, async (req, res) => {
         {
           $set: {
             ...(mailAcceptedAt ? { status: "Sent", sentAt: mailAcceptedAt, emailSentAt: mailAcceptedAt, emailMessageId: acceptedMessageId } : {}),
+            ...(!mailAcceptedAt && !mailAttemptStarted ? { publicAccessTokenRevokedAt: new Date() } : {}),
             emailDeliveryStatus: safeState,
             emailSendingToken: "",
             emailSendingAt: null,

@@ -34,7 +34,8 @@
 | Print preview and printed invoice breakdown for extra charges | backend/utils/invoicePrintPreview.js, backend/utils/invoiceDesign.js, backend/public/invoiceTable.ejs | Implemented |
 | Calculation, input and invoice-design regression tests | backend/test/quotation-financials.test.js, backend/test/quotation-input.test.js, backend/test/order-financials.test.js, backend/test/order-edit-policy.test.js, backend/test/invoice-design.test.js | Added; new CI run pending |
 | Real quotation email delivery | backend/routes/quotationRoutes.js, backend/utils/quotationEmail.js, frontend/src/pages/Quotations.jsx | Implemented through the existing server Gmail configuration; stores actual success / failure history, does not attach a PDF yet |
-| WhatsApp delivery, secure public customer view, external acceptance and customer-side audit proof | Provider-backed WhatsApp integration and tokenized customer-facing workflow still required | Not complete |
+| Secure customer quotation link and public accept/reject portal | backend/utils/quotationPublicAccess.js, backend/routes/publicQuotationRoutes.js, frontend/src/pages/PublicQuotation.jsx | Implemented: 256-bit random bearer token, SHA-256 hash only in storage, 90-day link expiry, no-login review, one-time accept/reject response, allow-list serializer, CORS origin support and rate limiting |
+| WhatsApp delivery and additional verified customer identity options | Provider-backed WhatsApp integration and stronger customer identity assurance still required | Not complete |
 | Visual before/after comparison between quotation revisions | Version history is available; a field-level comparison view remains | Not complete |
 | Shared invoice visual builder and professionally designed quotation templates | Quotation still uses its own print layout; full invoice-builder/template-library integration remains | Not complete |
 | Follow-ups, CRM timeline, calendar automation, exports and advanced quotation analytics | Integration with current CRM/calendar/report conventions remains | Not complete |
@@ -46,6 +47,9 @@
 - CI run 53255345406 completed successfully for commit d0bd2cd53fc1d2bd573250c8badd8bfb9dd64bdb across backend checks, frontend lint/tests/build, Chromium print checks and Microsoft Edge print checks.
 - Conversion and revision routes intentionally use MongoDB transactions. Do not deploy these workflows against a standalone MongoDB server.
 - The Send email action uses the existing server EMAIL_USER / EMAIL_PASS Gmail configuration. It sends a formatted HTML and plain-text quotation body, records the mail-server result, and deliberately does not attach a PDF yet.
+- PUBLIC_APP_URL must be configured as the deployed frontend base URL to enable customer links and the email's response button. Its origin is automatically included in API CORS; production links require HTTPS and FRONTEND_URLS remains explicitly required.
+- Public links use 32 random bytes; only their SHA-256 hashes are stored. Links expire after 90 days, rotate when a new link is generated, and are revoked when a quotation is superseded, cancelled or converted. Customer responses are atomically limited to one accept or reject action.
+- Public customer pages expose a field allow-list, never the internal notes, tenant/user IDs, product IDs, custom fields or mail-send lock. Opening a link records Viewed; one customer response is accepted atomically and recorded with the submitted name and comment.
 - The Mark sent manually action only records the staff member's report; it does not claim external delivery occurred.
 - An interrupted SMTP attempt is marked Needs review rather than automatically retried. Staff must check the sender's Sent folder and customer's mailbox before retrying, because SMTP may have accepted a message before a connection was lost.
 - The quotation print page is still a dedicated quotation layout. It is not yet a fully editable quotation version of the invoice visual builder.

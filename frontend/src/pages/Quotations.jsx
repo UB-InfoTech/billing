@@ -239,6 +239,11 @@ export default function Quotations() {
   const [emailRecipient, setEmailRecipient] = useState("");
   const [emailMessage, setEmailMessage] = useState("");
   const [emailSending, setEmailSending] = useState(false);
+  const [publicLinkSource, setPublicLinkSource] = useState(null);
+  const [publicLinkUrl, setPublicLinkUrl] = useState("");
+  const [publicLinkExpiresAt, setPublicLinkExpiresAt] = useState(null);
+  const [publicLinkCreating, setPublicLinkCreating] = useState(false);
+  const [publicLinkCopied, setPublicLinkCopied] = useState(false);
   const [printing, setPrinting] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const totals = useMemo(() => calculatePreview(form), [form]);
@@ -518,6 +523,60 @@ export default function Quotations() {
       setError(requestError.response?.data?.message || "A new revision could not be created.");
     }
   };
+  const createCustomerLink = async quote => {
+    const existingExpiry = quote.publicAccessTokenExpiresAt
+      ? new Date(quote.publicAccessTokenExpiresAt).getTime()
+      : 0;
+    const existingLinkActive = existingExpiry > Date.now() && !quote.publicAccessTokenRevokedAt;
+    if (existingLinkActive && !window.confirm(
+      "A customer link is already active. Creating a new link will immediately invalidate the earlier link, including one already sent by email. Continue?"
+    )) return;
+    setError("");
+    setMessage("");
+    setPublicLinkSource(quote);
+    setPublicLinkUrl("");
+    setPublicLinkExpiresAt(null);
+    setPublicLinkCopied(false);
+    setPublicLinkCreating(true);
+    try {
+      const response = await axios.post(
+        API + "/api/quotations/" + quote._id + "/share-link",
+        {},
+        authConfig
+      );
+      setPublicLinkUrl(response.data?.publicUrl || "");
+      setPublicLinkExpiresAt(response.data?.expiresAt || null);
+      if (response.data?.quotation) setViewing(response.data.quotation);
+      await refresh();
+    } catch (requestError) {
+      setPublicLinkSource(null);
+      setError(requestError.response?.data?.message || "A customer link could not be created.");
+    } finally {
+      setPublicLinkCreating(false);
+    }
+  };
+
+  const copyCustomerLink = async () => {
+    if (!publicLinkUrl) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(publicLinkUrl);
+      } else {
+        const field = document.getElementById("quotation-public-link");
+        field?.focus();
+        field?.select();
+        const copied = document.execCommand?.("copy");
+        if (!copied) {
+          setMessage("Select the link above and copy it to share with your customer.");
+          return;
+        }
+      }
+      setPublicLinkCopied(true);
+    } catch {
+      setMessage("Select the link above and copy it to share with your customer.");
+    }
+  };
+
   const startEmailSend = quote => {
     if (quote.emailDeliveryStatus === "Needs review" && !window.confirm(
       "The previous attempt may already have reached the customer. Check the sender's Sent folder and the customer's mailbox before retrying. Continue with another email attempt?"
@@ -846,7 +905,7 @@ export default function Quotations() {
               <button type="button" className="btn btn-outline-secondary" onClick={() => duplicateQuote(viewing)}><i className="bi bi-copy me-1" aria-hidden="true"/>Duplicate</button>
               {viewing.status === "Draft" && <><button type="button" className="btn btn-outline-secondary" onClick={() => { const q = viewing; setViewing(null); openEdit(q); }} disabled={viewing.emailDeliveryStatus === "Sending"}>Edit</button><button type="button" className="btn btn-primary" onClick={() => startEmailSend(viewing)} disabled={viewing.emailDeliveryStatus === "Sending"}>{viewing.emailDeliveryStatus === "Failed" || viewing.emailDeliveryStatus === "Needs review" ? "Retry email" : "Send email"}</button><button type="button" className="btn btn-outline-secondary" onClick={() => runAction(viewing, "send", { method: "Other" })} disabled={viewing.emailDeliveryStatus === "Sending"}>Mark sent manually</button><button type="button" className="btn btn-outline-danger" onClick={() => runAction(viewing, "delete")} disabled={viewing.emailDeliveryStatus === "Sending"}>Delete draft</button></>}
               {viewing.status === "Draft" && viewing.emailDeliveryStatus === "Sending" && viewing.emailSendingAt && (Date.now() - new Date(viewing.emailSendingAt).getTime() > 120000) && <button type="button" className="btn btn-warning" onClick={() => recoverEmailStatus(viewing)} disabled={emailSending}>Resolve interrupted email</button>}
-              {["Sent", "Viewed"].includes(viewing.status) && <><button type="button" className="btn btn-outline-danger" onClick={() => setRejecting(viewing)}>Reject</button><button type="button" className="btn btn-success" onClick={() => runAction(viewing, "accept")}>Mark accepted</button></>}
+              {["Sent", "Viewed"].includes(viewing.status) && <><button type="button" className="btn btn-outline-primary" onClick={() => createCustomerLink(viewing)} disabled={publicLinkCreating}><i className="bi bi-link-45deg me-1" aria-hidden="true"/>{publicLinkCreating ? "Creating link…" : "Create customer link"}</button><button type="button" className="btn btn-outline-danger" onClick={() => setRejecting(viewing)}>Reject</button><button type="button" className="btn btn-success" onClick={() => runAction(viewing, "accept")}>Mark accepted</button></>}
               {viewing.status === "Accepted" && <button type="button" className="btn btn-success" onClick={() => runAction(viewing, "convert")}>Create invoice</button>}
               {viewing.status === "Converted" && viewing.convertedOrderId && <a className="btn btn-success" href={"/orders?openInvoice=" + encodeURIComponent(viewing.convertedOrderId)}>Open invoice</a>}
               {viewing.status !== "Converted" && viewing.status !== "Cancelled" && viewing.isCurrentRevision !== false && <button type="button" className="btn btn-outline-primary" onClick={() => startRevision(viewing)}>Create revision</button>}
@@ -871,7 +930,7 @@ export default function Quotations() {
         <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !emailSending) setEmailSource(null); }}>
           <form className="quotation-reject-dialog quotation-email-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-email-title" onSubmit={submitEmailSend}>
             <h2 id="quotation-email-title">Send quotation by email</h2>
-            <p>The customer will receive a formatted email containing the quotation items, taxes, charges and total. A PDF attachment is not included yet.</p>
+            <p>The customer will receive the full quotation by email. When PUBLIC_APP_URL is configured, the email also includes a secure link to review and respond. No PDF is attached yet.</p>
             <label className="form-label" htmlFor="quotation-email-recipient">Customer email address</label>
             <input
               id="quotation-email-recipient"
@@ -902,6 +961,30 @@ export default function Quotations() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {publicLinkSource && (
+        <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !publicLinkCreating) setPublicLinkSource(null); }}>
+          <section className="quotation-reject-dialog quotation-link-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-link-title">
+            <h2 id="quotation-link-title">Secure customer link created</h2>
+            <p>Share this private link with the customer. Anyone with the link can view this quotation and submit one response. Creating a newer link will invalidate this one.</p>
+            {publicLinkCreating ? (
+              <div className="py-3 text-center"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Creating secure link…</div>
+            ) : (
+              <>
+                <label className="form-label" htmlFor="quotation-public-link">Customer quotation link</label>
+                <div className="input-group mb-2">
+                  <input id="quotation-public-link" className="form-control" type="text" value={publicLinkUrl} readOnly onFocus={event => event.target.select()}/>
+                  <button type="button" className="btn btn-outline-primary" onClick={copyCustomerLink} disabled={!publicLinkUrl}><i className={"bi " + (publicLinkCopied ? "bi-check2" : "bi-copy") + " me-1"} aria-hidden="true"/>{publicLinkCopied ? "Copied" : "Copy link"}</button>
+                </div>
+                <small className="text-secondary">Valid until {dateText(publicLinkExpiresAt)}. The quotation’s own expiry date still controls whether the customer can accept or decline.</small>
+                <div className="quotation-link-dialog-note"><i className="bi bi-shield-lock me-2" aria-hidden="true"/>Keep this link private. It does not require the customer to create an account.</div>
+              </>
+            )}
+            <div className="d-flex justify-content-end gap-2 mt-3">
+              <button type="button" className="btn btn-light border" onClick={() => setPublicLinkSource(null)} disabled={publicLinkCreating}>Close</button>
+            </div>
+          </section>
         </div>
       )}
       {rejecting && (

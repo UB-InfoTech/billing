@@ -104,6 +104,15 @@ const quotationSchema = new mongoose.Schema({
   emailSentAt: { type: Date, default: null },
   emailMessageId: { type: String, trim: true, default: "", maxlength: 240 },
   emailDeliveryError: { type: String, trim: true, default: "", maxlength: 400 },
+  publicAccessTokenHash: { type: String, default: undefined, select: false, maxlength: 64 },
+  publicAccessTokenIssuedAt: { type: Date, default: null },
+  publicAccessTokenExpiresAt: { type: Date, default: null },
+  publicAccessTokenRevokedAt: { type: Date, default: null },
+  publicViewedAt: { type: Date, default: null },
+  publicViewCount: { type: Number, min: 0, default: 0 },
+  publicResponseAt: { type: Date, default: null },
+  publicResponseName: { type: String, trim: true, default: "", maxlength: 120 },
+  publicResponseNote: { type: String, trim: true, default: "", maxlength: 1000 },
   sentAt: { type: Date, default: null },
   acceptedAt: { type: Date, default: null },
   acceptedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
@@ -145,6 +154,14 @@ quotationSchema.index(
   }
 );
 quotationSchema.index({ createdBy: 1, "items.productId": 1, quoteDate: -1 });
+quotationSchema.index(
+  { publicAccessTokenHash: 1 },
+  {
+    unique: true,
+    name: "unique_quotation_public_access_token",
+    partialFilterExpression: { publicAccessTokenHash: { $type: "string" } }
+  }
+);
 
 quotationSchema.statics.STATUSES = STATUSES;
 

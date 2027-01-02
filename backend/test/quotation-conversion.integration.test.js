@@ -15,6 +15,7 @@ const Profile = require("../models/Profile");
 const StockMovement = require("../models/StockMovement");
 
 const mongoUri = process.env.MONGO_URI;
+const originalPublicAppUrl = process.env.PUBLIC_APP_URL;
 
 function istDateString(value = new Date()) {
   const local = new Date(value.getTime() + 330 * 60 * 1000);
@@ -48,6 +49,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
   let invoiceId;
 
   try {
+    process.env.PUBLIC_APP_URL = "https://billing.example.test";
     await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
     await Promise.all([
       Quotation.init(),
@@ -109,7 +111,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
       const response = await fetch(baseUrl + path, {
         method: options.method || "GET",
         headers: {
-          "x-auth-token": options.token || token,
+          ...(options.anonymous ? {} : { "x-auth-token": options.token || token }),
           ...(options.body === undefined ? {} : { "content-type": "application/json" })
         },
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) })
@@ -213,12 +215,64 @@ test("quotation revisions preserve history and accepted conversion creates one f
       body: { method: "In person" }
     });
     assert.equal(markedSent.response.status, 200, JSON.stringify(markedSent.payload));
-    const accepted = await request("/quotations/" + revisionId + "/accept", {
+    const firstCustomerLink = await request("/quotations/" + revisionId + "/share-link", {
       method: "POST",
-      body: { method: "Written confirmation" }
+      body: {}
+    });
+    assert.equal(firstCustomerLink.response.status, 201, JSON.stringify(firstCustomerLink.payload));
+    const firstPublicUrl = new URL(firstCustomerLink.payload.publicUrl);
+    const firstPublicToken = firstPublicUrl.pathname.split("/").pop();
+    assert.match(firstPublicToken, /^[A-Za-z0-9_-]{43}$/);
+
+    const customerLink = await request("/quotations/" + revisionId + "/share-link", {
+      method: "POST",
+      body: {}
+    });
+    assert.equal(customerLink.response.status, 201, JSON.stringify(customerLink.payload));
+    const publicUrl = new URL(customerLink.payload.publicUrl);
+    const publicToken = publicUrl.pathname.split("/").pop();
+    assert.notEqual(publicToken, firstPublicToken, "Creating a new link rotates the previous bearer token.");
+
+    const revokedPublicView = await request("/public/quotations/" + firstPublicToken, {
+      anonymous: true
+    });
+    assert.equal(revokedPublicView.response.status, 404);
+
+    const publicView = await request("/public/quotations/" + publicToken, {
+      anonymous: true
+    });
+    assert.equal(publicView.response.status, 200, JSON.stringify(publicView.payload));
+    assert.equal(publicView.payload.quotation.status, "Viewed");
+    assert.equal(publicView.payload.canRespond, true);
+    assert.equal(publicView.payload.quotation.customer.displayName, "Quotation Business " + suffix);
+    assert.equal(Object.hasOwn(publicView.payload.quotation, "internalNotes"), false);
+    assert.equal(Object.hasOwn(publicView.payload.quotation, "clientId"), false);
+    assert.equal(Object.hasOwn(publicView.payload.quotation, "createdBy"), false);
+    assert.equal(Object.hasOwn(publicView.payload.quotation, "customFields"), false);
+    assert.equal(Object.hasOwn(publicView.payload.quotation.items[0], "productId"), false);
+
+    const accepted = await request("/public/quotations/" + publicToken + "/respond", {
+      method: "POST",
+      anonymous: true,
+      body: {
+        response: "accepted",
+        name: "Customer Authorised Signatory",
+        note: "Approved as quoted.",
+      }
     });
     assert.equal(accepted.response.status, 200, JSON.stringify(accepted.payload));
     assert.equal(accepted.payload.quotation.status, "Accepted");
+    assert.equal(accepted.payload.quotation.publicResponseName, "Customer Authorised Signatory");
+    assert.equal(accepted.payload.quotation.acceptanceMethod, undefined,
+      "Customer-facing response data should not expose internal approval metadata.");
+    assert.equal(accepted.payload.canRespond, false);
+
+    const duplicatePublicResponse = await request("/public/quotations/" + publicToken + "/respond", {
+      method: "POST",
+      anonymous: true,
+      body: { response: "accepted", name: "Another person" }
+    });
+    assert.equal(duplicatePublicResponse.response.status, 409);
 
     // Two callers may retry the same accepted quote at once. The database
     // unique source-quotation index and transaction must still create one sale.
@@ -239,6 +293,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
       Order.countDocuments({ createdBy: ownerId, sourceQuotationId: revisionId })
     ]);
     assert.equal(savedQuotation.status, "Converted");
+    assert.ok(savedQuotation.publicAccessTokenRevokedAt, "Conversion revokes the customer bearer link.");
     assert.equal(String(savedQuotation.convertedOrderId), String(invoiceId));
     assert.equal(String(invoice.sourceQuotationId), String(revisionId));
     assert.equal(invoice.paymentTerms, "60");
@@ -258,7 +313,69 @@ test("quotation revisions preserve history and accepted conversion creates one f
 
     const original = await Quotation.findOne({ _id: originalQuotationId, createdBy: ownerId }).lean();
     assert.equal(original.isCurrentRevision, false);
+    assert.ok(original.publicAccessTokenRevokedAt);
     assert.equal(String(original.supersededBy), String(revisionId));
+
+    const revokedAfterConversion = await request("/public/quotations/" + publicToken, { anonymous: true });
+    assert.equal(revokedAfterConversion.response.status, 404);
+
+    const rejectedDraft = await request("/quotations", {
+      method: "POST",
+      body: {
+        quoteDate,
+        expiryDate,
+        validityDays: 14,
+        clientId,
+        subject: "Second proposal for customer rejection test",
+        taxPercentage: 5,
+        discountRate: 0,
+        items: [{ name: "Consulting service", description: "Remote support", qtyUnit: "HOUR", quantity: 2, unitPrice: 250 }]
+      }
+    });
+    assert.equal(rejectedDraft.response.status, 201, JSON.stringify(rejectedDraft.payload));
+    const rejectedQuotationId = rejectedDraft.payload.quotation._id;
+    const rejectedSent = await request("/quotations/" + rejectedQuotationId + "/send", {
+      method: "POST",
+      body: { method: "Email" }
+    });
+    assert.equal(rejectedSent.response.status, 200, JSON.stringify(rejectedSent.payload));
+
+    const rejectedLink = await request("/quotations/" + rejectedQuotationId + "/share-link", {
+      method: "POST",
+      body: {}
+    });
+    assert.equal(rejectedLink.response.status, 201, JSON.stringify(rejectedLink.payload));
+    const rejectedToken = new URL(rejectedLink.payload.publicUrl).pathname.split("/").pop();
+    const rejectedView = await request("/public/quotations/" + rejectedToken, { anonymous: true });
+    assert.equal(rejectedView.response.status, 200);
+    assert.equal(rejectedView.payload.quotation.status, "Viewed");
+
+    const customerRejection = await request("/public/quotations/" + rejectedToken + "/respond", {
+      method: "POST",
+      anonymous: true,
+      body: {
+        response: "rejected",
+        name: "Customer Authorised Signatory",
+        note: "The proposed delivery date does not work."
+      }
+    });
+    assert.equal(customerRejection.response.status, 200, JSON.stringify(customerRejection.payload));
+    assert.equal(customerRejection.payload.quotation.status, "Rejected");
+    assert.equal(customerRejection.payload.quotation.publicResponseNote, "The proposed delivery date does not work.");
+    assert.equal(customerRejection.payload.canRespond, false);
+
+    const rejectedLinkReadOnly = await request("/public/quotations/" + rejectedToken, { anonymous: true });
+    assert.equal(rejectedLinkReadOnly.response.status, 200);
+    assert.equal(rejectedLinkReadOnly.payload.quotation.status, "Rejected");
+
+    const rejectedRevision = await request("/quotations/" + rejectedQuotationId + "/revisions", {
+      method: "POST",
+      body: { reason: "Customer asked for a different delivery schedule." }
+    });
+    assert.equal(rejectedRevision.response.status, 201, JSON.stringify(rejectedRevision.payload));
+    assert.equal(rejectedRevision.payload.quotation.status, "Draft");
+    const rejectedOldLink = await request("/public/quotations/" + rejectedToken, { anonymous: true });
+    assert.equal(rejectedOldLink.response.status, 404, "Creating a revision revokes the previous customer link.");
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     if (mongoose.connection.readyState === 1 && ownerId) {
@@ -273,5 +390,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
       ]);
     }
     if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+    if (originalPublicAppUrl === undefined) delete process.env.PUBLIC_APP_URL;
+    else process.env.PUBLIC_APP_URL = originalPublicAppUrl;
   }
 });

@@ -10,7 +10,8 @@ test("development defaults are limited to local Vite origins", () => {
   const policy = getCorsPolicy({
     nodeEnv: "development",
     frontendUrls: "",
-    frontendUrl: ""
+    frontendUrl: "",
+    publicAppUrl: ""
   });
 
   assert.deepEqual(policy.allowedOrigins, DEVELOPMENT_ORIGINS);
@@ -20,7 +21,8 @@ test("development defaults are limited to local Vite origins", () => {
 test("configured frontend origins are split, trimmed and deduplicated", () => {
   const policy = getCorsPolicy({
     nodeEnv: "production",
-    frontendUrls: " https://billing.example.com,https://billing.example.com, https://admin.example.com "
+    frontendUrls: " https://billing.example.com,https://billing.example.com, https://admin.example.com ",
+    publicAppUrl: ""
   });
 
   assert.deepEqual(policy.allowedOrigins, [
@@ -34,7 +36,8 @@ test("production requires explicit frontend origins", () => {
   const policy = getCorsPolicy({
     nodeEnv: "production",
     frontendUrls: "",
-    frontendUrl: ""
+    frontendUrl: "",
+    publicAppUrl: ""
   });
 
   assert.deepEqual(policy.allowedOrigins, []);
@@ -44,11 +47,26 @@ test("production requires explicit frontend origins", () => {
 test("production rejects wildcard origins", () => {
   const policy = getCorsPolicy({
     nodeEnv: "production",
-    frontendUrls: "*"
+    frontendUrls: "*",
+    publicAppUrl: ""
   });
 
   assert.deepEqual(policy.allowedOrigins, []);
   assert.match(policy.configurationError, /wildcard/i);
+});
+
+test("the public quotation frontend origin is also accepted by API CORS", () => {
+  const policy = getCorsPolicy({
+    nodeEnv: "production",
+    frontendUrls: "https://app.example.com",
+    publicAppUrl: "https://customer.example.com/portal/"
+  });
+
+  assert.deepEqual(policy.allowedOrigins, [
+    "https://app.example.com",
+    "https://customer.example.com"
+  ]);
+  assert.equal(isCorsOriginAllowed("https://customer.example.com", policy.allowedOrigins), true);
 });
 
 test("only configured browser origins are allowed", () => {

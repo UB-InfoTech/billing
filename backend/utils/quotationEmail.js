@@ -40,7 +40,18 @@ function dateText(value) {
   }).format(date);
 }
 
-function buildQuotationEmail(quote, message = "") {
+function safePublicQuotationUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (!["https:", "http:"].includes(url.protocol)) return "";
+    if (url.username || url.password) return "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
+function buildQuotationEmail(quote, message = "", publicUrl = "") {
   const business = quote.businessSnapshot || {};
   const customer = quote.customerSnapshot || {};
   const items = Array.isArray(quote.items) ? quote.items : [];
@@ -49,6 +60,7 @@ function buildQuotationEmail(quote, message = "") {
   const quoteNumber = safeHeader(quote.quoteNumber || "Quotation", 60);
   const subject = safeHeader("Quotation " + quoteNumber + " from " + businessName, 240);
   const customerMessage = String(message ?? "").trim().slice(0, 2000);
+  const safePortalUrl = safePublicQuotationUrl(publicUrl);
   const currencyCode = String(quote.currency || "INR").toUpperCase();
 
   const itemRowsHtml = items.map((item, index) => {
@@ -92,6 +104,12 @@ function buildQuotationEmail(quote, message = "") {
   const customerMessageHtml = customerMessage
     ? `<div style="margin:20px 0;padding:14px 16px;border-left:3px solid #b9cde2;background:#f6f9fc;color:#465a70;font-size:13px;line-height:1.7;white-space:pre-wrap">${escapeHtml(customerMessage)}</div>`
     : "";
+  const customerPortalHtml = safePortalUrl
+    ? `<div style="margin:22px 0;text-align:center">
+      <a href="${escapeHtml(safePortalUrl)}" style="display:inline-block;padding:13px 24px;border-radius:8px;background:#1d5b91;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700">Review and respond to quotation</a>
+      <div style="margin-top:8px;color:#8794a5;font-size:10px">Use this secure link to review the quotation and record your response.</div>
+    </div>`
+    : "";
 
   const html = `<!doctype html>
 <html lang="en">
@@ -109,6 +127,7 @@ function buildQuotationEmail(quote, message = "") {
       <h1 style="margin:0 0 9px;color:#203a56;font-size:21px;line-height:1.35">${escapeHtml(quote.subject || "Your quotation is ready")}</h1>
       <p style="margin:0;color:#6d7c90;font-size:13px;line-height:1.7">Please find the quotation details below. Contact us if you would like any changes or clarification.</p>
       ${customerMessageHtml}
+      ${customerPortalHtml}
       <div style="display:flex;flex-wrap:wrap;gap:10px;margin:21px 0">
         <div style="flex:1;min-width:150px;padding:12px 14px;border:1px solid #e7edf4;border-radius:9px">
           <div style="font-size:10px;color:#8290a2;text-transform:uppercase;letter-spacing:.6px">Quotation number</div>
@@ -167,6 +186,7 @@ function buildQuotationEmail(quote, message = "") {
     "Valid until: " + dateText(quote.expiryDate),
     "",
     customerMessage,
+    safePortalUrl ? "Review and respond securely: " + safePortalUrl : "",
     "",
     "Items:",
     ...itemLines,
@@ -186,4 +206,4 @@ function buildQuotationEmail(quote, message = "") {
   return { subject, html, text: textLines.join("\n"), recipientName: customerName, currencyCode };
 }
 
-module.exports = { buildQuotationEmail, escapeHtml, money, safeHeader };
+module.exports = { buildQuotationEmail, escapeHtml, money, safeHeader, safePublicQuotationUrl };

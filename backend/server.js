@@ -106,6 +106,7 @@ app.use("/api/clients",require("./routes/clientRoutes"));
 app.use("/api/deals",require("./routes/dealRoutes"));
 app.use("/api/order",require("./routes/orderRoutes2"));
 app.use("/api/quotations",require("./routes/quotationRoutes"));
+app.use("/api/public/quotations",require("./routes/publicQuotationRoutes"));
 app.use("/api/events",require("./routes/calendar"));
 app.use("/api/expenses",require("./routes/expenseRoutes2"));
 app.use("/api/products",require("./routes/productRoute"));

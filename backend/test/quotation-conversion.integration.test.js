@@ -650,6 +650,25 @@ test("quotation revisions preserve history and accepted conversion creates one f
     const financialsBeforeChangeRequest = await Quotation.findById(revisionId)
       .select("grandTotal taxAmount subTotal discountAmount taxableValue items status")
       .lean();
+    const overlongCustomerName = await request("/public/quotations/" + publicToken + "/request-revision", {
+      method: "POST",
+      anonymous: true,
+      body: { name: "C".repeat(121), note: "Please revise the delivery schedule." }
+    });
+    assert.equal(overlongCustomerName.response.status, 400);
+    const overlongCustomerMessage = await request("/public/quotations/" + publicToken + "/request-revision", {
+      method: "POST",
+      anonymous: true,
+      body: { name: "Customer Authorised Signatory", note: "x".repeat(1001) }
+    });
+    assert.equal(overlongCustomerMessage.response.status, 400);
+    const blankCustomerMessage = await request("/public/quotations/" + publicToken + "/request-revision", {
+      method: "POST",
+      anonymous: true,
+      body: { name: "Customer Authorised Signatory", note: "  \n  " }
+    });
+    assert.equal(blankCustomerMessage.response.status, 400);
+
     const changeRequest = await request("/public/quotations/" + publicToken + "/request-revision", {
       method: "POST",
       anonymous: true,

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Payment Receipt - VpaymentId</title>
+<style>
+@page{size:A4;margin:10mm}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f9;color:#1e293b;font-family:Arial,Helvetica,sans-serif;font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sheet{width:190mm;max-width:calc(100% - 24px);margin:18px auto;background:#fff;border:1px solid #dbe3ed;border-radius:12px;padding:14mm;position:relative;box-shadow:0 8px 28px rgba(15,35,58,.08)}
+.topbar{height:5px;background:linear-gradient(90deg,#17324d,#367bb8);margin:-14mm -14mm 20px;border-radius:12px 12px 0 0}
+.header{display:flex;align-items:flex-start;justify-content:space-between;gap:22px;padding-bottom:16px;border-bottom:2px solid #17324d}
+.company-brand{display:flex;align-items:flex-start;gap:12px;min-width:0;flex:1}
+.company-logo{width:58px;height:58px;flex:0 0 58px;object-fit:contain;padding:5px;border:1px solid #e5eaf0;border-radius:10px;background:#fff}
+.company{min-width:0;flex:1}.company-name{font-size:22px;font-weight:900;color:#17324d;overflow-wrap:anywhere}.company-title{font-size:11px;font-weight:750;color:#52718e;margin-bottom:4px}
+.company-meta{margin-top:4px;color:#536579;line-height:1.45;overflow-wrap:anywhere}.company-tax{margin-top:6px;color:#49627c;font-size:10px;font-weight:700}
+.company-contact{display:flex;gap:10px;flex-wrap:wrap;margin-top:5px;color:#60758a;font-size:10px;overflow-wrap:anywhere}
+.document{text-align:right;min-width:210px}.document-title{font-size:23px;font-weight:900;letter-spacing:.5px;color:#17324d}.receipt-no{display:inline-block;margin-top:8px;padding:6px 9px;border:1px solid #cad9e8;border-radius:7px;background:#f2f7fc;color:#234c72;font-size:12px;font-weight:850;letter-spacing:.3px}
+.document-date{margin-top:7px;color:#66788b;font-size:10px}
+.status{display:inline-block;margin-top:9px;padding:5px 10px;border:1px solid #b9ddca;border-radius:999px;background:#eef9f2;color:#216b48;font-size:9px;font-weight:900;letter-spacing:.6px}
+.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:12px;margin:16px 0}
+.box{border:1px solid #dbe3eb;border-radius:8px;padding:12px;background:#fff}.label{font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:#718198;font-weight:850;margin-bottom:7px}.strong{font-weight:800;color:#243b53;overflow-wrap:anywhere}
+.info-row{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;border-bottom:1px dashed #e5eaf0;padding:7px 0}.info-row span{color:#687b90}.info-row strong{text-align:right;color:#2b4058;overflow-wrap:anywhere}
+.amount-card{margin-top:15px;border:2px solid #cbd9e8;border-radius:9px;padding:16px;background:linear-gradient(135deg,#f7fafd,#fff)}
+.amount-title{font-size:10px;text-transform:uppercase;letter-spacing:.7px;color:#647b91;font-weight:900}.amount{font-size:30px;font-weight:900;color:#173f65;margin-top:5px;font-variant-numeric:tabular-nums}
+.words{margin-top:10px;padding-top:10px;border-top:1px dashed #cbd5e1;color:#40576e;font-weight:700;line-height:1.5}
+.balance{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:13px}
+.balance .box{text-align:center;background:#fbfcfe}.balance-value{font-size:16px;font-weight:900;color:#294761;margin-top:5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.balance .box:nth-child(2){border-color:#b9ddca;background:#f3faf6}.balance .box:nth-child(2) .balance-value{color:#216b48}
+.footer{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:20px;padding-top:12px;border-top:1px solid #dbe3eb}
+.signature{text-align:center;min-width:190px;padding-top:30px;color:#344b63;font-weight:750}
+.note{margin-top:14px;padding:10px 12px;border:1px solid #e2e9f0;border-left:3px solid #367bb8;border-radius:7px;background:#f7f9fc;line-height:1.5;color:#536579}
+.history-warning{margin-top:8px;color:#92400e;font-size:10px}.history-warning:empty{display:none}.muted{color:#6b7c8f}.small{font-size:10px}
+@media(max-width:640px){
+ body{background:#fff;font-size:11px}
+ .sheet{width:calc(100% - 20px);max-width:560px;margin:10px auto;padding:18px;border-radius:10px}
+ .topbar{margin:-18px -18px 16px}
+ .header{flex-direction:column;gap:14px}
+ .company-name{font-size:19px}
+ .document{text-align:left;min-width:0}
+ .document-title{font-size:20px}
+ .grid{grid-template-columns:minmax(0,1fr);gap:9px;margin:12px 0}
+ .amount-card{padding:13px}
+ .amount{font-size:27px}
+ .balance{grid-template-columns:minmax(0,1fr);gap:8px}
+ .balance .box{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;padding:10px 12px}
+ .balance .label{margin:0}
+ .balance-value{margin:0;text-align:right}
+ .footer{align-items:stretch;flex-direction:column;gap:8px}
+ .signature{text-align:left;min-width:0;padding-top:15px}
+}
+@media print{
+ body{background:#fff}
+ .sheet{width:auto;max-width:none;min-height:0;margin:0;border:0;border-radius:0;box-shadow:none;padding:0}
+ .topbar{margin:0 0 16px;border-radius:0}
+ .box,.amount-card,.balance,.note,.footer{break-inside:avoid;page-break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+<div class="topbar"></div>
+<div class="header">
+  <div class="company-brand">
+    VcompanyLogo
+    <div class="company">
+      <div class="company-title">VcompanyTitle</div>
+      <div class="company-name">VcompanyName</div>
+      <div class="company-meta">VcompanyAddress</div>
+      <div class="company-contact"><span>VcompanyPhone</span><span>VcompanyEmail</span><span>VcompanyWebsite</span></div>
+      <div class="company-tax">VcompanyTaxIds</div>
+    </div>
+  </div>
+  <div class="document">
+    <div class="document-title">PAYMENT RECEIPT</div>
+    <div class="receipt-no">Receipt No. VpaymentId</div>
+    <div class="document-date">Receipt Date: VtodayDate</div>
+    <span class="status">PAYMENT RECEIVED</span>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="box">
+    <div class="label">Received From</div>
+    <div class="strong">VclintCompanyName</div>
+    <div style="margin-top:5px">VclintAddress</div>
+    <div class="company-meta">VclintCityStatePin</div>
+    <div class="company-meta">Mobile: VclintPhoneNumber</div>
+    <div class="company-meta">Email: VclintEmail</div>
+    <div class="company-meta">GSTIN: VclintGstNumber</div>
+  </div>
+  <div class="box">
+    <div class="label">Invoice Reference</div>
+    <div class="info-row"><span>Invoice No.</span><strong>VorderNumber</strong></div>
+    <div class="info-row"><span>Invoice Date</span><strong>VcreatedAt</strong></div>
+    <div class="info-row"><span>Challan No.</span><strong>VclintChallanNumber</strong></div>
+    <div class="info-row"><span>Payment Date</span><strong>VreceiptCreatedDate</strong></div>
+  </div>
+</div>
+
+<div class="box">
+  <div class="label">Payment Details</div>
+  <div class="info-row"><span>Payment Mode</span><strong>VreceiptPaymentMode</strong></div>
+  <div class="info-row"><span>Reference / Transaction ID</span><strong>VreceiptPaymentReference</strong></div>
+  <div class="info-row"><span>Invoice Total</span><strong>VorderFinalRevenue</strong></div>
+  <div class="info-row"><span>Previous Due</span><strong>VpreviousDue</strong></div>
+  <div class="info-row"><span>Balance After Payment</span><strong>VbalanceAfterPayment</strong></div>
+</div>
+
+<div class="amount-card">
+  <div class="amount-title">Total Payment Received</div>
+  <div class="amount">VamountReceived</div>
+  <div class="words">Amount in Words: VamountInWords</div>
+</div>
+
+<div class="balance">
+  <div class="box"><div class="label">Previous Due</div><div class="balance-value">VpreviousDue</div></div>
+  <div class="box"><div class="label">This Payment</div><div class="balance-value">VamountReceived</div></div>
+  <div class="box"><div class="label">Remaining Due</div><div class="balance-value">VbalanceAfterPayment</div></div>
+</div>
+
+<div class="note">
+  <strong>Payment Acknowledgment</strong><br>
+  This receipt confirms that the payment shown above has been recorded against the referenced invoice. Please retain this document for your records.
+  <div class="history-warning">VcreditHistoryWarning</div>
+</div>
+
+<div class="footer">
+  <div>
+    <div class="label">Bank Details</div>
+    <div class="strong">VbankName</div>
+    <div class="small">A/C No.: VaccountNo</div>
+    <div class="small">Branch: VbranchName</div>
+    <div class="small">IFSC: Vifsc</div>
+  </div>
+  <div class="signature">
+    Authorized Signatory<br>
+    <span class="small muted">VcompanyName</span>
+  </div>
+</div>
+
+<div class="small muted" style="text-align:center;margin-top:16px">
+  VcompanyName • Payment Receipt • Generated electronically
+</div>
+<script>window.addEventListener("load",()=>setTimeout(()=>{window.focus();window.print()},200));</script>
+</div>
+</body>
+</html>

@@ -1196,6 +1196,119 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(expiredCalendarEvent.status, "cancelled",
       "successful public expiry must cancel the linked calendar reminder.");
 
+    async function createStaffExpiryScenario(subject) {
+      const draft = await request("/quotations", {
+        method: "POST",
+        body: {
+          quoteDate,
+          expiryDate,
+          validityDays: 14,
+          clientId,
+          subject,
+          taxPercentage: 5,
+          discountRate: 0,
+          items: [{ name: "Consulting service", description: "Staff expiry test", qtyUnit: "HOUR", quantity: 1, unitPrice: 500 }]
+        }
+      });
+      assert.equal(draft.response.status, 201, JSON.stringify(draft.payload));
+      const quotationId = draft.payload.quotation._id;
+      const sent = await request("/quotations/" + quotationId + "/send", {
+        method: "POST",
+        body: { method: "In person" }
+      });
+      assert.equal(sent.response.status, 200, JSON.stringify(sent.payload));
+      const followUp = await request("/quotations/" + quotationId + "/follow-ups", {
+        method: "POST",
+        body: {
+          subject: "Staff expiry follow-up",
+          dueAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString()
+        }
+      });
+      assert.equal(followUp.response.status, 201, JSON.stringify(followUp.payload));
+      await Quotation.updateOne(
+        { _id: quotationId, createdBy: ownerId },
+        { $set: { expiryDate: new Date(Date.now() - 48 * 60 * 60 * 1000) } }
+      );
+      return {
+        quotationId,
+        activityId: followUp.payload.activity._id,
+        calendarEventId: followUp.payload.calendarEvent._id
+      };
+    }
+
+    // The bulk expiry sweep runs from the quotation list, summary and report
+    // routes. A calendar failure must roll back every quotation and CRM write.
+    const bulkExpiryScenario = await createStaffExpiryScenario("Bulk staff expiry rollback test");
+    const originalBulkExpiryCalendarUpdateMany = CalendarEvent.updateMany;
+    try {
+      CalendarEvent.updateMany = async function(filter, update, options) {
+        if (Array.isArray(filter?.relatedQuotationId?.$in) &&
+            filter.relatedQuotationId.$in.some(id => String(id) === String(bulkExpiryScenario.quotationId)) &&
+            filter?.status === "open") {
+          throw new Error("Injected bulk staff expiry calendar failure.");
+        }
+        return originalBulkExpiryCalendarUpdateMany.apply(this, [filter, update, options]);
+      };
+      const failedBulkExpiry = await request("/quotations/summary");
+      assert.equal(failedBulkExpiry.response.status, 500,
+        "a failed calendar cancellation must prevent the bulk staff expiry sweep from partially committing.");
+    } finally {
+      CalendarEvent.updateMany = originalBulkExpiryCalendarUpdateMany;
+    }
+
+    const bulkQuoteAfterFailure = await Quotation.findById(bulkExpiryScenario.quotationId).select("status").lean();
+    const bulkActivityAfterFailure = await ClientActivity.findById(bulkExpiryScenario.activityId).lean();
+    const bulkEventAfterFailure = await CalendarEvent.findById(bulkExpiryScenario.calendarEventId).lean();
+    assert.equal(bulkQuoteAfterFailure.status, "Sent",
+      "bulk expiry failure must leave the quotation awaiting a customer response.");
+    assert.equal(bulkActivityAfterFailure.status, "open",
+      "bulk expiry failure must roll the CRM reminder back.");
+    assert.equal(bulkEventAfterFailure.status, "open",
+      "bulk expiry failure must roll the calendar reminder back.");
+
+    const successfulBulkExpiry = await request("/quotations/summary");
+    assert.equal(successfulBulkExpiry.response.status, 200, JSON.stringify(successfulBulkExpiry.payload));
+    const bulkExpiredQuote = await Quotation.findById(bulkExpiryScenario.quotationId).select("status").lean();
+    const bulkExpiredActivity = await ClientActivity.findById(bulkExpiryScenario.activityId).lean();
+    const bulkExpiredEvent = await CalendarEvent.findById(bulkExpiryScenario.calendarEventId).lean();
+    assert.equal(bulkExpiredQuote.status, "Expired");
+    assert.equal(bulkExpiredActivity.status, "cancelled");
+    assert.equal(bulkExpiredEvent.status, "cancelled");
+
+    // Loading a single expired quotation uses a separate on-demand expiry
+    // path; prove it has the same transactional rollback and retry guarantee.
+    const detailExpiryScenario = await createStaffExpiryScenario("Detail staff expiry rollback test");
+    const originalDetailExpiryCalendarUpdateMany = CalendarEvent.updateMany;
+    try {
+      CalendarEvent.updateMany = async function(filter, update, options) {
+        if (String(filter?.relatedQuotationId) === String(detailExpiryScenario.quotationId) &&
+            filter?.status === "open") {
+          throw new Error("Injected detail staff expiry calendar failure.");
+        }
+        return originalDetailExpiryCalendarUpdateMany.apply(this, [filter, update, options]);
+      };
+      const failedDetailExpiry = await request("/quotations/" + detailExpiryScenario.quotationId);
+      assert.equal(failedDetailExpiry.response.status, 500,
+        "a failed calendar cancellation must prevent the detail-page expiry transition from partially committing.");
+    } finally {
+      CalendarEvent.updateMany = originalDetailExpiryCalendarUpdateMany;
+    }
+
+    const detailQuoteAfterFailure = await Quotation.findById(detailExpiryScenario.quotationId).select("status").lean();
+    const detailActivityAfterFailure = await ClientActivity.findById(detailExpiryScenario.activityId).lean();
+    const detailEventAfterFailure = await CalendarEvent.findById(detailExpiryScenario.calendarEventId).lean();
+    assert.equal(detailQuoteAfterFailure.status, "Sent");
+    assert.equal(detailActivityAfterFailure.status, "open");
+    assert.equal(detailEventAfterFailure.status, "open");
+
+    const successfulDetailExpiry = await request("/quotations/" + detailExpiryScenario.quotationId);
+    assert.equal(successfulDetailExpiry.response.status, 200, JSON.stringify(successfulDetailExpiry.payload));
+    assert.equal(successfulDetailExpiry.payload.status, "Expired");
+    const detailExpiredActivity = await ClientActivity.findById(detailExpiryScenario.activityId).lean();
+    const detailExpiredEvent = await CalendarEvent.findById(detailExpiryScenario.calendarEventId).lean();
+    assert.equal(detailExpiredActivity.status, "cancelled");
+    assert.equal(detailExpiredEvent.status, "cancelled");
+
     const rejectedDraft = await request("/quotations", {
       method: "POST",
       body: {

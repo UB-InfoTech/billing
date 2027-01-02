@@ -476,41 +476,88 @@ async function cancelQuotationFollowUps(quotationIds, createdBy, session = null)
 async function expireDueQuotations(createdBy) {
   const now = new Date();
   const todayStart = indiaDayStart(now);
-  const due = await Quotation.find({
+  const dueFilter = {
     createdBy,
     status: { $in: ["Sent", "Viewed"] },
     isCurrentRevision: true,
     expiryDate: { $lt: todayStart }
-  }).select("_id").lean();
-  if (!due.length) return;
-  await Quotation.updateMany(
-    { _id: { $in: due.map(item => item._id) }, createdBy, status: { $in: ["Sent", "Viewed"] }, isCurrentRevision: true },
-    { $set: { status: "Expired" }, $push: { statusHistory: { status: "Expired", timestamp: now, actor: null, note: "Expired automatically after the validity date." } } }
-  );
-  await cancelQuotationFollowUps(due.map(item => item._id), createdBy);
+  };
+  if (!(await Quotation.exists(dueFilter))) return;
+
+  let session;
+  try {
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      const due = await Quotation.find(dueFilter).select("_id").session(session).lean();
+      if (!due.length) return;
+
+      const ids = due.map(item => item._id);
+      const expiryResult = await Quotation.updateMany(
+        { ...dueFilter, _id: { $in: ids } },
+        {
+          $set: { status: "Expired" },
+          $push: {
+            statusHistory: {
+              status: "Expired",
+              timestamp: now,
+              actor: null,
+              note: "Expired automatically after the validity date."
+            }
+          }
+        },
+        { session }
+      );
+      if (expiryResult.modifiedCount) {
+        await cancelQuotationFollowUps(ids, createdBy, session);
+      }
+    });
+  } finally {
+    if (session) await session.endSession().catch(() => null);
+  }
 }
 
 async function loadQuote(req) {
   if (!mongoose.isValidObjectId(req.params.id)) throw fail(400, "Invalid quotation.");
+  const createdBy = owner(req);
   const now = new Date();
-  const expiryResult = await Quotation.updateOne(
-    {
-      _id: req.params.id,
-      createdBy: owner(req),
-      status: { $in: ["Sent", "Viewed"] },
-      isCurrentRevision: true,
-      expiryDate: { $lt: indiaDayStart(now) }
-    },
-    {
-      $set: { status: "Expired" },
-      $push: { statusHistory: {
-        status: "Expired", timestamp: now, actor: null,
-        note: "Expired automatically after the validity date."
-      } }
+  const dueFilter = {
+    _id: req.params.id,
+    createdBy,
+    status: { $in: ["Sent", "Viewed"] },
+    isCurrentRevision: true,
+    expiryDate: { $lt: indiaDayStart(now) }
+  };
+
+  if (await Quotation.exists(dueFilter)) {
+    let session;
+    try {
+      session = await mongoose.startSession();
+      await session.withTransaction(async () => {
+        const expired = await Quotation.findOneAndUpdate(
+          dueFilter,
+          {
+            $set: { status: "Expired" },
+            $push: {
+              statusHistory: {
+                status: "Expired",
+                timestamp: now,
+                actor: null,
+                note: "Expired automatically after the validity date."
+              }
+            }
+          },
+          { new: true, runValidators: true, session }
+        );
+        if (expired) {
+          await cancelQuotationFollowUps(expired._id, createdBy, session);
+        }
+      });
+    } finally {
+      if (session) await session.endSession().catch(() => null);
     }
-  );
-  if (expiryResult.modifiedCount) await cancelQuotationFollowUps(req.params.id, owner(req));
-  const quote = await Quotation.findOne({ _id: req.params.id, createdBy: owner(req) });
+  }
+
+  const quote = await Quotation.findOne({ _id: req.params.id, createdBy });
   if (!quote) throw fail(404, "Quotation not found.");
   return quote;
 }

@@ -275,6 +275,21 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(created.payload.quotation.otherCharges, 5);
     originalQuotationId = created.payload.quotation._id;
 
+    const quotationReport = await request("/quotations/reports?from=" + quoteDate + "&to=" + quoteDate);
+    assert.equal(quotationReport.response.status, 200, JSON.stringify(quotationReport.payload));
+    assert.ok(quotationReport.payload.metrics.totalQuotes >= 1);
+    assert.ok(quotationReport.payload.metrics.quotedValue >= 227);
+    assert.ok(Array.isArray(quotationReport.payload.statusBreakdown));
+    assert.ok(Array.isArray(quotationReport.payload.monthlyTrend));
+    assert.ok(Array.isArray(quotationReport.payload.topCustomers));
+    assert.ok(Array.isArray(quotationReport.payload.topItems));
+    assert.match(quotationReport.payload.reportingNote, /not realised sales or revenue/i);
+
+    const isolatedQuotationReport = await request("/quotations/reports?from=" + quoteDate + "&to=" + quoteDate, { token: otherToken });
+    assert.equal(isolatedQuotationReport.response.status, 200, JSON.stringify(isolatedQuotationReport.payload));
+    assert.equal(isolatedQuotationReport.payload.metrics.totalQuotes, 0,
+      "quotation reporting must remain isolated to the authenticated business account.");
+
     await Quotation.updateOne(
       { _id: originalQuotationId, createdBy: ownerId },
       { $set: {

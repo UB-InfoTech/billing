@@ -9,7 +9,7 @@ on:
 jobs:
   backend:
     name: Backend checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       MONGO_URI: mongodb://127.0.0.1:27017/billing_ci?replicaSet=rs0
       JWT_SECRET: billing-integration-tests-only-secret

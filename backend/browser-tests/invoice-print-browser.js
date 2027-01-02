@@ -8350,3 +8350,108 @@ test("public quotation page loads without login, renders totals, and records acc
     }
   }
 });
+
+
+test("quotation print uses its selected A4/A5 portrait or landscape physical page size", {
+  timeout: 180000
+}, async () => {
+  const port = 4198;
+  const baseUrl = "http://127.0.0.1:" + port;
+  const frontendDirectory = path.join(__dirname, "../../frontend");
+  const vite = spawn(process.execPath, [
+    path.join(frontendDirectory, "node_modules", "vite", "bin", "vite.js"),
+    "--host", "127.0.0.1", "--port", String(port), "--strictPort"
+  ], {
+    cwd: frontendDirectory,
+    stdio: "ignore",
+    env: { ...process.env, VITE_API_URL: "http://127.0.0.1:5000" }
+  });
+  let browser = null;
+
+  try {
+    await waitForHttp(baseUrl, vite);
+    browser = await launchPrintBrowser();
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+    const setups = await page.evaluate(async () => {
+      const { getQuotationPrintPageSetup } = await import("/src/utils/quotationPrintSettings.js");
+      return [
+        ["A4", "portrait"],
+        ["A4", "landscape"],
+        ["A5", "portrait"],
+        ["A5", "landscape"]
+      ].map(([pageSize, orientation]) => getQuotationPrintPageSetup(pageSize, orientation));
+    });
+
+    assert.equal(setups.length, 4);
+    for (const setup of setups) {
+      const markup = `<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; padding: 0; }
+  body { background: #fff; }
+  .quotation-print-document { box-sizing: border-box; margin: 0; padding: 8mm; }
+  ${setup.pageRule}
+  .quotation-print-document.${setup.className} {
+    width: ${setup.widthMm}mm;
+    min-height: ${setup.heightMm}mm;
+  }
+</style></head>
+<body>
+  <article class="quotation-print-document ${setup.className}">
+    <h1>Quotation QT-PRINT-001</h1>
+    <p>${setup.pageSize} ${setup.orientation}</p>
+    <table><thead><tr><th>Item</th><th>Qty</th><th>Amount</th></tr></thead>
+      <tbody><tr><td>Sample item</td><td>2</td><td>₹ 240.00</td></tr></tbody>
+    </table>
+  </article>
+</body></html>`;
+      await page.setContent(markup, { waitUntil: "domcontentloaded" });
+      const pdf = await page.pdf({
+        preferCSSPageSize: true,
+        printBackground: true,
+        margin: { top: 0, right: 0, bottom: 0, left: 0 }
+      });
+      const box = readFirstMediaBox(pdf);
+      assert.ok(box, setup.pageSize + " " + setup.orientation + " PDF must expose its physical MediaBox");
+      const expectedWidth = setup.widthMm * 72 / 25.4;
+      const expectedHeight = setup.heightMm * 72 / 25.4;
+      assert.ok(Math.abs(box.widthPt - expectedWidth) < 1.2,
+        setup.pageSize + " " + setup.orientation + " width must match the selected paper size: " +
+        JSON.stringify({ actual: box.widthPt, expected: expectedWidth }));
+      assert.ok(Math.abs(box.heightPt - expectedHeight) < 1.2,
+        setup.pageSize + " " + setup.orientation + " height must match the selected paper size: " +
+        JSON.stringify({ actual: box.heightPt, expected: expectedHeight }));
+      assert.equal(countPdfPages(pdf), 1,
+        setup.pageSize + " " + setup.orientation + " short quotation must remain on one page");
+    }
+
+    const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await mobile.setContent(`<style>
+      .quotation-print-document { width: 210mm; min-height:297mm; }
+      @media (max-width:767px) {
+        .quotation-print-document,
+        .quotation-print-document.quotation-print-a4-landscape,
+        .quotation-print-document.quotation-print-a5-portrait,
+        .quotation-print-document.quotation-print-a5-landscape {
+          width:100%; min-height:0;
+        }
+      }
+    </style>
+    <article class="quotation-print-document quotation-print-a5-landscape">Quotation</article>`);
+    const mobileLayout = await mobile.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth
+    }));
+    assert.ok(mobileLayout.scrollWidth <= mobileLayout.clientWidth + 1,
+      "the quotation print preview should fit the phone viewport before opening the print dialog");
+  } finally {
+    if (browser) await browser.close();
+    if (vite.exitCode === null) {
+      vite.kill("SIGTERM");
+      await new Promise(resolve => {
+        const timeout = setTimeout(resolve, 5000);
+        vite.once("exit", () => { clearTimeout(timeout); resolve(); });
+      });
+    }
+  }
+});

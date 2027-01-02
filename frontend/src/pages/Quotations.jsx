@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
+import { getQuotationPrintPageSetup } from "../utils/quotationPrintSettings.js";
 import BusinessPageHeader from "../components/BusinessPageHeader";
 import InvoiceCustomerPicker from "../components/InvoiceCustomerPicker";
 import InvoiceProductPicker from "../components/InvoiceProductPicker";
@@ -133,6 +134,11 @@ function calculatePreview(form) {
 }
 
 function PrintQuotation({ quote, onClose }) {
+  const pageSetup = getQuotationPrintPageSetup(quote.pageSize, quote.orientation);
+  const logoPath = String(quote.businessSnapshot?.logoUrl || "");
+  const logoUrl = /^\/uploads\/organization-logos\/[a-f0-9]{24}-[a-f0-9]{24}\.(?:jpg|png|webp)$/i.test(logoPath)
+    ? API + logoPath
+    : "";
   const totals = {
     subTotal: quote.subTotal || 0,
     discountAmount: quote.discountAmount || 0,
@@ -142,16 +148,17 @@ function PrintQuotation({ quote, onClose }) {
   };
   return (
     <div className="quotation-print-overlay">
+      <style>{pageSetup.pageRule}</style>
       <div className="quotation-print-toolbar">
         <button type="button" className="btn btn-light border" onClick={onClose}>Back</button>
         <button type="button" className="btn btn-primary" onClick={() => window.print()}>
           <i className="bi bi-printer me-2" aria-hidden="true"/>Print / Save PDF
         </button>
       </div>
-      <article className="quotation-print-document">
+      <article className={"quotation-print-document " + pageSetup.className}>
         <header className="quotation-print-header">
           <div>
-            {quote.businessSnapshot?.logoUrl && <img className="quotation-print-logo" src={quote.businessSnapshot.logoUrl} alt="" />}
+            {logoUrl && <img className="quotation-print-logo" src={logoUrl} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = "none"; }}/>}
             <h1>{quote.businessSnapshot?.companyName || "Quotation"}</h1>
             <p>{quote.businessSnapshot?.address || ""}</p>
             <p>{quote.businessSnapshot?.phone || ""}{quote.businessSnapshot?.email ? " · " + quote.businessSnapshot.email : ""}</p>
@@ -887,6 +894,28 @@ export default function Quotations() {
               <div className="col-12 col-md-6"><label className="form-label">Customer-facing notes</label><textarea className="form-control" rows="3" value={form.customerNotes} onChange={event => setForm(previous => ({ ...previous, customerNotes: event.target.value }))} placeholder="Delivery, scope or other customer information"/></div>
               <div className="col-12 col-md-6"><label className="form-label">Internal notes (not printed)</label><textarea className="form-control" rows="3" value={form.internalNotes} onChange={event => setForm(previous => ({ ...previous, internalNotes: event.target.value }))} placeholder="Notes for your team only"/></div>
               <div className="col-12"><label className="form-label">Terms and conditions (one per line)</label><textarea className="form-control" rows="4" value={(form.termsAndConditions || []).join("\n")} onChange={event => setForm(previous => ({ ...previous, termsAndConditions: event.target.value.split("\n").map(value => value.trim()).filter(Boolean) }))} placeholder={"Payment terms\nDelivery schedule\nWarranty details"}/></div>
+            </div>
+          </section>
+          <section className="quotation-editor-section quotation-page-setup-section">
+            <div className="quotation-section-title"><span>05</span><div><h3>Page setup</h3><p>Choose the paper size and page orientation for print and Save as PDF.</p></div></div>
+            <div className="row g-3">
+              <div className="col-12 col-sm-6">
+                <label className="form-label" htmlFor="quotation-page-size">Paper size</label>
+                <select id="quotation-page-size" className="form-select" value={form.pageSize || "A4"} onChange={event => setForm(previous => ({ ...previous, pageSize: event.target.value }))}>
+                  <option value="A4">A4 · 210 × 297 mm</option>
+                  <option value="A5">A5 · 148 × 210 mm</option>
+                </select>
+              </div>
+              <div className="col-12 col-sm-6">
+                <label className="form-label" htmlFor="quotation-page-orientation">Page orientation</label>
+                <select id="quotation-page-orientation" className="form-select" value={form.orientation || "portrait"} onChange={event => setForm(previous => ({ ...previous, orientation: event.target.value }))}>
+                  <option value="portrait">Portrait</option>
+                  <option value="landscape">Landscape</option>
+                </select>
+              </div>
+              <div className="col-12">
+                <div className="quotation-page-setup-hint"><i className="bi bi-printer" aria-hidden="true"/><span>Print preview and Save as PDF will use <strong>{form.pageSize || "A4"} {form.orientation || "portrait"}</strong>. Customer quotations keep this setting when a new revision is created.</span></div>
+              </div>
             </div>
           </section>
           <div className="quotation-editor-footer">

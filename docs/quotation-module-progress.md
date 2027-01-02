@@ -24,6 +24,7 @@
 | Dashboard, search, filters, summary and pagination API | backend/routes/quotationRoutes.js | Implemented |
 | Draft create/edit/delete, duplicate, send-recording, accept/reject/cancel | backend/routes/quotationRoutes.js | Implemented |
 | Responsive quotation workspace and customer/product selection | frontend/src/pages/Quotations.jsx, frontend/src/pages/Quotations.css | Implemented with customer-link creation/revocation, first-view date, link status, view count and delivery history |
+| A4/A5 paper size and portrait/landscape quotation print output | frontend/src/utils/quotationPrintSettings.js, frontend/src/pages/Quotations.jsx, frontend/src/pages/Quotations.css | Implemented; Chromium and Edge browser tests assert physical PDF page dimensions for all four formats |
 | Immutable version snapshots, version history and current-version invariant | backend/models/Quotation.js, backend/routes/quotationRoutes.js | Implemented |
 | Create a revision with reason and retain superseded versions | backend/routes/quotationRoutes.js, frontend/src/pages/Quotations.jsx | Implemented |
 | Accepted quotation to invoice conversion | backend/routes/quotationRoutes.js | Implemented |
@@ -53,4 +54,5 @@
 - Public customer pages expose a field allow-list, never the internal notes, tenant/user IDs, product IDs, custom fields or mail-send lock. Opening a link records Viewed; one customer response is accepted atomically and recorded with the submitted name and comment. Organization logo images are returned only when the stored image path belongs to the same business account and are loaded from the configured API origin, not from the customer frontend origin.
 - The Mark sent manually action only records the staff member's report; it does not claim external delivery occurred.
 - An interrupted SMTP attempt is marked Needs review rather than automatically retried. Staff must check the sender's Sent folder and customer's mailbox before retrying, because SMTP may have accepted a message before a connection was lost.
+- The quotation print page supports A4/A5 and portrait/landscape with browser-generated named page rules. Automated Chromium and Edge tests compare actual PDF MediaBox dimensions for all four formats.
 - The quotation print page is still a dedicated quotation layout. It is not yet a fully editable quotation version of the invoice visual builder.

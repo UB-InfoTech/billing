@@ -235,6 +235,10 @@ export default function Quotations() {
   const [revisionLoading, setRevisionLoading] = useState(false);
   const [revisionSource, setRevisionSource] = useState(null);
   const [revisionReason, setRevisionReason] = useState("");
+  const [emailSource, setEmailSource] = useState(null);
+  const [emailRecipient, setEmailRecipient] = useState("");
+  const [emailMessage, setEmailMessage] = useState("");
+  const [emailSending, setEmailSending] = useState(false);
   const [printing, setPrinting] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const totals = useMemo(() => calculatePreview(form), [form]);
@@ -514,6 +518,77 @@ export default function Quotations() {
       setError(requestError.response?.data?.message || "A new revision could not be created.");
     }
   };
+  const startEmailSend = quote => {
+    if (quote.emailDeliveryStatus === "Needs review" && !window.confirm(
+      "The previous attempt may already have reached the customer. Check the sender's Sent folder and the customer's mailbox before retrying. Continue with another email attempt?"
+    )) return;
+    setError("");
+    setEmailSource(quote);
+    setEmailRecipient(quote.customerSnapshot?.email || "");
+    setEmailMessage("");
+  };
+
+  const submitEmailSend = async event => {
+    event?.preventDefault?.();
+    if (!emailSource || !emailRecipient.trim() || emailSending) return;
+    setEmailSending(true);
+    setError("");
+    const source = emailSource;
+    try {
+      const response = await axios.post(
+        API + "/api/quotations/" + source._id + "/send-email",
+        { recipient: emailRecipient.trim(), message: emailMessage },
+        authConfig
+      );
+      if (response.data?.quotation) setViewing(response.data.quotation);
+      setEmailSource(null);
+      setEmailRecipient("");
+      setEmailMessage("");
+      setMessage(response.data?.message || "Quotation email request completed.");
+      if (!response.data?.quotation && response.data?.emailSent) {
+        await openView(source);
+      }
+      await refresh();
+    } catch (requestError) {
+      const responseData = requestError.response?.data || {};
+      if (responseData.quotation) setViewing(responseData.quotation);
+      if (responseData.deliveryUnknown) {
+        setEmailSource(null);
+        setEmailRecipient("");
+        setEmailMessage("");
+        setMessage(responseData.message || "Email delivery is unconfirmed. Check your Sent folder before retrying.");
+        if (!responseData.quotation) await openView(source);
+      } else {
+        setError(responseData.message || "The quotation email could not be sent.");
+      }
+      await refresh();
+    } finally {
+      setEmailSending(false);
+    }
+  };
+
+  const recoverEmailStatus = async quote => {
+    if (!window.confirm(
+      "This email attempt has been stuck for more than two minutes. Its delivery outcome is unknown. Mark it for review? You must check the sender's Sent folder before retrying."
+    )) return;
+    setEmailSending(true);
+    setError("");
+    try {
+      const response = await axios.post(
+        API + "/api/quotations/" + quote._id + "/recover-email",
+        {},
+        authConfig
+      );
+      if (response.data?.quotation) setViewing(response.data.quotation);
+      setMessage(response.data?.message || "The interrupted email attempt is marked for review.");
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "The email attempt could not be recovered.");
+    } finally {
+      setEmailSending(false);
+    }
+  };
+
   const submitReject = async () => {
     if (!rejecting) return;
     await runAction(rejecting, "reject", { reason: rejecting.reason || "Customer declined the proposal." });
@@ -744,7 +819,7 @@ export default function Quotations() {
           <section className="quotation-detail-panel" role="dialog" aria-modal="true" aria-labelledby="quotation-detail-title">
             <div className="quotation-detail-header"><div><small>QUOTATION DETAILS</small><h2 id="quotation-detail-title">{viewing.quoteNumber}</h2><div className="d-flex align-items-center flex-wrap gap-2"><span className={statusClass(viewing.status)}>{viewing.status}</span><span className="quotation-version-label">Version {Number(viewing.revisionNumber || 0) + 1}{viewing.isCurrentRevision === false ? " · Superseded" : " · Current"}</span></div></div><button type="button" className="btn btn-light border" onClick={() => setViewing(null)} aria-label="Close details"><i className="bi bi-x-lg" aria-hidden="true"/></button></div>
             <div className="quotation-detail-body">
-              <div className="quotation-detail-customer"><small>Customer</small><strong>{viewing.customerSnapshot?.displayName}</strong><span>{viewing.customerSnapshot?.phone || viewing.customerSnapshot?.email || ""}</span><span>{viewing.subject || "No subject"}</span></div>
+              <div className="quotation-detail-customer"><small>Customer</small><strong>{viewing.customerSnapshot?.displayName}</strong><span>{viewing.customerSnapshot?.phone || viewing.customerSnapshot?.email || ""}</span><span>{viewing.subject || "No subject"}</span>{viewing.emailDeliveryStatus && <span className="quotation-email-status">Email delivery: {viewing.emailDeliveryStatus}{viewing.emailSentAt ? " · " + dateText(viewing.emailSentAt) : ""}</span>}</div>
               <div className="row g-2 my-3"><div className="col-6"><small>Quotation date</small><strong>{dateText(viewing.quoteDate)}</strong></div><div className="col-6"><small>Valid until</small><strong>{dateText(viewing.expiryDate)}</strong></div><div className="col-12"><small>Quotation value</small><strong className="quotation-detail-value">{money(viewing.grandTotal)}</strong></div></div>
               <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Item</th><th className="text-end">Qty</th><th className="text-end">Amount</th></tr></thead><tbody>{(viewing.items || []).map((item, index) => <tr key={item._id || index}><td>{item.name}{item.description && <small className="d-block text-secondary">{item.description}</small>}</td><td className="text-end">{item.quantity} {item.qtyUnit}</td><td className="text-end">{money(item.amount)}</td></tr>)}</tbody></table></div>
               <section className="quotation-detail-financials" aria-label="Quotation price breakdown">
@@ -764,11 +839,13 @@ export default function Quotations() {
               {viewing.internalNotes && <div className="quotation-internal-note"><strong>Internal note</strong><p>{viewing.internalNotes}</p></div>}
               <section className="quotation-revision-history"><div className="quotation-revision-heading"><strong>Version history</strong>{revisionLoading && <span className="spinner-border spinner-border-sm" aria-label="Loading versions"/>}</div>{!revisionLoading && revisions.map(item => <button type="button" className={"quotation-revision-row" + (String(item._id) === String(viewing._id) ? " is-active" : "")} key={item._id} onClick={() => openView(item)}><span className="quotation-revision-number">V{Number(item.revisionNumber || 0) + 1}</span><span className="quotation-revision-copy"><b>{item.quoteNumber}</b><small>{dateText(item.quoteDate)} · {item.status}{item.revisionReason ? " · " + item.revisionReason : ""}</small></span>{item.isCurrentRevision && <span className="quotation-revision-current">Current</span>}</button>)}{!revisionLoading && !revisions.length && <small className="text-secondary">No previous versions.</small>}</section>
               {!!viewing.statusHistory?.length && <div className="quotation-history"><strong>Activity</strong>{viewing.statusHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.status}</b><small>{dateText(item.timestamp)} · {item.note || ""}</small></span></div>)}</div>}
+              {!!viewing.sharingHistory?.length && <div className="quotation-history quotation-sharing-history"><strong>Sharing and delivery history</strong>{viewing.sharingHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.method} · {item.result === "sent" ? "Delivered to mail server" : item.result === "failed" ? "Failed" : "Recorded / needs verification"}</b><small>{dateText(item.recordedAt)}{item.recipient ? " · " + item.recipient : ""}{item.note ? " · " + item.note : ""}</small></span></div>)}</div>}
             </div>
             <div className="quotation-detail-actions">
               <button type="button" className="btn btn-outline-secondary" onClick={() => setPrinting(viewing)}><i className="bi bi-printer me-1" aria-hidden="true"/>Print / PDF</button>
               <button type="button" className="btn btn-outline-secondary" onClick={() => duplicateQuote(viewing)}><i className="bi bi-copy me-1" aria-hidden="true"/>Duplicate</button>
-              {viewing.status === "Draft" && <><button type="button" className="btn btn-outline-secondary" onClick={() => { const q = viewing; setViewing(null); openEdit(q); }}>Edit</button><button type="button" className="btn btn-primary" onClick={() => runAction(viewing, "send", { method: "Other" })}>Mark sent</button><button type="button" className="btn btn-outline-danger" onClick={() => runAction(viewing, "delete")}>Delete draft</button></>}
+              {viewing.status === "Draft" && <><button type="button" className="btn btn-outline-secondary" onClick={() => { const q = viewing; setViewing(null); openEdit(q); }} disabled={viewing.emailDeliveryStatus === "Sending"}>Edit</button><button type="button" className="btn btn-primary" onClick={() => startEmailSend(viewing)} disabled={viewing.emailDeliveryStatus === "Sending"}>{viewing.emailDeliveryStatus === "Failed" || viewing.emailDeliveryStatus === "Needs review" ? "Retry email" : "Send email"}</button><button type="button" className="btn btn-outline-secondary" onClick={() => runAction(viewing, "send", { method: "Other" })} disabled={viewing.emailDeliveryStatus === "Sending"}>Mark sent manually</button><button type="button" className="btn btn-outline-danger" onClick={() => runAction(viewing, "delete")} disabled={viewing.emailDeliveryStatus === "Sending"}>Delete draft</button></>}
+              {viewing.status === "Draft" && viewing.emailDeliveryStatus === "Sending" && viewing.emailSendingAt && (Date.now() - new Date(viewing.emailSendingAt).getTime() > 120000) && <button type="button" className="btn btn-warning" onClick={() => recoverEmailStatus(viewing)} disabled={emailSending}>Resolve interrupted email</button>}
               {["Sent", "Viewed"].includes(viewing.status) && <><button type="button" className="btn btn-outline-danger" onClick={() => setRejecting(viewing)}>Reject</button><button type="button" className="btn btn-success" onClick={() => runAction(viewing, "accept")}>Mark accepted</button></>}
               {viewing.status === "Accepted" && <button type="button" className="btn btn-success" onClick={() => runAction(viewing, "convert")}>Create invoice</button>}
               {viewing.status === "Converted" && viewing.convertedOrderId && <a className="btn btn-success" href={"/orders?openInvoice=" + encodeURIComponent(viewing.convertedOrderId)}>Open invoice</a>}
@@ -788,6 +865,43 @@ export default function Quotations() {
             <textarea id="quotation-revision-reason" className="form-control mb-3" rows="3" value={revisionReason} onChange={event => setRevisionReason(event.target.value)} placeholder="e.g. Customer requested a revised quantity or price." maxLength="1000"/>
             <div className="d-flex justify-content-end gap-2"><button type="button" className="btn btn-light border" onClick={() => setRevisionSource(null)}>Back</button><button type="button" className="btn btn-primary" onClick={saveRevision} disabled={!revisionReason.trim()}>Create revision</button></div>
           </section>
+        </div>
+      )}
+      {emailSource && (
+        <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !emailSending) setEmailSource(null); }}>
+          <form className="quotation-reject-dialog quotation-email-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-email-title" onSubmit={submitEmailSend}>
+            <h2 id="quotation-email-title">Send quotation by email</h2>
+            <p>The customer will receive a formatted email containing the quotation items, taxes, charges and total. A PDF attachment is not included yet.</p>
+            <label className="form-label" htmlFor="quotation-email-recipient">Customer email address</label>
+            <input
+              id="quotation-email-recipient"
+              className="form-control mb-3"
+              type="email"
+              value={emailRecipient}
+              onChange={event => setEmailRecipient(event.target.value)}
+              maxLength={254}
+              placeholder="customer@example.com"
+              autoComplete="email"
+              required
+            />
+            <label className="form-label" htmlFor="quotation-email-message">Personal message (optional)</label>
+            <textarea
+              id="quotation-email-message"
+              className="form-control mb-3"
+              rows="4"
+              value={emailMessage}
+              onChange={event => setEmailMessage(event.target.value)}
+              placeholder="Add a short note for your customer."
+              maxLength={2000}
+            />
+            <div className="quotation-email-sender-note">Sent from the email account configured by your software administrator.</div>
+            <div className="d-flex justify-content-end gap-2 mt-3">
+              <button type="button" className="btn btn-light border" onClick={() => setEmailSource(null)} disabled={emailSending}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={emailSending || !emailRecipient.trim()}>
+                {emailSending ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Sending…</> : "Send quotation"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
       {rejecting && (

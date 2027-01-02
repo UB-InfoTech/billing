@@ -154,6 +154,23 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(created.payload.quotation.otherCharges, 5);
     originalQuotationId = created.payload.quotation._id;
 
+    await Quotation.updateOne(
+      { _id: originalQuotationId, createdBy: ownerId },
+      { $set: {
+        emailDeliveryStatus: "Sending",
+        emailSendingToken: "interrupted-attempt",
+        emailSendingAt: new Date(Date.now() - 3 * 60 * 1000)
+      } }
+    );
+    const recoveredEmail = await request("/quotations/" + originalQuotationId + "/recover-email", {
+      method: "POST",
+      body: {}
+    });
+    assert.equal(recoveredEmail.response.status, 200, JSON.stringify(recoveredEmail.payload));
+    assert.equal(recoveredEmail.payload.quotation.emailDeliveryStatus, "Needs review");
+    assert.equal(recoveredEmail.payload.quotation.emailSendingAt, null);
+    assert.equal(recoveredEmail.payload.quotation.sharingHistory.at(-1).result, "recorded");
+
     const revision = await request("/quotations/" + originalQuotationId + "/revisions", {
       method: "POST",
       body: { reason: "Customer requested a revised proposal." }

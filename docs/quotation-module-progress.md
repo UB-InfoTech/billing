@@ -33,8 +33,8 @@
 | Invoice form preview and editable print fields for shipping / other charges | frontend/src/pages/Order2.jsx, frontend/src/components/InvoicePrintBuilder.jsx, frontend/src/utils/invoiceTemplateLibrary.js | Implemented |
 | Print preview and printed invoice breakdown for extra charges | backend/utils/invoicePrintPreview.js, backend/utils/invoiceDesign.js, backend/public/invoiceTable.ejs | Implemented |
 | Calculation, input and invoice-design regression tests | backend/test/quotation-financials.test.js, backend/test/quotation-input.test.js, backend/test/order-financials.test.js, backend/test/order-edit-policy.test.js, backend/test/invoice-design.test.js | Added; new CI run pending |
-| Real email / WhatsApp provider delivery and delivery receipts | Provider-backed workflow still required; current send action only records a user-reported share | Not complete |
-| Secure public customer view, external acceptance and audit proof | Tokenized customer-facing workflow still required | Not complete |
+| Real quotation email delivery | backend/routes/quotationRoutes.js, backend/utils/quotationEmail.js, frontend/src/pages/Quotations.jsx | Implemented through the existing server Gmail configuration; stores actual success / failure history, does not attach a PDF yet |
+| WhatsApp delivery, secure public customer view, external acceptance and customer-side audit proof | Provider-backed WhatsApp integration and tokenized customer-facing workflow still required | Not complete |
 | Visual before/after comparison between quotation revisions | Version history is available; a field-level comparison view remains | Not complete |
 | Shared invoice visual builder and professionally designed quotation templates | Quotation still uses its own print layout; full invoice-builder/template-library integration remains | Not complete |
 | Follow-ups, CRM timeline, calendar automation, exports and advanced quotation analytics | Integration with current CRM/calendar/report conventions remains | Not complete |
@@ -43,8 +43,9 @@
 ## Quality and verification notes
 
 - Base commit inspected before this implementation phase: 053561a450477683705e6bd367b52c41b33fbaa3 on main.
-- The prior CI run for that base commit completed successfully across backend checks, frontend checks, Chromium print checks and Microsoft Edge print checks.
-- The current implementation has not been verified by its new CI run yet. Dependency installation, automated tests, MongoDB replica-set integration tests, lint, production build and browser checks must all pass before this phase can be considered verified.
+- CI run 53255345406 completed successfully for commit d0bd2cd53fc1d2bd573250c8badd8bfb9dd64bdb across backend checks, frontend lint/tests/build, Chromium print checks and Microsoft Edge print checks.
 - Conversion and revision routes intentionally use MongoDB transactions. Do not deploy these workflows against a standalone MongoDB server.
-- Quotation sending still records the staff member's report of sending; it does not claim email or WhatsApp delivery occurred.
+- The Send email action uses the existing server EMAIL_USER / EMAIL_PASS Gmail configuration. It sends a formatted HTML and plain-text quotation body, records the mail-server result, and deliberately does not attach a PDF yet.
+- The Mark sent manually action only records the staff member's report; it does not claim external delivery occurred.
+- An interrupted SMTP attempt is marked Needs review rather than automatically retried. Staff must check the sender's Sent folder and customer's mailbox before retrying, because SMTP may have accepted a message before a connection was lost.
 - The quotation print page is still a dedicated quotation layout. It is not yet a fully editable quotation version of the invoice visual builder.

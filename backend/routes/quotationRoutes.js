@@ -1,4 +1,5 @@
 const express = require("express");
+const nodemailer = require("nodemailer");
 const mongoose = require("mongoose");
 const auth = require("../middleware/auth");
 const Quotation = require("../models/Quotation");
@@ -10,6 +11,7 @@ const { escapeRegex } = require("../utils/escapeRegex");
 const { sanitizeQuotationInput, cleanCustomFields } = require("../utils/quotationInput");
 const { calculateQuotationFinancials } = require("../utils/quotationFinancials");
 const { numberToWords } = require("../utils/numberToWords");
+const { buildQuotationEmail, safeHeader } = require("../utils/quotationEmail");
 const Order = require("../models/Order2");
 const { nextOrderNumber } = require("../utils/orderNumber");
 const { buildInvoiceFinancialSnapshot } = require("../utils/invoiceFinancialSnapshot");
@@ -312,7 +314,7 @@ async function loadQuote(req) {
 async function transitionQuote(req, fromStatuses, status, note, extraSet = {}, extraPush = {}) {
   const now = new Date();
   const updated = await Quotation.findOneAndUpdate(
-    { _id: req.params.id, createdBy: owner(req), status: { $in: fromStatuses }, isCurrentRevision: true },
+    { _id: req.params.id, createdBy: owner(req), status: { $in: fromStatuses }, isCurrentRevision: true, emailDeliveryStatus: { $ne: "Sending" } },
     {
       $set: { ...extraSet, status },
       $push: {
@@ -777,7 +779,8 @@ router.post("/:id/revisions", auth, async (req, res) => {
       const source = await Quotation.findOne({
         _id: req.params.id,
         createdBy: owner(req),
-        isCurrentRevision: true
+        isCurrentRevision: true,
+        emailDeliveryStatus: { $ne: "Sending" }
       }).session(session);
       if (!source) throw fail(409, "This quotation is no longer the current revision. Refresh the page and try again.");
       if (["Converted", "Cancelled"].includes(source.status)) {
@@ -805,6 +808,12 @@ router.post("/:id/revisions", auth, async (req, res) => {
           note: "Revision created from " + source.quoteNumber + ". " + reason
         }],
         sharingHistory: [],
+        emailDeliveryStatus: "Not sent",
+        emailSendingToken: "",
+        emailSendingAt: null,
+        emailSentAt: null,
+        emailMessageId: "",
+        emailDeliveryError: "",
         sentAt: null,
         acceptedAt: null,
         acceptedBy: null,
@@ -831,7 +840,8 @@ router.post("/:id/revisions", auth, async (req, res) => {
           _id: source._id,
           createdBy: owner(req),
           status: source.status,
-          isCurrentRevision: true
+          isCurrentRevision: true,
+          emailDeliveryStatus: { $ne: "Sending" }
         },
         {
           $set: {
@@ -876,7 +886,7 @@ router.put("/:id", auth, async (req, res) => {
     const settings = await getSettings(owner(req));
     const payload = await buildQuotationPayload(req.body, owner(req), settings);
     const updated = await Quotation.findOneAndUpdate(
-      { _id: req.params.id, createdBy: owner(req), status: "Draft", isCurrentRevision: true },
+      { _id: req.params.id, createdBy: owner(req), status: "Draft", isCurrentRevision: true, emailDeliveryStatus: { $ne: "Sending" } },
       { $set: payload },
       { new: true, runValidators: true }
     );
@@ -891,7 +901,7 @@ router.delete("/:id", auth, async (req, res) => {
   try {
     await loadQuote(req);
     const result = await Quotation.deleteOne({
-      _id: req.params.id, createdBy: owner(req), status: "Draft", isCurrentRevision: true
+      _id: req.params.id, createdBy: owner(req), status: "Draft", isCurrentRevision: true, emailDeliveryStatus: { $ne: "Sending" }
     });
     if (!result.deletedCount) throw fail(409, "Only a draft quotation can be deleted. Refresh the page and try again.");
     res.json({ success: true });
@@ -978,6 +988,333 @@ router.post("/:id/convert", auth, async (req, res) => {
     res.status(error.status || (error.code === 11000 ? 409 : 400)).json({
       success: false,
       message: error.message || "Unable to convert this quotation."
+    });
+  }
+});
+
+router.post("/:id/send-email", auth, async (req, res) => {
+  const createdBy = owner(req);
+  let transporter = null;
+  let sendingToken = "";
+  let claimed = null;
+  let mailAttemptStarted = false;
+  let mailAcceptedAt = null;
+  let acceptedMessageId = "";
+
+  try {
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      throw fail(503, "Email sending is not configured on this server. Contact your administrator.");
+    }
+
+    const quote = await loadQuote(req);
+    if (!quote.isCurrentRevision) {
+      throw fail(409, "Only the current quotation revision can be emailed.");
+    }
+    if (quote.status !== "Draft") {
+      throw fail(409, "Only a draft quotation can be emailed. Create a new revision to send updated details.");
+    }
+    if (quote.emailDeliveryStatus === "Sent") {
+      throw fail(409, "This quotation has already been emailed. Create a revision to send changed details.");
+    }
+    if (quote.emailDeliveryStatus === "Sending") {
+      throw fail(409, "An email attempt is already in progress. Wait for it to finish before trying again.");
+    }
+    if (quote.expiryDate && quote.expiryDate < indiaDayStart(new Date())) {
+      throw fail(409, "This quotation has expired. Create a new revision before sending it.");
+    }
+
+    const recipient = safeHeader(req.body?.recipient || quote.customerSnapshot?.email || "", 254).toLowerCase();
+    if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+      throw fail(400, "Enter a valid customer email address.");
+    }
+    const customerMessage = String(req.body?.message || "").trim().slice(0, 2000);
+    const now = new Date();
+    sendingToken = new mongoose.Types.ObjectId().toString();
+
+    claimed = await Quotation.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        createdBy,
+        status: "Draft",
+        isCurrentRevision: true,
+        emailDeliveryStatus: { $ne: "Sending" }
+      },
+      {
+        $set: {
+          emailDeliveryStatus: "Sending",
+          emailSendingToken: sendingToken,
+          emailSendingAt: now,
+          emailDeliveryError: ""
+        }
+      },
+      { new: true, runValidators: true }
+    ).select("+emailSendingToken");
+
+    if (!claimed) {
+      throw fail(409, "This quotation is already being emailed by another request. Refresh before trying again.");
+    }
+
+    const email = buildQuotationEmail(claimed, customerMessage);
+    transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
+      connectionTimeout: 20000,
+      greetingTimeout: 20000,
+      socketTimeout: 45000
+    });
+
+    let delivery;
+    try {
+      mailAttemptStarted = true;
+      delivery = await transporter.sendMail({
+        from: process.env.EMAIL_USER,
+        replyTo: process.env.EMAIL_USER,
+        to: recipient,
+        subject: email.subject,
+        text: email.text,
+        html: email.html
+      });
+      mailAcceptedAt = new Date();
+      acceptedMessageId = safeHeader(delivery?.messageId || "", 240);
+    } catch (mailError) {
+      const responseCode = Number(mailError?.responseCode || 0);
+      const errorCode = String(mailError?.code || "").toUpperCase();
+      const definiteRejection = responseCode >= 400 ||
+        ["EAUTH", "EENVELOPE", "EMESSAGE"].includes(errorCode);
+      const deliveryUnknown = !definiteRejection;
+      const failedAt = new Date();
+      const recordedStatus = deliveryUnknown ? "Needs review" : "Failed";
+      const failedQuote = await Quotation.findOneAndUpdate(
+        { _id: claimed._id, createdBy, emailSendingToken: sendingToken },
+        {
+          $set: {
+            emailDeliveryStatus: recordedStatus,
+            emailSendingToken: "",
+            emailSendingAt: null,
+            emailDeliveryError: deliveryUnknown
+              ? "The connection ended before the mail server confirmed whether it accepted the message."
+              : "The configured email service rejected the message."
+          },
+          $push: {
+            sharingHistory: {
+              method: "Email",
+              recipient,
+              recordedAt: failedAt,
+              recordedBy: createdBy,
+              result: deliveryUnknown ? "recorded" : "failed",
+              note: deliveryUnknown
+                ? "Delivery outcome is unknown. Check the sender's Sent folder and customer mailbox before retrying."
+                : "The email service rejected the message. The quotation remains a draft."
+            }
+          }
+        },
+        { new: true }
+      ).catch(persistenceError => {
+        console.error("Unable to save quotation email failure state:", persistenceError?.message || "Unknown persistence error");
+        return null;
+      });
+      console.error("Quotation email delivery failed:", {
+        quotationId: String(claimed._id),
+        code: errorCode || "UNKNOWN",
+        responseCode: responseCode || null,
+        error: mailError?.message || "Unknown email service error"
+      });
+      return res.status(502).json({
+        success: false,
+        deliveryUnknown,
+        quotation: failedQuote || undefined,
+        message: deliveryUnknown
+          ? "The email service did not confirm whether the message was accepted. Check the sender's Sent folder before retrying."
+          : "The email service rejected the message. Check the configured email account and recipient, then try again."
+      });
+    }
+
+    const sentAt = mailAcceptedAt || new Date();
+    let updated = null;
+    try {
+      updated = await Quotation.findOneAndUpdate(
+        {
+          _id: claimed._id,
+          createdBy,
+          status: "Draft",
+          isCurrentRevision: true,
+          emailDeliveryStatus: "Sending",
+          emailSendingToken: sendingToken
+        },
+        {
+          $set: {
+            status: "Sent",
+            sentAt,
+            emailDeliveryStatus: "Sent",
+            emailSendingToken: "",
+            emailSendingAt: null,
+            emailSentAt: sentAt,
+            emailMessageId: acceptedMessageId,
+            emailDeliveryError: ""
+          },
+          $push: {
+            statusHistory: {
+              status: "Sent",
+              timestamp: sentAt,
+              actor: createdBy,
+              note: "Quotation emailed to " + recipient + "."
+            },
+            sharingHistory: {
+              method: "Email",
+              recipient,
+              recordedAt: sentAt,
+              recordedBy: createdBy,
+              result: "sent",
+              note: "Email accepted by the configured mail server."
+            }
+          }
+        },
+        { new: true, runValidators: true }
+      );
+    } catch (finalizeError) {
+      console.error("Quotation email was accepted but its status update failed:", {
+        quotationId: String(claimed._id),
+        error: finalizeError?.message || "Unknown persistence error"
+      });
+    }
+
+    if (!updated) {
+      // The external email has already been accepted. Do not release the
+      // lock into a retryable state that could send a duplicate message.
+      await Quotation.updateOne(
+        { _id: claimed._id, createdBy, emailSendingToken: sendingToken },
+        {
+          $set: {
+            status: "Sent",
+            sentAt,
+            emailDeliveryStatus: "Sent",
+            emailSendingToken: "",
+            emailSendingAt: null,
+            emailSentAt: sentAt,
+            emailMessageId: acceptedMessageId,
+            emailDeliveryError: "Email was accepted; refresh the quotation to verify its recorded history."
+          }
+        }
+      ).catch(persistenceError => {
+        console.error("Unable to persist accepted quotation email delivery:", persistenceError?.message || "Unknown persistence error");
+      });
+      return res.status(202).json({
+        success: false,
+        emailSent: true,
+        message: "The email was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+      });
+    }
+
+    return res.json({
+      success: true,
+      emailSent: true,
+      quotation: updated,
+      message: "Quotation emailed successfully to " + recipient + "."
+    });
+  } catch (error) {
+    if (claimed && sendingToken) {
+      const safeState = mailAcceptedAt ? "Sent" : mailAttemptStarted ? "Needs review" : "Failed";
+      await Quotation.updateOne(
+        { _id: claimed._id, createdBy, emailSendingToken: sendingToken },
+        {
+          $set: {
+            ...(mailAcceptedAt ? { status: "Sent", sentAt: mailAcceptedAt, emailSentAt: mailAcceptedAt, emailMessageId: acceptedMessageId } : {}),
+            emailDeliveryStatus: safeState,
+            emailSendingToken: "",
+            emailSendingAt: null,
+            emailDeliveryError: mailAcceptedAt
+              ? "Email was accepted; refresh the quotation to verify its recorded history."
+              : mailAttemptStarted
+                ? "The send request ended without a confirmed result. Check the sender's Sent folder before retrying."
+                : "Email preparation failed before the message was sent."
+          }
+        }
+      ).catch(() => null);
+      if (mailAcceptedAt) {
+        return res.status(202).json({
+          success: false,
+          emailSent: true,
+          message: "The email was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+        });
+      }
+      if (mailAttemptStarted) {
+        const recovered = await Quotation.findOne({ _id: claimed._id, createdBy }).lean().catch(() => null);
+        return res.status(502).json({
+          success: false,
+          deliveryUnknown: true,
+          quotation: recovered || undefined,
+          message: "The email service did not confirm whether the message was accepted. Check the sender's Sent folder before retrying."
+        });
+      }
+    }
+    return res.status(error.status || 400).json({
+      success: false,
+      message: error.message || "Unable to send this quotation by email."
+    });
+  } finally {
+    if (transporter) transporter.close();
+  }
+});
+
+router.post("/:id/recover-email", auth, async (req, res) => {
+  try {
+    const quote = await loadQuote(req);
+    if (!quote.isCurrentRevision || quote.status !== "Draft") {
+      throw fail(409, "Only the current draft quotation can have an interrupted email attempt recovered.");
+    }
+    if (quote.emailDeliveryStatus !== "Sending" || !quote.emailSendingAt) {
+      throw fail(409, "There is no interrupted email attempt to recover.");
+    }
+
+    const now = new Date();
+    const staleBefore = new Date(now.getTime() - 2 * 60 * 1000);
+    if (new Date(quote.emailSendingAt) > staleBefore) {
+      throw fail(409, "The email attempt is still recent. Wait before checking its delivery status.");
+    }
+
+    const updated = await Quotation.findOneAndUpdate(
+      {
+        _id: quote._id,
+        createdBy: owner(req),
+        status: "Draft",
+        isCurrentRevision: true,
+        emailDeliveryStatus: "Sending",
+        emailSendingAt: { $lte: staleBefore }
+      },
+      {
+        $set: {
+          emailDeliveryStatus: "Needs review",
+          emailSendingToken: "",
+          emailSendingAt: null,
+          emailDeliveryError: "The previous email request ended before its delivery result was saved. Check the sender's Sent folder and the customer's mailbox before retrying."
+        },
+        $push: {
+          sharingHistory: {
+            method: "Email",
+            recipient: quote.customerSnapshot?.email || "",
+            recordedAt: now,
+            recordedBy: owner(req),
+            result: "recorded",
+            note: "An interrupted email attempt was marked for review. Its delivery outcome is unknown."
+          }
+        }
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!updated) {
+      throw fail(409, "The email status changed while it was being recovered. Refresh the quotation.");
+    }
+
+    res.json({
+      success: true,
+      quotation: updated,
+      message: "The interrupted email attempt is now marked for review. Check the Sent folder before trying again."
+    });
+  } catch (error) {
+    res.status(error.status || 400).json({
+      success: false,
+      message: error.message || "Unable to recover the interrupted email attempt."
     });
   }
 });

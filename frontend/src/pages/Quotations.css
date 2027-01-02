@@ -174,3 +174,12 @@
 .quotation-detail-financials strong { color: #35485f; font-weight: 650; text-align: right; }
 .quotation-detail-financials .quotation-detail-financial-total { margin-top: 4px; padding-top: 10px; border-top: 1px solid #dfe7f0; color: #24384f; font-weight: 750; }
 .quotation-detail-financials .quotation-detail-financial-total strong { color: #173f69; font-size: 17px; }
+
+.quotation-email-dialog { width: min(560px, calc(100vw - 28px)); }
+.quotation-email-dialog h2 { margin-bottom: 8px; }
+.quotation-email-dialog .form-label { display: block; margin-bottom: 6px; color: #455970; font-size: 12px; font-weight: 700; }
+.quotation-email-sender-note { padding: 10px 12px; border: 1px solid #e5ebf2; border-radius: 8px; background: #f7f9fc; color: #748397; font-size: 11px; line-height: 1.55; }
+
+.quotation-email-status { color: #61758c; font-size: 10px; font-weight: 650; }
+.quotation-sharing-history { margin-top: 14px; }
+.quotation-sharing-history .quotation-history-dot { background: #7394b7; }

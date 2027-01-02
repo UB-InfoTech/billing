@@ -6,7 +6,7 @@ const customerSnapshotSchema = new mongoose.Schema({
   displayName: { type: String, required: true, trim: true, maxlength: 180 },
   contactName: { type: String, trim: true, default: "", maxlength: 120 },
   companyName: { type: String, trim: true, default: "", maxlength: 180 },
-  email: { type: String, trim: true, lowercase: true, default: "", maxlength: 160 },
+  email: { type: String, trim: true, lowercase: true, default: "", maxlength: 254 },
   phone: { type: String, trim: true, default: "", maxlength: 40 },
   gstNumber: { type: String, trim: true, uppercase: true, default: "", maxlength: 20 },
   billingAddress: { type: String, trim: true, default: "", maxlength: 1000 },
@@ -57,10 +57,10 @@ const statusHistorySchema = new mongoose.Schema({
 
 const sharingHistorySchema = new mongoose.Schema({
   method: { type: String, enum: ["Email", "WhatsApp", "Link", "In person", "Other"], required: true },
-  recipient: { type: String, trim: true, default: "", maxlength: 180 },
+  recipient: { type: String, trim: true, default: "", maxlength: 254 },
   recordedAt: { type: Date, required: true, default: Date.now },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
-  result: { type: String, enum: ["recorded"], default: "recorded" },
+  result: { type: String, enum: ["recorded", "sent", "failed"], default: "recorded" },
   note: { type: String, trim: true, default: "", maxlength: 500 }
 }, { _id: false });
 
@@ -98,6 +98,12 @@ const quotationSchema = new mongoose.Schema({
   status: { type: String, enum: STATUSES, default: "Draft", index: true },
   statusHistory: { type: [statusHistorySchema], default: [] },
   sharingHistory: { type: [sharingHistorySchema], default: [] },
+  emailDeliveryStatus: { type: String, enum: ["Not sent", "Sending", "Sent", "Failed", "Needs review"], default: "Not sent" },
+  emailSendingToken: { type: String, default: "", select: false, maxlength: 80 },
+  emailSendingAt: { type: Date, default: null },
+  emailSentAt: { type: Date, default: null },
+  emailMessageId: { type: String, trim: true, default: "", maxlength: 240 },
+  emailDeliveryError: { type: String, trim: true, default: "", maxlength: 400 },
   sentAt: { type: Date, default: null },
   acceptedAt: { type: Date, default: null },
   acceptedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

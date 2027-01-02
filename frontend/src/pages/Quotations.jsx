@@ -17,6 +17,12 @@ import BusinessPageHeader from "../components/BusinessPageHeader";
 import InvoiceCustomerPicker from "../components/InvoiceCustomerPicker";
 import InvoiceProductPicker from "../components/InvoiceProductPicker";
 import QuotationAnalyticsPanel from "../components/QuotationAnalyticsPanel";
+import InvoicePrintBuilder from "../components/InvoicePrintBuilder";
+import {
+  QUOTATION_DESIGN_FIELD_GROUPS,
+  buildQuotationDesignerSampleValues,
+  createQuotationDesignDraft
+} from "../utils/quotationDesign.js";
 import "./Quotations.css";
 
 const API = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
@@ -337,6 +343,10 @@ export default function Quotations() {
   const [publicLinkCreating, setPublicLinkCreating] = useState(false);
   const [publicLinkCopied, setPublicLinkCopied] = useState(false);
   const [printing, setPrinting] = useState(null);
+  const [designingQuote, setDesigningQuote] = useState(null);
+  const [designDraft, setDesignDraft] = useState(null);
+  const [designSaving, setDesignSaving] = useState(false);
+  const [designSaveError, setDesignSaveError] = useState("");
   const [rejecting, setRejecting] = useState(null);
   const [followUpSource, setFollowUpSource] = useState(null);
   const [followUpSubject, setFollowUpSubject] = useState("");
@@ -924,6 +934,47 @@ export default function Quotations() {
     setRejecting(null);
   };
 
+  const openQuotationDesign = quote => {
+    if (!quote || quote.status !== "Draft" || quote.isCurrentRevision === false) return;
+    setDesignSaveError("");
+    setDesignDraft(quote.documentDesign || createQuotationDesignDraft(quote.documentTemplate || "modern-business"));
+    setDesigningQuote(quote);
+  };
+
+  const closeQuotationDesign = () => {
+    if (designSaving) return;
+    setDesigningQuote(null);
+    setDesignDraft(null);
+    setDesignSaveError("");
+  };
+
+  const saveQuotationDesign = async nextDesign => {
+    if (!designingQuote || designSaving) return;
+    setDesignSaving(true);
+    setDesignSaveError("");
+    try {
+      const response=await axios.patch(
+        API+"/api/quotations/"+encodeURIComponent(designingQuote._id)+"/design",
+        {design:nextDesign},
+        authConfig
+      );
+      const savedDesign=response.data?.quotation?.documentDesign||nextDesign;
+      setViewing(previous=>previous&&String(previous._id)===String(designingQuote._id)
+        ?{...previous,documentDesign:savedDesign}
+        :previous);
+      setMessage("Quotation layout saved. It is stored only on this quotation.");
+      setDesigningQuote(null);
+      setDesignDraft(null);
+      await refresh();
+    } catch(requestError) {
+      const message=requestError.response?.data?.message||"The quotation layout could not be saved.";
+      setDesignSaveError(message);
+      setError(message);
+    } finally {
+      setDesignSaving(false);
+    }
+  };
+
   const startFollowUp = quote => {
     setFollowUpSource(quote);
     setFollowUpSubject("Follow up on " + String(quote.quoteNumber || "quotation"));
@@ -1002,6 +1053,29 @@ export default function Quotations() {
     ["Accepted value", money(summary.acceptedValue), "bi-graph-up-arrow"]
   ];
 
+  if (designingQuote && designDraft) {
+    return (
+      <InvoicePrintBuilder
+        key={designingQuote._id}
+        design={designDraft}
+        onChange={setDesignDraft}
+        onSave={saveQuotationDesign}
+        onClose={closeQuotationDesign}
+        saving={designSaving}
+        saveError={designSaveError}
+        documentType="quotation"
+        builderTitle="Quotation design builder"
+        builderSubtitle="Arrange your business, customer, items and quotation details. This layout is saved only to this quotation."
+        fieldGroupsOverride={QUOTATION_DESIGN_FIELD_GROUPS}
+        sampleValuesOverride={buildQuotationDesignerSampleValues(designingQuote)}
+        previewRecordsEndpoint="/api/order/quotation-design/preview-records"
+        previewDetailBaseUrl="/api/order/quotation-design/preview"
+        samplePreviewEndpoint="/api/order/sample-quotation-design-preview"
+        recordPreviewBaseUrl="/api/order"
+        recordPreviewPathSuffix="/quotation-design-preview"
+      />
+    );
+  }
   if (printing) return <PrintQuotation quote={printing} onClose={() => setPrinting(null)} />;
 
   return (
@@ -1349,6 +1423,7 @@ export default function Quotations() {
               {!!viewing.sharingHistory?.length && <div className="quotation-history quotation-sharing-history"><strong>Sharing and delivery history</strong>{viewing.sharingHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.method} · {item.result === "sent" ? "Delivered to mail server" : item.result === "failed" ? "Failed" : "Recorded / needs verification"}</b><small>{dateText(item.recordedAt)}{item.recipient ? " · " + item.recipient : ""}{item.note ? " · " + item.note : ""}</small></span></div>)}</div>}
             </div>
             <div className="quotation-detail-actions">
+              {viewing.status === "Draft" && viewing.isCurrentRevision !== false && <button type="button" className="btn btn-outline-primary" onClick={() => openQuotationDesign(viewing)} disabled={viewing.emailDeliveryStatus === "Sending"}><i className="bi bi-magic me-1" aria-hidden="true"/>Customize layout</button>}
               <button type="button" className="btn btn-outline-secondary" onClick={() => setPrinting(viewing)}><i className="bi bi-printer me-1" aria-hidden="true"/>Print / PDF</button>
               <button type="button" className="btn btn-outline-secondary" onClick={() => duplicateQuote(viewing)}><i className="bi bi-copy me-1" aria-hidden="true"/>Duplicate</button>
               {viewing.status === "Draft" && <><button type="button" className="btn btn-outline-secondary" onClick={() => { const q = viewing; setViewing(null); openEdit(q); }} disabled={viewing.emailDeliveryStatus === "Sending"}>Edit</button><button type="button" className="btn btn-primary" onClick={() => startEmailSend(viewing)} disabled={viewing.emailDeliveryStatus === "Sending"}>{viewing.emailDeliveryStatus === "Failed" || viewing.emailDeliveryStatus === "Needs review" ? "Retry email" : "Send email"}</button><button type="button" className="btn btn-outline-secondary" onClick={() => runAction(viewing, "send", { method: "Other" })} disabled={viewing.emailDeliveryStatus === "Sending"}>Mark sent manually</button><button type="button" className="btn btn-outline-danger" onClick={() => runAction(viewing, "delete")} disabled={viewing.emailDeliveryStatus === "Sending"}>Delete draft</button></>}

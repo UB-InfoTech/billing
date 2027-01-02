@@ -342,9 +342,8 @@ function renderTemplateThumbnail(preset){
               <div><span>CGST</span><b>{preview.totals.cgst}</b></div>
               <div><span>SGST</span><b>{preview.totals.sgst}</b></div>
               <div><span>Round off</span><b>{preview.totals.round_off}</b></div>
-              <div className="template-thumb-total-final"><span>Invoice total</span><b>{preview.totals.grand_total}</b></div>
-              <div><span>Paid</span><b>{preview.totals.amount_paid}</b></div>
-              <div><span>Due</span><b>{preview.totals.balance_due}</b></div>
+              <div className="template-thumb-total-final"><span>{documentType==="quotation"?"Quotation total":"Invoice total"}</span><b>{preview.totals.grand_total}</b></div>
+              {documentType!=="quotation"&&<><div><span>Paid</span><b>{preview.totals.amount_paid}</b></div><div><span>Due</span><b>{preview.totals.balance_due}</b></div></>}
             </div>
           );
         }else if(block.type==="logo"){
@@ -1889,7 +1888,7 @@ export default function InvoicePrintBuilder({
   const addBlock=(type,fieldKey,position,dimensions={},extra={})=>{
     const elementLimit=Math.min(300,Math.max(80,Number(activeTemplate.elementLimit)||80));
     if(activeTemplate.blocks.length>=elementLimit){setError("This design has reached its "+elementLimit+" element limit. Increase the limit in Design settings or remove an unused element.");return;}
-    const label=type==="field"?(builderFieldLabels[fieldKey]||"Invoice field"):type==="items_table"?"Invoice items":type==="blank_table"?"Blank table":type==="totals"?"Invoice totals":type==="text"?"Text":type==="divider"?"Divider":type==="shape"?"Accent shape":type==="image"?"Image":"Business logo";
+    const label=type==="field"?(builderFieldLabels[fieldKey]||(documentType==="quotation"?"Quotation field":"Invoice field")):type==="items_table"?(documentType==="quotation"?"Quotation items":"Invoice items"):type==="blank_table"?"Blank table":type==="totals"?(documentType==="quotation"?"Quotation totals":"Invoice totals"):type==="text"?"Text":type==="divider"?"Divider":type==="shape"?"Accent shape":type==="image"?"Image":"Business logo";
     const id=createId("block");
     const width=dimensions.w??(type==="items_table"||type==="blank_table"?55:type==="totals"?28:type==="logo"?15:30);
     const height=dimensions.h??(type==="items_table"?18:type==="blank_table"?16:type==="totals"?16:type==="logo"?12:5);
@@ -3228,9 +3227,8 @@ export default function InvoicePrintBuilder({
         <span>Subtotal <b>{totals.subtotal}</b></span>
         <span>Discount <b>{totals.discount}</b></span>
         <span>Tax <b>{totals.tax}</b></span>
-        <span className="invoice-builder-total">Invoice total <b>{totals.grandTotal}</b></span>
-        <span>Paid <b>{totals.paid}</b></span>
-        <span>Due <b>{totals.due}</b></span>
+        <span className="invoice-builder-total">{documentType==="quotation"?"Quotation total":"Invoice total"} <b>{totals.grandTotal}</b></span>
+        {documentType!=="quotation"&&<><span>Paid <b>{totals.paid}</b></span><span>Due <b>{totals.due}</b></span></>}
       </div>;
     }
     if(block.type==="blank_table"){

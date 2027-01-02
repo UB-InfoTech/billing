@@ -15,6 +15,16 @@ test("quotation reporting separates pipeline values from realised sales", () => 
   assert.ok(analyticsPanel.includes("Converted proposals"));
 });
 
+test("quotation details can open and save a quotation-specific visual layout", () => {
+  assert.ok(page.includes("InvoicePrintBuilder"));
+  assert.ok(page.includes("openQuotationDesign"));
+  assert.ok(page.includes('API+"/api/quotations/"+encodeURIComponent(designingQuote._id)+"/design"'));
+  assert.ok(page.includes('documentType="quotation"'));
+  assert.ok(page.includes('samplePreviewEndpoint="/api/order/sample-quotation-design-preview"'));
+  assert.ok(page.includes('recordPreviewPathSuffix="/quotation-design-preview"'));
+  assert.ok(page.includes("Customize layout"));
+});
+
 test("secure customer links can be shared through WhatsApp without claiming they were sent automatically", () => {
   assert.ok(page.includes('import { buildQuotationWhatsAppShareUrl } from "../utils/quotationWhatsAppShare.js"'));
   assert.ok(page.includes("Share via WhatsApp"));

@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  QUOTATION_DESIGN_FIELD_GROUPS,
+  QUOTATION_DESIGN_FIELD_KEYS,
+  createQuotationDesignDraft,
+  buildQuotationDesignerSampleValues
+} from "./quotationDesign.js";
+
+test("quotation layouts retain the item table and only include quotation-safe fields",()=>{
+  const design=createQuotationDesignDraft("modern-business");
+  assert.equal(design.enabled,true);
+  assert.equal(design.templates.length,1);
+  const template=design.templates[0];
+  assert.ok(template.blocks.some(block=>block.type==="items_table"));
+  assert.ok(template.blocks.some(block=>block.type==="totals"));
+  assert.ok(template.blocks.some(block=>block.type==="field"&&block.fieldKey==="grand_total"));
+  for(const block of template.blocks.filter(item=>item.type==="field")){
+    assert.ok(QUOTATION_DESIGN_FIELD_KEYS.has(block.fieldKey),block.fieldKey+" must be a quotation field");
+  }
+  assert.equal(template.blocks.some(block=>["amount_paid","credit_note_adjustment","wallet_credit_applied","balance_due","eway_bill","lr_no","challan_no"].includes(block.fieldKey)),false);
+});
+
+test("quotation layout field palette is organised for business owners",()=>{
+  const titles=QUOTATION_DESIGN_FIELD_GROUPS.map(group=>group.title);
+  assert.deepEqual(titles,["Business details","Customer details","Quotation details","Pricing and terms"]);
+  assert.ok(QUOTATION_DESIGN_FIELD_GROUPS.flatMap(group=>group.items).some(item=>item[0]==="due_date"&&item[1]==="Valid until"));
+});
+
+test("quotation designer preview values use the saved proposal snapshots",()=>{
+  const values=buildQuotationDesignerSampleValues({
+    quoteNumber:"QT-00025",quoteDate:"2027-01-02T00:00:00.000Z",expiryDate:"2027-01-17T00:00:00.000Z",
+    paymentTerms:"Advance",businessSnapshot:{companyName:"Sample Company",gstin:"24ABCDE1234F1Z5"},
+    customerSnapshot:{displayName:"Customer Ltd",billingAddress:"Surat",phone:"9999999999"},
+    subTotal:1000,grandTotal:1180,amountInWords:"One thousand one hundred eighty only"
+  });
+  assert.equal(values.invoice_title,"QUOTATION");
+  assert.equal(values.invoice_no,"QT-00025");
+  assert.equal(values.company_name,"Sample Company");
+  assert.equal(values.customer_name,"Customer Ltd");
+  assert.equal(values.customer_address,"Surat");
+  assert.equal(values.payment_terms,"Pay in advance");
+  assert.equal(values.grand_total,"₹ 1,180.00");
+});

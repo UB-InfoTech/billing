@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
+const nodemailer = require("nodemailer");
 
 process.env.JWT_SECRET ||= "quotation-conversion-integration-tests-only-secret";
 const app = require("../server");
@@ -351,6 +352,78 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(created.payload.quotation.shippingCharges, 10);
     assert.equal(created.payload.quotation.otherCharges, 5);
     originalQuotationId = created.payload.quotation._id;
+
+    const emailTestQuotation = await request("/quotations", {
+      method: "POST",
+      body: {
+        quoteDate,
+        expiryDate,
+        clientId,
+        subject: "Safe quotation resend test",
+        items: [{ name: "Email test service", qtyUnit: "JOB", quantity: 1, unitPrice: 250 }]
+      }
+    });
+    assert.equal(emailTestQuotation.response.status, 201, JSON.stringify(emailTestQuotation.payload));
+    const savedEmailSettings = {
+      user: process.env.EMAIL_USER,
+      pass: process.env.EMAIL_PASS,
+      createTransport: nodemailer.createTransport
+    };
+    const mailMessages = [];
+    process.env.EMAIL_USER = "billing@example.test";
+    process.env.EMAIL_PASS = "integration-test-password";
+    nodemailer.createTransport = () => ({
+      sendMail: async message => {
+        mailMessages.push(message);
+        return { messageId: "<quotation-test-" + mailMessages.length + "@example.test>" };
+      },
+      close() {}
+    });
+    try {
+      const initialEmail = await request("/quotations/" + emailTestQuotation.payload.quotation._id + "/send-email", {
+        method: "POST",
+        body: { recipient: client.email, message: "Please review this proposal." }
+      });
+      assert.equal(initialEmail.response.status, 200, JSON.stringify(initialEmail.payload));
+      assert.equal(initialEmail.payload.quotation.status, "Sent");
+      assert.equal(initialEmail.payload.quotation.emailDeliveryStatus, "Sent");
+      assert.equal(mailMessages.length, 1);
+      const originalCustomerLink = mailMessages[0].html.match(/https:\/\/billing\.example\.test\/quotation\/([A-Za-z0-9_-]{43})/);
+      assert.ok(originalCustomerLink, "the first email should include the secure customer quotation link.");
+      const viewedEmailQuotation = await request("/public/quotations/" + originalCustomerLink[1], { anonymous: true });
+      assert.equal(viewedEmailQuotation.response.status, 200, JSON.stringify(viewedEmailQuotation.payload));
+      assert.equal(viewedEmailQuotation.payload.quotation.status, "Viewed");
+      const beforeResend = await Quotation.findById(emailTestQuotation.payload.quotation._id)
+        .select("+publicAccessTokenHash")
+        .lean();
+      const resentEmail = await request("/quotations/" + emailTestQuotation.payload.quotation._id + "/resend-email", {
+        method: "POST",
+        body: { recipient: client.email, message: "Sharing the same proposal again." }
+      });
+      assert.equal(resentEmail.response.status, 200, JSON.stringify(resentEmail.payload));
+      assert.equal(resentEmail.payload.quotation.status, "Viewed",
+        "resending must not reset a customer's Viewed quotation to Sent.");
+      assert.equal(resentEmail.payload.quotation.emailDeliveryStatus, "Sent");
+      assert.equal(mailMessages.length, 2);
+      assert.match(mailMessages[1].text, /previously shared secure quotation link remains active/i);
+      assert.doesNotMatch(mailMessages[1].html, /Review and respond to quotation/,
+        "resending the same version must not invent or rotate a raw customer token.");
+      const afterResend = await Quotation.findById(emailTestQuotation.payload.quotation._id)
+        .select("+publicAccessTokenHash")
+        .lean();
+      assert.equal(afterResend.publicAccessTokenHash, beforeResend.publicAccessTokenHash);
+      assert.equal(new Date(afterResend.publicAccessTokenExpiresAt).toISOString(),
+        new Date(beforeResend.publicAccessTokenExpiresAt).toISOString());
+      assert.equal(afterResend.sharingHistory.filter(item => item.method === "Email" && item.result === "sent").length, 2);
+      assert.equal(afterResend.grandTotal, emailTestQuotation.payload.quotation.grandTotal,
+        "resending must not change the saved quotation value.");
+    } finally {
+      nodemailer.createTransport = savedEmailSettings.createTransport;
+      if (savedEmailSettings.user === undefined) delete process.env.EMAIL_USER;
+      else process.env.EMAIL_USER = savedEmailSettings.user;
+      if (savedEmailSettings.pass === undefined) delete process.env.EMAIL_PASS;
+      else process.env.EMAIL_PASS = savedEmailSettings.pass;
+    }
 
     const initialQuotationDesign = await request("/quotations/" + originalQuotationId + "/design", {
       method: "PATCH",

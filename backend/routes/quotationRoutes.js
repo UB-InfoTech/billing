@@ -1429,7 +1429,7 @@ router.post("/:id/revoke-link", auth, async (req, res) => {
   }
 });
 
-router.post("/:id/send-email", auth, async (req, res) => {
+const sendQuotationEmail = async (req, res, resendMode = false) => {
   const createdBy = owner(req);
   let transporter = null;
   let sendingToken = "";
@@ -1437,6 +1437,7 @@ router.post("/:id/send-email", auth, async (req, res) => {
   let mailAttemptStarted = false;
   let mailAcceptedAt = null;
   let acceptedMessageId = "";
+  let publicUrl = null;
 
   try {
     if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
@@ -1444,17 +1445,23 @@ router.post("/:id/send-email", auth, async (req, res) => {
     }
 
     const quote = await loadQuote(req);
+    const eligibleStatuses = resendMode ? ["Sent", "Viewed"] : ["Draft"];
     if (!quote.isCurrentRevision) {
       throw fail(409, "Only the current quotation revision can be emailed.");
     }
-    if (quote.status !== "Draft") {
-      throw fail(409, "Only a draft quotation can be emailed. Create a new revision to send updated details.");
+    if (!eligibleStatuses.includes(quote.status)) {
+      throw fail(409, resendMode
+        ? "Only a sent or viewed quotation can be emailed again."
+        : "Only a draft quotation can be emailed. Create a new revision to send updated details.");
     }
-    if (quote.emailDeliveryStatus === "Sent") {
-      throw fail(409, "This quotation has already been emailed. Create a revision to send changed details.");
+    if (!resendMode && quote.emailDeliveryStatus === "Sent") {
+      throw fail(409, "This quotation has already been emailed. Use Resend email to send the same version again.");
     }
     if (quote.emailDeliveryStatus === "Sending") {
       throw fail(409, "An email attempt is already in progress. Wait for it to finish before trying again.");
+    }
+    if (quote.emailDeliveryStatus === "Needs review" && req.body?.confirmUncertain !== true) {
+      throw fail(409, "Confirm that you checked the sender's Sent folder and customer's mailbox before retrying this uncertain email.");
     }
     if (quote.expiryDate && quote.expiryDate < indiaDayStart(new Date())) {
       throw fail(409, "This quotation has expired. Create a new revision before sending it.");
@@ -1472,7 +1479,7 @@ router.post("/:id/send-email", auth, async (req, res) => {
       {
         _id: req.params.id,
         createdBy,
-        status: "Draft",
+        status: { $in: eligibleStatuses },
         isCurrentRevision: true,
         emailDeliveryStatus: { $ne: "Sending" }
       },
@@ -1485,19 +1492,25 @@ router.post("/:id/send-email", auth, async (req, res) => {
         }
       },
       { new: true, runValidators: true }
-    ).select("+emailSendingToken");
+    ).select("+emailSendingToken +publicAccessTokenHash");
 
     if (!claimed) {
       throw fail(409, "This quotation is already being emailed by another request. Refresh before trying again.");
     }
 
-    let publicUrl = null;
-    if (getPublicAppBaseUrl()) {
+    const currentLinkIsActive = Boolean(
+      resendMode &&
+      claimed.publicAccessTokenHash &&
+      claimed.publicAccessTokenExpiresAt &&
+      new Date(claimed.publicAccessTokenExpiresAt).getTime() > now.getTime() &&
+      !claimed.publicAccessTokenRevokedAt
+    );
+    if (getPublicAppBaseUrl() && !currentLinkIsActive) {
       const publicLink = createPublicQuotationTokenRecord();
       const issuedAt = new Date();
       const expiresAt = new Date(issuedAt.getTime() + 90 * 24 * 60 * 60 * 1000);
       const linkedQuote = await Quotation.findOneAndUpdate(
-        { _id: claimed._id, createdBy, status: "Draft", isCurrentRevision: true, emailSendingToken: sendingToken },
+        { _id: claimed._id, createdBy, status: { $in: eligibleStatuses }, isCurrentRevision: true, emailSendingToken: sendingToken },
         {
           $set: {
             publicAccessTokenHash: publicLink.tokenHash,
@@ -1513,7 +1526,10 @@ router.post("/:id/send-email", auth, async (req, res) => {
       publicUrl = buildPublicQuotationUrl(publicLink.token);
     }
 
-    const email = buildQuotationEmail(claimed, customerMessage, publicUrl);
+    const emailMessage = resendMode && currentLinkIsActive
+      ? [customerMessage, "Your previously shared secure quotation link remains active. You can continue using it to review and respond to this quotation."].filter(Boolean).join("\n\n")
+      : customerMessage;
+    const email = buildQuotationEmail(claimed, emailMessage, publicUrl);
     transporter = nodemailer.createTransport({
       service: "gmail",
       auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
@@ -1553,7 +1569,7 @@ router.post("/:id/send-email", auth, async (req, res) => {
             emailDeliveryError: deliveryUnknown
               ? "The connection ended before the mail server confirmed whether it accepted the message."
               : "The configured email service rejected the message.",
-            ...(deliveryUnknown ? {} : { publicAccessTokenRevokedAt: new Date() })
+            ...(deliveryUnknown || (resendMode && !publicUrl) ? {} : { publicAccessTokenRevokedAt: new Date() })
           },
           $push: {
             sharingHistory: {
@@ -1596,15 +1612,14 @@ router.post("/:id/send-email", auth, async (req, res) => {
         {
           _id: claimed._id,
           createdBy,
-          status: "Draft",
+          ...(!resendMode ? { status: "Draft" } : { status: { $in: eligibleStatuses } }),
           isCurrentRevision: true,
           emailDeliveryStatus: "Sending",
           emailSendingToken: sendingToken
         },
         {
           $set: {
-            status: "Sent",
-            sentAt,
+            ...(!resendMode ? { status: "Sent", sentAt } : {}),
             emailDeliveryStatus: "Sent",
             emailSendingToken: "",
             emailSendingAt: null,
@@ -1613,19 +1628,23 @@ router.post("/:id/send-email", auth, async (req, res) => {
             emailDeliveryError: ""
           },
           $push: {
-            statusHistory: {
-              status: "Sent",
-              timestamp: sentAt,
-              actor: createdBy,
-              note: "Quotation emailed to " + recipient + "."
-            },
+            ...(!resendMode ? {
+              statusHistory: {
+                status: "Sent",
+                timestamp: sentAt,
+                actor: createdBy,
+                note: "Quotation emailed to " + recipient + "."
+              }
+            } : {}),
             sharingHistory: {
               method: "Email",
               recipient,
               recordedAt: sentAt,
               recordedBy: createdBy,
               result: "sent",
-              note: "Email accepted by the configured mail server."
+              note: resendMode
+                ? "Resent email accepted by the configured mail server; the quotation version and status were preserved."
+                : "Email accepted by the configured mail server."
             }
           }
         },
@@ -1645,8 +1664,7 @@ router.post("/:id/send-email", auth, async (req, res) => {
         { _id: claimed._id, createdBy, emailSendingToken: sendingToken },
         {
           $set: {
-            status: "Sent",
-            sentAt,
+            ...(!resendMode ? { status: "Sent", sentAt } : {}),
             emailDeliveryStatus: "Sent",
             emailSendingToken: "",
             emailSendingAt: null,
@@ -1661,7 +1679,9 @@ router.post("/:id/send-email", auth, async (req, res) => {
       return res.status(202).json({
         success: false,
         emailSent: true,
-        message: "The email was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+        message: resendMode
+          ? "The resend was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+          : "The email was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
       });
     }
 
@@ -1669,7 +1689,7 @@ router.post("/:id/send-email", auth, async (req, res) => {
       success: true,
       emailSent: true,
       quotation: updated,
-      message: "Quotation emailed successfully to " + recipient + "."
+      message: (resendMode ? "Quotation resent successfully to " : "Quotation emailed successfully to ") + recipient + "."
     });
   } catch (error) {
     if (claimed && sendingToken) {
@@ -1678,8 +1698,9 @@ router.post("/:id/send-email", auth, async (req, res) => {
         { _id: claimed._id, createdBy, emailSendingToken: sendingToken },
         {
           $set: {
-            ...(mailAcceptedAt ? { status: "Sent", sentAt: mailAcceptedAt, emailSentAt: mailAcceptedAt, emailMessageId: acceptedMessageId } : {}),
-            ...(!mailAcceptedAt && !mailAttemptStarted ? { publicAccessTokenRevokedAt: new Date() } : {}),
+            ...(!resendMode && mailAcceptedAt ? { status: "Sent", sentAt: mailAcceptedAt } : {}),
+            ...(mailAcceptedAt ? { emailSentAt: mailAcceptedAt, emailMessageId: acceptedMessageId } : {}),
+            ...(!mailAcceptedAt && !mailAttemptStarted && (!resendMode || Boolean(publicUrl)) ? { publicAccessTokenRevokedAt: new Date() } : {}),
             emailDeliveryStatus: safeState,
             emailSendingToken: "",
             emailSendingAt: null,
@@ -1695,7 +1716,9 @@ router.post("/:id/send-email", auth, async (req, res) => {
         return res.status(202).json({
           success: false,
           emailSent: true,
-          message: "The email was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+          message: resendMode
+          ? "The resend was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
+          : "The email was accepted by the mail server, but the quotation history could not be refreshed. Do not send it again."
         });
       }
       if (mailAttemptStarted) {
@@ -1715,13 +1738,16 @@ router.post("/:id/send-email", auth, async (req, res) => {
   } finally {
     if (transporter) transporter.close();
   }
-});
+};
+
+router.post("/:id/send-email", auth, (req, res) => sendQuotationEmail(req, res, false));
+router.post("/:id/resend-email", auth, (req, res) => sendQuotationEmail(req, res, true));
 
 router.post("/:id/recover-email", auth, async (req, res) => {
   try {
     const quote = await loadQuote(req);
-    if (!quote.isCurrentRevision || quote.status !== "Draft") {
-      throw fail(409, "Only the current draft quotation can have an interrupted email attempt recovered.");
+    if (!quote.isCurrentRevision || !["Draft", "Sent", "Viewed"].includes(quote.status)) {
+      throw fail(409, "Only the current open quotation can have an interrupted email attempt recovered.");
     }
     if (quote.emailDeliveryStatus !== "Sending" || !quote.emailSendingAt) {
       throw fail(409, "There is no interrupted email attempt to recover.");
@@ -1737,7 +1763,7 @@ router.post("/:id/recover-email", auth, async (req, res) => {
       {
         _id: quote._id,
         createdBy: owner(req),
-        status: "Draft",
+        status: { $in: ["Draft", "Sent", "Viewed"] },
         isCurrentRevision: true,
         emailDeliveryStatus: "Sending",
         emailSendingAt: { $lte: staleBefore }

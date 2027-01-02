@@ -399,6 +399,8 @@ export default function Quotations() {
   const [revisionReason, setRevisionReason] = useState("");
   const [revisionComparisonOpen, setRevisionComparisonOpen] = useState(false);
   const [emailSource, setEmailSource] = useState(null);
+  const [emailIsResend, setEmailIsResend] = useState(false);
+  const [emailRetryConfirmed, setEmailRetryConfirmed] = useState(false);
   const [emailRecipient, setEmailRecipient] = useState("");
   const [emailMessage, setEmailMessage] = useState("");
   const [emailSending, setEmailSending] = useState(false);
@@ -922,12 +924,15 @@ export default function Quotations() {
     }
   };
 
-  const startEmailSend = quote => {
-    if (quote.emailDeliveryStatus === "Needs review" && !window.confirm(
+  const startEmailSend = (quote, resend = false) => {
+    const retryConfirmed = quote.emailDeliveryStatus === "Needs review";
+    if (retryConfirmed && !window.confirm(
       "The previous attempt may already have reached the customer. Check the sender's Sent folder and the customer's mailbox before retrying. Continue with another email attempt?"
     )) return;
     setError("");
     setEmailSource(quote);
+    setEmailIsResend(resend);
+    setEmailRetryConfirmed(retryConfirmed);
     setEmailRecipient(quote.customerSnapshot?.email || "");
     setEmailMessage("");
   };
@@ -939,13 +944,16 @@ export default function Quotations() {
     setError("");
     const source = emailSource;
     try {
+      const endpoint = emailIsResend ? "/resend-email" : "/send-email";
       const response = await axios.post(
-        API + "/api/quotations/" + source._id + "/send-email",
-        { recipient: emailRecipient.trim(), message: emailMessage },
+        API + "/api/quotations/" + source._id + endpoint,
+        { recipient: emailRecipient.trim(), message: emailMessage, confirmUncertain: emailRetryConfirmed },
         authConfig
       );
       if (response.data?.quotation) setViewing(response.data.quotation);
       setEmailSource(null);
+      setEmailIsResend(false);
+      setEmailRetryConfirmed(false);
       setEmailRecipient("");
       setEmailMessage("");
       setMessage(response.data?.message || "Quotation email request completed.");
@@ -958,6 +966,8 @@ export default function Quotations() {
       if (responseData.quotation) setViewing(responseData.quotation);
       if (responseData.deliveryUnknown) {
         setEmailSource(null);
+        setEmailIsResend(false);
+        setEmailRetryConfirmed(false);
         setEmailRecipient("");
         setEmailMessage("");
         setMessage(responseData.message || "Email delivery is unconfirmed. Check your Sent folder before retrying.");
@@ -1493,8 +1503,8 @@ export default function Quotations() {
               <button type="button" className="btn btn-outline-secondary" onClick={() => setPrinting(viewing)}><i className="bi bi-printer me-1" aria-hidden="true"/>Print / PDF</button>
               <button type="button" className="btn btn-outline-secondary" onClick={() => duplicateQuote(viewing)}><i className="bi bi-copy me-1" aria-hidden="true"/>Duplicate</button>
               {viewing.status === "Draft" && <><button type="button" className="btn btn-outline-secondary" onClick={() => { const q = viewing; setViewing(null); openEdit(q); }} disabled={viewing.emailDeliveryStatus === "Sending"}>Edit</button><button type="button" className="btn btn-primary" onClick={() => startEmailSend(viewing)} disabled={viewing.emailDeliveryStatus === "Sending"}>{viewing.emailDeliveryStatus === "Failed" || viewing.emailDeliveryStatus === "Needs review" ? "Retry email" : "Send email"}</button><button type="button" className="btn btn-outline-secondary" onClick={() => runAction(viewing, "send", { method: "Other" })} disabled={viewing.emailDeliveryStatus === "Sending"}>Mark sent manually</button><button type="button" className="btn btn-outline-danger" onClick={() => runAction(viewing, "delete")} disabled={viewing.emailDeliveryStatus === "Sending"}>Delete draft</button></>}
-              {viewing.status === "Draft" && viewing.emailDeliveryStatus === "Sending" && viewing.emailSendingAt && (Date.now() - new Date(viewing.emailSendingAt).getTime() > 120000) && <button type="button" className="btn btn-warning" onClick={() => recoverEmailStatus(viewing)} disabled={emailSending}>Resolve interrupted email</button>}
-              {["Sent", "Viewed"].includes(viewing.status) && <><button type="button" className="btn btn-outline-primary" onClick={() => createCustomerLink(viewing)} disabled={publicLinkCreating}><i className="bi bi-link-45deg me-1" aria-hidden="true"/>{publicLinkCreating ? "Creating link…" : "Create customer link"}</button><button type="button" className="btn btn-outline-danger" onClick={() => setRejecting(viewing)}>Reject</button><button type="button" className="btn btn-success" onClick={() => runAction(viewing, "accept")}>Mark accepted</button></>}
+              {["Draft", "Sent", "Viewed"].includes(viewing.status) && viewing.emailDeliveryStatus === "Sending" && viewing.emailSendingAt && (Date.now() - new Date(viewing.emailSendingAt).getTime() > 120000) && <button type="button" className="btn btn-warning" onClick={() => recoverEmailStatus(viewing)} disabled={emailSending}>Resolve interrupted email</button>}
+              {["Sent", "Viewed"].includes(viewing.status) && <><button type="button" className="btn btn-outline-primary" onClick={() => createCustomerLink(viewing)} disabled={publicLinkCreating}><i className="bi bi-link-45deg me-1" aria-hidden="true"/>{publicLinkCreating ? "Creating link…" : "Create customer link"}</button><button type="button" className="btn btn-outline-secondary" onClick={() => startEmailSend(viewing, true)} disabled={viewing.emailDeliveryStatus === "Sending"}>{viewing.emailDeliveryStatus === "Sent" ? "Resend email" : viewing.emailDeliveryStatus === "Needs review" || viewing.emailDeliveryStatus === "Failed" ? "Retry email" : "Send email"}</button><button type="button" className="btn btn-outline-danger" onClick={() => setRejecting(viewing)}>Reject</button><button type="button" className="btn btn-success" onClick={() => runAction(viewing, "accept")}>Mark accepted</button></>}
               {viewing.publicAccessTokenIssuedAt && !viewing.publicAccessTokenRevokedAt && viewing.publicAccessTokenExpiresAt && new Date(viewing.publicAccessTokenExpiresAt).getTime() > Date.now() && <button type="button" className="btn btn-outline-danger" onClick={() => revokeCustomerLink(viewing)} disabled={publicLinkCreating}><i className="bi bi-shield-x me-1" aria-hidden="true"/>{publicLinkCreating ? "Revoking…" : "Revoke customer link"}</button>}
               {viewing.status === "Accepted" && <button type="button" className="btn btn-success" onClick={() => runAction(viewing, "convert")}>Create invoice</button>}
               {viewing.status === "Converted" && viewing.convertedOrderId && <a className="btn btn-success" href={"/orders?openInvoice=" + encodeURIComponent(viewing.convertedOrderId)}>Open invoice</a>}
@@ -1677,8 +1687,10 @@ export default function Quotations() {
       {emailSource && (
         <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !emailSending) setEmailSource(null); }}>
           <form className="quotation-reject-dialog quotation-email-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-email-title" onSubmit={submitEmailSend}>
-            <h2 id="quotation-email-title">Send quotation by email</h2>
-            <p>The customer will receive the full quotation by email. When PUBLIC_APP_URL is configured, the email also includes a secure link to review and respond. No PDF is attached yet.</p>
+            <h2 id="quotation-email-title">{emailIsResend ? "Resend quotation by email" : "Send quotation by email"}</h2>
+            <p>{emailIsResend
+              ? "This sends the same saved quotation version again; prices, taxes and terms are not changed. An active customer link stays valid, or a new secure link is included when needed. No PDF is attached yet."
+              : "The customer will receive the full quotation by email. When customer links are configured, the email also includes a secure link to review and respond. No PDF is attached yet."}</p>
             <label className="form-label" htmlFor="quotation-email-recipient">Customer email address</label>
             <input
               id="quotation-email-recipient"
@@ -1705,7 +1717,7 @@ export default function Quotations() {
             <div className="d-flex justify-content-end gap-2 mt-3">
               <button type="button" className="btn btn-light border" onClick={() => setEmailSource(null)} disabled={emailSending}>Cancel</button>
               <button type="submit" className="btn btn-primary" disabled={emailSending || !emailRecipient.trim()}>
-                {emailSending ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Sending…</> : "Send quotation"}
+                {emailSending ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Sending…</> : emailIsResend ? "Resend quotation" : "Send quotation"}
               </button>
             </div>
           </form>

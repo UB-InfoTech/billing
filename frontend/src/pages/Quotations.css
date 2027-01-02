@@ -250,3 +250,12 @@
   .quotation-comparison-footer > div { width: 100%; }
   .quotation-comparison-footer .btn { flex: 1 1 auto; }
 }
+
+.quotation-list-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.quotation-export-progress { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; color: #6d7e92; font-size: 11px; }
+.quotation-list-heading-actions .btn { white-space: nowrap; }
+@media (max-width: 767px) {
+  .quotation-list-heading-actions { width: 100%; justify-content: flex-end; }
+  .quotation-list-heading { align-items: flex-start; flex-wrap: wrap; }
+  .quotation-list-heading-actions .btn { flex: 1 1 auto; }
+}

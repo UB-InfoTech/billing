@@ -40,7 +40,8 @@
 | Visual before/after comparison between quotation revisions | frontend/src/utils/quotationRevisionDiff.js, frontend/src/pages/Quotations.jsx, backend/routes/quotationRoutes.js | Implemented: changed customer/supplier snapshots, item additions/removals and rate/quantity details, GST components, currency-aware amounts, charges, terms and print settings; internal notes are excluded |
 | Shared invoice visual builder and professionally designed quotation templates | Quotation still uses its own print layout; full invoice-builder/template-library integration remains | Not complete |
 | Quotation lifecycle in customer CRM timeline | backend/routes/clientRoutes.js, backend/utils/clientActivityTimeline.js, frontend/src/components/ClientActivityPanel.jsx, frontend/src/pages/Quotations.jsx | Implemented for draft, revision, send, view, accept, reject, expiry, cancellation, conversion and link activity; tenant-scoped lookup is indexed and converted quotations open their invoice |
-| Automated follow-ups, calendar automation, exports and advanced quotation analytics | Further integration with existing CRM/calendar/report conventions remains | Not complete |
+| Filtered multi-page Excel export | frontend/src/utils/quotationExport.js, frontend/src/pages/Quotations.jsx | Implemented: exports every matching current quotation across pages into separate summary and line-item sheets; preserves numeric values and excludes internal notes, IDs and bearer tokens | 
+| Automated follow-ups, calendar automation and advanced quotation analytics | Further integration with existing CRM/calendar/report conventions remains | Not complete |
 | Detailed permission roles and organization-level quotation preferences | Existing authorization model needs to be extended | Not complete |
 
 ## Quality and verification notes

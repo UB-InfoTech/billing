@@ -264,6 +264,9 @@
     terms:"Thank you for your business. Please contact us promptly if you have any questions about this invoice.",
     signature:"For, "+profileCompanyName+" · Authorised Signatory"
   };
+  if(typeof documentDesignValues==="object"&&documentDesignValues){
+    Object.assign(designValues,documentDesignValues);
+  }
   const centeredItemColumnKeys=new Set(["sr","hsnCode","quantity","qtyUnit","cut","MTR","shortPcs","discount"]);
   const rightAlignedItemColumnKeys=new Set(["unitPrice","amount","taxable"]);
   const itemColumnAlignment=column=>{
@@ -381,13 +384,15 @@
               <div><span>SGST</span><b>₹ <%= sgstTaxAmount.toFixed(2) %></b></div>
             <% } %>
             <div><span>Round off</span><b>₹ <%= Number(orderFinalRevenueRoundOff||0).toFixed(2) %></b></div>
-            <div class="grand"><span>Invoice total</span><b>₹ <%= Number(orderFinalRevenueAfterRoundOff||0).toFixed(2) %></b></div>
+            <div class="grand"><span><%= typeof documentType!=="undefined"&&documentType==="quotation"?"Quotation total":"Invoice total" %></span><b>₹ <%= Number(orderFinalRevenueAfterRoundOff||0).toFixed(2) %></b></div>
             <% if(creditNoteAdjustmentForPrint>0){ %><div><span>Credit Note adjustments applied</span><b>₹ <%= creditNoteAdjustmentForPrint.toFixed(2) %></b></div><% } %>
             <% if(customerWalletCreditForPrint>0){ %><div><span>Customer wallet credit applied</span><b>₹ <%= customerWalletCreditForPrint.toFixed(2) %></b></div><% } %>
-            <div class="settlement">
-              <span>Paid <b>₹ <%= Number(orderPaidAmount||0).toFixed(2) %></b></span>
-              <span>Due <b>₹ <%= Number(dueAmount||0).toFixed(2) %></b></span>
-            </div>
+            <% if(typeof documentType==="undefined"||documentType!=="quotation"){ %>
+              <div class="settlement">
+                <span>Paid <b>₹ <%= Number(orderPaidAmount||0).toFixed(2) %></b></span>
+                <span>Due <b>₹ <%= Number(dueAmount||0).toFixed(2) %></b></span>
+              </div>
+            <% } %>
           </div>
         <% } %>
       </div>

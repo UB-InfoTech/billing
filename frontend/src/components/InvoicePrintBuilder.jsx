@@ -360,7 +360,23 @@ function renderTemplateThumbnail(preset){
   );
 }
 
-export default function InvoicePrintBuilder({design,onChange,onSave,onClose,backButtonRef,saving=false,saveError=""}){
+export default function InvoicePrintBuilder({
+  design,onChange,onSave,onClose,backButtonRef,saving=false,saveError="",
+  documentType="invoice",
+  builderTitle="Invoice design builder",
+  builderSubtitle="Import a design, position invoice details, then check the print preview",
+  fieldGroupsOverride=null,
+  sampleValuesOverride=null,
+  previewRecordsEndpoint="/api/invoice-config/preview-records",
+  previewDetailBaseUrl="/api/invoice-config/preview",
+  samplePreviewEndpoint="/api/order/sample-invoice-preview",
+  recordPreviewBaseUrl="/api/order",
+  recordPreviewPathSuffix="/invoice-preview"
+}){
+  const builderFieldGroups=Array.isArray(fieldGroupsOverride)&&fieldGroupsOverride.length?fieldGroupsOverride:builderFieldGroups;
+  const builderFieldLabels=Object.fromEntries(builderFieldGroups.flatMap(group=>group.items||[]));
+  const builderFieldIcons=builderFieldIcons;
+  const builderSampleValues={...builderSampleValues,...(sampleValuesOverride||{})};
   const [localDesign,setLocalDesign]=useState(()=>design&&Array.isArray(design.templates)&&design.templates.length?design:makeInitialDesign());
   const [selectedBlockId,setSelectedBlockId]=useState("business-name");
   const [selectedBlockIds,setSelectedBlockIds]=useState(["business-name"]);
@@ -503,7 +519,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       setPreviewLoading(true);
       setPreviewError("");
       try{
-        const listResponse=await axios.get(API+"/api/invoice-config/preview-records",auth());
+        const listResponse=await axios.get(API+previewRecordsEndpoint,auth());
         const records=Array.isArray(listResponse.data?.records)?listResponse.data.records:[];
         if(!active)return;
         setPreviewRecords(records);
@@ -514,7 +530,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         }
         setPreviewRecordId(records[0].id);
         const requestId=++previewRequestRef.current;
-        const detailResponse=await axios.get(API+"/api/invoice-config/preview/"+encodeURIComponent(records[0].id),auth());
+        const detailResponse=await axios.get(API+previewDetailBaseUrl+"/"+encodeURIComponent(records[0].id),auth());
         if(active&&requestId===previewRequestRef.current){
           setPreviewInvoice(detailResponse.data?.preview||null);
         }
@@ -550,7 +566,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     }
     setPreviewLoading(true);
     try{
-      const response=await axios.get(API+"/api/invoice-config/preview/"+encodeURIComponent(id),auth());
+      const response=await axios.get(API+previewDetailBaseUrl+"/"+encodeURIComponent(id),auth());
       if(requestId===previewRequestRef.current)setPreviewInvoice(response.data?.preview||null);
     }catch(previewLoadError){
       if(requestId===previewRequestRef.current){
@@ -579,8 +595,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     setPageRebalanceMessage("");
     try{
       const previewPath=useSampleInvoice
-        ?"/api/order/sample-invoice-preview"
-        :"/api/order/"+encodeURIComponent(previewRecordId)+"/invoice-preview";
+        ?samplePreviewEndpoint
+        :recordPreviewBaseUrl+"/"+encodeURIComponent(previewRecordId)+recordPreviewPathSuffix;
       const response=await axios.post(
         API+previewPath,
         {design:{...localDesign,enabled:true}},
@@ -590,7 +606,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       const html=typeof response.data==="string"?response.data:"";
       const normalizedHtmlStart=html.trimStart().toLowerCase();
       if(!normalizedHtmlStart.startsWith("<!doctype html")&&!normalizedHtmlStart.startsWith("<html")){
-        throw new Error("The invoice renderer did not return a printable preview.");
+        throw new Error("The "+(documentType==="quotation"?"quotation":"invoice")+" renderer did not return a printable preview.");
       }
       setPrintPreviewReady(false);
       setPrintPreviewHtml(html);
@@ -602,7 +618,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         (typeof responseMessage==="string"&&responseMessage)
         ||responseMessage?.message
         ||previewRenderError.message
-        ||"Unable to open the actual invoice preview."
+        ||"Unable to open the actual "+documentType+" preview."
       );
     }finally{
       if(requestId===printPreviewAuditRequestRef.current)setPrintPreviewLoading(false);
@@ -642,8 +658,8 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
           :template)
       };
       const previewPath=!previewRecordId
-        ?"/api/order/sample-invoice-preview"
-        :"/api/order/"+encodeURIComponent(previewRecordId)+"/invoice-preview";
+        ?samplePreviewEndpoint
+        :recordPreviewBaseUrl+"/"+encodeURIComponent(previewRecordId)+recordPreviewPathSuffix;
       const response=await axios.post(
         API+previewPath,
         {design:proposedDesign},
@@ -652,7 +668,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       const html=typeof response.data==="string"?response.data:"";
       const normalizedHtmlStart=html.trimStart().toLowerCase();
       if(!normalizedHtmlStart.startsWith("<!doctype html")&&!normalizedHtmlStart.startsWith("<html")){
-        throw new Error("The invoice renderer did not return a printable preview.");
+        throw new Error("The "+(documentType==="quotation"?"quotation":"invoice")+" renderer did not return a printable preview.");
       }
       if(requestId!==coordinatedPrintPreviewRequestRef.current)return;
       setCoordinatedPrintPreviewHtml(html);
@@ -1156,7 +1172,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       window.requestAnimationFrame(()=>{
         const fieldsPanel=document.querySelector(".invoice-builder-fields");
         fieldsPanel?.scrollIntoView?.({behavior:"smooth",block:"nearest"});
-        fieldsPanel?.querySelector('input[aria-label="Search invoice details"]')?.focus({preventScroll:true});
+        fieldsPanel?.querySelector('input[aria-label="Search "+documentType+" details"]')?.focus({preventScroll:true});
       });
       return;
     }
@@ -1394,7 +1410,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const ocrBatchPlan=planInvoiceOcrBatchPlacement(ocrScan?.lines||[],activeTemplate.blocks,activeTemplate.elementLimit);
   const filteredFieldGroups=useMemo(()=>{
     const query=fieldSearch.trim().toLowerCase();
-    return FIELD_GROUPS.map(group=>({...group,items:group.items.filter(([key,label])=>!query||label.toLowerCase().includes(query)||key.replace(/_/g," ").includes(query))})).filter(group=>group.items.length);
+    return builderFieldGroups.map(group=>({...group,items:group.items.filter(([key,label])=>!query||label.toLowerCase().includes(query)||key.replace(/_/g," ").includes(query))})).filter(group=>group.items.length);
   },[fieldSearch]);
   const highlightedOcrLine=ocrScan?.lines.find(line=>line.id===highlightedOcrLineId)||null;
   const referenceReady=Boolean(activeTemplate.background?.url);
@@ -1403,7 +1419,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const liveFieldCount=firstRunTemplateSelectionRef.current&&!referenceReady
     ?0
     :activeTemplate.blocks.filter(block=>block.visible!==false&&["field","items_table","totals","logo"].includes(block.type)).length;
-  const previewFields=previewInvoice?.fields||SAMPLE_VALUES;
+  const previewFields=previewInvoice?.fields||builderSampleValues;
   const previewColumns=previewInvoice?.itemColumns?.length?previewInvoice.itemColumns:DEFAULT_ITEM_COLUMNS;
   const printMargins=activeTemplate.printMargins||DEFAULT_PRINT_MARGINS;
   const printGeometry=getInvoicePrintGeometry(activeTemplate.pageSize,activeTemplate.orientation,printMargins);
@@ -1873,7 +1889,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
   const addBlock=(type,fieldKey,position,dimensions={},extra={})=>{
     const elementLimit=Math.min(300,Math.max(80,Number(activeTemplate.elementLimit)||80));
     if(activeTemplate.blocks.length>=elementLimit){setError("This design has reached its "+elementLimit+" element limit. Increase the limit in Design settings or remove an unused element.");return;}
-    const label=type==="field"?(FIELD_LABELS[fieldKey]||"Invoice field"):type==="items_table"?"Invoice items":type==="blank_table"?"Blank table":type==="totals"?"Invoice totals":type==="text"?"Text":type==="divider"?"Divider":type==="shape"?"Accent shape":type==="image"?"Image":"Business logo";
+    const label=type==="field"?(builderFieldLabels[fieldKey]||"Invoice field"):type==="items_table"?"Invoice items":type==="blank_table"?"Blank table":type==="totals"?"Invoice totals":type==="text"?"Text":type==="divider"?"Divider":type==="shape"?"Accent shape":type==="image"?"Image":"Business logo";
     const id=createId("block");
     const width=dimensions.w??(type==="items_table"||type==="blank_table"?55:type==="totals"?28:type==="logo"?15:30);
     const height=dimensions.h??(type==="items_table"?18:type==="blank_table"?16:type==="totals"?16:type==="logo"?12:5);
@@ -2044,7 +2060,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       selectSingleBlock(existing.id);
     }else addBlock(type,placementField,{x,y},dimensions);
     setPlacingField(false);
-    setMessage((FIELD_LABELS[placementField]||"Invoice element")+" positioned. You can drag or resize it on the page.");
+    setMessage((builderFieldLabels[placementField]||"Invoice element")+" positioned. You can drag or resize it on the page.");
   };
   const canReplaceUntouchedStarterTemplate=()=>{
     const starter=starterTemplateSnapshotRef.current;
@@ -2668,7 +2684,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
       setOcrError("Choose what this detected text represents before placing a field.");
       return;
     }
-    const label=FIELD_LABELS[fieldKey]||"invoice field";
+    const label=builderFieldLabels[fieldKey]||"invoice field";
     setPlacementField(fieldKey);
     setHighlightedOcrLineId(line.id);
     setPlacingField(true);
@@ -2700,7 +2716,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     setHighlightedOcrLineId(line.id);
     setOcrError("");
     const placementDescription=box.kind==="estimated"?"in the suggested space":"over the detected value";
-    setMessage((FIELD_LABELS[fieldKey]||"Invoice field")+" placed "+placementDescription+". Check the preview and adjust its size or position if needed.");
+    setMessage((builderFieldLabels[fieldKey]||"Invoice field")+" placed "+placementDescription+". Check the preview and adjust its size or position if needed.");
   };
   
   const placeSelectedOcrFields=()=>{
@@ -2735,7 +2751,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         createId("ocr"),
         "field",
         item.fieldKey,
-        FIELD_LABELS[item.fieldKey]||"Invoice field",
+        builderFieldLabels[item.fieldKey]||"Invoice field",
         position.x,
         position.y,
         position.w,
@@ -3204,9 +3220,9 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
     }
     if(block.type==="totals"){
       const totals=previewInvoice?.totals||{
-        subtotal:SAMPLE_VALUES.subtotal,discount:SAMPLE_VALUES.discount,
-        taxableValue:SAMPLE_VALUES.taxable_value,tax:"₹ 1,710.00",
-        grandTotal:SAMPLE_VALUES.grand_total,paid:SAMPLE_VALUES.amount_paid,due:SAMPLE_VALUES.balance_due
+        subtotal:builderSampleValues.subtotal,discount:builderSampleValues.discount,
+        taxableValue:builderSampleValues.taxable_value,tax:"₹ 1,710.00",
+        grandTotal:builderSampleValues.grand_total,paid:builderSampleValues.amount_paid,due:builderSampleValues.balance_due
       };
       return <div className="invoice-builder-totals">
         <span>Subtotal <b>{totals.subtotal}</b></span>
@@ -3228,17 +3244,17 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
         </table>
       </div>;
     }
-    const value=previewInvoice?(previewFields[block.fieldKey]||"—"):(SAMPLE_VALUES[block.fieldKey]||block.label||"Invoice field");
+    const value=previewInvoice?(previewFields[block.fieldKey]||"—"):(builderSampleValues[block.fieldKey]||block.label||"Invoice field");
     return <span>{block.label&&block.showLabel!==false&&<small className="invoice-builder-field-label">{block.label}: </small>}{value}</span>;
   };
 
   return (
-    <div className="invoice-builder-overlay" role="dialog" aria-modal={!showTemplateLibrary&&!printPreviewOpen&&!coordinatedPrintPreviewOpen} aria-label="Custom invoice print builder">
+    <div className="invoice-builder-overlay" role="dialog" aria-modal={!showTemplateLibrary&&!printPreviewOpen&&!coordinatedPrintPreviewOpen} aria-label={"Custom "+documentType+" print builder"}>
       <div className="invoice-builder-app" aria-busy={saving||uploading||htmlImporting||elementImageLoading} inert={saving||uploading||htmlImporting||elementImageLoading||showTemplateLibrary||printPreviewOpen||coordinatedPrintPreviewOpen}>
         <header className="invoice-builder-topbar">
           <div className="invoice-builder-brand">
             <button ref={backButtonRef} type="button" className="btn btn-light border" onClick={onClose} disabled={saving||uploading||htmlImporting||elementImageLoading} title={saving?"Wait for the invoice design to finish saving":uploading?"Wait for the design to finish importing":htmlImporting?"Wait for HTML conversion to finish":elementImageLoading?"Wait for the image to finish reading":"Return to invoice settings"}><i className="bi bi-arrow-left me-1"></i>Back</button>
-            <div><strong>Invoice design builder</strong><small>Import a design, position invoice details, then check the print preview</small></div>
+            <div><strong>{builderTitle}</strong><small>{builderSubtitle}</small></div>
           </div>
           <div className="invoice-builder-top-actions">
             <span className="invoice-builder-save-status">{localDesign.enabled?"Custom design active":"Current print design unchanged"}</span>
@@ -3294,7 +3310,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
             </div>
             <div className="invoice-builder-field-search">
               <i className="bi bi-search"/>
-              <input type="search" className="form-control form-control-sm" value={fieldSearch} onChange={event=>setFieldSearch(event.target.value)} placeholder="Search invoice details…" aria-label="Search invoice details"/>
+              <input type="search" className="form-control form-control-sm" value={fieldSearch} onChange={event=>setFieldSearch(event.target.value)} placeholder="Search invoice details…" aria-label="Search "+documentType+" details"/>
               {fieldSearch&&<button type="button" onClick={()=>setFieldSearch("")} aria-label="Clear search"><i className="bi bi-x-lg"/></button>}
             </div>
             <div className="invoice-builder-field-groups">
@@ -3310,7 +3326,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                     <div className="invoice-builder-palette" id={groupId} hidden={!isExpanded}>
                       {group.items.map(([key,label])=>(
                         <button type="button" key={key} draggable onDragStart={event=>{event.dataTransfer.setData("application/x-invoice-field",key);event.dataTransfer.effectAllowed="copy";}} onClick={()=>addPaletteField(key)}>
-                          <span><i className={"bi "+(FIELD_ICONS[key]||"bi-plus-square")}></i></span>
+                          <span><i className={"bi "+(builderFieldIcons[key]||"bi-plus-square")}></i></span>
                           <span className="invoice-builder-field-label">{label}</span>
                           <i className="bi bi-plus"/>
                         </button>
@@ -3489,7 +3505,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                   )}
                   <div className="invoice-builder-safe-area" ref={canvasRef} style={pageContentInset}>
                     <div className={"invoice-builder-grid-overlay"+(showGrid?" is-visible":"")} style={{backgroundSize:snapGridStep+"% "+snapGridStep+"%"}} aria-hidden="true"/>
-                  {placingField&&<button type="button" className="invoice-builder-placement-layer" onClick={placeFieldOnCanvas} aria-label={"Place "+(FIELD_LABELS[placementField]||"invoice element")+" at the selected position"}><span>Click on the page to place {FIELD_LABELS[placementField]||"the selected element"}</span></button>}
+                  {placingField&&<button type="button" className="invoice-builder-placement-layer" onClick={placeFieldOnCanvas} aria-label={"Place "+(builderFieldLabels[placementField]||"invoice element")+" at the selected position"}><span>Click on the page to place {builderFieldLabels[placementField]||"the selected element"}</span></button>}
                   <div className="invoice-builder-alignment-guides" aria-hidden="true">
                     {alignmentGuides.vertical.map((position,index)=><span key={"v-"+index} className="invoice-builder-alignment-guide vertical" style={{left:position+"%"}}/>)}
                     {alignmentGuides.horizontal.map((position,index)=><span key={"h-"+index} className="invoice-builder-alignment-guide horizontal" style={{top:position+"%"}}/>)}
@@ -3786,7 +3802,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                 <label className="form-label">{selectedBlock.type==="field"?"Label on invoice":"Element name"}</label><input className="form-control form-control-sm mb-3" value={selectedBlock.label} onChange={event=>updateBlock(selectedBlock.id,{label:event.target.value})}/>
                 {["field","text"].includes(selectedBlock.type)&&<button type="button" className="invoice-builder-fit-text-button" onClick={fitSelectedTextBox} disabled={isInvoiceLayerLocked(selectedBlock)} title="Expand the element height to show clipped text. Font size will stay the same."><i className="bi bi-arrows-vertical" aria-hidden="true"/> Fit box to text <small>Keep font size</small></button>}
                 {selectedBlock.type==="field"&&(
-                  <><label className="form-label">Invoice detail</label><select className="form-select form-select-sm mb-3" value={selectedBlock.fieldKey} onChange={event=>updateBlock(selectedBlock.id,{fieldKey:event.target.value,label:FIELD_LABELS[event.target.value]||selectedBlock.label})}>{Object.entries(FIELD_LABELS).filter(([key])=>key!=="logo").map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></>
+                  <><label className="form-label">Invoice detail</label><select className="form-select form-select-sm mb-3" value={selectedBlock.fieldKey} onChange={event=>updateBlock(selectedBlock.id,{fieldKey:event.target.value,label:builderFieldLabels[event.target.value]||selectedBlock.label})}>{Object.entries(builderFieldLabels).filter(([key])=>key!=="logo").map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></>
                 )}
                 {selectedBlock.type==="field"&&<div className="form-check form-switch mb-3"><input id="invoice-block-show-label" className="form-check-input" type="checkbox" checked={selectedBlock.showLabel!==false} onChange={event=>updateBlock(selectedBlock.id,{showLabel:event.target.checked})}/><label className="form-check-label" htmlFor="invoice-block-show-label">Show label before the value</label></div>}
                 {selectedBlock.type==="text"&&<><label className="form-label">Text</label><textarea className="form-control form-control-sm mb-3" rows={3} value={selectedBlock.text} onChange={event=>updateBlock(selectedBlock.id,{text:event.target.value})}/></>}
@@ -4124,7 +4140,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                           <div className="invoice-builder-ocr-map">
                             <select className="form-select form-select-sm" aria-label={"Map detected text: "+line.text} value={line.selectedField||""} onChange={event=>updateOcrMapping(line.id,event.target.value)}>
                               <option value="">Choose field…</option>
-                              {FIELD_GROUPS.map(group=>(
+                              {builderFieldGroups.map(group=>(
                                 <optgroup label={group.title} key={group.title}>
                                   {group.items.filter(([key])=>key!=="logo").map(([key,label])=><option value={key} key={key}>{label}</option>)}
                                 </optgroup>
@@ -4154,11 +4170,11 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                   <p>Choose an invoice field, then click its exact position on the reference. You can resize and style it afterwards.</p>
                   <label className="form-label" htmlFor="invoice-field-to-place">Field to add</label>
                   <select id="invoice-field-to-place" className="form-select form-select-sm" value={placementField} onChange={event=>{setPlacementField(event.target.value);setPlacingField(false);}}>
-                    {FIELD_GROUPS.map(group=><optgroup label={group.title} key={group.title}>{group.items.map(([key,label])=><option value={key} key={key}>{label}</option>)}</optgroup>)}
+                    {builderFieldGroups.map(group=><optgroup label={group.title} key={group.title}>{group.items.map(([key,label])=><option value={key} key={key}>{label}</option>)}</optgroup>)}
                     <optgroup label="Invoice structure"><option value="items">Invoice items table</option><option value="totals">Invoice totals</option></optgroup>
                   </select>
                   <div className="d-flex gap-2 mt-2">
-                    <button type="button" className="btn btn-sm btn-primary flex-grow-1" onClick={()=>{setPlacingField(true);setMessage("Click the location on the invoice page where "+(FIELD_LABELS[placementField]||"the selected element")+" should appear.");}} disabled={!placementField}>Place on page</button>
+                    <button type="button" className="btn btn-sm btn-primary flex-grow-1" onClick={()=>{setPlacingField(true);setMessage("Click the location on the invoice page where "+(builderFieldLabels[placementField]||"the selected element")+" should appear.");}} disabled={!placementField}>Place on page</button>
                     {placingField&&<button type="button" className="btn btn-sm btn-light border" onClick={()=>setPlacingField(false)}>Cancel</button>}
                   </div>
                   {placingField&&<div className="small text-primary mt-2">Placement mode is on. Click the matching area on the invoice page.</div>}
@@ -4452,7 +4468,7 @@ export default function InvoicePrintBuilder({design,onChange,onSave,onClose,back
                                       const changed=renderedLayoutPlanPreview.changes.some(change=>change.blockId===block.id);
                                       const outside=!isInvoiceBlockWithinPrintableArea(block);
                                       const overlapping=overlapBlockIds.has(block.id);
-                                      const label=block.label||FIELD_LABELS[block.fieldKey]||({items_table:"Item table",totals:"Invoice totals",logo:"Business logo",shape:"Shape",divider:"Divider"}[block.type])||"Invoice element";
+                                      const label=block.label||builderFieldLabels[block.fieldKey]||({items_table:"Item table",totals:"Invoice totals",logo:"Business logo",shape:"Shape",divider:"Divider"}[block.type])||"Invoice element";
                                       return (
                                         <div
                                           key={block.id||view.key+"-"+index}

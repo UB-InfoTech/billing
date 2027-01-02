@@ -73,6 +73,25 @@ test("quotation email contains the item lines and reconciled GST and charge brea
   assert.match(email.html, /Please review the attached details./);
 });
 
+test("quotation email includes the saved business bank details in HTML and plain text",()=>{
+  const email=buildQuotationEmail(sampleQuotation({
+    businessSnapshot:{
+      companyName:"Example Supplier",
+      bankName:"HDFC & Partners",
+      accountNo:"123456789012",
+      branchName:"Ring Road, Surat",
+      ifsc:"HDFC0000123"
+    }
+  }));
+  assert.match(email.text,/Bank: HDFC & Partners/);
+  assert.match(email.text,/Account no\.: 123456789012/);
+  assert.match(email.text,/Branch: Ring Road, Surat/);
+  assert.match(email.text,/IFSC: HDFC0000123/);
+  assert.match(email.html,/HDFC &amp; Partners/);
+  assert.match(email.html,/123456789012/);
+  assert.match(email.html,/HDFC0000123/);
+});
+
 test("inter-state email presents IGST only, not CGST and SGST", () => {
   const email = buildQuotationEmail(sampleQuotation({
     isInterStateSupply: true,

@@ -502,3 +502,10 @@
 .quotation-designed-print-status,.quotation-designed-print-error{display:flex;align-items:center;justify-content:center;flex:1;padding:24px;color:#718095;font-size:13px;text-align:center}
 .quotation-designed-print-error{color:#a43e36}
 @media(max-width:575px){.quotation-designed-print-overlay{padding-top:62px}.quotation-designed-print-overlay .quotation-print-toolbar{gap:6px;padding:9px}.quotation-designed-print-title span{display:none}.quotation-designed-print-overlay .quotation-print-toolbar .btn{font-size:11px;padding:7px 9px}}
+
+
+.quotation-print-bank-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 18px; margin: 7px 0 0; }
+.quotation-print-bank-grid > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; min-width: 0; color: #586a7f; font-size: 10px; overflow-wrap: anywhere; }
+.quotation-print-bank-grid dt { margin: 0; color: #34485f; font-weight: 750; }
+.quotation-print-bank-grid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 575px) { .quotation-print-bank-grid { grid-template-columns: 1fr; gap: 4px; } }

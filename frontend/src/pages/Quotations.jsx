@@ -256,6 +256,12 @@ function PrintQuotation({ quote, onClose }) {
     taxAmount: quote.taxAmount || 0,
     grandTotal: quote.grandTotal || 0
   };
+  const bankDetails = [
+    ["Bank", quote.businessSnapshot?.bankName],
+    ["Account no.", quote.businessSnapshot?.accountNo],
+    ["Branch", quote.businessSnapshot?.branchName],
+    ["IFSC", quote.businessSnapshot?.ifsc]
+  ].filter(([, value]) => String(value || "").trim());
   return (
     <div className="quotation-print-overlay">
       <style>{pageSetup.pageRule}</style>
@@ -323,6 +329,16 @@ function PrintQuotation({ quote, onClose }) {
           {Number(quote.otherCharges || 0) > 0 && <div><span>Other charges</span><strong>{money(quote.otherCharges)}</strong></div>}
           <div className="quotation-print-grand"><span>Quotation total</span><strong>{money(totals.grandTotal)}</strong></div>
         </section>
+        {bankDetails.length > 0 && (
+          <section className="quotation-print-notes quotation-print-bank-details" data-quotation-section="bank-details">
+            <strong>Bank details</strong>
+            <dl className="quotation-print-bank-grid">
+              {bankDetails.map(([label, value]) => (
+                <div key={label}><dt>{label}:</dt><dd>{value}</dd></div>
+              ))}
+            </dl>
+          </section>
+        )}
         {Number(quote.roundOff || 0) !== 0 && <div className="quotation-print-round-off"><span>Round-off</span><strong>{money(quote.roundOff)}</strong></div>}
         {quote.amountInWords && <div className="quotation-print-amount-words"><strong>Amount in words:</strong> {quote.amountInWords}</div>}
         {quote.customerNotes && <section className="quotation-print-notes"><strong>Notes</strong><p>{quote.customerNotes}</p></section>}

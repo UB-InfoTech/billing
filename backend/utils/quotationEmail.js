@@ -94,6 +94,24 @@ function buildQuotationEmail(quote, message = "", publicUrl = "") {
     <td style="padding:6px 0;text-align:right;color:#394b60;font-size:13px;font-weight:600">${escapeHtml(value)}</td>
   </tr>`).join("");
 
+  const bankDetails = [
+    ["Bank", business.bankName],
+    ["Account no.", business.accountNo],
+    ["Branch", business.branchName],
+    ["IFSC", business.ifsc]
+  ].filter(([, value]) => String(value || "").trim());
+  const bankDetailsHtml = bankDetails.length
+    ? `<div style="margin-top:22px;padding:15px 16px;border:1px solid #e8edf3;border-radius:9px;background:#f9fbfd">
+      <div style="margin-bottom:8px;color:#273a50;font-size:12px;font-weight:700">Bank details</div>
+      <table role="presentation" style="width:100%;border-collapse:collapse"><tbody>${bankDetails.map(([label,value]) => `<tr>
+        <td style="padding:4px 12px 4px 0;color:#77869a;font-size:11px">${escapeHtml(label)}</td>
+        <td style="padding:4px 0;color:#2b4058;font-size:11px;font-weight:650;overflow-wrap:anywhere">${escapeHtml(value)}</td>
+      </tr>`).join("")}</tbody></table>
+    </div>`
+    : "";
+
+  const bankDetailsText = bankDetails.map(([label,value]) => label + ": " + String(value).trim());
+
   const termsHtml = Array.isArray(quote.termsAndConditions) && quote.termsAndConditions.length
     ? `<div style="margin-top:24px;padding-top:18px;border-top:1px solid #e8edf3">
       <div style="font-size:13px;font-weight:700;color:#273a50;margin-bottom:8px">Terms and conditions</div>
@@ -161,6 +179,7 @@ function buildQuotationEmail(quote, message = "", publicUrl = "") {
         </tbody>
       </table>
       ${quote.amountInWords ? `<div style="margin-top:12px;color:#77869a;font-size:11px;line-height:1.6"><b>Amount in words:</b> ${escapeHtml(quote.amountInWords)}</div>` : ""}
+      ${bankDetailsHtml}
       ${quote.customerNotes ? `<div style="margin-top:22px;padding:14px 16px;background:#f7f9fc;border-radius:9px"><div style="font-size:12px;font-weight:700;color:#364b62">Notes</div><div style="margin-top:6px;color:#66768a;font-size:12px;line-height:1.7;white-space:pre-wrap">${escapeHtml(quote.customerNotes)}</div></div>` : ""}
       ${termsHtml}
       <p style="margin:26px 0 0;color:#53657a;font-size:13px;line-height:1.7">Thank you for considering our proposal.</p>
@@ -192,6 +211,7 @@ function buildQuotationEmail(quote, message = "", publicUrl = "") {
     ...itemLines,
     "",
     ...totalRows.map(([label, value]) => label + ": " + value),
+    ...bankDetailsText,
     "Quotation total: " + money(quote.grandTotal),
     quote.amountInWords ? "Amount in words: " + quote.amountInWords : "",
     quote.customerNotes ? "Notes: " + quote.customerNotes : "",

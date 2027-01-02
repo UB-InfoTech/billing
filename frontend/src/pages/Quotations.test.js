@@ -5,6 +5,15 @@ import { readFileSync } from "node:fs";
 const page = readFileSync(new URL("./Quotations.jsx", import.meta.url), "utf8");
 const templateLibrary = readFileSync(new URL("../utils/quotationTemplateLibrary.js", import.meta.url), "utf8");
 const revisionDiff = readFileSync(new URL("../utils/quotationRevisionDiff.js", import.meta.url), "utf8");
+const analyticsPanel = readFileSync(new URL("../components/QuotationAnalyticsPanel.jsx", import.meta.url), "utf8");
+
+test("quotation reporting separates pipeline values from realised sales", () => {
+  assert.ok(page.includes("QuotationAnalyticsPanel"));
+  assert.ok(page.includes("Performance"));
+  assert.ok(analyticsPanel.includes("actual invoiced sales"));
+  assert.ok(analyticsPanel.includes("Accepted pipeline"));
+  assert.ok(analyticsPanel.includes("Converted proposals"));
+});
 
 test("secure customer links can be shared through WhatsApp without claiming they were sent automatically", () => {
   assert.ok(page.includes('import { buildQuotationWhatsAppShareUrl } from "../utils/quotationWhatsAppShare.js"'));

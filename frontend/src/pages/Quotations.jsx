@@ -16,6 +16,7 @@ import * as XLSX from "xlsx";
 import BusinessPageHeader from "../components/BusinessPageHeader";
 import InvoiceCustomerPicker from "../components/InvoiceCustomerPicker";
 import InvoiceProductPicker from "../components/InvoiceProductPicker";
+import QuotationAnalyticsPanel from "../components/QuotationAnalyticsPanel";
 import "./Quotations.css";
 
 const API = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
@@ -306,6 +307,7 @@ export default function Quotations() {
   const [clientFilter, setClientFilter] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [reportsOpen, setReportsOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -1029,6 +1031,7 @@ export default function Quotations() {
             ))}
           </div>
 
+          {reportsOpen && <QuotationAnalyticsPanel apiBase={API} authConfig={authConfig} fromDate={dateFrom} toDate={dateTo}/>}
           <section className="quotation-list-panel">
             <div className="quotation-list-heading">
               <div><h2>All quotations</h2><p>Search proposals and keep track of the next action.</p></div>
@@ -1042,6 +1045,9 @@ export default function Quotations() {
                 >
                   <i className={"bi " + (settingsLoaded ? "bi-gear" : settingsLoading ? "bi-arrow-repeat" : settingsLoadError ? "bi-arrow-clockwise" : "bi-gear") + " me-1"} aria-hidden="true"/>
                   {settingsLoaded ? "Settings" : settingsLoading ? "Loading settings…" : settingsLoadError ? "Retry settings" : "Settings"}
+                </button>
+                <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setReportsOpen(value => !value)} aria-expanded={reportsOpen}>
+                  <i className="bi bi-graph-up me-1" aria-hidden="true"/>{reportsOpen ? "Hide report" : "Performance"}
                 </button>
                 <button type="button" className="btn btn-outline-primary btn-sm" onClick={exportQuotations} disabled={loading || exporting}>
                   {exporting

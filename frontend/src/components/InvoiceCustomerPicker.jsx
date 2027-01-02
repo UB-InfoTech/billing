@@ -6,7 +6,7 @@ const nameOf=record=>String(record?.companyName||record?.name||"").trim();
 const normalize=value=>String(value??"").trim().toLocaleLowerCase();
 const detailsOf=record=>[record?.phone,record?.email,record?.gstNumber].filter(Boolean).join(" · ");
 
-export default function InvoiceCustomerPicker({field,clients=[],selectedClientId="",selectedLabel="",loading=false,required=false,disabled=false,onSelect,onCreateCustomer}){
+export default function InvoiceCustomerPicker({field,clients=[],selectedClientId="",selectedLabel="",loading=false,required=false,disabled=false,onSelect,onCreateCustomer,documentLabel="invoice"}){
   const root=useRef(null);
   const input=useRef(null);
   const optionRefs=useRef([]);
@@ -194,15 +194,15 @@ export default function InvoiceCustomerPicker({field,clients=[],selectedClientId
             </div>
             {!disabled&&<button type="button" className="invoice-customer-create-trigger" onMouseDown={event=>event.preventDefault()} onClick={startCreate}>
               <span className="invoice-customer-create-icon"><i className="bi bi-plus-lg" aria-hidden="true"></i></span>
-              <span><strong>{query.trim()?"Create a new customer":"Add a new customer"}</strong><small>{query.trim()?"Start a customer record with the name you searched":"Create without leaving this invoice"}</small></span>
+              <span><strong>{query.trim()?"Create a new customer":"Add a new customer"}</strong><small>{query.trim()?"Start a customer record with the name you searched":"Create without leaving this "+documentLabel}</small></span>
               <i className="bi bi-arrow-right ms-auto" aria-hidden="true"></i>
             </button>}
           </div>
         )}
       </div>
-      {selectedText&&!open&&<div className="invoice-customer-selected-hint"><i className="bi bi-check-circle-fill" aria-hidden="true"></i>{selected?detailsOf(selected)||"Customer selected":"This invoice has a customer name but no saved customer link. Select a saved customer to link it."}</div>}
+      {selectedText&&!open&&<div className="invoice-customer-selected-hint"><i className="bi bi-check-circle-fill" aria-hidden="true"></i>{selected?detailsOf(selected)||"Customer selected":"This "+documentLabel+" has a customer name but no saved customer link. Select a saved customer to link it."}</div>}
       {createOpen&&<div className="invoice-customer-create-panel">
-        <div className="invoice-customer-create-heading"><div><strong>Add a new customer</strong><p>Save the customer here, then continue with this invoice.</p></div><button type="button" className="btn btn-sm btn-light border" onClick={()=>{setCreateOpen(false);setError("");}} disabled={saving}>Cancel</button></div>
+        <div className="invoice-customer-create-heading"><div><strong>Add a new customer</strong><p>{"Save the customer here, then continue with this "+documentLabel+"."}</p></div><button type="button" className="btn btn-sm btn-light border" onClick={()=>{setCreateOpen(false);setError("");}} disabled={saving}>Cancel</button></div>
         <div className="row g-2">
           <div className="col-12 col-md-6"><label className="form-label" htmlFor={"invoice-new-company-"+id}>Customer / business name</label><input id={"invoice-new-company-"+id} className="form-control form-entry-control" value={draft.companyName} onChange={event=>update("companyName",event.target.value)} placeholder="e.g. ABC Traders" disabled={saving}/></div>
           <div className="col-12 col-md-6"><label className="form-label" htmlFor={"invoice-new-name-"+id}>Contact person</label><input id={"invoice-new-name-"+id} className="form-control form-entry-control" value={draft.name} onChange={event=>update("name",event.target.value)} placeholder="Contact person name" disabled={saving}/></div>

@@ -2,6 +2,7 @@ export const MODULE_CATALOG=[
   {key:"dashboard",label:"Dashboard",route:"/dashboard",icon:"bi-speedometer2",description:"Your business overview"},
   {key:"analytics",label:"Reports",route:"/analytics",icon:"bi-graph-up-arrow",description:"Sales and business reports"},
   {key:"orders",label:"Invoices",route:"/orders",icon:"bi-receipt",description:"Create and manage invoices"},
+  {key:"quotations",label:"Quotations",route:"/quotations",icon:"bi-file-earmark-text",description:"Create and manage customer quotations"},
   {key:"clients",label:"Customers",route:"/clients",icon:"bi-people",description:"Customer details and history"},
   {key:"deals",label:"Sales pipeline",route:"/deals",icon:"bi-kanban",description:"Track enquiries, opportunities, quotations and sales follow-ups"},
   {key:"sales-performance",label:"Sales performance",route:"/sales-performance",icon:"bi-graph-up-arrow",description:"Understand sales results, pipeline progress and follow-up effectiveness"},

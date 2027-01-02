@@ -1,0 +1,644 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import axios from "axios";
+import BusinessPageHeader from "../components/BusinessPageHeader";
+import InvoiceCustomerPicker from "../components/InvoiceCustomerPicker";
+import InvoiceProductPicker from "../components/InvoiceProductPicker";
+import "./Quotations.css";
+
+const API = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+const today = () => {
+  const date = new Date();
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+const blankItem = () => ({
+  productId: "", sku: "", name: "", description: "", hsnSac: "",
+  qtyUnit: "PCS", quantity: 1, unitPrice: 0, customFields: {}
+});
+const blankForm = settings => ({
+  quoteDate: today(),
+  expiryDate: "",
+  validityDays: settings.defaultValidityDays || 15,
+  subject: "",
+  referenceNumber: "",
+  projectReference: "",
+  enquiryReference: "",
+  clientId: "",
+  customer: {
+    companyName: "", customerName: "", contactName: "", email: "", phone: "",
+    gstNumber: "", billingAddress: "", shippingAddress: "", state: "", city: "",
+    pinCode: "", stateCode: ""
+  },
+  items: [blankItem()],
+  taxPercentage: settings.defaultTaxPercentage ?? 5,
+  discountRate: 0,
+  shippingCharges: 0,
+  otherCharges: 0,
+  internalNotes: "",
+  customerNotes: "",
+  termsAndConditions: settings.defaultTerms || [],
+  pageSize: "A4",
+  orientation: "portrait"
+});
+const money = value => "₹" + Number(value || 0).toLocaleString("en-IN", {
+  minimumFractionDigits: 2, maximumFractionDigits: 2
+});
+const dateText = value => value ? new Date(value).toLocaleDateString("en-IN") : "—";
+const statusClass = status => "quotation-status quotation-status-" + String(status || "draft").toLowerCase();
+
+function calculatePreview(form) {
+  const subtotal = (form.items || []).reduce((sum, item) => {
+    const amount = Math.round((Math.max(0, Number(item.quantity) || 0) * Math.max(0, Number(item.unitPrice) || 0) + Number.EPSILON) * 100) / 100;
+    return sum + amount;
+  }, 0);
+  const discount = Math.round((subtotal * Math.min(100, Math.max(0, Number(form.discountRate) || 0)) / 100 + Number.EPSILON) * 100) / 100;
+  const taxable = Math.max(0, subtotal - discount);
+  const tax = Math.round((taxable * Math.min(100, Math.max(0, Number(form.taxPercentage) || 0)) / 100 + Number.EPSILON) * 100) / 100;
+  const beforeRound = taxable + tax + Math.max(0, Number(form.shippingCharges) || 0) + Math.max(0, Number(form.otherCharges) || 0);
+  return { subtotal, discount, taxable, tax, total: Math.max(0, Math.round(beforeRound)), roundOff: Math.round((Math.round(beforeRound) - beforeRound + Number.EPSILON) * 100) / 100 };
+}
+
+function PrintQuotation({ quote, onClose }) {
+  const totals = {
+    subTotal: quote.subTotal || 0,
+    discountAmount: quote.discountAmount || 0,
+    taxableValue: quote.taxableValue || 0,
+    taxAmount: quote.taxAmount || 0,
+    grandTotal: quote.grandTotal || 0
+  };
+  return (
+    <div className="quotation-print-overlay">
+      <div className="quotation-print-toolbar">
+        <button type="button" className="btn btn-light border" onClick={onClose}>Back</button>
+        <button type="button" className="btn btn-primary" onClick={() => window.print()}>
+          <i className="bi bi-printer me-2" aria-hidden="true"/>Print / Save PDF
+        </button>
+      </div>
+      <article className="quotation-print-document">
+        <header className="quotation-print-header">
+          <div>
+            {quote.businessSnapshot?.logoUrl && <img className="quotation-print-logo" src={quote.businessSnapshot.logoUrl} alt="" />}
+            <h1>{quote.businessSnapshot?.companyName || "Quotation"}</h1>
+            <p>{quote.businessSnapshot?.address || ""}</p>
+            <p>{quote.businessSnapshot?.phone || ""}{quote.businessSnapshot?.email ? " · " + quote.businessSnapshot.email : ""}</p>
+            {quote.businessSnapshot?.gstin && <p>GSTIN: {quote.businessSnapshot.gstin}</p>}
+          </div>
+          <div className="quotation-print-title">
+            <strong>QUOTATION</strong>
+            <span>{quote.quoteNumber}</span>
+            <small>Date: {dateText(quote.quoteDate)}</small>
+            <small>Valid until: {dateText(quote.expiryDate)}</small>
+          </div>
+        </header>
+        <section className="quotation-print-customer">
+          <strong>Prepared for</strong>
+          <h2>{quote.customerSnapshot?.displayName || "Customer"}</h2>
+          {quote.customerSnapshot?.contactName && <p>{quote.customerSnapshot.contactName}</p>}
+          {quote.customerSnapshot?.billingAddress && <p>{quote.customerSnapshot.billingAddress}</p>}
+          {quote.customerSnapshot?.phone && <p>{quote.customerSnapshot.phone}</p>}
+          {quote.customerSnapshot?.gstNumber && <p>GSTIN: {quote.customerSnapshot.gstNumber}</p>}
+          {quote.subject && <p className="mt-2"><strong>Subject:</strong> {quote.subject}</p>}
+        </section>
+        <table className="quotation-print-table">
+          <thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th>Qty</th><th>Rate</th><th className="text-end">Amount</th></tr></thead>
+          <tbody>{(quote.items || []).map((item, index) => (
+            <tr key={item._id || index}>
+              <td>{index + 1}</td>
+              <td><strong>{item.name}</strong>{item.description && <small>{item.description}</small>}</td>
+              <td>{item.hsnSac || "—"}</td>
+              <td>{item.quantity} {item.qtyUnit || ""}</td>
+              <td>{money(item.unitPrice)}</td>
+              <td className="text-end">{money(item.amount)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+        <section className="quotation-print-totals">
+          <div><span>Subtotal</span><strong>{money(totals.subTotal)}</strong></div>
+          <div><span>Discount</span><strong>− {money(totals.discountAmount)}</strong></div>
+          <div><span>Taxable value</span><strong>{money(totals.taxableValue)}</strong></div>
+          {quote.isInterStateSupply
+            ? <div><span>IGST ({quote.taxPercentage}%)</span><strong>{money(quote.igstAmount)}</strong></div>
+            : <><div><span>CGST ({Number(quote.taxPercentage || 0) / 2}%)</span><strong>{money(quote.cgstAmount)}</strong></div><div><span>SGST ({Number(quote.taxPercentage || 0) / 2}%)</span><strong>{money(quote.sgstAmount)}</strong></div></>}
+          {Number(quote.shippingCharges || 0) > 0 && <div><span>Shipping</span><strong>{money(quote.shippingCharges)}</strong></div>}
+          {Number(quote.otherCharges || 0) > 0 && <div><span>Other charges</span><strong>{money(quote.otherCharges)}</strong></div>}
+          <div className="quotation-print-grand"><span>Grand total</span><strong>{money(totals.grandTotal)}</strong></div>
+        </section>
+        {Number(quote.roundOff || 0) !== 0 && <div className="quotation-print-round-off"><span>Round-off</span><strong>{money(quote.roundOff)}</strong></div>}
+        {quote.amountInWords && <div className="quotation-print-amount-words"><strong>Amount in words:</strong> {quote.amountInWords}</div>}
+        {quote.customerNotes && <section className="quotation-print-notes"><strong>Notes</strong><p>{quote.customerNotes}</p></section>}
+        {!!quote.termsAndConditions?.length && <section className="quotation-print-notes"><strong>Terms & conditions</strong><ol>{quote.termsAndConditions.map((term, index) => <li key={index}>{term}</li>)}</ol></section>}
+        <footer className="quotation-print-footer">Thank you for considering our proposal.</footer>
+      </article>
+    </div>
+  );
+}
+
+export default function Quotations() {
+  const token = localStorage.getItem("token") || "";
+  const authConfig = useMemo(() => ({ headers: { "x-auth-token": token } }), [token]);
+  const [quotations, setQuotations] = useState([]);
+  const [summary, setSummary] = useState({});
+  const [clients, setClients] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [settings, setSettings] = useState({ prefix: "QT-", suffix: "", padding: 5, defaultValidityDays: 15, defaultTaxPercentage: 5, defaultTerms: [] });
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [clientFilter, setClientFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingId, setEditingId] = useState("");
+  const [form, setForm] = useState(() => blankForm(settings));
+  const [viewing, setViewing] = useState(null);
+  const [printing, setPrinting] = useState(null);
+  const [rejecting, setRejecting] = useState(null);
+  const totals = useMemo(() => calculatePreview(form), [form]);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: "20", sort: "quoteDate", order: "desc" });
+      if (search.trim()) params.set("search", search.trim());
+      if (status) params.set("status", status);
+      if (clientFilter) params.set("clientId", clientFilter);
+      if (dateFrom) params.set("from", dateFrom);
+      if (dateTo) params.set("to", dateTo);
+      const [listResponse, summaryResponse] = await Promise.all([
+        axios.get(API + "/api/quotations?" + params.toString(), authConfig),
+        axios.get(API + "/api/quotations/summary", authConfig)
+      ]);
+      setQuotations(listResponse.data?.quotations || []);
+      setTotalPages(listResponse.data?.pages || 1);
+      setSummary(summaryResponse.data || {});
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Quotations could not be loaded. Try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [authConfig, clientFilter, dateFrom, dateTo, page, search, status]);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      axios.get(API + "/api/clients", authConfig),
+      axios.get(API + "/api/products?page=1&limit=100", authConfig),
+      axios.get(API + "/api/quotations/settings", authConfig)
+    ]).then(([clientResponse, productResponse, settingsResponse]) => {
+      if (!active) return;
+      setClients(Array.isArray(clientResponse.data) ? clientResponse.data : []);
+      setProducts(productResponse.data?.products || []);
+      setSettings(previous => ({ ...previous, ...(settingsResponse.data || {}) }));
+    }).catch(() => {
+      if (active) setMessage("Customer or product suggestions could not be fully loaded. You can still retry from the selectors.");
+    });
+    return () => { active = false; };
+  }, [authConfig]);
+
+  const productSearch = useCallback(async query => {
+    const response = await axios.get(API + "/api/products?search=" + encodeURIComponent(query) + "&page=1&limit=20", authConfig);
+    return response.data?.products || [];
+  }, [authConfig]);
+
+  const openNew = () => {
+    setEditingId("");
+    setForm(blankForm(settings));
+    setError("");
+    setMessage("");
+    setEditorOpen(true);
+  };
+
+  const openEdit = async quote => {
+    try {
+      const response = await axios.get(API + "/api/quotations/" + quote._id, authConfig);
+      const data = response.data;
+      const customer = data.customerSnapshot || {};
+      setEditingId(data._id);
+      setForm({
+        quoteDate: data.quoteDate ? new Date(new Date(data.quoteDate).getTime() - new Date(data.quoteDate).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : today(),
+        expiryDate: data.expiryDate ? new Date(new Date(data.expiryDate).getTime() - new Date(data.expiryDate).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : "",
+        validityDays: data.validityDays || 15,
+        subject: data.subject || "",
+        referenceNumber: data.referenceNumber || "",
+        projectReference: data.projectReference || "",
+        enquiryReference: data.enquiryReference || "",
+        clientId: data.clientId || "",
+        customer: {
+          companyName: customer.companyName || customer.displayName || "",
+          customerName: customer.contactName || "",
+          contactName: customer.contactName || "",
+          email: customer.email || "", phone: customer.phone || "", gstNumber: customer.gstNumber || "",
+          billingAddress: customer.billingAddress || "", shippingAddress: customer.shippingAddress || "",
+          state: customer.state || "", city: customer.city || "", pinCode: customer.pinCode || "", stateCode: customer.stateCode || ""
+        },
+        items: (data.items || []).map(item => ({
+          productId: item.productId || "", sku: item.sku || "", name: item.name || "",
+          description: item.description || "", hsnSac: item.hsnSac || "",
+          qtyUnit: item.qtyUnit || "PCS", quantity: item.quantity ?? 1,
+          unitPrice: item.unitPrice ?? 0, customFields: item.customFields || {}
+        })),
+        taxPercentage: data.taxPercentage ?? 5,
+        discountRate: data.discountRate ?? 0,
+        shippingCharges: data.shippingCharges || 0,
+        otherCharges: data.otherCharges || 0,
+        internalNotes: data.internalNotes || "",
+        customerNotes: data.customerNotes || "",
+        termsAndConditions: data.termsAndConditions || [],
+        pageSize: data.pageSize || "A4",
+        orientation: data.orientation || "portrait"
+      });
+      setError("");
+      setEditorOpen(true);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "This quotation could not be opened.");
+    }
+  };
+
+  const chooseCustomer = client => {
+    setForm(previous => ({
+      ...previous,
+      clientId: client?._id || "",
+      discountRate: client?.discountRate ?? 0,
+      customer: client ? {
+        companyName: client.companyName || client.name || "",
+        customerName: client.name || "",
+        contactName: client.name || "",
+        email: client.email || "", phone: client.phone || "", gstNumber: client.gstNumber || "",
+        billingAddress: client.address || "", shippingAddress: client.address || "",
+        state: client.state || "", city: client.city || "", pinCode: client.pinCode || "", stateCode: client.stateCode || ""
+      } : blankForm(settings).customer
+    }));
+  };
+
+  const createCustomer = async input => {
+    const response = await axios.post(API + "/api/clients", {
+      companyName: input.companyName,
+      name: input.name,
+      phone: input.phone,
+      email: input.email,
+      gstNumber: input.gstNumber,
+      accountStatus: "Active",
+      paymentTerms: "30",
+      discountRate: 0
+    }, authConfig);
+    const client = response.data;
+    setClients(previous => [...previous.filter(item => String(item._id) !== String(client._id)), client]);
+    return client;
+  };
+
+  const updateItem = (index, key, value) => {
+    setForm(previous => ({
+      ...previous,
+      items: previous.items.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item)
+    }));
+  };
+
+  const chooseProduct = (index, product) => {
+    if (!product) {
+      setForm(previous => ({
+        ...previous,
+        items: previous.items.map((item, itemIndex) => itemIndex === index ? { ...item, productId: "" } : item)
+      }));
+      return;
+    }
+    setForm(previous => ({
+      ...previous,
+      items: previous.items.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        productId: product._id || "",
+        sku: product.productCode || "",
+        name: product.productName || "",
+        description: product.description || "",
+        qtyUnit: product.stockUnit || "PCS",
+        unitPrice: product.rate ?? 0
+      } : item)
+    }));
+  };
+
+  const saveQuotation = async event => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setMessage("");
+    const payload = {
+      ...form,
+      clientId: form.clientId || undefined,
+      ...form.customer,
+      quoteDate: form.quoteDate,
+      taxPercentage: form.taxPercentage === "" ? 0 : Number(form.taxPercentage),
+      discountRate: form.discountRate === "" ? 0 : Number(form.discountRate),
+      shippingCharges: form.shippingCharges === "" ? 0 : Number(form.shippingCharges),
+      otherCharges: form.otherCharges === "" ? 0 : Number(form.otherCharges),
+      items: form.items.map(item => ({
+        ...item,
+        quantity: item.quantity === "" ? 0 : Number(item.quantity),
+        unitPrice: item.unitPrice === "" ? 0 : Number(item.unitPrice)
+      }))
+    };
+    try {
+      const response = editingId
+        ? await axios.put(API + "/api/quotations/" + editingId, payload, authConfig)
+        : await axios.post(API + "/api/quotations", payload, authConfig);
+      setMessage("Quotation " + (editingId ? "updated" : "saved") + " successfully.");
+      setEditorOpen(false);
+      setEditingId("");
+      await refresh();
+      if (response.data?.quotation) setViewing(response.data.quotation);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "The quotation could not be saved. Check the details and try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runAction = async (quote, action, body = {}) => {
+    setError("");
+    setMessage("");
+    try {
+      let response;
+      if (action === "delete") {
+        if (!window.confirm("Delete this draft quotation? This cannot be undone.")) return;
+        response = await axios.delete(API + "/api/quotations/" + quote._id, authConfig);
+      } else {
+        response = await axios.post(API + "/api/quotations/" + quote._id + "/" + action, body, authConfig);
+      }
+      if (response?.data?.quotation) setViewing(response.data.quotation);
+      if (action === "delete") setViewing(null);
+      setMessage(action === "send"
+        ? "The quotation is marked as sent. Actual email or WhatsApp delivery has not been verified."
+        : action === "duplicate"
+          ? "A new draft was created from the quotation."
+          : action === "delete"
+            ? "Draft quotation deleted."
+            : "Quotation updated successfully.");
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "This action could not be completed.");
+    }
+  };
+
+  const duplicateQuote = quote => runAction(quote, "duplicate");
+  const submitReject = async () => {
+    if (!rejecting) return;
+    await runAction(rejecting, "reject", { reason: rejecting.reason || "Customer declined the proposal." });
+    setRejecting(null);
+  };
+
+  const summaryCards = [
+    ["All quotations", summary.total || 0, "bi-file-earmark-text"],
+    ["Drafts", summary.draft || 0, "bi-pencil-square"],
+    ["Sent", summary.sent || 0, "bi-send"],
+    ["Viewed", summary.viewed || 0, "bi-eye"],
+    ["Awaiting reply", summary.pendingResponse || 0, "bi-hourglass-split"],
+    ["Accepted", summary.accepted || 0, "bi-check-circle"],
+    ["Rejected", summary.rejected || 0, "bi-x-circle"],
+    ["Expired", summary.expired || 0, "bi-calendar-x"],
+    ["Converted", summary.converted || 0, "bi-arrow-left-right"],
+    ["Expiring soon", summary.approachingExpiry || 0, "bi-alarm"],
+    ["Quoted value", money(summary.quotedValue), "bi-currency-rupee"],
+    ["Accepted value", money(summary.acceptedValue), "bi-graph-up-arrow"]
+  ];
+
+  if (printing) return <PrintQuotation quote={printing} onClose={() => setPrinting(null)} />;
+
+  return (
+    <div className="quotation-page container-fluid px-0">
+      <BusinessPageHeader
+        eyebrow="SALES WORKSPACE"
+        title="Quotations"
+        description="Prepare clear proposals, follow customer decisions and keep every draft in one place."
+        className="mb-3"
+      >
+        <button type="button" className="btn btn-primary" onClick={openNew}>
+          <i className="bi bi-plus-lg me-2" aria-hidden="true"/>New quotation
+        </button>
+      </BusinessPageHeader>
+
+      {message && <div className="alert alert-success py-2" role="status">{message}</div>}
+      {error && !editorOpen && <div className="alert alert-danger py-2" role="alert">{error}</div>}
+
+      {!editorOpen ? (
+        <>
+          <div className="quotation-summary-grid">
+            {summaryCards.map(([label, value, icon]) => (
+              <div className="quotation-summary-card" key={label}>
+                <span className="quotation-summary-icon"><i className={"bi " + icon} aria-hidden="true"/></span>
+                <div><small>{label}</small><strong>{value}</strong></div>
+              </div>
+            ))}
+          </div>
+
+          <section className="quotation-list-panel">
+            <div className="quotation-list-heading">
+              <div><h2>All quotations</h2><p>Search proposals and keep track of the next action.</p></div>
+              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={refresh} disabled={loading}>
+                <i className="bi bi-arrow-clockwise me-1" aria-hidden="true"/>Refresh
+              </button>
+            </div>
+            <div className="row g-2 mb-3">
+              <div className="col-12 col-md-6">
+                <div className="input-group">
+                  <span className="input-group-text bg-white"><i className="bi bi-search" aria-hidden="true"/></span>
+                  <input className="form-control" type="search" value={search} placeholder="Search quotation, customer, subject or item" onChange={event => { setSearch(event.target.value); setPage(1); }}/>
+                  {search && <button type="button" className="btn btn-light border" onClick={() => setSearch("")}>Clear</button>}
+                </div>
+              </div>
+              <div className="col-12 col-md-3">
+                <select className="form-select" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }} aria-label="Filter by quotation status">
+                  <option value="">All statuses</option>
+                  {["Draft", "Sent", "Viewed", "Accepted", "Rejected", "Expired", "Cancelled", "Converted"].map(value => <option key={value} value={value}>{value}</option>)}
+                </select>
+              </div>
+              <div className="col-12 col-md-3">
+                <select className="form-select" value={clientFilter} onChange={event => { setClientFilter(event.target.value); setPage(1); }} aria-label="Filter by customer">
+                  <option value="">All customers</option>
+                  {clients.map(client => <option key={client._id} value={client._id}>{client.companyName || client.name}</option>)}
+                </select>
+              </div>
+              <div className="col-6 col-md-3"><label className="form-label small" htmlFor="quotation-from-date">From date</label><input id="quotation-from-date" className="form-control" type="date" value={dateFrom} onChange={event => { setDateFrom(event.target.value); setPage(1); }}/></div>
+              <div className="col-6 col-md-3"><label className="form-label small" htmlFor="quotation-to-date">To date</label><input id="quotation-to-date" className="form-control" type="date" value={dateTo} onChange={event => { setDateTo(event.target.value); setPage(1); }}/></div>
+            </div>
+
+            {loading ? <div className="quotation-empty"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Loading quotations…</div>
+              : quotations.length ? (
+                <>
+                  <div className="table-responsive quotation-table-wrap">
+                    <table className="table align-middle quotation-table">
+                      <thead><tr><th>Quotation</th><th>Customer</th><th>Date</th><th>Valid until</th><th className="text-end">Amount</th><th>Status</th><th className="text-end">Actions</th></tr></thead>
+                      <tbody>{quotations.map(quote => (
+                        <tr key={quote._id}>
+                          <td><button type="button" className="quotation-link-button" onClick={() => setViewing(quote)}>{quote.quoteNumber}</button><small>{quote.subject || "—"}</small></td>
+                          <td><strong>{quote.customerSnapshot?.displayName || "—"}</strong><small>{quote.customerSnapshot?.phone || quote.customerSnapshot?.email || ""}</small></td>
+                          <td>{dateText(quote.quoteDate)}</td>
+                          <td>{dateText(quote.expiryDate)}</td>
+                          <td className="text-end fw-semibold">{money(quote.grandTotal)}</td>
+                          <td><span className={statusClass(quote.status)}>{quote.status}</span></td>
+                          <td>
+                            <div className="quotation-row-actions">
+                              <button type="button" className="btn btn-sm btn-light border" title="View quotation" onClick={() => setViewing(quote)}><i className="bi bi-eye" aria-hidden="true"/></button>
+                              <button type="button" className="btn btn-sm btn-light border" title="Duplicate" onClick={() => duplicateQuote(quote)}><i className="bi bi-copy" aria-hidden="true"/></button>
+                              {quote.status === "Draft" && <button type="button" className="btn btn-sm btn-light border" title="Edit draft" onClick={() => openEdit(quote)}><i className="bi bi-pencil" aria-hidden="true"/></button>}
+                              <button type="button" className="btn btn-sm btn-light border" title="Print / Save PDF" onClick={() => setPrinting(quote)}><i className="bi bi-printer" aria-hidden="true"/></button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                  <div className="quotation-pagination">
+                    <span>Page {page} of {totalPages}</span>
+                    <div><button type="button" className="btn btn-sm btn-outline-secondary" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Previous</button><button type="button" className="btn btn-sm btn-outline-secondary" disabled={page >= totalPages} onClick={() => setPage(value => value + 1)}>Next</button></div>
+                  </div>
+                </>
+              ) : (
+                <div className="quotation-empty-state">
+                  <span><i className="bi bi-file-earmark-text" aria-hidden="true"/></span>
+                  <h3>{search || status ? "No matching quotations" : "Your quotation workspace is ready"}</h3>
+                  <p>{search || status ? "Try another search or clear the status filter." : "Create your first proposal and keep customer pricing separate from invoices and payments."}</p>
+                  {!search && !status && <button type="button" className="btn btn-primary" onClick={openNew}>Create your first quotation</button>}
+                </div>
+              )}
+          </section>
+        </>
+      ) : (
+        <form className="quotation-editor" onSubmit={saveQuotation}>
+          <div className="quotation-editor-topbar">
+            <div><small>{editingId ? "EDIT DRAFT" : "NEW PROPOSAL"}</small><h2>{editingId ? "Edit quotation" : "Create quotation"}</h2><p>Fill in the customer, items and proposal details. You can save this as a draft.</p></div>
+            <div className="quotation-editor-actions">
+              <button type="button" className="btn btn-light border" onClick={() => setEditorOpen(false)} disabled={saving}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Saving…</> : "Save draft"}</button>
+            </div>
+          </div>
+          {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
+          <section className="quotation-editor-section">
+            <div className="quotation-section-title"><span>01</span><div><h3>Customer and proposal</h3><p>Choose a saved customer or add one without leaving this page.</p></div></div>
+            <div className="row g-3">
+              <div className="col-12 col-lg-6">
+                <label className="form-label">Customer <span className="text-danger">*</span></label>
+                <InvoiceCustomerPicker
+                  field={{ label: "Customer" }}
+                  clients={clients}
+                  required
+                  documentLabel="quotation"
+                  selectedClientId={form.clientId}
+                  selectedLabel={form.customer.companyName}
+                  onSelect={chooseCustomer}
+                  onCreateCustomer={createCustomer}
+                />
+              </div>
+              <div className="col-12 col-lg-6"><label className="form-label">Subject / title</label><input className="form-control" value={form.subject} onChange={event => setForm(previous => ({ ...previous, subject: event.target.value }))} placeholder="e.g. Office furniture supply"/></div>
+              <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Quotation date</label><input className="form-control" type="date" value={form.quoteDate} onChange={event => setForm(previous => ({ ...previous, quoteDate: event.target.value }))} required/></div>
+              <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Valid for (days)</label><input className="form-control" type="number" min="1" max="365" value={form.validityDays} onChange={event => setForm(previous => ({ ...previous, validityDays: event.target.value, expiryDate: "" }))}/></div>
+              <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Expiry date (optional)</label><input className="form-control" type="date" value={form.expiryDate} onChange={event => setForm(previous => ({ ...previous, expiryDate: event.target.value }))}/></div>
+              <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Reference no.</label><input className="form-control" value={form.referenceNumber} onChange={event => setForm(previous => ({ ...previous, referenceNumber: event.target.value }))} placeholder="Customer reference"/></div>
+              <div className="col-12 col-md-6"><label className="form-label">Project / job reference</label><input className="form-control" value={form.projectReference} onChange={event => setForm(previous => ({ ...previous, projectReference: event.target.value }))}/></div>
+              <div className="col-12 col-md-6"><label className="form-label">Enquiry reference</label><input className="form-control" value={form.enquiryReference} onChange={event => setForm(previous => ({ ...previous, enquiryReference: event.target.value }))}/></div>
+              <div className="col-12 col-md-6"><label className="form-label">Contact person</label><input className="form-control" value={form.customer.contactName} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, contactName: event.target.value, customerName: event.target.value } }))} placeholder="Contact name"/></div>
+              <div className="col-12 col-md-6"><label className="form-label">Email address</label><input className="form-control" type="email" value={form.customer.email} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, email: event.target.value } }))}/></div>
+              <div className="col-12 col-md-6"><label className="form-label">Phone number</label><input className="form-control" type="tel" value={form.customer.phone} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, phone: event.target.value } }))}/></div>
+              <div className="col-12 col-md-6"><label className="form-label">GSTIN</label><input className="form-control" value={form.customer.gstNumber} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, gstNumber: event.target.value.toUpperCase() } }))} maxLength="15"/></div>
+              <div className="col-12 col-sm-4"><label className="form-label">State</label><input className="form-control" value={form.customer.state} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, state: event.target.value } }))}/></div>
+              <div className="col-12 col-sm-4"><label className="form-label">City</label><input className="form-control" value={form.customer.city} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, city: event.target.value } }))}/></div>
+              <div className="col-12 col-sm-4"><label className="form-label">PIN code</label><input className="form-control" value={form.customer.pinCode} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, pinCode: event.target.value } }))}/></div>
+              <div className="col-12 col-md-6"><label className="form-label">Billing address</label><textarea className="form-control" rows="2" value={form.customer.billingAddress} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, billingAddress: event.target.value } }))}/></div>
+              <div className="col-12 col-md-6"><label className="form-label">Delivery address</label><textarea className="form-control" rows="2" value={form.customer.shippingAddress} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, shippingAddress: event.target.value } }))}/></div>
+            </div>
+          </section>
+
+          <section className="quotation-editor-section">
+            <div className="quotation-section-title"><span>02</span><div><h3>Products and services</h3><p>Search your saved products or enter a custom item. Changes here apply only to this quotation; saved product details stay untouched.</p></div></div>
+            <div className="quotation-item-list">
+              {form.items.map((item, index) => (
+                <div className="quotation-item-card" key={index}>
+                  <div className="quotation-item-card-heading"><strong>Item {index + 1}</strong><button type="button" className="btn btn-sm btn-link text-danger" disabled={form.items.length === 1} onClick={() => setForm(previous => ({ ...previous, items: previous.items.filter((_, itemIndex) => itemIndex !== index) }))}>Remove</button></div>
+                  <div className="row g-2">
+                    <div className="col-12 col-lg-5"><label className="form-label">Product or service</label><InvoiceProductPicker id={"quotation-product-" + index} label="Product or service" value={item.productId} records={products} onSearch={productSearch} onSelect={product => chooseProduct(index, product)}/></div>
+                    <div className="col-12 col-lg-7"><label className="form-label">Description</label><input className="form-control" value={item.name} onChange={event => updateItem(index, "name", event.target.value)} placeholder="Enter item or service name" required/></div>
+                    <div className="col-12"><label className="form-label">Additional details</label><input className="form-control" value={item.description} onChange={event => updateItem(index, "description", event.target.value)} placeholder="Specification, size, scope or description"/></div>
+                    <div className="col-6 col-md-2"><label className="form-label">HSN / SAC</label><input className="form-control" value={item.hsnSac} onChange={event => updateItem(index, "hsnSac", event.target.value)}/></div>
+                    <div className="col-6 col-md-2"><label className="form-label">Unit</label><input className="form-control" value={item.qtyUnit} onChange={event => updateItem(index, "qtyUnit", event.target.value)} placeholder="PCS"/></div>
+                    <div className="col-6 col-md-2"><label className="form-label">Quantity</label><input className="form-control" type="number" min="0" step="0.001" value={item.quantity} onChange={event => updateItem(index, "quantity", event.target.value)} required/></div>
+                    <div className="col-6 col-md-3"><label className="form-label">Rate (₹)</label><input className="form-control" type="number" min="0" step="0.01" value={item.unitPrice} onChange={event => updateItem(index, "unitPrice", event.target.value)} required/></div>
+                    <div className="col-12 col-md-3"><label className="form-label">Line amount</label><div className="quotation-line-amount">{money((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0))}</div></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <button type="button" className="btn btn-outline-primary" onClick={() => setForm(previous => ({ ...previous, items: [...previous.items, blankItem()] }))}><i className="bi bi-plus-lg me-2" aria-hidden="true"/>Add another item</button>
+          </section>
+
+          <section className="quotation-editor-section">
+            <div className="quotation-section-title"><span>03</span><div><h3>Pricing and taxes</h3><p>These are proposal values only. Saving a quotation does not post an invoice or collect payment.</p></div></div>
+            <div className="row g-3">
+              <div className="col-6 col-md-3"><label className="form-label">Discount (%)</label><input className="form-control" type="number" min="0" max="100" step="0.01" value={form.discountRate} onChange={event => setForm(previous => ({ ...previous, discountRate: event.target.value }))}/></div>
+              <div className="col-6 col-md-3"><label className="form-label">GST (%)</label><input className="form-control" type="number" min="0" max="100" step="0.01" value={form.taxPercentage} onChange={event => setForm(previous => ({ ...previous, taxPercentage: event.target.value }))}/></div>
+              <div className="col-6 col-md-3"><label className="form-label">Shipping (₹)</label><input className="form-control" type="number" min="0" step="0.01" value={form.shippingCharges} onChange={event => setForm(previous => ({ ...previous, shippingCharges: event.target.value }))}/></div>
+              <div className="col-6 col-md-3"><label className="form-label">Other charges (₹)</label><input className="form-control" type="number" min="0" step="0.01" value={form.otherCharges} onChange={event => setForm(previous => ({ ...previous, otherCharges: event.target.value }))}/></div>
+            </div>
+            <div className="quotation-total-preview">
+              <div><span>Subtotal</span><strong>{money(totals.subtotal)}</strong></div>
+              <div><span>Discount</span><strong>− {money(totals.discount)}</strong></div>
+              <div><span>Taxable value</span><strong>{money(totals.taxable)}</strong></div>
+              <div><span>GST (preview)</span><strong>{money(totals.tax)}</strong></div>
+              <div><span>Round-off</span><strong>{money(totals.roundOff)}</strong></div>
+              <div className="quotation-total-grand"><span>Quotation total</span><strong>{money(totals.total)}</strong></div>
+            </div>
+          </section>
+
+          <section className="quotation-editor-section">
+            <div className="quotation-section-title"><span>04</span><div><h3>Notes and terms</h3><p>Keep internal notes separate from anything your customer will see.</p></div></div>
+            <div className="row g-3">
+              <div className="col-12 col-md-6"><label className="form-label">Customer-facing notes</label><textarea className="form-control" rows="3" value={form.customerNotes} onChange={event => setForm(previous => ({ ...previous, customerNotes: event.target.value }))} placeholder="Delivery, scope or other customer information"/></div>
+              <div className="col-12 col-md-6"><label className="form-label">Internal notes (not printed)</label><textarea className="form-control" rows="3" value={form.internalNotes} onChange={event => setForm(previous => ({ ...previous, internalNotes: event.target.value }))} placeholder="Notes for your team only"/></div>
+              <div className="col-12"><label className="form-label">Terms and conditions (one per line)</label><textarea className="form-control" rows="4" value={(form.termsAndConditions || []).join("\n")} onChange={event => setForm(previous => ({ ...previous, termsAndConditions: event.target.value.split("\n").map(value => value.trim()).filter(Boolean) }))} placeholder={"Payment terms\nDelivery schedule\nWarranty details"}/></div>
+            </div>
+          </section>
+          <div className="quotation-editor-footer">
+            <span>The quotation number is assigned when you save, and the totals are checked automatically.</span>
+            <div className="d-flex gap-2"><button type="button" className="btn btn-light border" onClick={() => setEditorOpen(false)} disabled={saving}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : "Save draft"}</button></div>
+          </div>
+        </form>
+      )}
+
+      {viewing && (
+        <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setViewing(null); }}>
+          <section className="quotation-detail-panel" role="dialog" aria-modal="true" aria-labelledby="quotation-detail-title">
+            <div className="quotation-detail-header"><div><small>QUOTATION DETAILS</small><h2 id="quotation-detail-title">{viewing.quoteNumber}</h2><span className={statusClass(viewing.status)}>{viewing.status}</span></div><button type="button" className="btn btn-light border" onClick={() => setViewing(null)} aria-label="Close details"><i className="bi bi-x-lg" aria-hidden="true"/></button></div>
+            <div className="quotation-detail-body">
+              <div className="quotation-detail-customer"><small>Customer</small><strong>{viewing.customerSnapshot?.displayName}</strong><span>{viewing.customerSnapshot?.phone || viewing.customerSnapshot?.email || ""}</span><span>{viewing.subject || "No subject"}</span></div>
+              <div className="row g-2 my-3"><div className="col-6"><small>Quotation date</small><strong>{dateText(viewing.quoteDate)}</strong></div><div className="col-6"><small>Valid until</small><strong>{dateText(viewing.expiryDate)}</strong></div><div className="col-12"><small>Quotation value</small><strong className="quotation-detail-value">{money(viewing.grandTotal)}</strong></div></div>
+              <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Item</th><th className="text-end">Qty</th><th className="text-end">Amount</th></tr></thead><tbody>{(viewing.items || []).map((item, index) => <tr key={item._id || index}><td>{item.name}</td><td className="text-end">{item.quantity} {item.qtyUnit}</td><td className="text-end">{money(item.amount)}</td></tr>)}</tbody></table></div>
+              {viewing.internalNotes && <div className="quotation-internal-note"><strong>Internal note</strong><p>{viewing.internalNotes}</p></div>}
+              {!!viewing.statusHistory?.length && <div className="quotation-history"><strong>Activity</strong>{viewing.statusHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.status}</b><small>{dateText(item.timestamp)} · {item.note || ""}</small></span></div>)}</div>}
+            </div>
+            <div className="quotation-detail-actions">
+              <button type="button" className="btn btn-outline-secondary" onClick={() => setPrinting(viewing)}><i className="bi bi-printer me-1" aria-hidden="true"/>Print / PDF</button>
+              <button type="button" className="btn btn-outline-secondary" onClick={() => duplicateQuote(viewing)}><i className="bi bi-copy me-1" aria-hidden="true"/>Duplicate</button>
+              {viewing.status === "Draft" && <><button type="button" className="btn btn-outline-secondary" onClick={() => { const q = viewing; setViewing(null); openEdit(q); }}>Edit</button><button type="button" className="btn btn-primary" onClick={() => runAction(viewing, "send", { method: "Other" })}>Mark sent</button><button type="button" className="btn btn-outline-danger" onClick={() => runAction(viewing, "delete")}>Delete draft</button></>}
+              {["Sent", "Viewed"].includes(viewing.status) && <><button type="button" className="btn btn-outline-danger" onClick={() => setRejecting(viewing)}>Reject</button><button type="button" className="btn btn-success" onClick={() => runAction(viewing, "accept")}>Mark accepted</button></>}
+              {!["Cancelled", "Converted"].includes(viewing.status) && <button type="button" className="btn btn-light border" onClick={() => { const reason = window.prompt("Why are you cancelling this quotation?"); if (reason?.trim()) runAction(viewing, "cancel", { reason }); }}>Cancel quotation</button>}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {rejecting && (
+        <div className="quotation-detail-backdrop">
+          <section className="quotation-reject-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-reject-title">
+            <h2 id="quotation-reject-title">Record customer rejection</h2>
+            <p>Add the reason so your team has the right context.</p>
+            <textarea className="form-control mb-3" rows="3" value={rejecting.reason || ""} onChange={event => setRejecting(previous => ({ ...previous, reason: event.target.value }))} placeholder="Customer's reason"/>
+            <div className="d-flex justify-content-end gap-2"><button type="button" className="btn btn-light border" onClick={() => setRejecting(null)}>Back</button><button type="button" className="btn btn-danger" onClick={submitReject} disabled={!String(rejecting.reason || "").trim()}>Record rejection</button></div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -10,6 +10,7 @@ const ClientFollowUps=lazy(()=>import("./pages/ClientFollowUps.jsx"));
 const Deals=lazy(()=>import("./pages/Deals.jsx"));
 const SalesPerformance=lazy(()=>import("./pages/SalesPerformance.jsx"));
 const Orders2=lazy(()=>import("./pages/Order2.jsx"));
+const Quotations=lazy(()=>import("./pages/Quotations.jsx"));
 const Calendar=lazy(()=>import("./pages/Calendar.jsx"));
 const SalesAnalytics=lazy(()=>import("./pages/SalesAnalytics.jsx"));
 const Expenses=lazy(()=>import("./pages/Expenses.jsx"));
@@ -92,6 +93,7 @@ export default function App(){
         <Route path="dashboard" element={protectedPage(Home)}/>
         <Route path="analytics" element={protectedPage(SalesAnalytics)}/>
         <Route path="orders" element={protectedPage(Orders2)}/>
+        <Route path="quotations" element={protectedPage(Quotations)}/>
         <Route path="clients" element={protectedPage(Clients)}/>
         <Route path="follow-ups" element={protectedPage(ClientFollowUps)}/>
         <Route path="deals" element={protectedPage(Deals)}/>

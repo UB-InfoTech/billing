@@ -1,0 +1,132 @@
+const mongoose = require("mongoose");
+
+const STATUSES = ["Draft", "Sent", "Viewed", "Accepted", "Rejected", "Expired", "Cancelled", "Converted"];
+
+const customerSnapshotSchema = new mongoose.Schema({
+  displayName: { type: String, required: true, trim: true, maxlength: 180 },
+  contactName: { type: String, trim: true, default: "", maxlength: 120 },
+  companyName: { type: String, trim: true, default: "", maxlength: 180 },
+  email: { type: String, trim: true, lowercase: true, default: "", maxlength: 160 },
+  phone: { type: String, trim: true, default: "", maxlength: 40 },
+  gstNumber: { type: String, trim: true, uppercase: true, default: "", maxlength: 20 },
+  billingAddress: { type: String, trim: true, default: "", maxlength: 1000 },
+  shippingAddress: { type: String, trim: true, default: "", maxlength: 1000 },
+  state: { type: String, trim: true, default: "", maxlength: 100 },
+  city: { type: String, trim: true, default: "", maxlength: 100 },
+  pinCode: { type: String, trim: true, default: "", maxlength: 20 },
+  stateCode: { type: String, trim: true, default: "", maxlength: 5 }
+}, { _id: false });
+
+const businessSnapshotSchema = new mongoose.Schema({
+  companyName: { type: String, trim: true, default: "" },
+  legalName: { type: String, trim: true, default: "" },
+  gstin: { type: String, trim: true, default: "" },
+  address: { type: String, trim: true, default: "" },
+  city: { type: String, trim: true, default: "" },
+  state: { type: String, trim: true, default: "" },
+  stateCode: { type: String, trim: true, default: "" },
+  phone: { type: String, trim: true, default: "" },
+  email: { type: String, trim: true, default: "" },
+  logoUrl: { type: String, trim: true, default: "" }
+}, { _id: false });
+
+const itemSchema = new mongoose.Schema({
+  productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", default: null },
+  sku: { type: String, trim: true, default: "", maxlength: 80 },
+  name: { type: String, required: true, trim: true, maxlength: 240 },
+  description: { type: String, trim: true, default: "", maxlength: 2000 },
+  hsnSac: { type: String, trim: true, default: "", maxlength: 30 },
+  qtyUnit: { type: String, trim: true, default: "PCS", maxlength: 20 },
+  quantity: { type: Number, required: true, min: 0 },
+  cut: { type: Number, min: 0, default: 0 },
+  MTR: { type: Number, min: 0, default: 0 },
+  shortPcs: { type: Number, min: 0, default: 0 },
+  unitPrice: { type: Number, required: true, min: 0 },
+  amount: { type: Number, min: 0, default: 0 },
+  discountAmount: { type: Number, min: 0, default: 0 },
+  taxableAmount: { type: Number, min: 0, default: 0 },
+  customFields: { type: Map, of: mongoose.Schema.Types.Mixed, default: {} }
+}, { _id: true });
+
+const statusHistorySchema = new mongoose.Schema({
+  status: { type: String, enum: STATUSES, required: true },
+  timestamp: { type: Date, required: true, default: Date.now },
+  actor: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+  note: { type: String, trim: true, default: "", maxlength: 500 }
+}, { _id: false });
+
+const sharingHistorySchema = new mongoose.Schema({
+  method: { type: String, enum: ["Email", "WhatsApp", "Link", "In person", "Other"], required: true },
+  recipient: { type: String, trim: true, default: "", maxlength: 180 },
+  recordedAt: { type: Date, required: true, default: Date.now },
+  recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+  result: { type: String, enum: ["recorded"], default: "recorded" },
+  note: { type: String, trim: true, default: "", maxlength: 500 }
+}, { _id: false });
+
+const quotationSchema = new mongoose.Schema({
+  quoteNumber: { type: String, required: true, trim: true, maxlength: 60 },
+  quoteDate: { type: Date, required: true, default: Date.now },
+  expiryDate: { type: Date, default: null },
+  validityDays: { type: Number, min: 1, max: 365, default: 15 },
+  subject: { type: String, trim: true, default: "", maxlength: 180 },
+  referenceNumber: { type: String, trim: true, default: "", maxlength: 100 },
+  referenceDate: { type: Date, default: null },
+  projectReference: { type: String, trim: true, default: "", maxlength: 160 },
+  enquiryReference: { type: String, trim: true, default: "", maxlength: 160 },
+  clientId: { type: mongoose.Schema.Types.ObjectId, ref: "Client", default: null },
+  customerSnapshot: { type: customerSnapshotSchema, required: true },
+  businessSnapshot: { type: businessSnapshotSchema, default: () => ({}) },
+  items: { type: [itemSchema], default: [] },
+  taxPercentage: { type: Number, min: 0, max: 100, default: 5 },
+  discountRate: { type: Number, min: 0, max: 100, default: 0 },
+  subTotal: { type: Number, min: 0, default: 0 },
+  discountAmount: { type: Number, min: 0, default: 0 },
+  taxableValue: { type: Number, min: 0, default: 0 },
+  taxAmount: { type: Number, min: 0, default: 0 },
+  cgstAmount: { type: Number, min: 0, default: 0 },
+  sgstAmount: { type: Number, min: 0, default: 0 },
+  igstAmount: { type: Number, min: 0, default: 0 },
+  isInterStateSupply: { type: Boolean, default: false },
+  shippingCharges: { type: Number, min: 0, default: 0 },
+  otherCharges: { type: Number, min: 0, default: 0 },
+  roundOff: { type: Number, default: 0 },
+  grandTotal: { type: Number, min: 0, default: 0 },
+  amountInWords: { type: String, trim: true, default: "", maxlength: 300 },
+  currency: { type: String, trim: true, default: "INR", maxlength: 3 },
+  status: { type: String, enum: STATUSES, default: "Draft", index: true },
+  statusHistory: { type: [statusHistorySchema], default: [] },
+  sharingHistory: { type: [sharingHistorySchema], default: [] },
+  sentAt: { type: Date, default: null },
+  acceptedAt: { type: Date, default: null },
+  acceptedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+  acceptanceMethod: { type: String, trim: true, default: "", maxlength: 80 },
+  rejectedAt: { type: Date, default: null },
+  rejectionReason: { type: String, trim: true, default: "", maxlength: 1000 },
+  cancelledAt: { type: Date, default: null },
+  cancellationReason: { type: String, trim: true, default: "", maxlength: 1000 },
+  internalNotes: { type: String, trim: true, default: "", maxlength: 5000 },
+  customerNotes: { type: String, trim: true, default: "", maxlength: 5000 },
+  termsAndConditions: { type: [{ type: String, trim: true, maxlength: 1000 }], default: [] },
+  documentTemplate: { type: String, trim: true, default: "business", maxlength: 80 },
+  pageSize: { type: String, enum: ["A4", "A5"], default: "A4" },
+  orientation: { type: String, enum: ["portrait", "landscape"], default: "portrait" },
+  customFields: { type: Map, of: mongoose.Schema.Types.Mixed, default: {} },
+  revisionNumber: { type: Number, min: 0, default: 0 },
+  revisionOf: { type: mongoose.Schema.Types.ObjectId, ref: "Quotation", default: null },
+  rootQuotationId: { type: mongoose.Schema.Types.ObjectId, ref: "Quotation", default: null },
+  supersededBy: { type: mongoose.Schema.Types.ObjectId, ref: "Quotation", default: null },
+  isCurrentRevision: { type: Boolean, default: true, index: true },
+  convertedOrderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order2", default: null },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true }
+}, { timestamps: true });
+
+quotationSchema.index({ createdBy: 1, quoteNumber: 1 }, { unique: true, name: "unique_quotation_number_per_business" });
+quotationSchema.index({ createdBy: 1, status: 1, quoteDate: -1 });
+quotationSchema.index({ createdBy: 1, clientId: 1, quoteDate: -1 });
+quotationSchema.index({ createdBy: 1, isCurrentRevision: 1, quoteDate: -1 });
+quotationSchema.index({ createdBy: 1, "items.productId": 1, quoteDate: -1 });
+
+quotationSchema.statics.STATUSES = STATUSES;
+
+module.exports = mongoose.model("Quotation", quotationSchema);

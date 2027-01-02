@@ -105,6 +105,7 @@ app.use("/api/auth",require("./routes/auth"));
 app.use("/api/clients",require("./routes/clientRoutes"));
 app.use("/api/deals",require("./routes/dealRoutes"));
 app.use("/api/order",require("./routes/orderRoutes2"));
+app.use("/api/quotations",require("./routes/quotationRoutes"));
 app.use("/api/events",require("./routes/calendar"));
 app.use("/api/expenses",require("./routes/expenseRoutes2"));
 app.use("/api/products",require("./routes/productRoute"));
@@ -141,6 +142,10 @@ async function start(){
   if(!process.env.MONGO_URI)throw new Error("MONGO_URI is required.");
   if(!process.env.JWT_SECRET)throw new Error("JWT_SECRET is required.");
   await mongoose.connect(process.env.MONGO_URI,{serverSelectionTimeoutMS:10000});
+  await Promise.all([
+    require("./models/Quotation").createIndexes(),
+    require("./models/QuotationCounter").createIndexes()
+  ]);
   await Promise.all([
     require("./models/CustomerWalletMutation").createIndexes(),
     require("./models/ClientActivityEvent").createIndexes(),

@@ -7,7 +7,7 @@ const MENU_ITEMS=MODULE_CATALOG;
 const LEGACY_DEFAULT_LABELS={orders:"Bills",clients:"Clients"};
 const NAV_GROUPS=[
   {key:"overview",label:"Overview",keys:["dashboard"]},
-  {key:"sales",label:"Sales & customers",keys:["orders","clients","deals","follow-ups","sales-performance"]},
+  {key:"sales",label:"Sales & customers",keys:["orders","quotations","clients","deals","follow-ups","sales-performance"]},
   {key:"inventory",label:"Products & purchasing",keys:["products","suppliers","purchases"]},
   {key:"money",label:"Money",keys:["expense","bulk-payment","credit-notes","financial-recovery"]},
   {key:"insights",label:"Reports & calendar",keys:["analytics","calendar"]},
@@ -66,6 +66,7 @@ export default function Navbar({collapsed,setCollapsed,mobileOpen,setMobileOpen}
           const insertAt=position?position():next.length;
           next.splice(Math.min(next.length,Math.max(0,insertAt)),0,byKey.get(key));
         };
+        addMissing("quotations",()=>afterKey("orders"));
         addMissing("follow-ups",()=>afterKey("clients"));
         addMissing("deals",()=>afterKey("follow-ups"));
         addMissing("sales-performance",()=>afterKey("deals"));

@@ -233,7 +233,8 @@ test("collection reminder tasks retain an invoice link in Follow-ups and custome
  assert.ok(followUps.includes("Auto-completed"));
  assert.ok(followUps.includes('navigate("/orders?openInvoice="+encodeURIComponent(item.relatedOrderId))'));
  assert.ok(customerTimeline.includes('navigate("/orders?openInvoice="+encodeURIComponent(activity.relatedOrderId))'));
- assert.ok(customerTimeline.includes("Boolean(activity.relatedOrderId)"));
+ assert.ok(customerTimeline.includes("Boolean(activity.relatedOrderId||activity.relatedCalendarEventId)"));
+ assert.ok(customerTimeline.includes('navigate("/calendar?openEvent="+encodeURIComponent(activity.relatedCalendarEventId))'));
 });
 
  

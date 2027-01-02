@@ -5,7 +5,7 @@ const QUOTATION_FIELDS = Object.freeze([
   "billingAddress", "shippingAddress", "state", "city", "pinCode", "stateCode",
   "taxPercentage", "discountRate", "shippingCharges", "otherCharges", "paymentTerms", "items",
   "internalNotes", "customerNotes", "termsAndConditions", "customFields",
-  "documentTemplate", "pageSize", "orientation"
+  "documentTemplate", "pageSize", "orientation", "documentDesign"
 ]);
 
 const ITEM_FIELDS = Object.freeze([

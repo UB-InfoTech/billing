@@ -43,6 +43,7 @@ const { assertValidInvoiceItemRows } = require("../utils/invoiceItemValidation")
 const { getTrackedProductUnitError } = require("../utils/trackedProductUnitValidation");
 const { syncClientDataSafely } = require("../utils/syncClientData");
 const { buildQuotationReportMetrics } = require("../utils/quotationReportMetrics");
+const { sanitizeInvoiceDesign } = require("../utils/invoiceDesign");
 
 const router = express.Router();
 const QUOTATION_DOCUMENT_TEMPLATES = new Set([
@@ -243,6 +244,9 @@ async function buildQuotationPayload(rawInput, createdBy, settings) {
     orientation: ["portrait", "landscape"].includes(input.orientation)
       ? input.orientation
       : (["portrait", "landscape"].includes(settings.defaultOrientation) ? settings.defaultOrientation : "portrait"),
+    ...(input.documentDesign && typeof input.documentDesign === "object"
+      ? { documentDesign: sanitizeInvoiceDesign(input.documentDesign, String(createdBy)) }
+      : {}),
     customFields: cleanCustomFields(input.customFields)
   };
 }
@@ -943,6 +947,28 @@ router.patch("/:id/follow-ups/:activityId", auth, async (req,res) => {
   }
 });
 
+router.patch("/:id/design", auth, async (req,res) => {
+  try {
+    const quote = await loadQuote(req);
+    if (quote.status !== "Draft" || !quote.isCurrentRevision) {
+      throw fail(409, "Only a current draft quotation can have its design changed.");
+    }
+    if (!req.body?.design || typeof req.body.design !== "object" || Array.isArray(req.body.design)) {
+      throw fail(400, "Choose a valid quotation design.");
+    }
+    const design = sanitizeInvoiceDesign(req.body.design, owner(req));
+    const updated = await Quotation.findOneAndUpdate(
+      { _id: quote._id, createdBy: owner(req), status: "Draft", isCurrentRevision: true, emailDeliveryStatus: { $ne: "Sending" } },
+      { $set: { documentDesign: design } },
+      { new: true, runValidators: true }
+    );
+    if (!updated) throw fail(409, "This quotation can no longer be edited. Refresh and try again.");
+    return res.json({ success: true, quotation: updated });
+  } catch (error) {
+    return res.status(error.status || 400).json({ success: false, message: error.message || "Unable to save quotation design." });
+  }
+});
+
 router.get("/:id/revisions", auth, async (req, res) => {
   try {
     const quote = await loadQuote(req);
@@ -1204,6 +1230,7 @@ router.post("/:id/duplicate", auth, async (req, res) => {
       referenceDate: source.referenceDate,
       projectReference: source.projectReference,
       paymentTerms: source.paymentTerms,
+      documentDesign: source.documentDesign,
       enquiryReference: source.enquiryReference,
       clientId: source.clientId,
       customer: {

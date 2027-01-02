@@ -65,3 +65,5 @@
 - The quotation print page is still a dedicated quotation layout. It is not yet a fully editable quotation version of the invoice visual builder.
 
 - Quotation numbering and new-document defaults are configurable per business; settings changes do not rewrite existing quotation snapshots or numbers.
+
+- Follow-up quality refinement: only the current Draft/Sent/Viewed quotation can schedule or reopen proposal follow-ups; accepted and terminal proposals preserve follow-up history as read-only. The dashboard separates upcoming reminders from overdue ones.

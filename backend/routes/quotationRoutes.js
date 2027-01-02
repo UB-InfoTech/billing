@@ -20,7 +20,12 @@ const {
 const Order = require("../models/Order2");
 const ClientActivity = require("../models/ClientActivity");
 const CalendarEvent = require("../models/Calendar");
-const { normalizeQuotationFollowUpInput, buildQuotationFollowUpCalendarEvent } = require("../utils/quotationFollowUp");
+const {
+  normalizeQuotationFollowUpInput,
+  buildQuotationFollowUpCalendarEvent,
+  canScheduleQuotationFollowUp,
+  getUpcomingQuotationFollowUpWindow
+} = require("../utils/quotationFollowUp");
 const { nextOrderNumber } = require("../utils/orderNumber");
 const { buildInvoiceFinancialSnapshot } = require("../utils/invoiceFinancialSnapshot");
 const { synchronizeInvoiceStock } = require("../utils/stockMovement");
@@ -720,7 +725,7 @@ router.get("/summary", auth, async (req, res) => {
     summary.conversionRate = acceptedOrConverted ? Math.round((summary.converted / acceptedOrConverted) * 10000) / 100 : 0;
     const [approachingExpiry, followUpsDue, overdueFollowUps] = await Promise.all([
       Quotation.countDocuments({createdBy:owner(req),isCurrentRevision:true,status:{$in:["Sent","Viewed"]},expiryDate:{$gte:todayStart,$lte:nextWeek}}),
-      ClientActivity.countDocuments({createdBy:owner(req),type:"follow_up",status:"open",dueAt:{$lte:nextWeek},relatedQuotationId:{$ne:null}}),
+      ClientActivity.countDocuments({createdBy:owner(req),type:"follow_up",status:"open",dueAt:getUpcomingQuotationFollowUpWindow(now,nextWeek),relatedQuotationId:{$ne:null}}),
       ClientActivity.countDocuments({createdBy:owner(req),type:"follow_up",status:"open",dueAt:{$lt:now},relatedQuotationId:{$ne:null}})
     ]);
     summary.approachingExpiry=approachingExpiry;
@@ -886,7 +891,7 @@ router.post("/:id/follow-ups", auth, async (req,res) => {
   let activity=null, calendarEvent=null;
   try {
     const quote=await loadQuote(req);
-    if(!quote.isCurrentRevision||["Rejected","Expired","Cancelled","Converted"].includes(quote.status))throw fail(409,"Follow-ups can only be added to an active quotation version.");
+    if(!canScheduleQuotationFollowUp(quote.status,quote.isCurrentRevision))throw fail(409,"Follow-ups can only be scheduled for the current draft or an open quotation awaiting a customer response.");
     if(!quote.clientId)throw fail(400,"Choose a customer before scheduling a quotation follow-up.");
     const client=await Client.findOne({_id:quote.clientId,createdBy:owner(req)}).select("_id").lean();
     if(!client)throw fail(409,"The customer linked to this quotation is no longer available.");
@@ -908,7 +913,7 @@ router.patch("/:id/follow-ups/:activityId", auth, async (req,res) => {
   let newCalendarEvent=null;
   try {
     const quote=await loadQuote(req);
-    if(!quote.clientId||!quote.isCurrentRevision)throw fail(409,"Only the current quotation version can have its follow-ups updated.");
+    if(!quote.clientId||!canScheduleQuotationFollowUp(quote.status,quote.isCurrentRevision))throw fail(409,"Follow-ups can only be updated while the current quotation is a draft or awaiting a customer response.");
     if(!mongoose.isValidObjectId(req.params.activityId))throw fail(400,"Invalid follow-up reference.");
     const activity=await ClientActivity.findOne({_id:req.params.activityId,clientId:quote.clientId,createdBy:owner(req),relatedQuotationId:quote._id,type:"follow_up"});
     if(!activity)throw fail(404,"Quotation follow-up not found.");

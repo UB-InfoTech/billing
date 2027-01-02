@@ -9,6 +9,17 @@ function normalizeQuotationFollowUpInput(input={},existing={}){
  if(!rawDueAt||Number.isNaN(dueAt.getTime()))throw inputError("Choose a valid follow-up date and time.");
  return {subject,description,dueAt};
 }
+const ACTIVE_QUOTATION_FOLLOW_UP_STATUSES=new Set(["Draft","Sent","Viewed"]);
+function canScheduleQuotationFollowUp(status,isCurrentRevision=true){
+ return isCurrentRevision===true&&ACTIVE_QUOTATION_FOLLOW_UP_STATUSES.has(String(status||""));
+}
+function getUpcomingQuotationFollowUpWindow(now,nextWeek){
+ const start=now instanceof Date?new Date(now.getTime()):new Date(now);
+ const end=nextWeek instanceof Date?new Date(nextWeek.getTime()):new Date(nextWeek);
+ if(Number.isNaN(start.getTime())||Number.isNaN(end.getTime())||end<start)throw inputError("A valid upcoming follow-up date range is required.");
+ return {$gte:start,$lte:end};
+}
+
 function buildQuotationFollowUpCalendarEvent({activity,quotation,createdBy}){
  if(!activity?._id||!quotation?._id||!quotation?.clientId||!createdBy)throw inputError("The quotation follow-up is missing a valid customer or record link.");
  const start=new Date(activity.dueAt);if(Number.isNaN(start.getTime()))throw inputError("Choose a valid follow-up date and time.");
@@ -16,4 +27,9 @@ function buildQuotationFollowUpCalendarEvent({activity,quotation,createdBy}){
   clientId:quotation.clientId,relatedActivityId:activity._id,relatedQuotationId:quotation._id,
   status:["open","completed","cancelled"].includes(activity.status)?activity.status:"open",createdBy};
 }
-module.exports={normalizeQuotationFollowUpInput,buildQuotationFollowUpCalendarEvent};
+module.exports={
+ normalizeQuotationFollowUpInput,
+ buildQuotationFollowUpCalendarEvent,
+ canScheduleQuotationFollowUp,
+ getUpcomingQuotationFollowUpWindow
+};

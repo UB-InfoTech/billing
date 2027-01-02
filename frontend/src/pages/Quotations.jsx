@@ -1323,7 +1323,7 @@ export default function Quotations() {
               <section className="quotation-follow-up-panel">
                 <div className="quotation-follow-up-heading">
                   <div><strong>Customer follow-ups</strong><small>Schedule the next conversation and keep it visible in the customer timeline and calendar.</small></div>
-                  <button type="button" className="btn btn-sm btn-primary" onClick={() => startFollowUp(viewing)} disabled={!viewing.clientId || viewing.isCurrentRevision === false || ["Rejected", "Expired", "Cancelled", "Converted"].includes(viewing.status)}>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => startFollowUp(viewing)} disabled={!viewing.clientId || viewing.isCurrentRevision === false || !["Draft", "Sent", "Viewed"].includes(viewing.status)}>
                     <i className="bi bi-calendar-plus me-1" aria-hidden="true"/>Schedule follow-up
                   </button>
                 </div>
@@ -1339,7 +1339,7 @@ export default function Quotations() {
                       </div>
                       <div className="quotation-follow-up-actions">
                         {activity.relatedCalendarEventId && <button type="button" className="btn btn-sm btn-light border" onClick={() => { setViewing(null); navigate("/calendar?openEvent=" + encodeURIComponent(activity.relatedCalendarEventId)); }}>Calendar</button>}
-                        {activity.status !== "cancelled" && <button type="button" className={"btn btn-sm " + (activity.status === "completed" ? "btn-light border" : "btn-outline-success")} disabled={updating} onClick={() => updateQuotationFollowUp(activity, activity.status === "completed" ? "open" : "completed")}>{updating ? "Saving…" : activity.status === "completed" ? "Reopen" : "Mark done"}</button>}
+                        {activity.status !== "cancelled" && ["Draft", "Sent", "Viewed"].includes(viewing.status) && <button type="button" className={"btn btn-sm " + (activity.status === "completed" ? "btn-light border" : "btn-outline-success")} disabled={updating} onClick={() => updateQuotationFollowUp(activity, activity.status === "completed" ? "open" : "completed")}>{updating ? "Saving…" : activity.status === "completed" ? "Reopen" : "Mark done"}</button>}
                       </div>
                     </article>;
                   })}

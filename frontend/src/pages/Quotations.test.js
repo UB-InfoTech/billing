@@ -6,6 +6,15 @@ const page = readFileSync(new URL("./Quotations.jsx", import.meta.url), "utf8");
 const templateLibrary = readFileSync(new URL("../utils/quotationTemplateLibrary.js", import.meta.url), "utf8");
 const revisionDiff = readFileSync(new URL("../utils/quotationRevisionDiff.js", import.meta.url), "utf8");
 
+test("secure customer links can be shared through WhatsApp without claiming they were sent automatically", () => {
+  assert.ok(page.includes('import { buildQuotationWhatsAppShareUrl } from "../utils/quotationWhatsAppShare.js"'));
+  assert.ok(page.includes("Share via WhatsApp"));
+  assert.ok(page.includes("press Send in WhatsApp"));
+  assert.ok(page.includes("target=\"_blank\""));
+  assert.ok(page.includes("rel=\"noopener noreferrer\""));
+  assert.ok(page.includes("publicUrl: publicLinkUrl"));
+});
+
 test("quotation settings are accessible from the main quotation toolbar", () => {
   assert.ok(page.includes("onClick={openSettings}"));
   assert.ok(page.includes("Settings</button>"));

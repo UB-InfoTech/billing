@@ -3,6 +3,7 @@ import axios from "axios";
 import { getQuotationPrintPageSetup } from "../utils/quotationPrintSettings.js";
 import { useSearchParams } from "react-router-dom";
 import { buildQuotationRevisionComparison } from "../utils/quotationRevisionDiff.js";
+import { buildQuotationWhatsAppShareUrl } from "../utils/quotationWhatsAppShare.js";
 import {
   QUOTATION_DESIGN_PRESETS,
   getQuotationTemplatePreset
@@ -1457,6 +1458,17 @@ export default function Quotations() {
                   <input id="quotation-public-link" className="form-control" type="text" value={publicLinkUrl} readOnly onFocus={event => event.target.select()}/>
                   <button type="button" className="btn btn-outline-primary" onClick={copyCustomerLink} disabled={!publicLinkUrl}><i className={"bi " + (publicLinkCopied ? "bi-check2" : "bi-copy") + " me-1"} aria-hidden="true"/>{publicLinkCopied ? "Copied" : "Copy link"}</button>
                 </div>
+                {publicLinkUrl && <div className="quotation-whatsapp-share">
+                  <a
+                    className="btn btn-success"
+                    href={buildQuotationWhatsAppShareUrl({ quotation: publicLinkSource, publicUrl: publicLinkUrl })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <i className="bi bi-whatsapp me-2" aria-hidden="true"/>Share via WhatsApp
+                  </a>
+                  <small>WhatsApp opens with a prefilled message and secure quotation link. Review the message and press Send in WhatsApp.</small>
+                </div>}
                 <small className="text-secondary">Valid until {dateText(publicLinkExpiresAt)}. The quotation’s own expiry date still controls whether the customer can accept or decline.</small>
                 <div className="quotation-link-dialog-note"><i className="bi bi-shield-lock me-2" aria-hidden="true"/>Keep this link private. It does not require the customer to create an account.</div>
               </>

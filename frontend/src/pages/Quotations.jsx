@@ -3,7 +3,10 @@ import axios from "axios";
 import { getQuotationPrintPageSetup } from "../utils/quotationPrintSettings.js";
 import { useSearchParams } from "react-router-dom";
 import { buildQuotationRevisionComparison } from "../utils/quotationRevisionDiff.js";
-import { buildQuotationExportData } from "../utils/quotationExport.js";
+import {
+  buildQuotationWorkbook,
+  collectConsistentQuotationExport
+} from "../utils/quotationExport.js";
 import * as XLSX from "xlsx";
 import BusinessPageHeader from "../components/BusinessPageHeader";
 import InvoiceCustomerPicker from "../components/InvoiceCustomerPicker";
@@ -249,6 +252,7 @@ export default function Quotations() {
   const [revisionLoading, setRevisionLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState("");
+  const [exportProgressPercent, setExportProgressPercent] = useState(0);
   const [revisionSource, setRevisionSource] = useState(null);
   const [revisionReason, setRevisionReason] = useState("");
   const [revisionComparisonOpen, setRevisionComparisonOpen] = useState(false);
@@ -305,6 +309,7 @@ export default function Quotations() {
     if (exporting) return;
     setExporting(true);
     setExportProgress("Preparing your filtered quotation export…");
+    setExportProgressPercent(0);
     setError("");
     try {
       const limit = 100;
@@ -320,105 +325,41 @@ export default function Quotations() {
       if (dateFrom) params.set("from", dateFrom);
       if (dateTo) params.set("to", dateTo);
 
-      const firstResponse = await axios.get(API + "/api/quotations?" + params.toString(), authConfig);
-      const expectedTotal = Math.max(0, Number(firstResponse.data?.total || 0));
-      const totalPagesToRead = Math.max(1, Number(firstResponse.data?.pages || 1));
-      const maximumExportRecords = 20000;
-      if (expectedTotal > maximumExportRecords) {
-        throw new Error(
-          "There are " + expectedTotal.toLocaleString("en-IN") +
-          " matching quotations. Narrow the filters to 20,000 or fewer records before exporting."
-        );
-      }
+      const { quotations: allMatchingQuotations } = await collectConsistentQuotationExport({
+        limit,
+        maximumRecords: 20000,
+        concurrency: 8,
+        fetchPage: async currentPage => {
+          const pageParams = new URLSearchParams(params);
+          pageParams.set("page", String(currentPage));
+          const response = await axios.get(API + "/api/quotations?" + pageParams.toString(), authConfig);
+          return response.data;
+        },
+        onProgress: progress => {
+          setExportProgress(progress.message);
+          setExportProgressPercent(progress.percent);
+        }
+      });
 
-      const allMatchingQuotations = [...(firstResponse.data?.quotations || [])];
-      setExportProgress("Collecting " + allMatchingQuotations.length.toLocaleString("en-IN") +
-        " of " + expectedTotal.toLocaleString("en-IN") + " quotations…");
-
-      for (let currentPage = 2; currentPage <= totalPagesToRead; currentPage += 1) {
-        const pageParams = new URLSearchParams(params);
-        pageParams.set("page", String(currentPage));
-        const pageResponse = await axios.get(API + "/api/quotations?" + pageParams.toString(), authConfig);
-        allMatchingQuotations.push(...(pageResponse.data?.quotations || []));
-        setExportProgress("Collecting " + allMatchingQuotations.length.toLocaleString("en-IN") +
-          " of " + expectedTotal.toLocaleString("en-IN") + " quotations…");
-      }
-
-      if (allMatchingQuotations.length !== expectedTotal) {
-        throw new Error("The quotation list changed during export. Refresh the list and export again so no records are missed.");
-      }
       if (!allMatchingQuotations.length) {
         setMessage("There are no quotations matching the current filters.");
         return;
       }
 
-      const { summaries, lineItems } = buildQuotationExportData(allMatchingQuotations);
-      if (lineItems.length > 1048575) {
-        throw new Error("This export contains more than one million line items. Narrow the filters and export a smaller set.");
-      }
-      const workbook = XLSX.utils.book_new();
-      const summarySheet = XLSX.utils.json_to_sheet(summaries);
-      const itemSheet = XLSX.utils.json_to_sheet(lineItems);
-      const summaryWidths = {
-        Quotation_Number: 18, Version: 10, Status: 14, Quotation_Date: 15, Valid_Until: 15,
-        Customer: 28, Customer_Company: 28, Contact_Person: 22, Customer_Email: 30,
-        Customer_Phone: 16, Customer_GSTIN: 20, Billing_Address: 34, Shipping_Address: 34,
-        Subject: 30, Reference_Number: 20, Project_Reference: 20, Currency: 12,
-        Item_Count: 12, Amount_In_Words: 44, Payment_Terms: 16, Converted_Invoice_ID: 22
-      };
-      const itemWidths = {
-        Quotation_Number: 18, Version: 10, Status: 14, Customer: 28, Currency: 12,
-        Line_Number: 10, Item: 30, SKU: 18, Description: 38, HSN_SAC: 14,
-        Quantity: 12, Unit: 12, Cut: 12, Metres: 12, Short_Pieces: 14,
-        Rate: 16, Line_Discount: 16, Taxable_Value: 16, Line_Amount: 16
-      };
-      summarySheet["!cols"] = Object.keys(summaries[0] || {}).map(key => ({ wch: summaryWidths[key] || 16 }));
-      itemSheet["!cols"] = Object.keys(lineItems[0] || {}).map(key => ({ wch: itemWidths[key] || 16 }));
-      const applyNumberFormat = (sheet, fields, format) => {
-        if (!sheet["!ref"]) return;
-        const range = XLSX.utils.decode_range(sheet["!ref"]);
-        for (let column = range.s.c; column <= range.e.c; column += 1) {
-          const headerCell = sheet[XLSX.utils.encode_cell({ r: range.s.r, c: column })];
-          if (!headerCell || !fields[headerCell.v]) continue;
-          for (let row = range.s.r + 1; row <= range.e.r; row += 1) {
-            const cell = sheet[XLSX.utils.encode_cell({ r: row, c: column })];
-            if (cell && typeof cell.v === "number") cell.z = format;
-          }
-        }
-      };
-      const summaryCurrencyFields = {
-        Subtotal: true, Discount_Amount: true, Taxable_Value: true, CGST: true, SGST: true,
-        IGST: true, Shipping_Charges: true, Other_Charges: true, Round_Off: true, Quotation_Total: true
-      };
-      const itemCurrencyFields = {
-        Rate: true, Line_Discount: true, Taxable_Value: true, Line_Amount: true
-      };
-      applyNumberFormat(summarySheet, summaryCurrencyFields, "#,##0.00;[Red](#,##0.00)");
-      applyNumberFormat(itemSheet, itemCurrencyFields, "#,##0.00;[Red](#,##0.00)");
-      for (const field of ["Quotation_Date", "Valid_Until", "Created_At", "Updated_At"]) {
-        const column = Object.keys(summaries[0] || {}).indexOf(field);
-        if (column < 0) continue;
-        const range = summarySheet["!ref"] ? XLSX.utils.decode_range(summarySheet["!ref"]) : { e: { r: 0 } };
-        for (let row = 1; row <= range.e.r; row += 1) {
-          const cell = summarySheet[XLSX.utils.encode_cell({ r: row, c: column })];
-          if (cell && cell.v instanceof Date) cell.z = "dd-mmm-yyyy";
-        }
-      }
-      summarySheet["!autofilter"] = { ref: summarySheet["!ref"] || "A1" };
-      itemSheet["!autofilter"] = { ref: itemSheet["!ref"] || "A1" };
-      XLSX.utils.book_append_sheet(workbook, summarySheet, "Quotations");
-      XLSX.utils.book_append_sheet(workbook, itemSheet, "Line Items");
+      const { workbook, summaryCount, lineItemCount } = buildQuotationWorkbook(allMatchingQuotations);
       const stamp = new Date().toISOString().slice(0, 10);
       XLSX.writeFile(workbook, "quotations_" + stamp + ".xlsx", { compression: true });
+      setExportProgressPercent(100);
       setMessage(
-        summaries.length.toLocaleString("en-IN") + " quotations and " +
-        lineItems.length.toLocaleString("en-IN") + " line items exported successfully."
+        summaryCount.toLocaleString("en-IN") + " quotations and " +
+        lineItemCount.toLocaleString("en-IN") + " line items exported successfully."
       );
     } catch (exportError) {
       setError(exportError.response?.data?.message || exportError.message || "The quotation export could not be created.");
     } finally {
       setExporting(false);
       setExportProgress("");
+      setExportProgressPercent(0);
     }
   }, [authConfig, clientFilter, dateFrom, dateTo, exporting, search, status]);
 
@@ -918,7 +859,12 @@ export default function Quotations() {
               <div className="col-6 col-md-3"><label className="form-label small" htmlFor="quotation-from-date">From date</label><input id="quotation-from-date" className="form-control" type="date" value={dateFrom} onChange={event => { setDateFrom(event.target.value); setPage(1); }}/></div>
               <div className="col-6 col-md-3"><label className="form-label small" htmlFor="quotation-to-date">To date</label><input id="quotation-to-date" className="form-control" type="date" value={dateTo} onChange={event => { setDateTo(event.target.value); setPage(1); }}/></div>
             </div>
-            {exportProgress && <div className="quotation-export-progress" role="status"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>{exportProgress}</div>}
+            {exportProgress && <div className="quotation-export-progress" role="status">
+              <div className="quotation-export-progress-label"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>{exportProgress}</div>
+              <div className="progress quotation-export-progress-track" role="progressbar" aria-label="Quotation export progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={exportProgressPercent}>
+                <div className="progress-bar" style={{ width: exportProgressPercent + "%" }}/>
+              </div>
+            </div>}
 
             {loading ? <div className="quotation-empty"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Loading quotations…</div>
               : quotations.length ? (

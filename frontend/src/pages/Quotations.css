@@ -252,7 +252,10 @@
 }
 
 .quotation-list-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.quotation-export-progress { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; color: #6d7e92; font-size: 11px; }
+.quotation-export-progress { display: grid; gap: 8px; margin: -4px 0 12px; color: #6d7e92; font-size: 11px; }
+.quotation-export-progress-label { display: flex; align-items: center; min-height: 18px; }
+.quotation-export-progress-track { height: 5px; overflow: hidden; border-radius: 999px; background: #e9eff5; }
+.quotation-export-progress-track .progress-bar { border-radius: 999px; background: #507da8; transition: width .18s ease; }
 .quotation-list-heading-actions .btn { white-space: nowrap; }
 @media (max-width: 767px) {
   .quotation-list-heading-actions { width: 100%; justify-content: flex-end; }

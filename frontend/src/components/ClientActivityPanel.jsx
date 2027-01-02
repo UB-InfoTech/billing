@@ -297,6 +297,10 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
    navigate("/orders?openInvoice="+encodeURIComponent(activity.relatedOrderId));
    return;
   }
+  if(activity.relatedCalendarEventId){
+   navigate("/calendar?openEvent="+encodeURIComponent(activity.relatedCalendarEventId));
+   return;
+  }
   const id=encodeURIComponent(activity.sourceId||"");
   if(!id)return;
   if(activity.source==="invoice"||activity.source==="payment")navigate("/orders?openInvoice="+id);
@@ -422,7 +426,7 @@ export default function ClientActivityPanel({clientId,apiBase,mode="timeline"}){
           ?"Due today · "+linkedInvoiceDueAmount
           :linkedInvoiceDueAmount+" due · "+calendarDate(linkedInvoiceDueStatus.dueDate)
         :linkedInvoiceDueAmount+" due";
-       const linked=Boolean(activity.relatedOrderId)
+       const linked=Boolean(activity.relatedOrderId||activity.relatedCalendarEventId)
         ||["invoice","payment","credit_note","calendar","expense","deal","quotation"].includes(activity.source)&&Boolean(activity.sourceId)
         ||activity.source==="deal_activity"&&Boolean(activity.dealId);
        return (

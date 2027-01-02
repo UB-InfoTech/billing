@@ -3,6 +3,8 @@ const mongoose=require("mongoose");
 const clientActivitySchema=new mongoose.Schema({
   clientId:{type:mongoose.Schema.Types.ObjectId,ref:"Client",required:true,index:true},
   relatedOrderId:{type:mongoose.Schema.Types.ObjectId,ref:"Order2",default:null,index:true},
+  relatedQuotationId:{type:mongoose.Schema.Types.ObjectId,ref:"Quotation",default:null,index:true},
+  relatedCalendarEventId:{type:mongoose.Schema.Types.ObjectId,ref:"Calendar",default:null},
   automationKey:{type:String,enum:["invoice_collection_reminder"],default:null},
   completionReason:{type:String,enum:["invoice_paid","invoice_cancelled","invoice_unavailable"],default:null},
   createdBy:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true,index:true},
@@ -18,6 +20,7 @@ const clientActivitySchema=new mongoose.Schema({
 clientActivitySchema.index({createdBy:1,clientId:1,occurredAt:-1});
 clientActivitySchema.index({createdBy:1,clientId:1,status:1,dueAt:1});
 clientActivitySchema.index({createdBy:1,type:1,dueAt:1,status:1});
+clientActivitySchema.index({createdBy:1,relatedQuotationId:1,dueAt:1,status:1},{name:"quotation_follow_up_queue"});
 clientActivitySchema.index(
   {createdBy:1,relatedOrderId:1,automationKey:1},
   {

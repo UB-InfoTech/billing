@@ -18,6 +18,9 @@ const {
   getPublicAppBaseUrl
 } = require("../utils/quotationPublicAccess");
 const Order = require("../models/Order2");
+const ClientActivity = require("../models/ClientActivity");
+const CalendarEvent = require("../models/Calendar");
+const { normalizeQuotationFollowUpInput, buildQuotationFollowUpCalendarEvent } = require("../utils/quotationFollowUp");
 const { nextOrderNumber } = require("../utils/orderNumber");
 const { buildInvoiceFinancialSnapshot } = require("../utils/invoiceFinancialSnapshot");
 const { synchronizeInvoiceStock } = require("../utils/stockMovement");
@@ -691,11 +694,14 @@ router.get("/summary", auth, async (req, res) => {
     summary.acceptedValue = Math.round((summary.acceptedValue + Number.EPSILON) * 100) / 100;
     const acceptedOrConverted = summary.accepted + summary.converted;
     summary.conversionRate = acceptedOrConverted ? Math.round((summary.converted / acceptedOrConverted) * 10000) / 100 : 0;
-    summary.approachingExpiry = await Quotation.countDocuments({
-      createdBy: owner(req), isCurrentRevision: true,
-      status: { $in: ["Sent", "Viewed"] },
-      expiryDate: { $gte: todayStart, $lte: nextWeek }
-    });
+    const [approachingExpiry, followUpsDue, overdueFollowUps] = await Promise.all([
+      Quotation.countDocuments({createdBy:owner(req),isCurrentRevision:true,status:{$in:["Sent","Viewed"]},expiryDate:{$gte:todayStart,$lte:nextWeek}}),
+      ClientActivity.countDocuments({createdBy:owner(req),type:"follow_up",status:"open",dueAt:{$lte:nextWeek},relatedQuotationId:{$ne:null}}),
+      ClientActivity.countDocuments({createdBy:owner(req),type:"follow_up",status:"open",dueAt:{$lt:now},relatedQuotationId:{$ne:null}})
+    ]);
+    summary.approachingExpiry=approachingExpiry;
+    summary.followUpsDue=followUpsDue;
+    summary.overdueFollowUps=overdueFollowUps;
     res.json(summary);
   } catch (error) {
     res.status(error.status || 500).json({ message: error.message || "Unable to load quotation summary." });
@@ -817,9 +823,68 @@ router.get("/", auth, async (req, res) => {
 router.get("/:id", auth, async (req, res) => {
   try {
     const quote = await loadQuote(req);
-    res.json(quote.toObject());
+    const followUps = quote.clientId ? await ClientActivity.find({
+      clientId:quote.clientId,createdBy:owner(req),relatedQuotationId:quote._id,type:"follow_up"
+    }).sort({dueAt:1,createdAt:-1}).lean() : [];
+    res.json({...quote.toObject(),followUps});
   } catch (error) {
     res.status(error.status || 500).json({ message: error.message || "Unable to load this quotation." });
+  }
+});
+
+router.post("/:id/follow-ups", auth, async (req,res) => {
+  let activity=null, calendarEvent=null;
+  try {
+    const quote=await loadQuote(req);
+    if(!quote.isCurrentRevision||["Rejected","Expired","Cancelled","Converted"].includes(quote.status))throw fail(409,"Follow-ups can only be added to an active quotation version.");
+    if(!quote.clientId)throw fail(400,"Choose a customer before scheduling a quotation follow-up.");
+    const client=await Client.findOne({_id:quote.clientId,createdBy:owner(req)}).select("_id").lean();
+    if(!client)throw fail(409,"The customer linked to this quotation is no longer available.");
+    const input=normalizeQuotationFollowUpInput(req.body||{});
+    activity=await ClientActivity.create({clientId:quote.clientId,createdBy:owner(req),relatedQuotationId:quote._id,
+      type:"follow_up",subject:input.subject,description:input.description,occurredAt:new Date(),dueAt:input.dueAt,status:"open"});
+    calendarEvent=await CalendarEvent.create(buildQuotationFollowUpCalendarEvent({activity,quotation:quote,createdBy:owner(req)}));
+    activity.relatedCalendarEventId=calendarEvent._id;
+    await activity.save();
+    return res.status(201).json({success:true,activity:activity.toObject(),calendarEvent});
+  } catch(error) {
+    if(calendarEvent?._id)await CalendarEvent.deleteOne({_id:calendarEvent._id,createdBy:owner(req)}).catch(()=>null);
+    if(activity?._id)await ClientActivity.deleteOne({_id:activity._id,createdBy:owner(req)}).catch(()=>null);
+    return res.status(error.status||400).json({success:false,message:error.message||"Unable to schedule this quotation follow-up."});
+  }
+});
+
+router.patch("/:id/follow-ups/:activityId", auth, async (req,res) => {
+  let newCalendarEvent=null;
+  try {
+    const quote=await loadQuote(req);
+    if(!quote.clientId||!quote.isCurrentRevision)throw fail(409,"Only the current quotation version can have its follow-ups updated.");
+    if(!mongoose.isValidObjectId(req.params.activityId))throw fail(400,"Invalid follow-up reference.");
+    const activity=await ClientActivity.findOne({_id:req.params.activityId,clientId:quote.clientId,createdBy:owner(req),relatedQuotationId:quote._id,type:"follow_up"});
+    if(!activity)throw fail(404,"Quotation follow-up not found.");
+    const input=normalizeQuotationFollowUpInput(req.body||{},activity);
+    const nextStatus=req.body?.status===undefined?activity.status:String(req.body.status);
+    if(!["open","completed","cancelled"].includes(nextStatus))throw fail(400,"Choose a valid follow-up status.");
+    const completedAt=nextStatus==="completed"?(activity.status==="completed"&&activity.completedAt?activity.completedAt:new Date()):null;
+    let event=activity.relatedCalendarEventId?await CalendarEvent.findOne({
+      _id:activity.relatedCalendarEventId,relatedActivityId:activity._id,relatedQuotationId:quote._id,createdBy:owner(req)
+    }):null;
+    const eventValues={title:input.subject,start:input.dueAt,end:new Date(input.dueAt.getTime()+1800000),
+      status:nextStatus,color:nextStatus==="open"?"#2563eb":"#94a3b8"};
+    if(event){Object.assign(event,eventValues);await event.save();}
+    else if(nextStatus!=="cancelled"){
+      newCalendarEvent=await CalendarEvent.create(buildQuotationFollowUpCalendarEvent({
+        activity:{...activity.toObject(),...input,status:nextStatus},quotation:quote,createdBy:owner(req)
+      }));
+      event=newCalendarEvent;
+    }
+    activity.subject=input.subject;activity.description=input.description;activity.dueAt=input.dueAt;
+    activity.status=nextStatus;activity.completedAt=completedAt;activity.relatedCalendarEventId=event?._id||null;
+    await activity.save();
+    return res.json({success:true,activity:activity.toObject(),calendarEvent:event});
+  } catch(error) {
+    if(newCalendarEvent?._id)await CalendarEvent.deleteOne({_id:newCalendarEvent._id,createdBy:owner(req)}).catch(()=>null);
+    return res.status(error.status||400).json({success:false,message:error.message||"Unable to update this quotation follow-up."});
   }
 });
 

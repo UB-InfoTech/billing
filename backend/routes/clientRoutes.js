@@ -884,6 +884,16 @@ router.patch("/:id/activities/:activityId",auth,async(req,res)=>{
   }
   if(!changed)return res.status(400).json({message:"Make a change before saving this follow-up."});
   await activity.save();
+  if(activity.relatedCalendarEventId){
+   const dueAt=activity.dueAt?new Date(activity.dueAt):null;
+   const calendarUpdate={title:activity.subject,status:activity.status,color:activity.status==="open"?"#2563eb":"#94a3b8"};
+   if(dueAt&&!Number.isNaN(dueAt.getTime())){calendarUpdate.start=dueAt;calendarUpdate.end=new Date(dueAt.getTime()+1800000);}
+   const linkedEvent=await CalendarEvent.findOneAndUpdate({
+    _id:activity.relatedCalendarEventId,relatedActivityId:activity._id,relatedQuotationId:activity.relatedQuotationId,
+    clientId:activity.clientId,createdBy:owner(req)
+   },{$set:calendarUpdate},{new:true});
+   if(!linkedEvent){activity.relatedCalendarEventId=null;await activity.save();}
+  }
   return res.json(activity);
  }catch(error){return res.status(400).json({message:error.message||"Unable to update this customer activity."});}
 });

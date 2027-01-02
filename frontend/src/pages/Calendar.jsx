@@ -87,7 +87,10 @@ export default function Calendar(){
     try{
       setLoading(true);
       const response=await axios.get(API+"/api/events",auth());
-      setEvents((response.data||[]).map(event=>({...event,id:event._id})));
+      setEvents((response.data||[]).map(event=>({
+        ...event,id:event._id,
+        color:event.status==="completed"?"#94a3b8":event.status==="cancelled"?"#cbd5e1":event.color
+      })));
       setError("");
     }catch(loadError){
       setError(loadError.response?.data?.message||"Unable to load calendar events.");

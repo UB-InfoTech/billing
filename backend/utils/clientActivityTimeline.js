@@ -72,6 +72,7 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
    dealId:entry.dealId?String(entry.dealId):"",
    relatedOrderId:entry.relatedOrderId?String(entry.relatedOrderId):"",
    relatedCreditNoteId:entry.relatedCreditNoteId?String(entry.relatedCreditNoteId):"",
+   relatedCalendarEventId:entry.relatedCalendarEventId?String(entry.relatedCalendarEventId):"",
    linkedInvoice:entry.linkedInvoice?{
     _id:String(entry.linkedInvoice._id||""),
     orderNumber:String(entry.linkedInvoice.orderNumber||""),
@@ -96,6 +97,7 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
    category:activity.type==="profile_update"?"account":["task","follow_up"].includes(activity.type)?"follow_up":"interaction",
    title:activity.subject,description:activity.description,
    occurredAt:activity.occurredAt||activity.createdAt,dueAt:activity.dueAt,relatedOrderId:activity.relatedOrderId,
+   relatedCalendarEventId:activity.relatedCalendarEventId,
    linkedInvoice:linkedOrder?{
     _id:linkedOrder._id,
     orderNumber:linkedOrder.orderNumber,
@@ -453,12 +455,15 @@ function buildClientActivityTimeline({client,manualActivities=[],orders=[],credi
   description:[expense.title||expense.category,expense.description].filter(Boolean).join(" · "),
   occurredAt:expense.date||expense.createdAt,reference:expense.orderId?"Linked invoice":"Expense",amount:expense.amount
  });
- for(const event of calendarEvents)add({
+ for(const event of calendarEvents){
+  if(event.relatedActivityId)continue;
+  add({
   id:"calendar-event-"+String(event._id),source:"calendar",sourceId:event._id,
   type:"calendar_event",category:"interaction",title:event.title||"Calendar event",
   description:"Scheduled customer event"+(event.end?" · Until "+new Date(event.end).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):""),
   occurredAt:event.start||event.createdAt,reference:"Calendar event"
  });
+ }
  (Array.isArray(client?.creditBalanceHistory)?client.creditBalanceHistory:[]).forEach((item,index)=>{
   const amount=round2(item.amount);
   add({

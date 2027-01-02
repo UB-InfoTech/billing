@@ -2,6 +2,7 @@ const express=require("express");
 const mongoose=require("mongoose");
 const Event=require("../models/Calendar");
 const Client=require("../models/Client");
+const ClientActivity=require("../models/ClientActivity");
 const auth=require("../middleware/auth");
 const {applyWorkflows}=require("../utils/workflowEngine");
 const {buildCalendarOverlapQuery}=require("../utils/calendarDateRange");
@@ -199,6 +200,11 @@ router.put("/:id",auth,async(req,res)=>{
     applyConfiguredEventValues(event,validated.values,validated.customFields,configuredFields);
     Object.assign(event,normalizeCalendarEventInput(event));
     await event.save();
+    if(event.relatedActivityId){
+      await ClientActivity.findOneAndUpdate({_id:event.relatedActivityId,relatedCalendarEventId:event._id,
+        relatedQuotationId:event.relatedQuotationId,clientId:event.clientId,createdBy:owner(req),type:"follow_up"},
+        {$set:{subject:event.title,dueAt:event.start}},{new:true});
+    }
     res.json(event);
   }catch(error){res.status(error.status||400).json({message:error.message});}
 });
@@ -206,9 +212,15 @@ router.put("/:id",auth,async(req,res)=>{
 router.delete("/:id",auth,async(req,res)=>{
   try{
     if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({message:"Invalid event ID."});
-    const event=await Event.findOneAndDelete({_id:req.params.id,createdBy:owner(req)});
+    const event=await Event.findOne({_id:req.params.id,createdBy:owner(req)});
     if(!event)return res.status(404).json({message:"Event not found."});
-    res.json({message:"Event deleted successfully."});
+    if(event.relatedActivityId){
+      await ClientActivity.updateOne({_id:event.relatedActivityId,relatedCalendarEventId:event._id,
+        relatedQuotationId:event.relatedQuotationId,createdBy:owner(req),type:"follow_up"},
+        {$set:{status:"cancelled",completedAt:null,relatedCalendarEventId:null}});
+    }
+    await Event.deleteOne({_id:event._id,createdBy:owner(req)});
+    res.json({message:"Event deleted successfully. Any linked follow-up has been marked cancelled."});
   }catch(error){res.status(500).json({message:error.message});}
 });
 

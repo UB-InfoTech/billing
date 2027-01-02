@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { getQuotationPrintPageSetup } from "../utils/quotationPrintSettings.js";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { buildQuotationRevisionComparison } from "../utils/quotationRevisionDiff.js";
 import { buildQuotationWhatsAppShareUrl } from "../utils/quotationWhatsAppShare.js";
 import {
@@ -58,6 +58,13 @@ const money = value => "₹" + Number(value || 0).toLocaleString("en-IN", {
   minimumFractionDigits: 2, maximumFractionDigits: 2
 });
 const dateText = value => value ? new Date(value).toLocaleDateString("en-IN") : "—";
+const dateTimeText = value => value ? new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
+const dateTimeInputValue = value => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
 const paymentTermsText = value => ({
   "30": "30 days",
   "60": "60 days",
@@ -271,6 +278,7 @@ function PrintQuotation({ quote, onClose }) {
 }
 
 export default function Quotations() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedQuotationId = searchParams.get("openQuotation") || "";
   const openingQuotationRef = useRef("");
@@ -328,6 +336,12 @@ export default function Quotations() {
   const [publicLinkCopied, setPublicLinkCopied] = useState(false);
   const [printing, setPrinting] = useState(null);
   const [rejecting, setRejecting] = useState(null);
+  const [followUpSource, setFollowUpSource] = useState(null);
+  const [followUpSubject, setFollowUpSubject] = useState("");
+  const [followUpDescription, setFollowUpDescription] = useState("");
+  const [followUpDueAt, setFollowUpDueAt] = useState("");
+  const [followUpSaving, setFollowUpSaving] = useState(false);
+  const [followUpUpdatingIds, setFollowUpUpdatingIds] = useState([]);
   const totals = useMemo(() => calculatePreview(form), [form]);
   const previousRevision = useMemo(() => {
     const previousId = String(viewing?.revisionOf || "");
@@ -908,6 +922,67 @@ export default function Quotations() {
     setRejecting(null);
   };
 
+  const startFollowUp = quote => {
+    setFollowUpSource(quote);
+    setFollowUpSubject("Follow up on " + String(quote.quoteNumber || "quotation"));
+    setFollowUpDescription("");
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    tomorrow.setHours(10, 0, 0, 0);
+    setFollowUpDueAt(dateTimeInputValue(tomorrow));
+  };
+
+  const submitFollowUp = async event => {
+    event.preventDefault();
+    if (!followUpSource || followUpSaving) return;
+    const dueAt = followUpDueAt ? new Date(followUpDueAt) : null;
+    if (!dueAt || Number.isNaN(dueAt.getTime())) {
+      setError("Choose a valid follow-up date and time.");
+      return;
+    }
+    setFollowUpSaving(true);
+    setError("");
+    try {
+      const response = await axios.post(API + "/api/quotations/" + encodeURIComponent(followUpSource._id) + "/follow-ups", {
+        subject: followUpSubject, description: followUpDescription, dueAt: dueAt.toISOString()
+      }, authConfig);
+      if (viewing && String(viewing._id) === String(followUpSource._id)) {
+        setViewing(previous => ({
+          ...previous,
+          followUps: [...(previous.followUps || []), response.data.activity]
+            .sort((left, right) => new Date(left.dueAt) - new Date(right.dueAt))
+        }));
+      }
+      setMessage("Follow-up scheduled and added to the customer timeline and calendar.");
+      setFollowUpSource(null);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "The quotation follow-up could not be scheduled.");
+    } finally {
+      setFollowUpSaving(false);
+    }
+  };
+
+  const updateQuotationFollowUp = async (activity, status) => {
+    const key = String(activity._id);
+    if (followUpUpdatingIds.includes(key)) return;
+    setFollowUpUpdatingIds(previous => [...previous, key]);
+    setError("");
+    try {
+      const response = await axios.patch(
+        API + "/api/quotations/" + encodeURIComponent(viewing._id) + "/follow-ups/" + encodeURIComponent(activity._id),
+        { status }, authConfig
+      );
+      setViewing(previous => ({
+        ...previous,
+        followUps: (previous.followUps || []).map(item => String(item._id) === key ? response.data.activity : item)
+      }));
+      setMessage(status === "completed" ? "Follow-up marked as done." : "Follow-up reopened.");
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "The follow-up could not be updated.");
+    } finally {
+      setFollowUpUpdatingIds(previous => previous.filter(id => id !== key));
+    }
+  };
+
   const summaryCards = [
     ["All quotations", summary.total || 0, "bi-file-earmark-text"],
     ["Drafts", summary.draft || 0, "bi-pencil-square"],
@@ -919,6 +994,8 @@ export default function Quotations() {
     ["Expired", summary.expired || 0, "bi-calendar-x"],
     ["Converted", summary.converted || 0, "bi-arrow-left-right"],
     ["Expiring soon", summary.approachingExpiry || 0, "bi-alarm"],
+    ["Follow-ups due", summary.followUpsDue || 0, "bi-bell"],
+    ["Overdue follow-ups", summary.overdueFollowUps || 0, "bi-calendar2-x"],
     ["Quoted value", money(summary.quotedValue), "bi-currency-rupee"],
     ["Accepted value", money(summary.acceptedValue), "bi-graph-up-arrow"]
   ];
@@ -1237,6 +1314,31 @@ export default function Quotations() {
               {!!viewing.termsAndConditions?.length && <div className="quotation-internal-note"><strong>Terms and conditions</strong><ol>{viewing.termsAndConditions.map((term, index) => <li key={index}>{term}</li>)}</ol></div>}
               {viewing.internalNotes && <div className="quotation-internal-note"><strong>Internal note</strong><p>{viewing.internalNotes}</p></div>}
               <section className="quotation-revision-history"><div className="quotation-revision-heading"><strong>Version history</strong><div className="quotation-revision-heading-actions">{previousRevision && <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setRevisionComparisonOpen(true)}>Compare with previous</button>}{revisionLoading && <span className="spinner-border spinner-border-sm" aria-label="Loading versions"/>}</div></div>{!revisionLoading && revisions.map(item => <button type="button" className={"quotation-revision-row" + (String(item._id) === String(viewing._id) ? " is-active" : "")} key={item._id} onClick={() => openView(item)}><span className="quotation-revision-number">V{Number(item.revisionNumber || 0) + 1}</span><span className="quotation-revision-copy"><b>{item.quoteNumber}</b><small>{dateText(item.quoteDate)} · {item.status}{item.revisionReason ? " · " + item.revisionReason : ""}</small></span>{item.isCurrentRevision && <span className="quotation-revision-current">Current</span>}</button>)}{!revisionLoading && !revisions.length && <small className="text-secondary">No previous versions.</small>}</section>
+              <section className="quotation-follow-up-panel">
+                <div className="quotation-follow-up-heading">
+                  <div><strong>Customer follow-ups</strong><small>Schedule the next conversation and keep it visible in the customer timeline and calendar.</small></div>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => startFollowUp(viewing)} disabled={!viewing.clientId || viewing.isCurrentRevision === false || ["Rejected", "Expired", "Cancelled", "Converted"].includes(viewing.status)}>
+                    <i className="bi bi-calendar-plus me-1" aria-hidden="true"/>Schedule follow-up
+                  </button>
+                </div>
+                {(viewing.followUps || []).length ? <div className="quotation-follow-up-list">
+                  {(viewing.followUps || []).map(activity => {
+                    const overdue = activity.status === "open" && activity.dueAt && new Date(activity.dueAt).getTime() < Date.now();
+                    const updating = followUpUpdatingIds.includes(String(activity._id));
+                    return <article className="quotation-follow-up-item" key={activity._id}>
+                      <div className="quotation-follow-up-copy">
+                        <strong>{activity.subject}</strong>
+                        {activity.description && <p>{activity.description}</p>}
+                        <small className={overdue ? "is-overdue" : ""}>{overdue ? "Overdue · " : activity.status === "completed" ? "Completed · " : activity.status === "cancelled" ? "Cancelled · " : "Due · "}{dateTimeText(activity.dueAt)}</small>
+                      </div>
+                      <div className="quotation-follow-up-actions">
+                        {activity.relatedCalendarEventId && <button type="button" className="btn btn-sm btn-light border" onClick={() => { setViewing(null); navigate("/calendar?openEvent=" + encodeURIComponent(activity.relatedCalendarEventId)); }}>Calendar</button>}
+                        {activity.status !== "cancelled" && <button type="button" className={"btn btn-sm " + (activity.status === "completed" ? "btn-light border" : "btn-outline-success")} disabled={updating} onClick={() => updateQuotationFollowUp(activity, activity.status === "completed" ? "open" : "completed")}>{updating ? "Saving…" : activity.status === "completed" ? "Reopen" : "Mark done"}</button>}
+                      </div>
+                    </article>;
+                  })}
+                </div> : <p className="quotation-follow-up-empty">No follow-ups scheduled for this quotation yet.</p>}
+              </section>
               {!!viewing.statusHistory?.length && <div className="quotation-history"><strong>Activity</strong>{viewing.statusHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.status}</b><small>{dateText(item.timestamp)} · {item.note || ""}</small></span></div>)}</div>}
               {!!viewing.sharingHistory?.length && <div className="quotation-history quotation-sharing-history"><strong>Sharing and delivery history</strong>{viewing.sharingHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.method} · {item.result === "sent" ? "Delivered to mail server" : item.result === "failed" ? "Failed" : "Recorded / needs verification"}</b><small>{dateText(item.recordedAt)}{item.recipient ? " · " + item.recipient : ""}{item.note ? " · " + item.note : ""}</small></span></div>)}</div>}
             </div>
@@ -1256,6 +1358,24 @@ export default function Quotations() {
         </div>
       )}
 
+      {followUpSource && (
+        <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !followUpSaving) setFollowUpSource(null); }}>
+          <form className="quotation-reject-dialog quotation-follow-up-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-follow-up-title" onSubmit={submitFollowUp}>
+            <h2 id="quotation-follow-up-title">Schedule a customer follow-up</h2>
+            <p>This reminder will appear in the customer activity timeline and the event calendar.</p>
+            <label className="form-label" htmlFor="quotation-follow-up-subject">What should you follow up about?</label>
+            <input id="quotation-follow-up-subject" className="form-control mb-3" maxLength={160} value={followUpSubject} onChange={event => setFollowUpSubject(event.target.value)} required autoFocus/>
+            <label className="form-label" htmlFor="quotation-follow-up-due">Reminder date and time</label>
+            <input id="quotation-follow-up-due" className="form-control mb-3" type="datetime-local" value={followUpDueAt} onChange={event => setFollowUpDueAt(event.target.value)} required/>
+            <label className="form-label" htmlFor="quotation-follow-up-description">Details (optional)</label>
+            <textarea id="quotation-follow-up-description" className="form-control mb-3" rows={3} maxLength={4000} value={followUpDescription} onChange={event => setFollowUpDescription(event.target.value)} placeholder="Add the question, commitment or next step to remember."/>
+            <div className="d-flex justify-content-end gap-2 mt-3">
+              <button type="button" className="btn btn-light border" onClick={() => setFollowUpSource(null)} disabled={followUpSaving}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={followUpSaving || !followUpSubject.trim() || !followUpDueAt}>{followUpSaving ? "Saving…" : "Schedule follow-up"}</button>
+            </div>
+          </form>
+        </div>
+      )}
       {settingsOpen && (
         <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !settingsSaving) setSettingsOpen(false); }}>
           <form className="quotation-reject-dialog quotation-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-settings-title" onSubmit={saveSettings}>

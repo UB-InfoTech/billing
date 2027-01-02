@@ -6,6 +6,7 @@ const path=require("path");
 const ejs=require("ejs");
 const nodemailer=require("nodemailer");
 const Order=require("../models/Order2");
+const Quotation=require("../models/Quotation");
 const Profile=require("../models/Profile");
 const Client=require("../models/Client");
 const Product=require("../models/Product");
@@ -1868,11 +1869,28 @@ const defaultInvoiceConfiguration=()=>({
   summary:{showDiscount:true,showTax:true,showRoundOff:true,showBankDetails:true,showTerms:true,showWebCredit:true}
 });
 
-async function renderInvoice(order,res,request,designOverride){
-  const profile=await Profile.findOne({createdBy:String(order.createdBy)}).lean()||{};
+async function renderInvoice(order,res,request,designOverride,renderOptions={}){
+  const storedProfile=await Profile.findOne({createdBy:String(order.createdBy)}).lean()||{};
+  const businessSnapshot=renderOptions.businessSnapshot||null;
+  const profile=businessSnapshot?{
+    ...storedProfile,
+    companyName:businessSnapshot.companyName||businessSnapshot.legalName||storedProfile.companyName||"Company",
+    companyAddress:businessSnapshot.address||"",
+    city:businessSnapshot.city||"",
+    state:businessSnapshot.state||"",
+    country:businessSnapshot.country||storedProfile.country||"",
+    gstin:businessSnapshot.gstin||"",
+    phoneNumber1:businessSnapshot.phone||"",
+    phoneNumber2:"",
+    emailAddress:businessSnapshot.email||"",
+    stateCode:businessSnapshot.stateCode||"",
+    logoUrl:businessSnapshot.logoUrl||storedProfile.logoUrl||""
+  }:storedProfile;
   const storedInvoiceConfig=await InvoiceConfiguration.findOne({createdBy:String(order.createdBy)}).lean()||defaultInvoiceConfiguration();
   const invoiceConfig={
     ...storedInvoiceConfig,
+    ...(renderOptions.documentType==="quotation"?{invoiceTitle:"QUOTATION"}:{}),
+    ...(Array.isArray(renderOptions.itemColumns)?{itemColumns:renderOptions.itemColumns}:{}),
     design:sanitizeInvoiceDesign(designOverride===undefined?storedInvoiceConfig.design:designOverride,String(order.createdBy))
   };
   const publicUploadBaseUrl=request?.protocol&&request?.get?.("host")
@@ -1881,21 +1899,27 @@ async function renderInvoice(order,res,request,designOverride){
   const logoPath=getPublicOrganizationLogoUrl(profile.logoUrl,order.createdBy);
   const profileLogoUrl=logoPath&&publicUploadBaseUrl?publicUploadBaseUrl+logoPath:logoPath;
   const activeDesign=invoiceConfig.design?.templates?.find(item=>item.id===invoiceConfig.design.activeTemplateId);
-  const orderSubTotal=round2(Number(order.totalCost||0)+Number(order.discountAmount||0));
-  const invoiceLineFinancials=buildInvoiceLineFinancials(order.subOrders||[],order.discountRate||0,{
-    ...(order.discountAmount!==undefined&&order.discountAmount!==null?{targetSubtotal:orderSubTotal}:{}),
-    ...(order.totalCost!==undefined&&order.totalCost!==null?{targetTaxableTotal:Number(order.totalCost)}:{})
-  }).lines;
+  const orderSubTotal=renderOptions.orderSubTotal!==undefined
+    ?round2(renderOptions.orderSubTotal)
+    :round2(Number(order.totalCost||0)+Number(order.discountAmount||0));
+  const invoiceLineFinancials=Array.isArray(renderOptions.invoiceLineFinancials)
+    ?renderOptions.invoiceLineFinancials
+    :buildInvoiceLineFinancials(order.subOrders||[],order.discountRate||0,{
+      ...(order.discountAmount!==undefined&&order.discountAmount!==null?{targetSubtotal:orderSubTotal}:{}),
+      ...(order.totalCost!==undefined&&order.totalCost!==null?{targetTaxableTotal:Number(order.totalCost)}:{})
+    }).lines;
   const invoicePages=invoiceConfig.design?.enabled&&activeDesign
     ?buildInvoiceDesignPages(activeDesign,order.subOrders||[],{
       itemColumns:invoiceConfig.itemColumns,discountRate:order.discountRate||0,invoiceLineFinancials
     })
     :[];
-  const client=order.clientId?await Client.findOne({_id:order.clientId,createdBy:String(order.createdBy)}).lean():null;
-  const dueDate=new Date(order.orderDate||new Date());
-  const taxBreakdown=getInvoiceTaxBreakdown(order,profile);
+  const client=renderOptions.customerSnapshot
+    ?{phone:renderOptions.customerSnapshot.phone||"",state:renderOptions.customerSnapshot.state||""}
+    :(order.clientId?await Client.findOne({_id:order.clientId,createdBy:String(order.createdBy)}).lean():null);
+  const dueDate=renderOptions.dueDate?new Date(renderOptions.dueDate):new Date(order.orderDate||new Date());
+  const taxBreakdown=renderOptions.taxBreakdown||getInvoiceTaxBreakdown(order,profile);
   const terms=Number(order.paymentTerms);
-  if(Number.isFinite(terms))dueDate.setDate(dueDate.getDate()+terms);
+  if(!renderOptions.dueDate&&Number.isFinite(terms))dueDate.setDate(dueDate.getDate()+terms);
   const profileAddress=[
     profile.companyAddress,
     profile.addressLine2,
@@ -1907,15 +1931,18 @@ async function renderInvoice(order,res,request,designOverride){
       invoiceConfig,
       invoicePages,
       invoiceLineFinancials,
+      documentType:renderOptions.documentType||"invoice",
+      documentDesignValues:renderOptions.documentDesignValues||null,
       profileLogoUrl,
       publicUploadBaseUrl,
       profileHeaderTitle:profile.headerTitle||"Invoice",profileCompanyName:profile.companyName||"Company",profileCompanyAddress:profileAddress,profileEmailAddress:profile.emailAddress||"",profileWebsite:profile.website||"",profilePhoneNumber1:profile.phoneNumber1||"",profilePhoneNumber2:profile.phoneNumber2||"",profileGstNumber:profile.gstin||"",profilePanNumber:profile.pan||"",profileBankName:profile.bankName||"",profileAccountNo:profile.accountNo||"",profileBranchName:profile.branchName||"",profileIfsc:profile.ifsc||"",
       clientChallanNumber:order.challanNumber||"",orderLrNo:order.lrNo||"",clientCompanyName:order.companyName||"",clientAddress:order.Address||"",clientPhoneNumber:client?.phone||"",clientGstNumber:order.gstNumber||"",clientState:client?.state||order.State||"",
-      orderNumber:order.orderNumber||"",createdAt:new Date(order.orderDate).toLocaleDateString("en-IN"),dueDate:dueDate.toLocaleDateString("en-IN"),paymentTerm:order.paymentTerms||"",ewayBillNo:order.ewbDetails?.ewbNo||"N/A",subOrders:order.subOrders||[],orderPaidAmount:Number(order.paidAmount??(order.payments||[]).reduce((sum,payment)=>sum+Number(payment.amount||0),0)),orderTotalCost:order.totalCost||0,orderSubTotal:round2(Number(order.totalCost||0)+Number(order.discountAmount||0)),orderDisRate:order.discountRate||0,orderDiscountAmount:order.discountAmount||0,orderShippingCharges:Number(order.shippingCharges||0),orderOtherCharges:Number(order.otherCharges||0),isInterStateSupply:taxBreakdown.isInterStateSupply,orderTax:taxBreakdown.orderTax,orderTaxAmount:taxBreakdown.orderTaxAmount,orderSgstTaxAmount:taxBreakdown.orderSgstTaxAmount,orderIgstTax:taxBreakdown.orderIgstTax,orderIgstTaxAmount:taxBreakdown.orderIgstTaxAmount,orderFinalRevenue:order.finalRevenue||0,orderFinalRevenueRoundOff:round2(getInvoiceRevenue(order)-Number(order.finalRevenue||0)),orderFinalRevenueAfterRoundOff:getInvoiceRevenue(order),orderFinalRevenueInWords:numberToWords(getInvoiceRevenue(order)),paymentStatus:order.paymentStatus,dueAmount:order.dueAmount||0,creditAppliedAmount:order.creditAppliedAmount||0,customerCreditAppliedAmount:order.customerCreditAppliedAmount||0,payments:order.payments||[]
+      orderNumber:order.orderNumber||"",createdAt:new Date(order.orderDate).toLocaleDateString("en-IN"),dueDate:dueDate.toLocaleDateString("en-IN"),paymentTerm:order.paymentTerms||"",ewayBillNo:order.ewbDetails?.ewbNo||"N/A",subOrders:order.subOrders||[],orderPaidAmount:renderOptions.documentType==="quotation"?0:Number(order.paidAmount??(order.payments||[]).reduce((sum,payment)=>sum+Number(payment.amount||0),0)),orderTotalCost:order.totalCost||0,orderSubTotal:orderSubTotal,orderDisRate:order.discountRate||0,orderDiscountAmount:order.discountAmount||0,orderShippingCharges:Number(order.shippingCharges||0),orderOtherCharges:Number(order.otherCharges||0),isInterStateSupply:taxBreakdown.isInterStateSupply,orderTax:taxBreakdown.orderTax,orderTaxAmount:taxBreakdown.orderTaxAmount,orderSgstTaxAmount:taxBreakdown.orderSgstTaxAmount,orderIgstTax:taxBreakdown.orderIgstTax,orderIgstTaxAmount:taxBreakdown.orderIgstTaxAmount,orderFinalRevenue:order.finalRevenue||0,orderFinalRevenueRoundOff:round2(getInvoiceRevenue(order)-Number(order.finalRevenue||0)),orderFinalRevenueAfterRoundOff:getInvoiceRevenue(order),orderFinalRevenueInWords:numberToWords(getInvoiceRevenue(order)),paymentStatus:renderOptions.documentType==="quotation"?"Not applicable":order.paymentStatus,dueAmount:renderOptions.documentType==="quotation"?0:(order.dueAmount||0),creditAppliedAmount:renderOptions.documentType==="quotation"?0:(order.creditAppliedAmount||0),customerCreditAppliedAmount:renderOptions.documentType==="quotation"?0:(order.customerCreditAppliedAmount||0),payments:renderOptions.documentType==="quotation"?[]:(order.payments||[])
     });
     return res.type("html").send(html);
   }catch(error){
-    console.error("Invoice template render failed; using simple fallback:",error);
+    console.error("Invoice template render failed:",error);
+    if(renderOptions.documentType==="quotation")return res.status(500).type("text").send("Unable to render this quotation design.");
     return res.type("html").send(renderSimpleInvoiceHtml({order,profile,client}));
   }
 }

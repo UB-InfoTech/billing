@@ -5,6 +5,7 @@ const fs=require("fs");
 const path=require("path");
 const crypto=require("crypto");
 const InvoiceConfiguration=require("../models/InvoiceConfiguration");
+const Quotation = require("../models/Quotation");
 const Order=require("../models/Order2");
 const Profile=require("../models/Profile");
 const Client=require("../models/Client");
@@ -201,6 +202,23 @@ router.post("/background-discard",auth,async(req,res)=>{
       const filePath=path.join(backgroundDirectory,filename);
       let deleted=false;
       try{
+        const quotationAssetCandidates = Object.values(req.body || {})
+          .filter(value => typeof value === "string" && value.trim() && /[\\/.]/.test(value))
+          .map(value => path.basename(value.trim()).toLowerCase())
+          .filter(Boolean);
+        const quotationDesignReferences = quotationAssetCandidates.length
+          ? await Quotation.find({ createdBy: req.user?.id || req.user?._id, documentDesign: { $ne: null } })
+              .select("documentDesign").lean()
+          : [];
+        const hasSavedQuotationAsset = (value) => {
+          if (typeof value === "string") return quotationAssetCandidates.some(name => value.toLowerCase().includes(name));
+          if (Array.isArray(value)) return value.some(hasSavedQuotationAsset);
+          if (value && typeof value === "object") return Object.values(value).some(hasSavedQuotationAsset);
+          return false;
+        };
+        if (quotationDesignReferences.some(record => hasSavedQuotationAsset(record.documentDesign))) {
+          return res.json({ success: true, retained: true });
+        }
         await fs.promises.unlink(filePath);
         deleted=true;
       }catch(error){

@@ -166,7 +166,7 @@ function buildQuotationRevisionComparison(previous, current) {
       const pageSize=normalizedText(activeTemplate.pageSize)||"A4";
       const orientation=normalizedText(activeTemplate.orientation)||"portrait";
       const elementCount=Array.isArray(activeTemplate.blocks)?activeTemplate.blocks.length:0;
-      return templateName+" · "+pageSize+" "+orientation+" · "+elementCount+" elements";
+      return templateName+" · "+pageSize+" "+orientation+" · "+elementCount+" "+(elementCount===1?"element":"elements");
     };
     let before=describeDesign(previousDesign);
     let after=describeDesign(currentDesign);

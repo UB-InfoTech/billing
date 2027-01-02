@@ -270,4 +270,94 @@ router.post("/:token/respond", responseLimiter, async (req, res) => {
   }
 });
 
+router.post("/:token/request-revision", responseLimiter, async (req, res) => {
+  try {
+    const responseName = String(req.body?.name || "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .slice(0, 120);
+    const responseNote = String(req.body?.note || "")
+      .replace(/\r\n?/g, "\n")
+      .trim()
+      .slice(0, 1000);
+
+    if (!responseName) throw fail(400, "Enter your name before requesting changes.");
+    if (!responseNote) throw fail(400, "Describe the changes you would like the supplier to consider.");
+
+    const now = new Date();
+    const loaded = await loadPublicQuotation(req.params.token);
+    const quote = await expireQuotationIfDue(loaded.quote, loaded.filter, now);
+    if (!quote || !RESPONDABLE_STATUSES.includes(quote.status)) {
+      throw fail(409, "This quotation can no longer receive a change request. Contact the supplier if you need help.");
+    }
+    if (quote.expiryDate && quote.expiryDate < indiaDayStart(now)) {
+      throw fail(409, "This quotation has expired. Ask the supplier for an updated proposal.");
+    }
+
+    const updated = await Quotation.findOneAndUpdate(
+      {
+        ...loaded.filter,
+        _id: quote._id,
+        status: { $in: RESPONDABLE_STATUSES },
+        isCurrentRevision: true,
+        $and: [{
+          $or: [
+            { expiryDate: null },
+            { expiryDate: { $gte: indiaDayStart(now) } }
+          ]
+        }]
+      },
+      {
+        $push: {
+          revisionRequests: { name: responseName, note: responseNote, requestedAt: now },
+          sharingHistory: {
+            method: "Link",
+            recipient: quote.customerSnapshot?.email || "",
+            recordedAt: now,
+            recordedBy: null,
+            result: "recorded",
+            note: "Customer requested quotation changes: " + responseName + "."
+          }
+        }
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!updated) {
+      throw fail(409, "This quotation changed before your request could be saved. Refresh the page and try again.");
+    }
+
+    if (updated.clientId) {
+      try {
+        await ClientActivity.create({
+          clientId: updated.clientId,
+          createdBy: updated.createdBy,
+          relatedQuotationId: updated._id,
+          type: "other",
+          subject: "Customer requested a quotation revision",
+          description: "Requested by " + responseName + ":\n" + responseNote,
+          occurredAt: now,
+          status: "completed"
+        });
+      } catch (activityError) {
+        console.error("Unable to add quotation change request to the customer timeline:", activityError);
+      }
+    }
+
+    res.set("Cache-Control", "no-store, private");
+    res.set("Referrer-Policy", "no-referrer");
+    return res.json({
+      success: true,
+      quotation: publicQuotationPayload(updated),
+      canRespond: true,
+      message: "Your change request has been sent to the supplier. You can still respond to this quotation while you wait for an updated proposal."
+    });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Unable to send your change request."
+    });
+  }
+});
+
 module.exports = router;

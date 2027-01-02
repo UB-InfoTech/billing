@@ -647,6 +647,48 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(revokedPublicPrint.response.status,404,
       "a rotated customer token cannot be used to print an older quotation revision.");
 
+    const financialsBeforeChangeRequest = await Quotation.findById(revisionId)
+      .select("grandTotal taxAmount subTotal discountAmount taxableValue items status")
+      .lean();
+    const changeRequest = await request("/public/quotations/" + publicToken + "/request-revision", {
+      method: "POST",
+      anonymous: true,
+      body: {
+        name: "Customer Authorised Signatory",
+        note: "Please revise the delivery schedule and include installation."
+      }
+    });
+    assert.equal(changeRequest.response.status, 200, JSON.stringify(changeRequest.payload));
+    assert.equal(changeRequest.payload.canRespond, true,
+      "requesting a revision must leave the customer free to accept or decline this version later.");
+    assert.equal(changeRequest.payload.quotation.status, "Viewed",
+      "requesting a revision must not turn the quotation into a rejection.");
+    assert.equal(changeRequest.payload.quotation.publicResponseAt, null,
+      "a revision request is not a formal acceptance or rejection.");
+    const quotationAfterChangeRequest = await Quotation.findById(revisionId)
+      .select("grandTotal taxAmount subTotal discountAmount taxableValue items status revisionRequests")
+      .lean();
+    assert.equal(quotationAfterChangeRequest.status, "Viewed");
+    assert.equal(quotationAfterChangeRequest.revisionRequests.length, 1);
+    assert.equal(quotationAfterChangeRequest.revisionRequests[0].name, "Customer Authorised Signatory");
+    assert.equal(quotationAfterChangeRequest.revisionRequests[0].note, "Please revise the delivery schedule and include installation.");
+    for (const key of ["grandTotal", "taxAmount", "subTotal", "discountAmount", "taxableValue", "items"]) {
+      assert.deepEqual(quotationAfterChangeRequest[key], financialsBeforeChangeRequest[key],
+        "a customer change request must not mutate quotation financial data: " + key);
+    }
+    const storedCustomerRequest = await ClientActivity.findOne({
+      createdBy: ownerId,
+      clientId,
+      relatedQuotationId: revisionId,
+      subject: "Customer requested a quotation revision"
+    }).lean();
+    assert.ok(storedCustomerRequest);
+    assert.match(storedCustomerRequest.description, /delivery schedule and include installation/);
+    const staffVisibleChangeRequest = await request("/quotations/" + revisionId);
+    assert.equal(staffVisibleChangeRequest.response.status, 200);
+    assert.equal(staffVisibleChangeRequest.payload.revisionRequests.length, 1);
+    assert.equal(staffVisibleChangeRequest.payload.revisionRequests[0].note, quotationAfterChangeRequest.revisionRequests[0].note);
+
     const accepted = await request("/public/quotations/" + publicToken + "/respond", {
       method: "POST",
       anonymous: true,

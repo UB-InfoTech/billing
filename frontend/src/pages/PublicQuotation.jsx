@@ -129,6 +129,10 @@ export default function PublicQuotation() {
       setError("Add a short reason so the supplier understands your decision.");
       return;
     }
+    if (responseType === "revision" && !responseNote.trim()) {
+      setError("Describe the changes you would like the supplier to consider.");
+      return;
+    }
     if (!confirmation) {
       setError("Confirm that you are authorised to respond to this quotation.");
       return;
@@ -138,18 +142,20 @@ export default function PublicQuotation() {
     setError("");
     setMessage("");
     try {
+      const isRevisionRequest = responseType === "revision";
+      const endpoint = isRevisionRequest ? "/request-revision" : "/respond";
+      const body = isRevisionRequest
+        ? { name: responseName.trim(), note: responseNote.trim() }
+        : { response: responseType, name: responseName.trim(), note: responseNote.trim() };
       const result = await axios.post(
-        API + "/api/public/quotations/" + encodeURIComponent(token) + "/respond",
-        {
-          response: responseType,
-          name: responseName.trim(),
-          note: responseNote.trim()
-        }
+        API + "/api/public/quotations/" + encodeURIComponent(token) + endpoint,
+        body
       );
       setQuotation(result.data?.quotation || null);
-      setCanRespond(false);
+      setCanRespond(isRevisionRequest ? Boolean(result.data?.canRespond) : false);
       setMessage(result.data?.message || "Your response has been recorded.");
       setResponseType("");
+      setResponseNote("");
       setConfirmation(false);
     } catch (requestError) {
       if (requestError.response?.status === 409) {
@@ -313,11 +319,14 @@ export default function PublicQuotation() {
                 <h2>What would you like to do?</h2>
                 <p className="public-quotation-response-intro">Review the quotation above. Your response will be recorded against this quotation version.</p>
                 <div className="public-quotation-response-options">
-                  <button type="button" className={responseType === "accepted" ? "is-selected is-accept" : ""} onClick={() => { setResponseType("accepted"); setError(""); }}>
+                  <button type="button" aria-pressed={responseType === "accepted"} className={responseType === "accepted" ? "is-selected is-accept" : ""} onClick={() => { setResponseType("accepted"); setResponseNote(""); setConfirmation(false); setError(""); }}>
                     <i className="bi bi-check-circle" aria-hidden="true"/><span>Accept quotation</span>
                   </button>
-                  <button type="button" className={responseType === "rejected" ? "is-selected is-reject" : ""} onClick={() => { setResponseType("rejected"); setError(""); }}>
+                  <button type="button" aria-pressed={responseType === "rejected"} className={responseType === "rejected" ? "is-selected is-reject" : ""} onClick={() => { setResponseType("rejected"); setResponseNote(""); setConfirmation(false); setError(""); }}>
                     <i className="bi bi-x-circle" aria-hidden="true"/><span>Decline quotation</span>
+                  </button>
+                  <button type="button" aria-pressed={responseType === "revision"} className={responseType === "revision" ? "is-selected is-revision" : ""} onClick={() => { setResponseType("revision"); setResponseNote(""); setConfirmation(false); setError(""); }}>
+                    <i className="bi bi-pencil-square" aria-hidden="true"/><span>Request a revision</span>
                   </button>
                 </div>
                 {responseType && <>
@@ -327,6 +336,10 @@ export default function PublicQuotation() {
                     <label className="form-label mt-3" htmlFor="public-quotation-reason">Reason for declining</label>
                     <textarea id="public-quotation-reason" className="form-control" rows="4" maxLength={1000} value={responseNote} onChange={event => setResponseNote(event.target.value)} placeholder="Please tell the supplier why this proposal does not work for you." required/>
                   </>}
+                  {responseType === "revision" && <>
+                    <label className="form-label mt-3" htmlFor="public-quotation-revision-note">Changes requested</label>
+                    <textarea id="public-quotation-revision-note" className="form-control" rows="4" maxLength={1000} value={responseNote} onChange={event => setResponseNote(event.target.value)} placeholder="Describe the changes you would like the supplier to consider, such as quantities, delivery, scope or terms." required/>
+                  </>}
                   {responseType === "accepted" && <>
                     <label className="form-label mt-3" htmlFor="public-quotation-note">Message to supplier (optional)</label>
                     <textarea id="public-quotation-note" className="form-control" rows="3" maxLength={1000} value={responseNote} onChange={event => setResponseNote(event.target.value)} placeholder="Add delivery details or a short message."/>
@@ -335,10 +348,16 @@ export default function PublicQuotation() {
                     <input type="checkbox" checked={confirmation} onChange={event => setConfirmation(event.target.checked)}/>
                     <span>I confirm that I am authorised to submit this response on behalf of the customer.</span>
                   </label>
-                  <button type="submit" className={"btn public-quotation-submit " + (responseType === "accepted" ? "btn-success" : "btn-danger")} disabled={submitting || !confirmation || !responseName.trim() || (responseType === "rejected" && !responseNote.trim())}>
-                    {submitting ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Submitting…</> : responseType === "accepted" ? "Confirm acceptance" : "Confirm decline"}
+                  <button type="submit" className={"btn public-quotation-submit " + (responseType === "accepted" ? "btn-success" : responseType === "revision" ? "btn-outline-primary" : "btn-danger")} disabled={submitting || !confirmation || !responseName.trim() || (responseType !== "accepted" && !responseNote.trim())}>
+                    {submitting
+                      ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Submitting…</>
+                      : responseType === "accepted" ? "Confirm acceptance" : responseType === "revision" ? "Send change request" : "Confirm decline"}
                   </button>
-                  <p className="public-quotation-response-disclaimer">This response is final for this quotation version. Contact the supplier if you need to change your decision.</p>
+                  <p className="public-quotation-response-disclaimer">
+                    {responseType === "revision"
+                      ? "A change request does not accept or decline this quotation. The supplier will review your comments and can send an updated version."
+                      : "This response is final for this quotation version. Contact the supplier if you need to change your decision."}
+                  </p>
                 </>}
               </form>
             ) : (

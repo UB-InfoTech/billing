@@ -138,6 +138,7 @@
 .public-quotation-response-options button i { font-size: 16px; }
 .public-quotation-response-options button.is-selected.is-accept { border-color: #85c49f; background: #f0faf3; color: #26724a; }
 .public-quotation-response-options button.is-selected.is-reject { border-color: #e4a5a1; background: #fff6f5; color: #a24d49; }
+.public-quotation-response-options button.is-selected.is-revision { border-color: #9ab7d3; background: #f3f8fc; color: #315c83; }
 .public-quotation-response-panel .form-label { margin-bottom: 6px; color: #51657c; font-size: 11px; font-weight: 750; }
 .public-quotation-response-panel .form-control { border-color: #dfe6ee; border-radius: 8px; font-size: 12px; }
 .public-quotation-response-panel .form-control:focus { border-color: #92b2d1; box-shadow: 0 0 0 .18rem rgba(77, 128, 175, .12); }

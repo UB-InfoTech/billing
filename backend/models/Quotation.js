@@ -72,6 +72,12 @@ const sharingHistorySchema = new mongoose.Schema({
   note: { type: String, trim: true, default: "", maxlength: 500 }
 }, { _id: false });
 
+const revisionRequestSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 120 },
+  note: { type: String, required: true, trim: true, maxlength: 1000 },
+  requestedAt: { type: Date, required: true, default: Date.now }
+}, { _id: false });
+
 const quotationSchema = new mongoose.Schema({
   quoteNumber: { type: String, required: true, trim: true, maxlength: 60 },
   quoteDate: { type: Date, required: true, default: Date.now },
@@ -121,6 +127,7 @@ const quotationSchema = new mongoose.Schema({
   publicResponseAt: { type: Date, default: null },
   publicResponseName: { type: String, trim: true, default: "", maxlength: 120 },
   publicResponseNote: { type: String, trim: true, default: "", maxlength: 1000 },
+  revisionRequests: { type: [revisionRequestSchema], default: [] },
   sentAt: { type: Date, default: null },
   acceptedAt: { type: Date, default: null },
   acceptedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

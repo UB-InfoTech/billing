@@ -293,6 +293,20 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(savedQuotationDesign.payload.documentDesign.enabled, false,
       "quotation design is saved only on its source quotation");
 
+    const invoicesBeforeQuotationPreview = await Order.countDocuments({ createdBy: ownerId });
+    const sampleQuotationPrint = await request("/order/sample-quotation-design-preview", {
+      method: "POST",
+      body: { design: { enabled: false, templates: [] } }
+    });
+    assert.equal(sampleQuotationPrint.response.status, 200,
+      String(sampleQuotationPrint.payload).slice(0, 500));
+    assert.match(String(sampleQuotationPrint.payload), /QUOTATION/);
+    assert.match(String(sampleQuotationPrint.payload), /Quotation total/);
+    assert.doesNotMatch(String(sampleQuotationPrint.payload), /Paid\\s*<b>|Due\\s*<b>/i,
+      "quotation print output must not show invoice settlement lines.");
+    assert.equal(await Order.countDocuments({ createdBy: ownerId }), invoicesBeforeQuotationPreview,
+      "rendering a quotation preview must not create an invoice.");
+
     const foreignQuotationDesign = await request("/quotations/" + originalQuotationId + "/design", {
       method: "PATCH",
       token: otherToken,

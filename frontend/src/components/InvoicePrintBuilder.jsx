@@ -1172,7 +1172,7 @@ export default function InvoicePrintBuilder({
       window.requestAnimationFrame(()=>{
         const fieldsPanel=document.querySelector(".invoice-builder-fields");
         fieldsPanel?.scrollIntoView?.({behavior:"smooth",block:"nearest"});
-        fieldsPanel?.querySelector('input[aria-label={"Search "+documentType+" details"}]')?.focus({preventScroll:true});
+        fieldsPanel?.querySelector('input[type="search"]')?.focus({preventScroll:true});
       });
       return;
     }
@@ -3310,7 +3310,7 @@ export default function InvoicePrintBuilder({
             </div>
             <div className="invoice-builder-field-search">
               <i className="bi bi-search"/>
-              <input type="search" className="form-control form-control-sm" value={fieldSearch} onChange={event=>setFieldSearch(event.target.value)} placeholder="Search invoice details…" aria-label="Search "+documentType+" details"/>
+              <input type="search" className="form-control form-control-sm" value={fieldSearch} onChange={event=>setFieldSearch(event.target.value)} placeholder={documentType==="quotation"?"Search quotation details…":"Search invoice details…"} aria-label={"Search "+documentType+" details"}/>
               {fieldSearch&&<button type="button" onClick={()=>setFieldSearch("")} aria-label="Clear search"><i className="bi bi-x-lg"/></button>}
             </div>
             <div className="invoice-builder-field-groups">

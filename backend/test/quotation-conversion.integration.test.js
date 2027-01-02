@@ -948,6 +948,16 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(staffVisibleChangeRequest.payload.revisionRequests.length, 1);
     assert.equal(staffVisibleChangeRequest.payload.revisionRequests[0].note, quotationAfterChangeRequest.revisionRequests[0].note);
 
+    const customerChangeRequestQueue = await request("/quotations?changeRequests=true");
+    assert.equal(customerChangeRequestQueue.response.status, 200, JSON.stringify(customerChangeRequestQueue.payload));
+    assert.equal(customerChangeRequestQueue.payload.total, 1,
+      "the needs-revision queue must include current sent/viewed quotations that still need staff attention.");
+    assert.equal(String(customerChangeRequestQueue.payload.quotations[0]._id), String(revisionId));
+    const customerChangeRequestSummary = await request("/quotations/summary");
+    assert.equal(customerChangeRequestSummary.response.status, 200, JSON.stringify(customerChangeRequestSummary.payload));
+    assert.equal(customerChangeRequestSummary.payload.customerChangeRequests, 1,
+      "the quotation summary should count current proposals with outstanding customer change requests.");
+
     const previousRevisionId = revisionId;
     const nextRevision = await request("/quotations/" + revisionId + "/revisions", {
       method: "POST",
@@ -957,6 +967,13 @@ test("quotation revisions preserve history and accepted conversion creates one f
     revisionId = nextRevision.payload.quotation._id;
     assert.equal(nextRevision.payload.quotation.revisionRequests.length, 0,
       "a new quotation version must start with an empty change-request history.");
+    const clearedChangeRequestSummary = await request("/quotations/summary");
+    assert.equal(clearedChangeRequestSummary.response.status, 200, JSON.stringify(clearedChangeRequestSummary.payload));
+    assert.equal(clearedChangeRequestSummary.payload.customerChangeRequests, 0,
+      "creating a replacement revision must move the older request out of the active needs-revision queue.");
+    const clearedChangeRequestQueue = await request("/quotations?changeRequests=true");
+    assert.equal(clearedChangeRequestQueue.response.status, 200, JSON.stringify(clearedChangeRequestQueue.payload));
+    assert.equal(clearedChangeRequestQueue.payload.total, 0);
     const previousVersion = await Quotation.findById(previousRevisionId)
       .select("isCurrentRevision revisionRequests publicAccessTokenRevokedAt supersededBy")
       .lean();

@@ -375,6 +375,7 @@ export default function Quotations() {
   const [settingsLoadError, setSettingsLoadError] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
+  const [changeRequestsOnly, setChangeRequestsOnly] = useState(false);
   const [clientFilter, setClientFilter] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -443,6 +444,7 @@ export default function Quotations() {
       const params = new URLSearchParams({ page: String(page), limit: "20", sort: "quoteDate", order: "desc" });
       if (search.trim()) params.set("search", search.trim());
       if (status) params.set("status", status);
+      if (changeRequestsOnly) params.set("changeRequests", "true");
       if (clientFilter) params.set("clientId", clientFilter);
       if (dateFrom) params.set("from", dateFrom);
       if (dateTo) params.set("to", dateTo);
@@ -458,7 +460,7 @@ export default function Quotations() {
     } finally {
       setLoading(false);
     }
-  }, [authConfig, clientFilter, dateFrom, dateTo, page, search, status]);
+  }, [authConfig, changeRequestsOnly, clientFilter, dateFrom, dateTo, page, search, status]);
 
   const openSettings = () => {
     setSettingsDraft({
@@ -521,6 +523,7 @@ export default function Quotations() {
       });
       if (search.trim()) params.set("search", search.trim());
       if (status) params.set("status", status);
+      if (changeRequestsOnly) params.set("changeRequests", "true");
       if (clientFilter) params.set("clientId", clientFilter);
       if (dateFrom) params.set("from", dateFrom);
       if (dateTo) params.set("to", dateTo);
@@ -561,7 +564,7 @@ export default function Quotations() {
       setExportProgress("");
       setExportProgressPercent(0);
     }
-  }, [authConfig, clientFilter, dateFrom, dateTo, exporting, search, status]);
+  }, [authConfig, changeRequestsOnly, clientFilter, dateFrom, dateTo, exporting, search, status]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
@@ -1146,6 +1149,7 @@ export default function Quotations() {
     ["Sent", summary.sent || 0, "bi-send"],
     ["Viewed", summary.viewed || 0, "bi-eye"],
     ["Awaiting reply", summary.pendingResponse || 0, "bi-hourglass-split"],
+    ["Needs revision", summary.customerChangeRequests || 0, "bi-chat-left-text"],
     ["Accepted", summary.accepted || 0, "bi-check-circle"],
     ["Rejected", summary.rejected || 0, "bi-x-circle"],
     ["Expired", summary.expired || 0, "bi-calendar-x"],
@@ -1246,7 +1250,7 @@ export default function Quotations() {
                 </div>
               </div>
               <div className="col-12 col-md-3">
-                <select className="form-select" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }} aria-label="Filter by quotation status">
+                <select className="form-select" value={status} onChange={event => { setStatus(event.target.value); if (event.target.value && !["Sent", "Viewed"].includes(event.target.value)) setChangeRequestsOnly(false); setPage(1); }} aria-label="Filter by quotation status">
                   <option value="">All statuses</option>
                   {["Draft", "Sent", "Viewed", "Accepted", "Rejected", "Expired", "Cancelled", "Converted"].map(value => <option key={value} value={value}>{value}</option>)}
                 </select>
@@ -1259,6 +1263,24 @@ export default function Quotations() {
               </div>
               <div className="col-6 col-md-3"><label className="form-label small" htmlFor="quotation-from-date">From date</label><input id="quotation-from-date" className="form-control" type="date" value={dateFrom} onChange={event => { setDateFrom(event.target.value); setPage(1); }}/></div>
               <div className="col-6 col-md-3"><label className="form-label small" htmlFor="quotation-to-date">To date</label><input id="quotation-to-date" className="form-control" type="date" value={dateTo} onChange={event => { setDateTo(event.target.value); setPage(1); }}/></div>
+              <div className="col-12">
+                <button
+                  type="button"
+                  className={"btn btn-sm " + (changeRequestsOnly ? "btn-primary" : "btn-outline-primary")}
+                  onClick={() => {
+                    if (!changeRequestsOnly) setStatus("");
+                    setChangeRequestsOnly(previous => !previous);
+                    setPage(1);
+                  }}
+                  aria-pressed={changeRequestsOnly}
+                  aria-label="Filter quotations with customer change requests"
+                >
+                  <i className="bi bi-chat-left-text me-1" aria-hidden="true"/>
+                  Needs revision
+                  <span className="quotation-change-request-count">{summary.customerChangeRequests || 0}</span>
+                </button>
+                {changeRequestsOnly && <small className="quotation-change-request-filter-hint">Showing current sent or viewed quotations awaiting your response to a customer change request.</small>}
+              </div>
             </div>
             {exportProgress && <div className="quotation-export-progress" role="status">
               <div className="quotation-export-progress-label"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>{exportProgress}</div>
@@ -1280,7 +1302,7 @@ export default function Quotations() {
                           <td>{dateText(quote.quoteDate)}</td>
                           <td>{dateText(quote.expiryDate)}</td>
                           <td className="text-end fw-semibold">{money(quote.grandTotal)}</td>
-                          <td><span className={statusClass(quote.status)}>{quote.status}</span></td>
+                          <td><span className={statusClass(quote.status)}>{quote.status}</span>{["Sent", "Viewed"].includes(quote.status) && quote.revisionRequests?.length > 0 && <small className="quotation-change-request-badge"><i className="bi bi-chat-left-text me-1" aria-hidden="true"/>Needs revision · {quote.revisionRequests.length}</small>}</td>
                           <td>
                             <div className="quotation-row-actions">
                               <button type="button" className="btn btn-sm btn-light border" title="View quotation" onClick={() => openView(quote)}><i className="bi bi-eye" aria-hidden="true"/></button>
@@ -1301,9 +1323,9 @@ export default function Quotations() {
               ) : (
                 <div className="quotation-empty-state">
                   <span><i className="bi bi-file-earmark-text" aria-hidden="true"/></span>
-                  <h3>{search || status ? "No matching quotations" : "Your quotation workspace is ready"}</h3>
-                  <p>{search || status ? "Try another search or clear the status filter." : "Create your first proposal and keep customer pricing separate from invoices and payments."}</p>
-                  {!search && !status && <button type="button" className="btn btn-primary" onClick={openNew}>Create your first quotation</button>}
+                  <h3>{changeRequestsOnly ? "No customer change requests need attention" : search || status ? "No matching quotations" : "Your quotation workspace is ready"}</h3>
+                  <p>{changeRequestsOnly ? "New requests will appear here while the quotation is current and awaiting a customer decision." : search || status ? "Try another search or clear the status filter." : "Create your first proposal and keep customer pricing separate from invoices and payments."}</p>
+                  {!search && !status && !changeRequestsOnly && <button type="button" className="btn btn-primary" onClick={openNew}>Create your first quotation</button>}
                 </div>
               )}
           </section>

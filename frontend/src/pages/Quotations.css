@@ -23,6 +23,10 @@
 .quotation-status-accepted, .quotation-status-converted { background: #eaf6ef; color: #287348; }
 .quotation-status-rejected, .quotation-status-cancelled { background: #fff0ef; color: #a14843; }
 .quotation-status-expired { background: #fff6e7; color: #916322; }
+.quotation-change-request-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin-left: 8px; padding: 0 6px; border-radius: 10px; background: rgba(39, 94, 153, .1); color: #285f98; font-size: 10px; font-weight: 800; }
+.btn-primary .quotation-change-request-count { background: rgba(255, 255, 255, .2); color: #fff; }
+.quotation-change-request-filter-hint { display: inline-block; margin: 5px 0 0 9px; color: #758296; font-size: 11px; }
+.quotation-table td > .quotation-change-request-badge { display: inline-flex; align-items: center; width: max-content; max-width: 100%; margin-top: 6px; padding: 4px 6px; border-radius: 5px; background: #fff6e7; color: #916322; font-size: 10px; line-height: 1.25; font-weight: 650; white-space: nowrap; }
 .quotation-row-actions { display: flex; justify-content: flex-end; gap: 5px; }
 .quotation-row-actions .btn { min-width: 31px; padding: 4px 7px; }
 .quotation-pagination { display: flex; align-items: center; justify-content: space-between; padding-top: 13px; color: #758296; font-size: 12px; }

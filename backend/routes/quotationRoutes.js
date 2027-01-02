@@ -937,14 +937,23 @@ router.get("/summary", auth, async (req, res) => {
     summary.acceptedValue = Math.round((summary.acceptedValue + Number.EPSILON) * 100) / 100;
     const acceptedOrConverted = summary.accepted + summary.converted;
     summary.conversionRate = acceptedOrConverted ? Math.round((summary.converted / acceptedOrConverted) * 10000) / 100 : 0;
-    const [approachingExpiry, followUpsDue, overdueFollowUps] = await Promise.all([
+    const [approachingExpiry, followUpsDue, overdueFollowUps, customerChangeRequests] = await Promise.all([
       Quotation.countDocuments({createdBy:owner(req),isCurrentRevision:true,status:{$in:["Sent","Viewed"]},expiryDate:{$gte:todayStart,$lte:nextWeek}}),
       ClientActivity.countDocuments({createdBy:owner(req),type:"follow_up",status:"open",dueAt:getUpcomingQuotationFollowUpWindow(now,nextWeek),relatedQuotationId:{$ne:null}}),
-      ClientActivity.countDocuments({createdBy:owner(req),type:"follow_up",status:"open",dueAt:{$lt:now},relatedQuotationId:{$ne:null}})
+      ClientActivity.countDocuments({createdBy:owner(req),type:"follow_up",status:"open",dueAt:{$lt:now},relatedQuotationId:{$ne:null}}),
+      Quotation.countDocuments({
+        createdBy: owner(req),
+        isCurrentRevision: true,
+        status: { $in: ["Sent", "Viewed"] },
+        "revisionRequests.0": { $exists: true }
+      })
     ]);
     summary.approachingExpiry=approachingExpiry;
     summary.followUpsDue=followUpsDue;
     summary.overdueFollowUps=overdueFollowUps;
+    // A request remains actionable until this current sent/viewed version is
+    // replaced with a new revision or receives a terminal customer decision.
+    summary.customerChangeRequests=customerChangeRequests;
     res.json(summary);
   } catch (error) {
     res.status(error.status || 500).json({ message: error.message || "Unable to load quotation summary." });
@@ -1060,6 +1069,12 @@ router.get("/", auth, async (req, res) => {
       ];
     }
     if (req.query.status && STATUSES.includes(String(req.query.status))) query.status = req.query.status;
+    if (req.query.changeRequests === "true") {
+      query.$and = [
+        { status: { $in: ["Sent", "Viewed"] } },
+        { "revisionRequests.0": { $exists: true } }
+      ];
+    }
     if (req.query.clientId && mongoose.isValidObjectId(req.query.clientId)) query.clientId = req.query.clientId;
     const from = safeDate(req.query.from, "start date", true);
     const to = safeDate(req.query.to, "end date", true);

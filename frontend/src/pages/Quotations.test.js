@@ -178,3 +178,12 @@ test("quotation follow-ups can be edited from the customer detail workspace", ()
   assert.ok(page.includes("Follow-up updated in the customer timeline and calendar."));
   assert.ok(page.includes('followUps: next.sort((left, right) => new Date(left.dueAt) - new Date(right.dueAt))'));
 });
+
+test("customer change requests are visible, countable and filterable from the quotation workspace", () => {
+  assert.ok(page.includes('const [changeRequestsOnly, setChangeRequestsOnly] = useState(false)'));
+  assert.ok(page.includes('params.set("changeRequests", "true")'));
+  assert.ok(page.includes('["Needs revision", summary.customerChangeRequests || 0, "bi-chat-left-text"]'));
+  assert.ok(page.includes("Filter quotations with customer change requests"));
+  assert.ok(page.includes("quotation-change-request-badge"));
+  assert.ok(page.includes("No customer change requests need attention"));
+});

@@ -8200,6 +8200,11 @@ test("public quotation page loads without login, renders totals, and records acc
     ["A".repeat(43), createQuotation("QT-BROWSER-ACCEPT")],
     ["B".repeat(43), createQuotation("QT-BROWSER-REJECT")]
   ]);
+  const customPrintToken = "C".repeat(43);
+  const customPrintQuotation = createQuotation("QT-BROWSER-CUSTOM-PRINT");
+  customPrintQuotation.hasCustomPrintDesign = true;
+  quotations.set(customPrintToken, customPrintQuotation);
+  const customPrintRequests = [];
   for (const quotation of quotations.values()) {
     quotation.business.logoUrl = "/uploads/organization-logos/0123456789abcdef01234567-89abcdef0123456789abcdef.png";
   }
@@ -8220,6 +8225,16 @@ test("public quotation page loads without login, renders totals, and records acc
         status: 200,
         contentType: "image/png",
         body: createSolidPng(80, 40, 35, 135, 85)
+      });
+    });
+    await page.route(apiBase + "/api/order/public-quotation-print/**", async route => {
+      const requestUrl = route.request().url();
+      customPrintRequests.push(requestUrl);
+      await route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        headers: { "cache-control": "no-store, private", "referrer-policy": "no-referrer" },
+        body: "<!doctype html><html><head><title>Quotation customer print</title></head><body><h1>QUOTATION</h1><p>QT-BROWSER-CUSTOM-PRINT</p><strong>Quotation total: ₹240.00</strong><button type='button' onclick='window.print()'>Print / Save PDF</button></body></html>"
       });
     });
     await page.route("**/api/public/quotations/**", async route => {
@@ -8340,6 +8355,34 @@ test("public quotation page loads without login, renders totals, and records acc
     assert.ok(requests.some(item => item.method === "GET" && item.path.endsWith(acceptedToken)));
     assert.ok(requests.some(item => item.method === "POST" && item.path.endsWith(acceptedToken + "/respond")));
     assert.ok(requests.some(item => item.method === "POST" && item.path.endsWith(rejectedToken + "/respond")));
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(baseUrl + "/quotation/" + customPrintToken, { waitUntil: "domcontentloaded" });
+    await page.getByText("QT-BROWSER-CUSTOM-PRINT", { exact: true }).waitFor();
+    await page.locator(".public-quotation-designed-frame").waitFor();
+    const customPrintButton = page.getByRole("button", { name: "Open print / Save PDF" });
+    await customPrintButton.waitFor();
+    await page.waitForFunction(() => {
+      const button = Array.from(document.querySelectorAll("button"))
+        .find(element => element.textContent.includes("Open print / Save PDF"));
+      return Boolean(button && !button.disabled);
+    });
+    await page.evaluate(() => {
+      window.__openedQuotationPrintUrl = "";
+      window.open = url => {
+        window.__openedQuotationPrintUrl = String(url || "");
+        return null;
+      };
+    });
+    await customPrintButton.click();
+    const openedPrintUrl = await page.evaluate(() => window.__openedQuotationPrintUrl);
+    assert.equal(
+      new URL(openedPrintUrl).pathname,
+      "/api/order/public-quotation-print/" + customPrintToken,
+      "the customer print control must open the same secure token-based print URL as the embedded quotation."
+    );
+    assert.ok(customPrintRequests.some(url => url.endsWith("/api/order/public-quotation-print/" + customPrintToken)),
+      "the portal must load the secure saved-design print endpoint in its iframe.");
   } finally {
     if (browser) await browser.close();
     if (vite.exitCode === null) {

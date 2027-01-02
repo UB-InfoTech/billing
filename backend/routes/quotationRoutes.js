@@ -388,7 +388,7 @@ async function transitionQuote(req, fromStatuses, status, note, extraSet = {}, e
   if (!updated) {
     throw fail(409, "This quotation has changed since you opened it. Refresh the page and try again.");
   }
-  if (["Rejected", "Expired", "Cancelled", "Converted"].includes(status)) {
+  if (["Accepted", "Rejected", "Expired", "Cancelled", "Converted"].includes(status)) {
     await cancelQuotationFollowUps(updated._id, owner(req));
   }
   return updated;
@@ -1148,6 +1148,10 @@ router.delete("/:id", auth, async (req, res) => {
       _id: req.params.id, createdBy: owner(req), status: "Draft", isCurrentRevision: true, emailDeliveryStatus: { $ne: "Sending" }
     });
     if (!result.deletedCount) throw fail(409, "Only a draft quotation can be deleted. Refresh the page and try again.");
+    await Promise.all([
+      ClientActivity.deleteMany({ createdBy: owner(req), relatedQuotationId: req.params.id, type: "follow_up" }),
+      CalendarEvent.deleteMany({ createdBy: owner(req), relatedQuotationId: req.params.id })
+    ]);
     res.json({ success: true });
   } catch (error) {
     res.status(error.status || 400).json({ success: false, message: error.message || "Unable to delete quotation." });

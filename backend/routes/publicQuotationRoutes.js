@@ -1,6 +1,8 @@
 const express = require("express");
 const rateLimit = require("express-rate-limit");
 const Quotation = require("../models/Quotation");
+const ClientActivity = require("../models/ClientActivity");
+const CalendarEvent = require("../models/Calendar");
 const {
   hashPublicQuotationToken,
   isValidPublicQuotationToken,
@@ -239,6 +241,16 @@ router.post("/:token/respond", responseLimiter, async (req, res) => {
     if (!updated) {
       throw fail(409, "Another response was already recorded or this quotation has expired. Refresh the page for the latest status.");
     }
+    await Promise.all([
+      ClientActivity.updateMany(
+        { createdBy: updated.createdBy, relatedQuotationId: updated._id, type: "follow_up", status: "open" },
+        { $set: { status: "cancelled", completedAt: null } }
+      ),
+      CalendarEvent.updateMany(
+        { createdBy: updated.createdBy, relatedQuotationId: updated._id, status: "open" },
+        { $set: { status: "cancelled", color: "#94a3b8" } }
+      )
+    ]);
 
     res.set("Cache-Control", "no-store, private");
     res.set("Referrer-Policy", "no-referrer");

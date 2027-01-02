@@ -2152,7 +2152,7 @@ router.post("/:id/send", auth, async (req, res) => {
     );
     res.json({ success: true, quotation: updated });
   } catch (error) {
-    res.status(error.status || 400).json({ success: false, message: error.message || "Unable to update quotation status." });
+    res.status(error.status || 500).json({ success: false, message: error.message || "Unable to update quotation status." });
   }
 });
 
@@ -2169,7 +2169,7 @@ router.post("/:id/accept", auth, async (req, res) => {
     );
     res.json({ success: true, quotation: updated });
   } catch (error) {
-    res.status(error.status || 400).json({ success: false, message: error.message || "Unable to record acceptance." });
+    res.status(error.status || 500).json({ success: false, message: error.message || "Unable to record acceptance." });
   }
 });
 
@@ -2184,7 +2184,7 @@ router.post("/:id/reject", auth, async (req, res) => {
     );
     res.json({ success: true, quotation: updated });
   } catch (error) {
-    res.status(error.status || 400).json({ success: false, message: error.message || "Unable to record rejection." });
+    res.status(error.status || 500).json({ success: false, message: error.message || "Unable to record rejection." });
   }
 });
 
@@ -2200,7 +2200,7 @@ router.post("/:id/cancel", auth, async (req, res) => {
     );
     res.json({ success: true, quotation: updated });
   } catch (error) {
-    res.status(error.status || 400).json({ success: false, message: error.message || "Unable to cancel quotation." });
+    res.status(error.status || 500).json({ success: false, message: error.message || "Unable to cancel quotation." });
   }
 });
 

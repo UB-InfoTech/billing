@@ -157,4 +157,10 @@ test("the quotation schema hides the token hash and indexes it uniquely", () => 
     options.name === "quotation_customer_activity_lookup"
   );
   assert.ok(activityIndex, "the customer timeline lookup should have a tenant-scoped compound index");
+  const expiryIndex = Quotation.schema.indexes().find(([keys, options]) =>
+    keys.createdBy === 1 && keys.isCurrentRevision === 1 &&
+    keys.status === 1 && keys.expiryDate === 1 &&
+    options.name === "quotation_due_expiry_lookup"
+  );
+  assert.ok(expiryIndex, "the expiry sweep should use a tenant-scoped compound index");
 });

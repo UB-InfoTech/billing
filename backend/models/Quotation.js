@@ -163,6 +163,10 @@ quotationSchema.index(
 );
 quotationSchema.index({ createdBy: 1, isCurrentRevision: 1, quoteDate: -1 });
 quotationSchema.index(
+  { createdBy: 1, isCurrentRevision: 1, status: 1, expiryDate: 1 },
+  { name: "quotation_due_expiry_lookup" }
+);
+quotationSchema.index(
   { createdBy: 1, rootQuotationId: 1 },
   {
     unique: true,

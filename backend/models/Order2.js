@@ -20,7 +20,9 @@ function calculateFinancials(data){
   const discount=lineFinancials.discountAmount;
   const totalCost=lineFinancials.taxableTotal;
   const tax=round2(totalCost*taxPercentage/100);
-  const finalRevenue=round2(totalCost+tax);
+  const shippingCharges=Math.max(0,round2(data.shippingCharges));
+  const otherCharges=Math.max(0,round2(data.otherCharges));
+  const finalRevenue=round2(totalCost+tax+shippingCharges+otherCharges);
   const rounded=Math.round(finalRevenue);
   const roundOff=round2(rounded-finalRevenue);
 
@@ -52,6 +54,8 @@ function calculateFinancials(data){
     paymentStatus,
     totalAmount:rounded,
     roundOff,
+    shippingCharges,
+    otherCharges,
   };
 }
 
@@ -72,7 +76,9 @@ const invoiceFinancialSnapshotSchema=new mongoose.Schema({
   orderDate:{type:Date,default:null},
   orderNumber:{type:String,trim:true,default:""},
   taxPercentage:{type:Number,default:0,min:0,max:100},
-  discountRate:{type:Number,default:0,min:0,max:100}
+  discountRate:{type:Number,default:0,min:0,max:100},
+  shippingCharges:{type:Number,default:0,min:0},
+  otherCharges:{type:Number,default:0,min:0}
 },{_id:false});
 
 const invoiceFinancialHistorySchema=new mongoose.Schema({
@@ -135,6 +141,7 @@ const subOrderSchema=new mongoose.Schema({
 
 const orderSchema=new mongoose.Schema({
   orderNumber:{type:String,trim:true,index:true},
+  sourceQuotationId:{type:mongoose.Schema.Types.ObjectId,ref:"Quotation",default:null},
   challanNumber:{type:String,trim:true,default:""},
   lrNo:{type:String,trim:true,default:""},
   orderDate:{type:Date,default:Date.now,index:true},
@@ -155,6 +162,8 @@ const orderSchema=new mongoose.Schema({
   paymentHistory:{type:[paymentHistorySchema],default:[]},
   financialHistory:{type:[invoiceFinancialHistorySchema],default:[]},
   taxPercentage:{type:Number,default:5,min:0,max:100},
+  shippingCharges:{type:Number,default:0,min:0},
+  otherCharges:{type:Number,default:0,min:0},
   taxAmount:{type:Number,default:0,min:0},
   discountRate:{type:Number,default:0,min:0,max:100},
   discountAmount:{type:Number,default:0,min:0},
@@ -206,6 +215,10 @@ orderSchema.index(
 );
 orderSchema.index({createdBy:1,"subOrders.productId":1,orderDate:-1});
 orderSchema.index({createdBy:1,orderNumber:1});
+orderSchema.index(
+  {createdBy:1,sourceQuotationId:1},
+  {unique:true,name:"unique_invoice_source_quotation_per_business",partialFilterExpression:{sourceQuotationId:{$type:"objectId"}}}
+);
 orderSchema.index({createdBy:1,"financialHistory.previous.clientId":1,orderDate:1,createdAt:1},{name:"stmt_prev_customer_history"});
 orderSchema.index({createdBy:1,"financialHistory.next.clientId":1,orderDate:1,createdAt:1},{name:"stmt_next_customer_history"});
 orderSchema.index({createdBy:1,clientId:1,updatedAt:-1,createdAt:-1},{name:"timeline_customer_updated"});

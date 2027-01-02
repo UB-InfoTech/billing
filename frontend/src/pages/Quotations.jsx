@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import BusinessPageHeader from "../components/BusinessPageHeader";
 import InvoiceCustomerPicker from "../components/InvoiceCustomerPicker";
@@ -22,6 +22,7 @@ const blankForm = settings => ({
   referenceNumber: "",
   projectReference: "",
   enquiryReference: "",
+  paymentTerms: "30",
   clientId: "",
   customer: {
     companyName: "", customerName: "", contactName: "", email: "", phone: "",
@@ -46,15 +47,89 @@ const dateText = value => value ? new Date(value).toLocaleDateString("en-IN") : 
 const statusClass = status => "quotation-status quotation-status-" + String(status || "draft").toLowerCase();
 
 function calculatePreview(form) {
-  const subtotal = (form.items || []).reduce((sum, item) => {
-    const amount = Math.round((Math.max(0, Number(item.quantity) || 0) * Math.max(0, Number(item.unitPrice) || 0) + Number.EPSILON) * 100) / 100;
-    return sum + amount;
-  }, 0);
-  const discount = Math.round((subtotal * Math.min(100, Math.max(0, Number(form.discountRate) || 0)) / 100 + Number.EPSILON) * 100) / 100;
-  const taxable = Math.max(0, subtotal - discount);
-  const tax = Math.round((taxable * Math.min(100, Math.max(0, Number(form.taxPercentage) || 0)) / 100 + Number.EPSILON) * 100) / 100;
-  const beforeRound = taxable + tax + Math.max(0, Number(form.shippingCharges) || 0) + Math.max(0, Number(form.otherCharges) || 0);
-  return { subtotal, discount, taxable, tax, total: Math.max(0, Math.round(beforeRound)), roundOff: Math.round((Math.round(beforeRound) - beforeRound + Number.EPSILON) * 100) / 100 };
+  const number = value => {
+    const parsed = Number(value ?? 0);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const cents = value => Math.max(0, Math.round((number(value) + Number.EPSILON) * 100));
+  const moneyFromCents = value => Math.max(0, Math.round(Number(value) || 0)) / 100;
+  const allocateCents = (totalCents, weights) => {
+    const safeWeights = weights.map(weight => Math.max(0, number(weight)));
+    const totalWeight = safeWeights.reduce((sum, weight) => sum + weight, 0);
+    if (!safeWeights.length) return [];
+    if (totalWeight <= 0) {
+      const result = safeWeights.map(() => 0);
+      if (totalCents > 0) result[result.length - 1] = totalCents;
+      return result;
+    }
+    const quotas = safeWeights.map(weight => totalCents * weight / totalWeight);
+    const shares = quotas.map(value => Math.floor(value));
+    const remainder = Math.max(0, totalCents - shares.reduce((sum, value) => sum + value, 0));
+    const priority = quotas.map((value, index) => ({
+      index,
+      remainder: value - shares[index]
+    })).sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+    for (let index = 0; index < remainder; index += 1) {
+      shares[priority[index % priority.length].index] += 1;
+    }
+    return shares;
+  };
+
+  const rawLines = (Array.isArray(form.items) ? form.items : []).map(item => {
+    const unit = String(item.qtyUnit || "PCS").toUpperCase();
+    const quantity = Math.max(0, number(item.quantity));
+    const cut = Math.max(0, number(item.cut));
+    const storedMetres = Math.max(0, number(item.MTR));
+    const entered = unit === "MTR"
+      ? (storedMetres > 0 ? storedMetres : quantity * (cut > 0 ? cut : 1))
+      : quantity;
+    const billableQuantity = Math.max(0, entered - Math.max(0, number(item.shortPcs)));
+    const unitPrice = Math.max(0, number(item.unitPrice));
+    const rawAmount = billableQuantity * unitPrice;
+    return {
+      item,
+      unit,
+      billableQuantity,
+      amountCents: cents(rawAmount),
+      rawAmount
+    };
+  });
+
+  const subtotalCents = rawLines.reduce((sum, line) => sum + line.amountCents, 0);
+  const discountRate = Math.min(100, Math.max(0, number(form.discountRate)));
+  const taxRate = Math.min(100, Math.max(0, number(form.taxPercentage)));
+  const requestedDiscountCents = cents(subtotalCents / 100 * discountRate / 100);
+  const taxableCents = Math.max(0, subtotalCents - requestedDiscountCents);
+  const discountCents = subtotalCents - taxableCents;
+  const itemDiscountCents = allocateCents(discountCents, rawLines.map(line => line.amountCents));
+  const lines = rawLines.map((line, index) => ({
+    item: line.item,
+    unit: line.unit,
+    billableQuantity: line.billableQuantity,
+    amount: moneyFromCents(line.amountCents),
+    discountAmount: moneyFromCents(itemDiscountCents[index]),
+    taxableAmount: moneyFromCents(line.amountCents - itemDiscountCents[index])
+  }));
+
+  const subtotal = moneyFromCents(subtotalCents);
+  const discount = moneyFromCents(discountCents);
+  const taxable = moneyFromCents(taxableCents);
+  const tax = Math.round((taxable * taxRate / 100 + Number.EPSILON) * 100) / 100;
+  const shippingCharges = Math.round((Math.max(0, number(form.shippingCharges)) + Number.EPSILON) * 100) / 100;
+  const otherCharges = Math.round((Math.max(0, number(form.otherCharges)) + Number.EPSILON) * 100) / 100;
+  const beforeRound = Math.round((taxable + tax + shippingCharges + otherCharges + Number.EPSILON) * 100) / 100;
+  const total = Math.max(0, Math.round(beforeRound));
+  return {
+    lines,
+    subtotal,
+    discount,
+    taxable,
+    tax,
+    shippingCharges,
+    otherCharges,
+    total,
+    roundOff: Math.round((total - beforeRound + Number.EPSILON) * 100) / 100
+  };
 }
 
 function PrintQuotation({ quote, onClose }) {
@@ -154,7 +229,12 @@ export default function Quotations() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [form, setForm] = useState(() => blankForm(settings));
+  const detailRequestRef = useRef(0);
   const [viewing, setViewing] = useState(null);
+  const [revisions, setRevisions] = useState([]);
+  const [revisionLoading, setRevisionLoading] = useState(false);
+  const [revisionSource, setRevisionSource] = useState(null);
+  const [revisionReason, setRevisionReason] = useState("");
   const [printing, setPrinting] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const totals = useMemo(() => calculatePreview(form), [form]);
@@ -207,6 +287,28 @@ export default function Quotations() {
     return response.data?.products || [];
   }, [authConfig]);
 
+  const openView = async quote => {
+    const requestId = ++detailRequestRef.current;
+    setViewing(quote);
+    setRevisions([]);
+    setRevisionLoading(true);
+    try {
+      const [detailResponse, revisionResponse] = await Promise.all([
+        axios.get(API + "/api/quotations/" + quote._id, authConfig),
+        axios.get(API + "/api/quotations/" + quote._id + "/revisions", authConfig)
+      ]);
+      if (requestId !== detailRequestRef.current) return;
+      setViewing(detailResponse.data);
+      setRevisions(revisionResponse.data?.revisions || []);
+    } catch (requestError) {
+      if (requestId === detailRequestRef.current) {
+        setMessage(requestError.response?.data?.message || "Quotation details could not be fully loaded.");
+      }
+    } finally {
+      if (requestId === detailRequestRef.current) setRevisionLoading(false);
+    }
+  };
+
   const openNew = () => {
     setEditingId("");
     setForm(blankForm(settings));
@@ -229,6 +331,7 @@ export default function Quotations() {
         referenceNumber: data.referenceNumber || "",
         projectReference: data.projectReference || "",
         enquiryReference: data.enquiryReference || "",
+        paymentTerms: data.paymentTerms || "30",
         clientId: data.clientId || "",
         customer: {
           companyName: customer.companyName || customer.displayName || "",
@@ -266,6 +369,7 @@ export default function Quotations() {
       ...previous,
       clientId: client?._id || "",
       discountRate: client?.discountRate ?? 0,
+      paymentTerms: client?.paymentTerms || "30",
       customer: client ? {
         companyName: client.companyName || client.name || "",
         customerName: client.name || "",
@@ -375,9 +479,13 @@ export default function Quotations() {
         ? "The quotation is marked as sent. Actual email or WhatsApp delivery has not been verified."
         : action === "duplicate"
           ? "A new draft was created from the quotation."
-          : action === "delete"
-            ? "Draft quotation deleted."
-            : "Quotation updated successfully.");
+          : action === "convert"
+            ? (response.data?.alreadyConverted
+              ? "This quotation was already converted to invoice " + (response.data?.order?.orderNumber || "") + "."
+              : "Invoice " + (response.data?.order?.orderNumber || "") + " created from this quotation.")
+            : action === "delete"
+              ? "Draft quotation deleted."
+              : "Quotation updated successfully.");
       await refresh();
     } catch (requestError) {
       setError(requestError.response?.data?.message || "This action could not be completed.");
@@ -385,6 +493,27 @@ export default function Quotations() {
   };
 
   const duplicateQuote = quote => runAction(quote, "duplicate");
+  const startRevision = quote => {
+    setRevisionSource(quote);
+    setRevisionReason("");
+  };
+  const saveRevision = async () => {
+    if (!revisionSource || !revisionReason.trim()) return;
+    try {
+      const response = await axios.post(
+        API + "/api/quotations/" + revisionSource._id + "/revisions",
+        { reason: revisionReason.trim() },
+        authConfig
+      );
+      setRevisionSource(null);
+      setRevisionReason("");
+      setMessage("Revision " + response.data.quotation.quoteNumber + " created. The previous version remains in the history.");
+      await refresh();
+      await openView(response.data.quotation);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "A new revision could not be created.");
+    }
+  };
   const submitReject = async () => {
     if (!rejecting) return;
     await runAction(rejecting, "reject", { reason: rejecting.reason || "Customer declined the proposal." });
@@ -474,7 +603,7 @@ export default function Quotations() {
                       <thead><tr><th>Quotation</th><th>Customer</th><th>Date</th><th>Valid until</th><th className="text-end">Amount</th><th>Status</th><th className="text-end">Actions</th></tr></thead>
                       <tbody>{quotations.map(quote => (
                         <tr key={quote._id}>
-                          <td><button type="button" className="quotation-link-button" onClick={() => setViewing(quote)}>{quote.quoteNumber}</button><small>{quote.subject || "—"}</small></td>
+                          <td><button type="button" className="quotation-link-button" onClick={() => openView(quote)}>{quote.quoteNumber}</button><small>{quote.subject || "—"}</small></td>
                           <td><strong>{quote.customerSnapshot?.displayName || "—"}</strong><small>{quote.customerSnapshot?.phone || quote.customerSnapshot?.email || ""}</small></td>
                           <td>{dateText(quote.quoteDate)}</td>
                           <td>{dateText(quote.expiryDate)}</td>
@@ -482,7 +611,7 @@ export default function Quotations() {
                           <td><span className={statusClass(quote.status)}>{quote.status}</span></td>
                           <td>
                             <div className="quotation-row-actions">
-                              <button type="button" className="btn btn-sm btn-light border" title="View quotation" onClick={() => setViewing(quote)}><i className="bi bi-eye" aria-hidden="true"/></button>
+                              <button type="button" className="btn btn-sm btn-light border" title="View quotation" onClick={() => openView(quote)}><i className="bi bi-eye" aria-hidden="true"/></button>
                               <button type="button" className="btn btn-sm btn-light border" title="Duplicate" onClick={() => duplicateQuote(quote)}><i className="bi bi-copy" aria-hidden="true"/></button>
                               {quote.status === "Draft" && <button type="button" className="btn btn-sm btn-light border" title="Edit draft" onClick={() => openEdit(quote)}><i className="bi bi-pencil" aria-hidden="true"/></button>}
                               <button type="button" className="btn btn-sm btn-light border" title="Print / Save PDF" onClick={() => setPrinting(quote)}><i className="bi bi-printer" aria-hidden="true"/></button>
@@ -538,8 +667,9 @@ export default function Quotations() {
               <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Valid for (days)</label><input className="form-control" type="number" min="1" max="365" value={form.validityDays} onChange={event => setForm(previous => ({ ...previous, validityDays: event.target.value, expiryDate: "" }))}/></div>
               <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Expiry date (optional)</label><input className="form-control" type="date" value={form.expiryDate} onChange={event => setForm(previous => ({ ...previous, expiryDate: event.target.value }))}/></div>
               <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Reference no.</label><input className="form-control" value={form.referenceNumber} onChange={event => setForm(previous => ({ ...previous, referenceNumber: event.target.value }))} placeholder="Customer reference"/></div>
-              <div className="col-12 col-md-6"><label className="form-label">Project / job reference</label><input className="form-control" value={form.projectReference} onChange={event => setForm(previous => ({ ...previous, projectReference: event.target.value }))}/></div>
-              <div className="col-12 col-md-6"><label className="form-label">Enquiry reference</label><input className="form-control" value={form.enquiryReference} onChange={event => setForm(previous => ({ ...previous, enquiryReference: event.target.value }))}/></div>
+              <div className="col-12 col-md-4"><label className="form-label">Payment terms</label><select className="form-select" value={form.paymentTerms} onChange={event => setForm(previous => ({ ...previous, paymentTerms: event.target.value }))}><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="Advance">Pay in advance</option></select></div>
+              <div className="col-12 col-md-4"><label className="form-label">Project / job reference</label><input className="form-control" value={form.projectReference} onChange={event => setForm(previous => ({ ...previous, projectReference: event.target.value }))}/></div>
+              <div className="col-12 col-md-4"><label className="form-label">Enquiry reference</label><input className="form-control" value={form.enquiryReference} onChange={event => setForm(previous => ({ ...previous, enquiryReference: event.target.value }))}/></div>
               <div className="col-12 col-md-6"><label className="form-label">Contact person</label><input className="form-control" value={form.customer.contactName} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, contactName: event.target.value, customerName: event.target.value } }))} placeholder="Contact name"/></div>
               <div className="col-12 col-md-6"><label className="form-label">Email address</label><input className="form-control" type="email" value={form.customer.email} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, email: event.target.value } }))}/></div>
               <div className="col-12 col-md-6"><label className="form-label">Phone number</label><input className="form-control" type="tel" value={form.customer.phone} onChange={event => setForm(previous => ({ ...previous, customer: { ...previous.customer, phone: event.target.value } }))}/></div>
@@ -587,6 +717,8 @@ export default function Quotations() {
               <div><span>Discount</span><strong>− {money(totals.discount)}</strong></div>
               <div><span>Taxable value</span><strong>{money(totals.taxable)}</strong></div>
               <div><span>GST (preview)</span><strong>{money(totals.tax)}</strong></div>
+              {totals.shippingCharges > 0 && <div><span>Shipping charges</span><strong>{money(totals.shippingCharges)}</strong></div>}
+              {totals.otherCharges > 0 && <div><span>Other charges</span><strong>{money(totals.otherCharges)}</strong></div>}
               <div><span>Round-off</span><strong>{money(totals.roundOff)}</strong></div>
               <div className="quotation-total-grand"><span>Quotation total</span><strong>{money(totals.total)}</strong></div>
             </div>
@@ -610,12 +742,27 @@ export default function Quotations() {
       {viewing && (
         <div className="quotation-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setViewing(null); }}>
           <section className="quotation-detail-panel" role="dialog" aria-modal="true" aria-labelledby="quotation-detail-title">
-            <div className="quotation-detail-header"><div><small>QUOTATION DETAILS</small><h2 id="quotation-detail-title">{viewing.quoteNumber}</h2><span className={statusClass(viewing.status)}>{viewing.status}</span></div><button type="button" className="btn btn-light border" onClick={() => setViewing(null)} aria-label="Close details"><i className="bi bi-x-lg" aria-hidden="true"/></button></div>
+            <div className="quotation-detail-header"><div><small>QUOTATION DETAILS</small><h2 id="quotation-detail-title">{viewing.quoteNumber}</h2><div className="d-flex align-items-center flex-wrap gap-2"><span className={statusClass(viewing.status)}>{viewing.status}</span><span className="quotation-version-label">Version {Number(viewing.revisionNumber || 0) + 1}{viewing.isCurrentRevision === false ? " · Superseded" : " · Current"}</span></div></div><button type="button" className="btn btn-light border" onClick={() => setViewing(null)} aria-label="Close details"><i className="bi bi-x-lg" aria-hidden="true"/></button></div>
             <div className="quotation-detail-body">
               <div className="quotation-detail-customer"><small>Customer</small><strong>{viewing.customerSnapshot?.displayName}</strong><span>{viewing.customerSnapshot?.phone || viewing.customerSnapshot?.email || ""}</span><span>{viewing.subject || "No subject"}</span></div>
               <div className="row g-2 my-3"><div className="col-6"><small>Quotation date</small><strong>{dateText(viewing.quoteDate)}</strong></div><div className="col-6"><small>Valid until</small><strong>{dateText(viewing.expiryDate)}</strong></div><div className="col-12"><small>Quotation value</small><strong className="quotation-detail-value">{money(viewing.grandTotal)}</strong></div></div>
-              <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Item</th><th className="text-end">Qty</th><th className="text-end">Amount</th></tr></thead><tbody>{(viewing.items || []).map((item, index) => <tr key={item._id || index}><td>{item.name}</td><td className="text-end">{item.quantity} {item.qtyUnit}</td><td className="text-end">{money(item.amount)}</td></tr>)}</tbody></table></div>
+              <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Item</th><th className="text-end">Qty</th><th className="text-end">Amount</th></tr></thead><tbody>{(viewing.items || []).map((item, index) => <tr key={item._id || index}><td>{item.name}{item.description && <small className="d-block text-secondary">{item.description}</small>}</td><td className="text-end">{item.quantity} {item.qtyUnit}</td><td className="text-end">{money(item.amount)}</td></tr>)}</tbody></table></div>
+              <section className="quotation-detail-financials" aria-label="Quotation price breakdown">
+                <div><span>Subtotal</span><strong>{money(viewing.subTotal)}</strong></div>
+                <div><span>Discount</span><strong>− {money(viewing.discountAmount)}</strong></div>
+                <div><span>Taxable value</span><strong>{money(viewing.taxableValue)}</strong></div>
+                {viewing.isInterStateSupply
+                  ? <div><span>IGST ({viewing.taxPercentage}%)</span><strong>{money(viewing.igstAmount)}</strong></div>
+                  : <><div><span>CGST ({Number(viewing.taxPercentage || 0) / 2}%)</span><strong>{money(viewing.cgstAmount)}</strong></div><div><span>SGST ({Number(viewing.taxPercentage || 0) / 2}%)</span><strong>{money(viewing.sgstAmount)}</strong></div></>}
+                {Number(viewing.shippingCharges || 0) > 0 && <div><span>Shipping charges</span><strong>{money(viewing.shippingCharges)}</strong></div>}
+                {Number(viewing.otherCharges || 0) > 0 && <div><span>Other charges</span><strong>{money(viewing.otherCharges)}</strong></div>}
+                {Number(viewing.roundOff || 0) !== 0 && <div><span>Round-off</span><strong>{money(viewing.roundOff)}</strong></div>}
+                <div className="quotation-detail-financial-total"><span>Quotation total</span><strong>{money(viewing.grandTotal)}</strong></div>
+              </section>
+              {viewing.customerNotes && <div className="quotation-internal-note"><strong>Customer-facing notes</strong><p>{viewing.customerNotes}</p></div>}
+              {!!viewing.termsAndConditions?.length && <div className="quotation-internal-note"><strong>Terms and conditions</strong><ol>{viewing.termsAndConditions.map((term, index) => <li key={index}>{term}</li>)}</ol></div>}
               {viewing.internalNotes && <div className="quotation-internal-note"><strong>Internal note</strong><p>{viewing.internalNotes}</p></div>}
+              <section className="quotation-revision-history"><div className="quotation-revision-heading"><strong>Version history</strong>{revisionLoading && <span className="spinner-border spinner-border-sm" aria-label="Loading versions"/>}</div>{!revisionLoading && revisions.map(item => <button type="button" className={"quotation-revision-row" + (String(item._id) === String(viewing._id) ? " is-active" : "")} key={item._id} onClick={() => openView(item)}><span className="quotation-revision-number">V{Number(item.revisionNumber || 0) + 1}</span><span className="quotation-revision-copy"><b>{item.quoteNumber}</b><small>{dateText(item.quoteDate)} · {item.status}{item.revisionReason ? " · " + item.revisionReason : ""}</small></span>{item.isCurrentRevision && <span className="quotation-revision-current">Current</span>}</button>)}{!revisionLoading && !revisions.length && <small className="text-secondary">No previous versions.</small>}</section>
               {!!viewing.statusHistory?.length && <div className="quotation-history"><strong>Activity</strong>{viewing.statusHistory.slice().reverse().map((item, index) => <div key={index}><span className="quotation-history-dot"/><span><b>{item.status}</b><small>{dateText(item.timestamp)} · {item.note || ""}</small></span></div>)}</div>}
             </div>
             <div className="quotation-detail-actions">
@@ -623,12 +770,26 @@ export default function Quotations() {
               <button type="button" className="btn btn-outline-secondary" onClick={() => duplicateQuote(viewing)}><i className="bi bi-copy me-1" aria-hidden="true"/>Duplicate</button>
               {viewing.status === "Draft" && <><button type="button" className="btn btn-outline-secondary" onClick={() => { const q = viewing; setViewing(null); openEdit(q); }}>Edit</button><button type="button" className="btn btn-primary" onClick={() => runAction(viewing, "send", { method: "Other" })}>Mark sent</button><button type="button" className="btn btn-outline-danger" onClick={() => runAction(viewing, "delete")}>Delete draft</button></>}
               {["Sent", "Viewed"].includes(viewing.status) && <><button type="button" className="btn btn-outline-danger" onClick={() => setRejecting(viewing)}>Reject</button><button type="button" className="btn btn-success" onClick={() => runAction(viewing, "accept")}>Mark accepted</button></>}
+              {viewing.status === "Accepted" && <button type="button" className="btn btn-success" onClick={() => runAction(viewing, "convert")}>Create invoice</button>}
+              {viewing.status === "Converted" && viewing.convertedOrderId && <a className="btn btn-success" href={"/orders?openInvoice=" + encodeURIComponent(viewing.convertedOrderId)}>Open invoice</a>}
+              {viewing.status !== "Converted" && viewing.status !== "Cancelled" && viewing.isCurrentRevision !== false && <button type="button" className="btn btn-outline-primary" onClick={() => startRevision(viewing)}>Create revision</button>}
               {!["Cancelled", "Converted"].includes(viewing.status) && <button type="button" className="btn btn-light border" onClick={() => { const reason = window.prompt("Why are you cancelling this quotation?"); if (reason?.trim()) runAction(viewing, "cancel", { reason }); }}>Cancel quotation</button>}
             </div>
           </section>
         </div>
       )}
 
+      {revisionSource && (
+        <div className="quotation-detail-backdrop">
+          <section className="quotation-reject-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-revision-title">
+            <h2 id="quotation-revision-title">Create a new revision</h2>
+            <p>A new quotation version will be created from {revisionSource.quoteNumber}. The current version will remain available in its history.</p>
+            <label className="form-label" htmlFor="quotation-revision-reason">Reason for revision</label>
+            <textarea id="quotation-revision-reason" className="form-control mb-3" rows="3" value={revisionReason} onChange={event => setRevisionReason(event.target.value)} placeholder="e.g. Customer requested a revised quantity or price." maxLength="1000"/>
+            <div className="d-flex justify-content-end gap-2"><button type="button" className="btn btn-light border" onClick={() => setRevisionSource(null)}>Back</button><button type="button" className="btn btn-primary" onClick={saveRevision} disabled={!revisionReason.trim()}>Create revision</button></div>
+          </section>
+        </div>
+      )}
       {rejecting && (
         <div className="quotation-detail-backdrop">
           <section className="quotation-reject-dialog" role="dialog" aria-modal="true" aria-labelledby="quotation-reject-title">

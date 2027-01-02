@@ -38,6 +38,8 @@ function getInvoiceSensitiveSnapshot(order = {}) {
     paymentTerms: String(order.paymentTerms || "").trim(),
     taxPercentage: normalizedNumber(order.taxPercentage),
     discountRate: normalizedNumber(order.discountRate),
+    shippingCharges: normalizedNumber(order.shippingCharges),
+    otherCharges: normalizedNumber(order.otherCharges),
     subOrders: subOrders.map(item => ({
       id: String(item?._id || item?.id || ""),
       productId: String(item?.productId?._id || item?.productId || ""),

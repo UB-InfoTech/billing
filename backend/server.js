@@ -174,6 +174,16 @@ async function start(){
       partialFilterExpression:{"customerCreditHistory.operationId":{$type:"string"}}
     }
   );
+  // A quotation can produce at most one invoice, even when two conversion
+  // requests arrive concurrently or one request is retried after a timeout.
+  await require("./models/Order2").collection.createIndex(
+    {createdBy:1,sourceQuotationId:1},
+    {
+      unique:true,
+      name:"unique_invoice_source_quotation_per_business",
+      partialFilterExpression:{sourceQuotationId:{$type:"objectId"}}
+    }
+  );
   await require("./models/Client").collection.createIndex(
     {createdBy:1,"creditBalanceMutationHistory.operationId":1},
     {

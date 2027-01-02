@@ -842,7 +842,9 @@ function Order2() {
         const discount = round(subtotal * discountRate / 100);
         const taxable = round(subtotal - discount);
         const tax = round(taxable * taxRate / 100);
-        const finalRevenue = round(taxable + tax);
+        const shippingCharges = round(Math.max(0, Number(formData.shippingCharges || 0)));
+        const otherCharges = round(Math.max(0, Number(formData.otherCharges || 0)));
+        const finalRevenue = round(taxable + tax + shippingCharges + otherCharges);
         const grandTotal = Math.round(finalRevenue);
         const roundOff = round(grandTotal - finalRevenue);
         const paid = round(
@@ -856,11 +858,13 @@ function Order2() {
         );
         const due = Math.max(0, round(grandTotal - paid - creditApplied));
 
-        return { lines, subtotal, discount, taxable, taxRate, tax, finalRevenue, grandTotal, roundOff, paid, creditApplied, due };
+        return { lines, subtotal, discount, taxable, taxRate, tax, shippingCharges, otherCharges, finalRevenue, grandTotal, roundOff, paid, creditApplied, due };
     }, [
         subOrders,
         formData.discountRate,
         formData.taxPercentage,
+        formData.shippingCharges,
+        formData.otherCharges,
         formData.payments,
         formData.paidAmount,
         formData.creditAppliedAmount,
@@ -3196,6 +3200,8 @@ const styles = {
                                                     <div className="invoice-review-breakdown-row"><span>Items subtotal</span><strong>{formatInvoiceWorkspaceMoney(orderTotals.subtotal)}</strong></div>
                                                     <div className="invoice-review-breakdown-row"><span>Discount</span><strong className="is-negative">− {formatInvoiceWorkspaceMoney(orderTotals.discount)}</strong></div>
                                                     <div className="invoice-review-breakdown-row"><span>Tax</span><strong>{formatInvoiceWorkspaceMoney(orderTotals.tax)}</strong></div>
+                                                    {orderTotals.shippingCharges > 0 && <div className="invoice-review-breakdown-row"><span>Shipping charges</span><strong>{formatInvoiceWorkspaceMoney(orderTotals.shippingCharges)}</strong></div>}
+                                                    {orderTotals.otherCharges > 0 && <div className="invoice-review-breakdown-row"><span>Other charges</span><strong>{formatInvoiceWorkspaceMoney(orderTotals.otherCharges)}</strong></div>}
                                                     <div className="invoice-review-breakdown-row"><span>Round off</span><strong>{formatInvoiceWorkspaceMoney(orderTotals.roundOff)}</strong></div>
                                                     <div className="invoice-review-breakdown-total"><span>Amount payable</span><strong>{formatInvoiceWorkspaceMoney(orderTotals.grandTotal)}</strong></div>
                                                 </section>

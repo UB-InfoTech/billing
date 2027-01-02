@@ -46,7 +46,9 @@ export const ORDER_FORM_FIELDS=[
  {key:"paymentTerms",label:"When should payment be made?",fieldType:"select",width:4,section:"client",defaultValue:"30",order:11,options:[{value:"30",label:"30 days"},{value:"60",label:"60 days"},{value:"90",label:"90 days"},{value:"Advance",label:"Pay in advance"}],system:true},
  {key:"challanNumber",label:"Delivery challan no.",fieldType:"text",width:4,section:"client",order:12,defaultValue:""},
  {key:"taxPercentage",label:"Tax %",fieldType:"percentage",width:4,section:"client",order:13,system:true,validation:{min:0,max:100}},
- {key:"discountRate",label:"Discount %",fieldType:"percentage",width:4,section:"client",order:14,system:true,validation:{min:0,max:100}}
+ {key:"discountRate",label:"Discount %",fieldType:"percentage",width:4,section:"client",order:14,system:true,validation:{min:0,max:100}},
+ {key:"shippingCharges",label:"Shipping charges",fieldType:"currency",width:4,section:"client",order:15,defaultValue:0,system:true,validation:{min:0}},
+ {key:"otherCharges",label:"Other charges",fieldType:"currency",width:4,section:"client",order:16,defaultValue:0,system:true,validation:{min:0}}
 ];
 
 export const ORDER_ITEM_FIELDS=[

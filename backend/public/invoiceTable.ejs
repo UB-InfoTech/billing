@@ -252,7 +252,7 @@
     payment_terms:paymentTerm?(String(paymentTerm).trim().toLowerCase()==="advance"?"Pay in advance":/^\d+$/.test(String(paymentTerm).trim())?"Net "+String(paymentTerm).trim()+" days":String(paymentTerm).trim()):"",eway_bill:ewayBillNo,
     subtotal:orderSubTotal,discount:orderDiscountAmount,taxable_value:orderTotalCost,
     cgst:hasInterStateSupply?"":orderTaxAmount,sgst:hasInterStateSupply?"":sgstTaxAmount,
-    igst:hasInterStateSupply?orderIgstTaxAmount:"",round_off:orderFinalRevenueRoundOff,
+    igst:hasInterStateSupply?orderIgstTaxAmount:"",shipping_charges:orderShippingCharges,other_charges:orderOtherCharges,round_off:orderFinalRevenueRoundOff,
     grand_total:orderFinalRevenueAfterRoundOff,amount_paid:orderPaidAmount,
     credit_note_adjustment:"₹ "+creditNoteAdjustmentForPrint.toFixed(2),
     wallet_credit_applied:"₹ "+customerWalletCreditForPrint.toFixed(2),
@@ -555,6 +555,8 @@
       <tr><td colspan="2"><% if(invoiceConfig.summary.showTax){ %>SGST (<%= orderTax %>%)<% } %></td><td class="right"><% if(invoiceConfig.summary.showTax){ %><%= sgstTaxAmount %><% } %></td></tr>
       <% } %>
 
+      <% if(Number(orderShippingCharges||0)>0){ %><tr><td colspan="2">Shipping charges</td><td class="right"><%= orderShippingCharges %></td></tr><% } %>
+      <% if(Number(orderOtherCharges||0)>0){ %><tr><td colspan="2">Other charges</td><td class="right"><%= orderOtherCharges %></td></tr><% } %>
       <tr><td colspan="2">Net Amount</td><td class="right"><%= orderFinalRevenue %></td></tr>
 
     <tr><td colspan="2"><% if(invoiceConfig.summary.showRoundOff){ %>Round Off (+/-)<% } %></td><td class="right"><% if(invoiceConfig.summary.showRoundOff){ %><%= orderFinalRevenueRoundOff %><% } %></td></tr>

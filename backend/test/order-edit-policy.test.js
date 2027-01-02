@@ -100,3 +100,20 @@ test("does not block a further edit solely because a legacy invoice is already o
   assert.equal(wouldReduceTotalBelowApplied(850, 800, order), false);
   assert.equal(wouldReduceTotalBelowApplied(800, 850, order), true);
 });
+
+
+test("shipping and other charge changes are financially sensitive invoice edits", () => {
+  const before = invoice({ shippingCharges: 10, otherCharges: 5 });
+  assert.equal(hasInvoiceSensitiveChanges(
+    before,
+    invoice({ shippingCharges: 15, otherCharges: 5 })
+  ), true);
+  assert.equal(hasInvoiceSensitiveChanges(
+    before,
+    invoice({ shippingCharges: 10, otherCharges: 6 })
+  ), true);
+  assert.equal(hasInvoiceSensitiveChanges(
+    before,
+    invoice({ shippingCharges: "10.00", otherCharges: "5.00" })
+  ), false);
+});

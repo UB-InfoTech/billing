@@ -39,3 +39,18 @@ test("quotation input normalizes terms and custom fields", () => {
   assert.deepEqual(result.termsAndConditions, ["Payment within 15 days"]);
   assert.deepEqual(result.items[0].customFields, { category: "service" });
 });
+
+test("quotation input accepts payment terms but ignores conversion metadata", () => {
+  const result = sanitizeQuotationInput({
+    paymentTerms: "60",
+    sourceQuotationId: "507f1f77bcf86cd799439011",
+    convertedOrderId: "507f1f77bcf86cd799439012",
+    revisionNumber: 99,
+    isCurrentRevision: false
+  });
+  assert.equal(result.paymentTerms, "60");
+  assert.equal(result.sourceQuotationId, undefined);
+  assert.equal(result.convertedOrderId, undefined);
+  assert.equal(result.revisionNumber, undefined);
+  assert.equal(result.isCurrentRevision, undefined);
+});

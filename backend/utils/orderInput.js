@@ -1,7 +1,7 @@
 const ORDER_CREATE_FIELDS=Object.freeze([
   "challanNumber","lrNo","orderDate","subOrders","clientId","Address","State",
   "City","pinCode","stateCode","gstNumber","companyName","status",
-  "paymentTerms","taxPercentage","discountRate","note","customFields"
+  "paymentTerms","taxPercentage","discountRate","shippingCharges","otherCharges","note","customFields"
 ]);
 
 const SUB_ORDER_INPUT_FIELDS=Object.freeze([

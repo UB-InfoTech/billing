@@ -10,6 +10,23 @@ const { escapeRegex } = require("../utils/escapeRegex");
 const { sanitizeQuotationInput, cleanCustomFields } = require("../utils/quotationInput");
 const { calculateQuotationFinancials } = require("../utils/quotationFinancials");
 const { numberToWords } = require("../utils/numberToWords");
+const Order = require("../models/Order2");
+const { nextOrderNumber } = require("../utils/orderNumber");
+const { buildInvoiceFinancialSnapshot } = require("../utils/invoiceFinancialSnapshot");
+const { synchronizeInvoiceStock } = require("../utils/stockMovement");
+const { applyWorkflows } = require("../utils/workflowEngine");
+const {
+  loadConfiguredFormFields,
+  calculateConfiguredCustomFields,
+  hasConfiguredCustomCalculations
+} = require("../utils/customFieldCalculations");
+const {
+  prepareConfiguredFormValues,
+  validateConfiguredFormValues
+} = require("../utils/configuredFormValidation");
+const { assertValidInvoiceItemRows } = require("../utils/invoiceItemValidation");
+const { getTrackedProductUnitError } = require("../utils/trackedProductUnitValidation");
+const { syncClientDataSafely } = require("../utils/syncClientData");
 
 const router = express.Router();
 const owner = req => req.user.id;
@@ -24,14 +41,24 @@ function fail(status, message) {
 
 function safeDate(value, label, allowEmpty = true) {
   if ((value === undefined || value === null || value === "") && allowEmpty) return null;
-  const date = new Date(value);
+  const raw = String(value);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+    ? new Date(raw + "T00:00:00+05:30")
+    : new Date(value);
   if (!Number.isFinite(date.getTime())) throw fail(400, "Enter a valid " + label + ".");
   return date;
 }
 
-function utcDayStart(value = new Date()) {
-  const date = new Date(value);
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+function indiaDayStart(value = new Date()) {
+  // Convert the current instant to India Standard Time before finding its
+  // calendar boundary. Store the boundary as UTC for MongoDB comparisons.
+  const offsetMinutes = 330;
+  const local = new Date(new Date(value).getTime() + offsetMinutes * 60 * 1000);
+  return new Date(Date.UTC(
+    local.getUTCFullYear(),
+    local.getUTCMonth(),
+    local.getUTCDate()
+  ) - offsetMinutes * 60 * 1000);
 }
 
 function finiteNumber(value, fallback, min, max, label) {
@@ -158,6 +185,8 @@ async function buildQuotationPayload(rawInput, createdBy, settings) {
     referenceDate,
     projectReference: String(input.projectReference || "").trim(),
     enquiryReference: String(input.enquiryReference || "").trim(),
+    paymentTerms: ["30", "60", "90", "Advance"].includes(String(input.paymentTerms || client?.paymentTerms || "30"))
+      ? String(input.paymentTerms || client?.paymentTerms || "30") : "30",
     clientId,
     customerSnapshot,
     businessSnapshot: businessSnapshot(profile),
@@ -175,7 +204,7 @@ async function buildQuotationPayload(rawInput, createdBy, settings) {
   };
 }
 
-async function getSettings(createdBy) {
+async function getSettings(createdBy, session = null) {
   try {
     return await QuotationCounter.findOneAndUpdate(
       { createdBy },
@@ -183,12 +212,12 @@ async function getSettings(createdBy) {
         prefix: "QT-", suffix: "", padding: 5, nextNumber: 0,
         defaultValidityDays: 15, defaultTaxPercentage: 5, defaultTerms: []
       } },
-      { new: true, upsert: true, setDefaultsOnInsert: false }
+      { new: true, upsert: true, setDefaultsOnInsert: false, session: session || undefined }
     );
   } catch (error) {
     // Two first-time requests can race to create the tenant's counter. The
     // unique index elects one winner; the other request reads that counter.
-    if (error?.code === 11000) {
+    if (error?.code === 11000 && !session) {
       const existing = await QuotationCounter.findOne({ createdBy });
       if (existing) return existing;
     }
@@ -196,19 +225,21 @@ async function getSettings(createdBy) {
   }
 }
 
-async function reserveQuoteNumber(createdBy) {
-  await getSettings(createdBy);
+async function reserveQuoteNumber(createdBy, session = null) {
+  await getSettings(createdBy, session);
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const counter = await QuotationCounter.findOneAndUpdate(
       { createdBy },
       { $inc: { nextNumber: 1 } },
-      { new: true }
+      { new: true, session: session || undefined }
     );
     if (!counter) throw fail(409, "Quotation numbering is not available. Try again.");
     const number = String(counter.prefix || "QT-") +
       String(counter.nextNumber).padStart(Math.max(3, Math.min(10, Number(counter.padding) || 5)), "0") +
       String(counter.suffix || "");
-    if (!(await Quotation.exists({ createdBy, quoteNumber: number }))) return number;
+    const existingQuery = Quotation.exists({ createdBy, quoteNumber: number });
+    if (session) existingQuery.session(session);
+    if (!(await existingQuery)) return number;
   }
   throw fail(409, "A quotation number could not be reserved. Check the numbering settings and try again.");
 }
@@ -240,15 +271,16 @@ async function createDraft(rawInput, createdBy, options = {}) {
 
 async function expireDueQuotations(createdBy) {
   const now = new Date();
-  const todayStart = utcDayStart(now);
+  const todayStart = indiaDayStart(now);
   const due = await Quotation.find({
     createdBy,
     status: { $in: ["Sent", "Viewed"] },
+    isCurrentRevision: true,
     expiryDate: { $lt: todayStart }
   }).select("_id").lean();
   if (!due.length) return;
   await Quotation.updateMany(
-    { _id: { $in: due.map(item => item._id) }, createdBy, status: { $in: ["Sent", "Viewed"] } },
+    { _id: { $in: due.map(item => item._id) }, createdBy, status: { $in: ["Sent", "Viewed"] }, isCurrentRevision: true },
     { $set: { status: "Expired" }, $push: { statusHistory: { status: "Expired", timestamp: now, actor: null, note: "Expired automatically after the validity date." } } }
   );
 }
@@ -261,7 +293,8 @@ async function loadQuote(req) {
       _id: req.params.id,
       createdBy: owner(req),
       status: { $in: ["Sent", "Viewed"] },
-      expiryDate: { $lt: utcDayStart(now) }
+      isCurrentRevision: true,
+      expiryDate: { $lt: indiaDayStart(now) }
     },
     {
       $set: { status: "Expired" },
@@ -279,7 +312,7 @@ async function loadQuote(req) {
 async function transitionQuote(req, fromStatuses, status, note, extraSet = {}, extraPush = {}) {
   const now = new Date();
   const updated = await Quotation.findOneAndUpdate(
-    { _id: req.params.id, createdBy: owner(req), status: { $in: fromStatuses } },
+    { _id: req.params.id, createdBy: owner(req), status: { $in: fromStatuses }, isCurrentRevision: true },
     {
       $set: { ...extraSet, status },
       $push: {
@@ -297,11 +330,293 @@ async function transitionQuote(req, fromStatuses, status, note, extraSet = {}, e
   return updated;
 }
 
+async function validateQuotationProductsForInvoice(items, createdBy, session) {
+  const ids = [...new Set((Array.isArray(items) ? items : [])
+    .map(item => String(item.productId || "").trim()).filter(Boolean))];
+  if (ids.some(id => !mongoose.isValidObjectId(id))) {
+    throw fail(400, "A product on this quotation is no longer valid. Review the quotation before converting it.");
+  }
+  if (!ids.length) return;
+  const query = Product.find({ _id: { $in: ids }, createdBy })
+    .select("_id productName stockUnit trackInventory");
+  if (session) query.session(session);
+  const products = await query.lean();
+  if (products.length !== ids.length) {
+    throw fail(409, "A product on this quotation is no longer available in this business. Update the quotation revision before converting it.");
+  }
+  const byId = new Map(products.map(product => [String(product._id), product]));
+  for (const item of items) {
+    if (!item.productId) continue;
+    const product = byId.get(String(item.productId));
+    const unitError = getTrackedProductUnitError(item, product, null);
+    if (unitError) throw unitError;
+  }
+}
+
+function quotationToInvoiceInput(quote, createdBy, orderNumber) {
+  const customer = quote.customerSnapshot || {};
+  const subOrders = (Array.isArray(quote.items) ? quote.items : []).map(item => {
+    const hsn = String(item.hsnSac || "").trim();
+    const numericHsn = hsn && Number.isFinite(Number(hsn)) ? Number(hsn) : null;
+    return {
+      productId: item.productId || null,
+      designNumber: String(item.sku || "").trim(),
+      orderName: String(item.name || "").trim(),
+      hsnCode: numericHsn,
+      qtyUnit: String(item.qtyUnit || "PCS").trim().toUpperCase(),
+      quantity: Number(item.quantity || 0),
+      cut: Number(item.cut || 0),
+      MTR: Number(item.MTR || 0),
+      shortPcs: Number(item.shortPcs || 0),
+      unitPrice: Number(item.unitPrice || 0),
+      customFields: {
+        ...cleanCustomFields(item.customFields),
+        ...(hsn && numericHsn === null ? { hsnSac: hsn } : {})
+      }
+    };
+  });
+  return {
+    orderNumber,
+    orderDate: quote.quoteDate || new Date(),
+    subOrders,
+    Address: customer.billingAddress || "",
+    State: customer.state || "",
+    City: customer.city || "",
+    pinCode: customer.pinCode || "",
+    stateCode: customer.stateCode || "",
+    clientId: quote.clientId || null,
+    gstNumber: customer.gstNumber || "",
+    companyName: customer.companyName || customer.displayName || "",
+    status: "Pending",
+    paymentTerms: quote.paymentTerms || "30",
+    taxPercentage: Number(quote.taxPercentage || 0),
+    discountRate: Number(quote.discountRate || 0),
+    shippingCharges: Number(quote.shippingCharges || 0),
+    otherCharges: Number(quote.otherCharges || 0),
+    note: "Created from quotation " + quote.quoteNumber + ".",
+    customFields: {
+      quotationReference: quote.quoteNumber,
+      quotationShippingAddress: customer.shippingAddress || "",
+      quotationProjectReference: quote.projectReference || "",
+      quotationEnquiryReference: quote.enquiryReference || ""
+    },
+    sourceQuotationId: quote._id,
+    createdBy
+  };
+}
+
+async function createInvoiceFromAcceptedQuotation(quotationId, createdBy) {
+  if (!mongoose.isValidObjectId(quotationId)) throw fail(400, "Invalid quotation.");
+  const session = await mongoose.startSession();
+  let createdOrder = null;
+  let resultingQuotation = null;
+  let wasAlreadyConverted = false;
+
+  try {
+    await session.withTransaction(async () => {
+      const quote = await Quotation.findOne({
+        _id: quotationId,
+        createdBy
+      }).session(session);
+      if (!quote) throw fail(404, "Quotation not found.");
+
+      if (quote.status === "Converted") {
+        const existing = await Order.findOne({
+          _id: quote.convertedOrderId,
+          sourceQuotationId: quote._id,
+          createdBy
+        }).session(session);
+        if (!existing) {
+          throw fail(409, "This quotation is marked as converted, but its invoice link needs review. Do not create another invoice.");
+        }
+        createdOrder = existing;
+        resultingQuotation = quote;
+        wasAlreadyConverted = true;
+        return;
+      }
+
+      if (!quote.isCurrentRevision) {
+        throw fail(409, "This quotation has been superseded. Convert the current revision instead.");
+      }
+      if (quote.status !== "Accepted") {
+        throw fail(409, "Only an accepted quotation can be converted into an invoice.");
+      }
+      const existing = await Order.findOne({
+        createdBy,
+        sourceQuotationId: quote._id
+      }).session(session);
+      if (existing) {
+        const updated = await Quotation.findOneAndUpdate(
+          { _id: quote._id, createdBy, status: "Accepted", isCurrentRevision: true },
+          {
+            $set: { status: "Converted", convertedOrderId: existing._id },
+            $push: { statusHistory: {
+              status: "Converted", timestamp: new Date(), actor: createdBy,
+              note: "Linked to the existing invoice " + existing.orderNumber + "."
+            } }
+          },
+          { new: true, session }
+        );
+        if (!updated) throw fail(409, "This quotation changed while it was being converted. Refresh and try again.");
+        createdOrder = existing;
+        resultingQuotation = updated;
+        wasAlreadyConverted = true;
+        return;
+      }
+
+      if (!Array.isArray(quote.items) || !quote.items.length) {
+        throw fail(400, "Add at least one item to the quotation before converting it.");
+      }
+      await validateQuotationProductsForInvoice(quote.items, createdBy, session);
+
+      const orderNumber = await nextOrderNumber(createdBy);
+      const body = quotationToInvoiceInput(quote, createdBy, orderNumber);
+      assertValidInvoiceItemRows(body.subOrders);
+
+      const [orderFields, itemFields] = await Promise.all([
+        loadConfiguredFormFields(createdBy, "orders.form"),
+        loadConfiguredFormFields(createdBy, "orders.items")
+      ]);
+
+      const preparedOrder = await prepareConfiguredFormValues({
+        ownerId: createdBy,
+        formKey: "orders.form",
+        fields: orderFields,
+        values: body,
+        customFields: body.customFields,
+        isNewRecord: true
+      });
+      Object.assign(body, preparedOrder.values);
+      body.customFields = preparedOrder.customFields;
+
+      const preparedItems = [];
+      for (const rawItem of body.subOrders) {
+        const preparedItem = await prepareConfiguredFormValues({
+          ownerId: createdBy,
+          formKey: "orders.items",
+          fields: itemFields,
+          values: rawItem,
+          customFields: rawItem.customFields,
+          isNewRecord: true
+        });
+        let itemValues = { ...preparedItem.values };
+        let itemCustomFields = preparedItem.customFields;
+        if (hasConfiguredCustomCalculations(itemFields)) {
+          itemCustomFields = calculateConfiguredCustomFields(itemFields, itemValues, itemCustomFields);
+        }
+        const validatedItem = validateConfiguredFormValues({
+          fields: itemFields,
+          values: itemValues,
+          customFields: itemCustomFields,
+          validateAllValues: true
+        });
+        preparedItems.push({
+          ...validatedItem.values,
+          customFields: validatedItem.customFields
+        });
+      }
+      body.subOrders = preparedItems;
+      assertValidInvoiceItemRows(body.subOrders);
+
+      if (hasConfiguredCustomCalculations(orderFields)) {
+        body.customFields = calculateConfiguredCustomFields(orderFields, body, body.customFields);
+      }
+      const validatedOrder = validateConfiguredFormValues({
+        fields: orderFields,
+        values: body,
+        customFields: body.customFields,
+        validateAllValues: true
+      });
+      Object.assign(body, validatedOrder.values);
+      body.customFields = validatedOrder.customFields;
+
+      const order = new Order(body);
+      await applyWorkflows({
+        resource: "orders",
+        event: "record_created",
+        doc: order,
+        createdBy
+      });
+      if (hasConfiguredCustomCalculations(orderFields)) {
+        order.customFields = calculateConfiguredCustomFields(
+          orderFields,
+          order.toObject({ depopulate: true }),
+          cleanCustomFields(order.customFields)
+        );
+      }
+      const finalValidation = validateConfiguredFormValues({
+        fields: orderFields,
+        values: order.toObject({ depopulate: true }),
+        customFields: cleanCustomFields(order.customFields),
+        validateAllValues: true
+      });
+      order.customFields = finalValidation.customFields;
+      // These protected links are assigned by the conversion service, not by
+      // configurable form fields or customer-submitted quotation data.
+      order.sourceQuotationId = quote._id;
+      order.createdBy = createdBy;
+      order.orderNumber = orderNumber;
+
+      const createdAt = new Date();
+      order.financialHistory.push({
+        eventType: "created",
+        effectiveAt: order.orderDate || createdAt,
+        recordedAt: createdAt,
+        actor: createdBy,
+        next: buildInvoiceFinancialSnapshot(
+          order,
+          Order.calculateFinancials(order).roundOffFinalRevenue
+        )
+      });
+
+      // Product quantity, stock-ledger rows, the invoice and the quotation's
+      // converted link all participate in the same MongoDB transaction.
+      await synchronizeInvoiceStock({ createdBy, order, session });
+      await order.save({ session });
+
+      const updated = await Quotation.findOneAndUpdate(
+        {
+          _id: quote._id,
+          createdBy,
+          status: "Accepted",
+          convertedOrderId: null
+        },
+        {
+          $set: { status: "Converted", convertedOrderId: order._id },
+          $push: { statusHistory: {
+            status: "Converted",
+            timestamp: new Date(),
+            actor: createdBy,
+            note: "Converted into invoice " + order.orderNumber + "."
+          } }
+        },
+        { new: true, runValidators: true, session }
+      );
+      if (!updated) {
+        throw fail(409, "This quotation changed while it was being converted. Refresh and check the invoice list before retrying.");
+      }
+      createdOrder = order;
+      resultingQuotation = updated;
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (createdOrder?.clientId && !wasAlreadyConverted) {
+    await syncClientDataSafely(createdOrder.clientId, "invoice creation from quotation", createdBy);
+  }
+  return {
+    order: createdOrder,
+    quotation: resultingQuotation,
+    alreadyConverted: wasAlreadyConverted
+  };
+}
+
 router.get("/summary", auth, async (req, res) => {
   try {
     await expireDueQuotations(owner(req));
     const now = new Date();
-    const todayStart = utcDayStart(now);
+    const todayStart = indiaDayStart(now);
     const nextWeek = new Date(todayStart.getTime());
     nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
     const rows = await Quotation.aggregate([
@@ -432,6 +747,120 @@ router.get("/:id", auth, async (req, res) => {
   }
 });
 
+router.get("/:id/revisions", auth, async (req, res) => {
+  try {
+    const quote = await loadQuote(req);
+    const rootId = quote.rootQuotationId || quote._id;
+    const revisions = await Quotation.find({
+      createdBy: owner(req),
+      $or: [{ _id: rootId }, { rootQuotationId: rootId }]
+    })
+      .select("quoteNumber quoteDate expiryDate grandTotal status revisionNumber revisionReason revisionOf supersededBy rootQuotationId isCurrentRevision createdAt updatedAt")
+      .sort({ revisionNumber: 1, createdAt: 1 })
+      .lean();
+    res.json({ rootQuotationId: String(rootId), revisions });
+  } catch (error) {
+    res.status(error.status || 500).json({ message: error.message || "Unable to load quotation revisions." });
+  }
+});
+
+router.post("/:id/revisions", auth, async (req, res) => {
+  let session;
+  try {
+    await loadQuote(req);
+    const reason = String(req.body?.reason || "").trim().slice(0, 1000);
+    if (!reason) throw fail(400, "Add a reason for creating this revision.");
+
+    session = await mongoose.startSession();
+    let revision = null;
+    await session.withTransaction(async () => {
+      const source = await Quotation.findOne({
+        _id: req.params.id,
+        createdBy: owner(req),
+        isCurrentRevision: true
+      }).session(session);
+      if (!source) throw fail(409, "This quotation is no longer the current revision. Refresh the page and try again.");
+      if (["Converted", "Cancelled"].includes(source.status)) {
+        throw fail(409, "A converted or cancelled quotation cannot be revised.");
+      }
+
+      const rootId = source.rootQuotationId || source._id;
+      const now = new Date();
+      const validityDays = Math.max(1, Math.min(365, Number(source.validityDays) || 15));
+      const quoteNumber = await reserveQuoteNumber(owner(req), session);
+      const revisionId = new mongoose.Types.ObjectId();
+      const sourceSnapshot = source.toObject({ depopulate: true, flattenMaps: true });
+      const revisionData = {
+        ...sourceSnapshot,
+        _id: revisionId,
+        quoteNumber,
+        quoteDate: now,
+        expiryDate: new Date(now.getTime() + validityDays * 24 * 60 * 60 * 1000),
+        validityDays,
+        status: "Draft",
+        statusHistory: [{
+          status: "Draft",
+          timestamp: now,
+          actor: owner(req),
+          note: "Revision created from " + source.quoteNumber + ". " + reason
+        }],
+        sharingHistory: [],
+        sentAt: null,
+        acceptedAt: null,
+        acceptedBy: null,
+        acceptanceMethod: "",
+        rejectedAt: null,
+        rejectionReason: "",
+        cancelledAt: null,
+        cancellationReason: "",
+        convertedOrderId: null,
+        revisionNumber: Number(source.revisionNumber || 0) + 1,
+        revisionReason: reason,
+        revisionOf: source._id,
+        rootQuotationId: rootId,
+        supersededBy: null,
+        isCurrentRevision: true,
+        createdBy: owner(req),
+        createdAt: now,
+        updatedAt: now
+      };
+      delete revisionData.__v;
+
+      const retired = await Quotation.updateOne(
+        {
+          _id: source._id,
+          createdBy: owner(req),
+          status: source.status,
+          isCurrentRevision: true
+        },
+        {
+          $set: {
+            isCurrentRevision: false,
+            rootQuotationId: rootId,
+            supersededBy: revisionId
+          }
+        },
+        { session }
+      );
+      if (!retired.matchedCount) {
+        throw fail(409, "Another user created a newer revision. Refresh the quotation history before continuing.");
+      }
+
+      revision = new Quotation(revisionData);
+      await revision.save({ session });
+    });
+
+    res.status(201).json({ success: true, quotation: revision });
+  } catch (error) {
+    res.status(error.status || (error.code === 11000 ? 409 : 400)).json({
+      success: false,
+      message: error.message || "Unable to create a quotation revision."
+    });
+  } finally {
+    if (session) await session.endSession();
+  }
+});
+
 router.post("/", auth, async (req, res) => {
   try {
     const quote = await createDraft(req.body, owner(req));
@@ -447,7 +876,7 @@ router.put("/:id", auth, async (req, res) => {
     const settings = await getSettings(owner(req));
     const payload = await buildQuotationPayload(req.body, owner(req), settings);
     const updated = await Quotation.findOneAndUpdate(
-      { _id: req.params.id, createdBy: owner(req), status: "Draft" },
+      { _id: req.params.id, createdBy: owner(req), status: "Draft", isCurrentRevision: true },
       { $set: payload },
       { new: true, runValidators: true }
     );
@@ -462,7 +891,7 @@ router.delete("/:id", auth, async (req, res) => {
   try {
     await loadQuote(req);
     const result = await Quotation.deleteOne({
-      _id: req.params.id, createdBy: owner(req), status: "Draft"
+      _id: req.params.id, createdBy: owner(req), status: "Draft", isCurrentRevision: true
     });
     if (!result.deletedCount) throw fail(409, "Only a draft quotation can be deleted. Refresh the page and try again.");
     res.json({ success: true });
@@ -484,6 +913,7 @@ router.post("/:id/duplicate", auth, async (req, res) => {
       referenceNumber: source.referenceNumber,
       referenceDate: source.referenceDate,
       projectReference: source.projectReference,
+      paymentTerms: source.paymentTerms,
       enquiryReference: source.enquiryReference,
       clientId: source.clientId,
       customer: {
@@ -512,9 +942,52 @@ router.post("/:id/duplicate", auth, async (req, res) => {
   }
 });
 
+router.post("/:id/convert", auth, async (req, res) => {
+  try {
+    await loadQuote(req);
+    const result = await createInvoiceFromAcceptedQuotation(req.params.id, owner(req));
+    res.status(result.alreadyConverted ? 200 : 201).json({
+      success: true,
+      alreadyConverted: result.alreadyConverted,
+      quotation: result.quotation,
+      order: result.order,
+      message: result.alreadyConverted
+        ? "This quotation was already converted. The existing invoice has been opened."
+        : "The quotation was converted into an invoice successfully."
+    });
+  } catch (error) {
+    if (error?.code === 11000 && mongoose.isValidObjectId(req.params.id)) {
+      const existing = await Order.findOne({
+        createdBy: owner(req),
+        sourceQuotationId: req.params.id
+      }).lean().catch(() => null);
+      const quote = await Quotation.findOne({
+        _id: req.params.id,
+        createdBy: owner(req)
+      }).lean().catch(() => null);
+      if (existing && quote?.status === "Converted") {
+        return res.json({
+          success: true,
+          alreadyConverted: true,
+          quotation: quote,
+          order: existing,
+          message: "This quotation was already converted. The existing invoice has been opened."
+        });
+      }
+    }
+    res.status(error.status || (error.code === 11000 ? 409 : 400)).json({
+      success: false,
+      message: error.message || "Unable to convert this quotation."
+    });
+  }
+});
+
 router.post("/:id/send", auth, async (req, res) => {
   try {
     const quote = await loadQuote(req);
+    if (quote.expiryDate && quote.expiryDate < indiaDayStart(new Date())) {
+      throw fail(409, "This quotation has expired. Create a new revision before sending it.");
+    }
     const method = SHARE_METHODS.includes(req.body?.method) ? req.body.method : "Other";
     const recipient = String(req.body?.recipient || quote.customerSnapshot.email || "").trim().slice(0, 180);
     const now = new Date();

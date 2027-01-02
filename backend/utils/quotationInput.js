@@ -3,7 +3,7 @@ const QUOTATION_FIELDS = Object.freeze([
   "referenceDate", "projectReference", "enquiryReference", "clientId",
   "companyName", "customerName", "contactName", "email", "phone", "gstNumber",
   "billingAddress", "shippingAddress", "state", "city", "pinCode", "stateCode",
-  "taxPercentage", "discountRate", "shippingCharges", "otherCharges", "items",
+  "taxPercentage", "discountRate", "shippingCharges", "otherCharges", "paymentTerms", "items",
   "internalNotes", "customerNotes", "termsAndConditions", "customFields",
   "documentTemplate", "pageSize", "orientation"
 ]);

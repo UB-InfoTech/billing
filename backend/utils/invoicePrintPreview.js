@@ -63,6 +63,8 @@ function buildInvoicePrintPreview({order={},profile={},client=null,invoiceConfig
     cgst:money(isInterState?0:halfTax),
     sgst:money(isInterState?0:halfTax),
     igst:money(igst),
+    shipping_charges:money(order.shippingCharges),
+    other_charges:money(order.otherCharges),
     round_off:money(invoiceTotal-number(order.finalRevenue)),
     grand_total:money(invoiceTotal),
     amount_paid:money(paid),

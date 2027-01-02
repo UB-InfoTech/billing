@@ -1764,3 +1764,69 @@ test("invoice print preview keeps Credit Note adjustments and wallet application
   assert.equal(preview.fields.wallet_credit_applied,"₹ 125.00");
   assert.equal(preview.fields.balance_due,"₹ 780.00");
 });
+
+
+test("editable invoice designs retain separate shipping and other charge fields", () => {
+  const base = createDefaultInvoiceDesign();
+  const template = {
+    ...base.templates[0],
+    id: "charge-fields",
+    blocks: [
+      ...base.templates[0].blocks,
+      {
+        id: "shipping-charge",
+        type: "field",
+        fieldKey: "shipping_charges",
+        label: "Shipping charges",
+        x: 5, y: 70, w: 30, h: 4,
+        fontSize: 9, bold: false, align: "right", color: "#172335"
+      },
+      {
+        id: "other-charge",
+        type: "field",
+        fieldKey: "other_charges",
+        label: "Other charges",
+        x: 5, y: 75, w: 30, h: 4,
+        fontSize: 9, bold: false, align: "right", color: "#172335"
+      }
+    ]
+  };
+  const sanitized = sanitizeInvoiceDesign({
+    enabled: true,
+    activeTemplateId: template.id,
+    templates: [template]
+  }, "business-owner");
+  const blocks = sanitized.templates[0].blocks;
+  assert.ok(blocks.some(block => block.fieldKey === "shipping_charges"));
+  assert.ok(blocks.some(block => block.fieldKey === "other_charges"));
+});
+
+test("invoice print preview maps shipping and other charges without changing the GST base", () => {
+  const preview = buildInvoicePrintPreview({
+    order: {
+      orderNumber: "INV-CHARGE-01",
+      orderDate: new Date("2027-01-02T00:00:00.000Z"),
+      subOrders: [{ orderName: "Service", quantity: 1, qtyUnit: "PCS", unitPrice: 100 }],
+      totalCost: 100,
+      discountAmount: 0,
+      taxPercentage: 18,
+      taxAmount: 18,
+      shippingCharges: 10,
+      otherCharges: 5,
+      finalRevenue: 133,
+      roundOffFinalRevenue: 133,
+      totalAmount: 133,
+      dueAmount: 133,
+      paidAmount: 0,
+      stateCode: "24",
+      State: "Gujarat",
+      paymentTerms: "30"
+    },
+    profile: { stateCode: 24, state: "Gujarat", companyName: "Supplier" },
+    invoiceConfig: {}
+  });
+  assert.equal(preview.fields.shipping_charges, "₹ 10.00");
+  assert.equal(preview.fields.other_charges, "₹ 5.00");
+  assert.equal(preview.fields.taxable_value, "₹ 100.00");
+  assert.equal(preview.fields.grand_total, "₹ 133.00");
+});

@@ -1,0 +1,260 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const mongoose = require("mongoose");
+const jwt = require("jsonwebtoken");
+
+process.env.JWT_SECRET ||= "quotation-conversion-integration-tests-only-secret";
+const app = require("../server");
+const Quotation = require("../models/Quotation");
+const QuotationCounter = require("../models/QuotationCounter");
+const Order = require("../models/Order2");
+const Client = require("../models/Client");
+const Product = require("../models/Product");
+const Profile = require("../models/Profile");
+const StockMovement = require("../models/StockMovement");
+
+const mongoUri = process.env.MONGO_URI;
+
+function istDateString(value = new Date()) {
+  const local = new Date(value.getTime() + 330 * 60 * 1000);
+  return [
+    local.getUTCFullYear(),
+    String(local.getUTCMonth() + 1).padStart(2, "0"),
+    String(local.getUTCDate()).padStart(2, "0")
+  ].join("-");
+}
+
+function addCalendarDays(value, days) {
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return [
+    date.getUTCFullYear(),
+    String(date.getUTCMonth() + 1).padStart(2, "0"),
+    String(date.getUTCDate()).padStart(2, "0")
+  ].join("-");
+}
+
+test("quotation revisions preserve history and accepted conversion creates one fully linked invoice", {
+  skip: !mongoUri ? "Set MONGO_URI to run quotation conversion integration tests." : false
+}, async () => {
+  let server;
+  let ownerId;
+  let otherOwnerId;
+  let clientId;
+  let productId;
+  let originalQuotationId;
+  let revisionId;
+  let invoiceId;
+
+  try {
+    await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
+    await Promise.all([
+      Quotation.init(),
+      QuotationCounter.init(),
+      Order.init(),
+      Client.init(),
+      Product.init(),
+      Profile.init(),
+      StockMovement.init()
+    ]);
+
+    ownerId = new mongoose.Types.ObjectId();
+    otherOwnerId = new mongoose.Types.ObjectId();
+    const token = jwt.sign({ user: { id: String(ownerId) } }, process.env.JWT_SECRET);
+    const otherToken = jwt.sign({ user: { id: String(otherOwnerId) } }, process.env.JWT_SECRET);
+
+    const suffix = crypto.randomBytes(5).toString("hex").toUpperCase();
+    const client = await Client.create({
+      name: "Quotation Customer " + suffix,
+      companyName: "Quotation Business " + suffix,
+      phone: "9876543210",
+      email: "quotation-" + suffix.toLowerCase() + "@example.test",
+      state: "Gujarat",
+      stateCode: "24",
+      paymentTerms: "30",
+      createdBy: ownerId
+    });
+    clientId = client._id;
+
+    const product = await Product.create({
+      productName: "Tracked product " + suffix,
+      productCode: "QT-" + suffix,
+      rate: 100,
+      quantity: 20,
+      stockUnit: "PCS",
+      trackInventory: true,
+      createdBy: ownerId
+    });
+    productId = product._id;
+
+    await Profile.create({
+      createdBy: String(ownerId),
+      companyName: "Supplier " + suffix,
+      state: "Gujarat",
+      stateCode: 24,
+      billNoPrefix: "INV-QT-",
+      billNoSequence: 0,
+      billNoSuffix: ""
+    });
+
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const baseUrl = "http://127.0.0.1:" + server.address().port + "/api";
+
+    async function request(path, options = {}) {
+      const response = await fetch(baseUrl + path, {
+        method: options.method || "GET",
+        headers: {
+          "x-auth-token": options.token || token,
+          ...(options.body === undefined ? {} : { "content-type": "application/json" })
+        },
+        ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) })
+      });
+      const body = await response.text();
+      let payload = null;
+      try { payload = body ? JSON.parse(body) : null; } catch { payload = body; }
+      return { response, payload };
+    }
+
+    const quoteDate = istDateString();
+    const expiryDate = addCalendarDays(quoteDate, 14);
+    const created = await request("/quotations", {
+      method: "POST",
+      body: {
+        quoteDate,
+        expiryDate,
+        validityDays: 14,
+        clientId,
+        subject: "Tracked item proposal",
+        paymentTerms: "60",
+        taxPercentage: 18,
+        discountRate: 10,
+        shippingCharges: 10,
+        otherCharges: 5,
+        items: [{
+          productId,
+          sku: product.productCode,
+          name: product.productName,
+          description: "Tracked item for conversion",
+          hsnSac: "1234",
+          qtyUnit: "PCS",
+          quantity: 2,
+          unitPrice: 100
+        }]
+      }
+    });
+    assert.equal(created.response.status, 201, JSON.stringify(created.payload));
+    assert.equal(created.payload.quotation.paymentTerms, "60");
+    assert.equal(created.payload.quotation.grandTotal, 227);
+    assert.equal(created.payload.quotation.shippingCharges, 10);
+    assert.equal(created.payload.quotation.otherCharges, 5);
+    originalQuotationId = created.payload.quotation._id;
+
+    const revision = await request("/quotations/" + originalQuotationId + "/revisions", {
+      method: "POST",
+      body: { reason: "Customer requested a revised proposal." }
+    });
+    assert.equal(revision.response.status, 201, JSON.stringify(revision.payload));
+    revisionId = revision.payload.quotation._id;
+    assert.notEqual(revision.payload.quotation.quoteNumber, created.payload.quotation.quoteNumber);
+    assert.equal(revision.payload.quotation.revisionNumber, 1);
+    assert.equal(String(revision.payload.quotation.revisionOf), String(originalQuotationId));
+    assert.equal(String(revision.payload.quotation.rootQuotationId), String(originalQuotationId));
+    assert.equal(revision.payload.quotation.status, "Draft");
+    assert.equal(revision.payload.quotation.paymentTerms, "60");
+
+    const history = await request("/quotations/" + revisionId + "/revisions");
+    assert.equal(history.response.status, 200, JSON.stringify(history.payload));
+    assert.equal(history.payload.revisions.length, 2);
+    assert.equal(history.payload.revisions.filter(item => item.isCurrentRevision).length, 1);
+
+    const staleSend = await request("/quotations/" + originalQuotationId + "/send", {
+      method: "POST",
+      body: { method: "Email" }
+    });
+    assert.equal(staleSend.response.status, 409,
+      "A superseded revision must not accept status changes.");
+
+    const staleEdit = await request("/quotations/" + originalQuotationId, {
+      method: "PUT",
+      body: { subject: "Attempt to edit retired version", quoteDate, expiryDate, validityDays: 14,
+        clientId, paymentTerms: "30", items: [{ name: "Changed item", quantity: 1, unitPrice: 1 }] }
+    });
+    assert.equal(staleEdit.response.status, 409,
+      "A superseded draft must not be editable.");
+
+    const foreignRead = await request("/quotations/" + revisionId, { token: otherToken });
+    assert.equal(foreignRead.response.status, 404,
+      "Quotation revisions remain scoped to their business account.");
+
+    const markedSent = await request("/quotations/" + revisionId + "/send", {
+      method: "POST",
+      body: { method: "In person" }
+    });
+    assert.equal(markedSent.response.status, 200, JSON.stringify(markedSent.payload));
+    const accepted = await request("/quotations/" + revisionId + "/accept", {
+      method: "POST",
+      body: { method: "Written confirmation" }
+    });
+    assert.equal(accepted.response.status, 200, JSON.stringify(accepted.payload));
+    assert.equal(accepted.payload.quotation.status, "Accepted");
+
+    // Two callers may retry the same accepted quote at once. The database
+    // unique source-quotation index and transaction must still create one sale.
+    const [first, second] = await Promise.all([
+      request("/quotations/" + revisionId + "/convert", { method: "POST", body: {} }),
+      request("/quotations/" + revisionId + "/convert", { method: "POST", body: {} })
+    ]);
+    assert.ok([200, 201].includes(first.response.status), JSON.stringify(first.payload));
+    assert.ok([200, 201].includes(second.response.status), JSON.stringify(second.payload));
+    assert.equal(first.payload.order._id, second.payload.order._id);
+    invoiceId = first.payload.order._id;
+
+    const [savedQuotation, invoice, savedProduct, movements, linkedInvoices] = await Promise.all([
+      Quotation.findOne({ _id: revisionId, createdBy: ownerId }).lean(),
+      Order.findOne({ _id: invoiceId, createdBy: ownerId }).lean(),
+      Product.findOne({ _id: productId, createdBy: ownerId }).lean(),
+      StockMovement.find({ createdBy: ownerId, sourceType: "invoice", sourceId: invoiceId }).lean(),
+      Order.countDocuments({ createdBy: ownerId, sourceQuotationId: revisionId })
+    ]);
+    assert.equal(savedQuotation.status, "Converted");
+    assert.equal(String(savedQuotation.convertedOrderId), String(invoiceId));
+    assert.equal(String(invoice.sourceQuotationId), String(revisionId));
+    assert.equal(invoice.paymentTerms, "60");
+    assert.equal(invoice.shippingCharges, 10);
+    assert.equal(invoice.otherCharges, 5);
+    assert.equal(invoice.totalCost, 180);
+    assert.equal(invoice.taxAmount, 32.4);
+    assert.equal(invoice.finalRevenue, 227.4);
+    assert.equal(invoice.roundOffFinalRevenue, 227);
+    assert.equal(invoice.dueAmount, 227);
+    assert.equal(invoice.paymentStatus, "Unpaid");
+    assert.equal(savedProduct.quantity, 18,
+      "Tracked stock must be issued exactly once for the converted invoice.");
+    assert.equal(movements.length, 1);
+    assert.equal(movements[0].quantityChange, -2);
+    assert.equal(linkedInvoices, 1);
+
+    const original = await Quotation.findOne({ _id: originalQuotationId, createdBy: ownerId }).lean();
+    assert.equal(original.isCurrentRevision, false);
+    assert.equal(String(original.supersededBy), String(revisionId));
+  } finally {
+    if (server) await new Promise(resolve => server.close(resolve));
+    if (mongoose.connection.readyState === 1 && ownerId) {
+      await Promise.all([
+        Quotation.deleteMany({ createdBy: ownerId }),
+        QuotationCounter.deleteMany({ createdBy: ownerId }),
+        Order.deleteMany({ createdBy: ownerId }),
+        StockMovement.deleteMany({ createdBy: ownerId }),
+        Product.deleteMany({ createdBy: ownerId }),
+        Client.deleteMany({ createdBy: ownerId }),
+        Profile.deleteMany({ createdBy: String(ownerId) })
+      ]);
+    }
+    if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  }
+});

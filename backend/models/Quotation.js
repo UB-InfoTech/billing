@@ -74,6 +74,7 @@ const quotationSchema = new mongoose.Schema({
   referenceDate: { type: Date, default: null },
   projectReference: { type: String, trim: true, default: "", maxlength: 160 },
   enquiryReference: { type: String, trim: true, default: "", maxlength: 160 },
+  paymentTerms: { type: String, enum: ["30", "60", "90", "Advance"], default: "30" },
   clientId: { type: mongoose.Schema.Types.ObjectId, ref: "Client", default: null },
   customerSnapshot: { type: customerSnapshotSchema, required: true },
   businessSnapshot: { type: businessSnapshotSchema, default: () => ({}) },
@@ -113,6 +114,7 @@ const quotationSchema = new mongoose.Schema({
   orientation: { type: String, enum: ["portrait", "landscape"], default: "portrait" },
   customFields: { type: Map, of: mongoose.Schema.Types.Mixed, default: {} },
   revisionNumber: { type: Number, min: 0, default: 0 },
+  revisionReason: { type: String, trim: true, default: "", maxlength: 1000 },
   revisionOf: { type: mongoose.Schema.Types.ObjectId, ref: "Quotation", default: null },
   rootQuotationId: { type: mongoose.Schema.Types.ObjectId, ref: "Quotation", default: null },
   supersededBy: { type: mongoose.Schema.Types.ObjectId, ref: "Quotation", default: null },
@@ -125,6 +127,17 @@ quotationSchema.index({ createdBy: 1, quoteNumber: 1 }, { unique: true, name: "u
 quotationSchema.index({ createdBy: 1, status: 1, quoteDate: -1 });
 quotationSchema.index({ createdBy: 1, clientId: 1, quoteDate: -1 });
 quotationSchema.index({ createdBy: 1, isCurrentRevision: 1, quoteDate: -1 });
+quotationSchema.index(
+  { createdBy: 1, rootQuotationId: 1 },
+  {
+    unique: true,
+    name: "one_current_quotation_revision_per_business",
+    partialFilterExpression: {
+      rootQuotationId: { $type: "objectId" },
+      isCurrentRevision: true
+    }
+  }
+);
 quotationSchema.index({ createdBy: 1, "items.productId": 1, quoteDate: -1 });
 
 quotationSchema.statics.STATUSES = STATUSES;

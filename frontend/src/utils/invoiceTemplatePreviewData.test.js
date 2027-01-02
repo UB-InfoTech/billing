@@ -136,3 +136,14 @@ test("template previews expose wallet and Credit Note amounts separately from pa
  assert.equal(preview.totals.wallet_credit_applied,"₹ 0.00");
  assert.equal(amount(preview.totals.grand_total),amount(preview.totals.amount_paid)+amount(preview.totals.balance_due));
 });
+
+
+test("every template exposes separate shipping and other charge values in its field and totals previews", () => {
+  for (const preset of INVOICE_DESIGN_PRESETS) {
+    const preview = getInvoiceTemplatePreviewData(preset.key);
+    assert.equal(preview.fields.shipping_charges, "₹ 0.00", preset.name);
+    assert.equal(preview.fields.other_charges, "₹ 0.00", preset.name);
+    assert.equal(preview.totals.shipping_charges, "₹ 0.00", preset.name);
+    assert.equal(preview.totals.other_charges, "₹ 0.00", preset.name);
+  }
+});

@@ -149,3 +149,24 @@ test("marks an invoice paid when payments and both credit sources exactly settle
  assert.equal(result.dueAmount,0);
  assert.equal(result.paymentStatus,"Paid");
 });
+
+
+test("keeps shipping and other charges visible in the invoice total without applying GST twice", () => {
+  const result = calculate({
+    subOrders: [{ qtyUnit: "PCS", quantity: 1, shortPcs: 0, unitPrice: 100 }],
+    discountRate: 0,
+    taxPercentage: 18,
+    shippingCharges: 10.12,
+    otherCharges: 5.13,
+    payments: []
+  });
+
+  assert.equal(result.totalCost, 100);
+  assert.equal(result.taxAmount, 18);
+  assert.equal(result.shippingCharges, 10.12);
+  assert.equal(result.otherCharges, 5.13);
+  assert.equal(result.finalRevenue, 133.25);
+  assert.equal(result.roundOffFinalRevenue, 133);
+  assert.equal(result.roundOff, -0.25);
+  assert.equal(result.dueAmount, 133);
+});

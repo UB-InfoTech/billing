@@ -34,19 +34,8 @@ const {buildInvoiceLedger}=require("../utils/customerStatement");
 const {applyCustomerCreditChange}=require("../utils/applyCustomerCreditChange");
 const {getInvoiceTaxBreakdown}=require("../utils/invoiceTaxBreakdown");
 const {buildInvoiceLineFinancials}=require("../utils/orderLineFinancials");
-function buildInvoiceFinancialSnapshot(order={},invoiceTotal) {
-  const total=invoiceTotal===undefined
-    ?(order.roundOffFinalRevenue??order.totalAmount??order.finalRevenue??0)
-    :invoiceTotal;
-  return {
-    invoiceTotal:Math.max(0,round2(total)),
-    clientId:order.clientId?._id||order.clientId||null,
-    orderDate:order.orderDate?new Date(order.orderDate):null,
-    orderNumber:String(order.orderNumber||""),
-    taxPercentage:round2(order.taxPercentage),
-    discountRate:round2(order.discountRate)
-  };
-}
+const {nextOrderNumber}=require("../utils/orderNumber");
+const {buildInvoiceFinancialSnapshot}=require("../utils/invoiceFinancialSnapshot");
 const router=express.Router();
 
 const STATUSES=["Pending","In Process","Completed","Cancelled","Dispatched"];
@@ -135,34 +124,6 @@ const { buildPaymentAppendOperation } = require("../utils/paymentAppendOperation
 const { buildPaymentArrayMutationOperation, paymentAuditSnapshot } = require("../utils/paymentArrayMutation");
 const { reservePaymentReference, ensurePaymentReferenceReserved, releasePaymentReference } = require("../utils/paymentReferenceReservation");
 const { recordFinancialRecoveryIssue } = require("../utils/financialRecovery");
-
-async function nextOrderNumber(uid){
-  // Reserve the sequence in a single atomic database operation so concurrent
-  // invoice requests cannot read and reuse the same next number.
-  for(let attempt=0;attempt<100;attempt+=1){
-    const profile=await Profile.findOneAndUpdate(
-      {createdBy:String(uid)},
-      [{
-        $set:{
-          billNoSequence:{
-            $add:[
-              {$max:[{$ifNull:["$billNoSequence",0]},1]},
-              1
-            ]
-          },
-          billNoPrefix:{$ifNull:["$billNoPrefix","INV-"]},
-          billNoSuffix:{$ifNull:["$billNoSuffix",""]},
-          createdBy:String(uid)
-        }
-      }],
-      {new:true,upsert:true,returnDocument:"after"}
-    );
-    const sequence=Math.max(1,Number(profile.billNoSequence||2)-1);
-    const number=String(profile.billNoPrefix||"INV-")+String(sequence).padStart(5,"0")+String(profile.billNoSuffix||"");
-    if(!(await Order.exists({createdBy:uid,orderNumber:number})))return number;
-  }
-  throw new Error("Unable to reserve a unique invoice number. Check the bill numbering settings.");
-}
 
 router.get("/sales-analytics",auth,async(req,res)=>{
   try{
@@ -1878,7 +1839,7 @@ function renderSimpleInvoiceHtml({order,profile,client}){
   <div><h2>Invoice</h2><div><b>No.:</b> ${invoiceEscape(order.orderNumber||"")}</div><div><b>Date:</b> ${invoiceEscape(new Date(order.orderDate||new Date()).toLocaleDateString("en-IN"))}</div><div><b>LR / Consignment No.:</b> ${invoiceEscape(order.lrNo||"")}</div><div><b>Delivery Challan:</b> ${invoiceEscape(order.challanNumber||"")}</div><div><b>Due:</b> ${invoiceEscape(dueDate.toLocaleDateString("en-IN"))}</div></div></div>
   <div style="margin-top:18px"><h3>Bill To</h3><div><b>${invoiceEscape(order.companyName||client?.companyName||client?.name||"Customer")}</b></div><div>${invoiceEscape(order.Address||client?.address||"")}</div><div>${invoiceEscape(order.City||client?.city||"")}, ${invoiceEscape(order.State||client?.state||"")}</div><div>GSTIN: ${invoiceEscape(order.gstNumber||client?.gstNumber||"")}</div></div>
   <table><thead><tr><th>#</th><th>Description</th><th>Design</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows||'<tr><td colspan="7">No line items.</td></tr>'}</tbody></table>
-  <div class="summary"><div><span>Subtotal</span><span>₹${round2(Number(order.totalCost||0)+Number(order.discountAmount||0)).toFixed(2)}</span></div><div><span>Discount</span><span>-₹${Number(order.discountAmount||0).toFixed(2)}</span></div><div><span>Taxable</span><span>₹${Number(order.totalCost||0).toFixed(2)}</span></div><div><span>Tax</span><span>₹${Number(order.taxAmount||0).toFixed(2)}</span></div><div><span>Round Off</span><span>₹${roundOff.toFixed(2)}</span></div><div style="border-top:2px solid #111;font-weight:700"><span>Invoice Total</span><span>₹${invoiceTotal.toFixed(2)}</span></div></div>
+  <div class="summary"><div><span>Subtotal</span><span>₹${round2(Number(order.totalCost||0)+Number(order.discountAmount||0)).toFixed(2)}</span></div><div><span>Discount</span><span>-₹${Number(order.discountAmount||0).toFixed(2)}</span></div><div><span>Taxable</span><span>₹${Number(order.totalCost||0).toFixed(2)}</span></div><div><span>Tax</span><span>₹${Number(order.taxAmount||0).toFixed(2)}</span></div>${Number(order.shippingCharges||0)>0?`<div><span>Shipping charges</span><span>₹${Number(order.shippingCharges).toFixed(2)}</span></div>`:""}${Number(order.otherCharges||0)>0?`<div><span>Other charges</span><span>₹${Number(order.otherCharges).toFixed(2)}</span></div>`:""}<div><span>Round Off</span><span>₹${roundOff.toFixed(2)}</span></div><div style="border-top:2px solid #111;font-weight:700"><span>Invoice Total</span><span>₹${invoiceTotal.toFixed(2)}</span></div></div>
   <div class="summary settlement-row">
     <div><span>Payment status</span><span>${invoiceEscape(order.paymentStatus||"Unpaid")}</span></div>
     <div><span>Payments received</span><span>₹${Number(order.paidAmount||0).toFixed(2)}</span></div>
@@ -1950,7 +1911,7 @@ async function renderInvoice(order,res,request,designOverride){
       publicUploadBaseUrl,
       profileHeaderTitle:profile.headerTitle||"Invoice",profileCompanyName:profile.companyName||"Company",profileCompanyAddress:profileAddress,profileEmailAddress:profile.emailAddress||"",profileWebsite:profile.website||"",profilePhoneNumber1:profile.phoneNumber1||"",profilePhoneNumber2:profile.phoneNumber2||"",profileGstNumber:profile.gstin||"",profilePanNumber:profile.pan||"",profileBankName:profile.bankName||"",profileAccountNo:profile.accountNo||"",profileBranchName:profile.branchName||"",profileIfsc:profile.ifsc||"",
       clientChallanNumber:order.challanNumber||"",orderLrNo:order.lrNo||"",clientCompanyName:order.companyName||"",clientAddress:order.Address||"",clientPhoneNumber:client?.phone||"",clientGstNumber:order.gstNumber||"",clientState:client?.state||order.State||"",
-      orderNumber:order.orderNumber||"",createdAt:new Date(order.orderDate).toLocaleDateString("en-IN"),dueDate:dueDate.toLocaleDateString("en-IN"),paymentTerm:order.paymentTerms||"",ewayBillNo:order.ewbDetails?.ewbNo||"N/A",subOrders:order.subOrders||[],orderPaidAmount:Number(order.paidAmount??(order.payments||[]).reduce((sum,payment)=>sum+Number(payment.amount||0),0)),orderTotalCost:order.totalCost||0,orderSubTotal:round2(Number(order.totalCost||0)+Number(order.discountAmount||0)),orderDisRate:order.discountRate||0,orderDiscountAmount:order.discountAmount||0,isInterStateSupply:taxBreakdown.isInterStateSupply,orderTax:taxBreakdown.orderTax,orderTaxAmount:taxBreakdown.orderTaxAmount,orderSgstTaxAmount:taxBreakdown.orderSgstTaxAmount,orderIgstTax:taxBreakdown.orderIgstTax,orderIgstTaxAmount:taxBreakdown.orderIgstTaxAmount,orderFinalRevenue:order.finalRevenue||0,orderFinalRevenueRoundOff:round2(getInvoiceRevenue(order)-Number(order.finalRevenue||0)),orderFinalRevenueAfterRoundOff:getInvoiceRevenue(order),orderFinalRevenueInWords:numberToWords(getInvoiceRevenue(order)),paymentStatus:order.paymentStatus,dueAmount:order.dueAmount||0,creditAppliedAmount:order.creditAppliedAmount||0,customerCreditAppliedAmount:order.customerCreditAppliedAmount||0,payments:order.payments||[]
+      orderNumber:order.orderNumber||"",createdAt:new Date(order.orderDate).toLocaleDateString("en-IN"),dueDate:dueDate.toLocaleDateString("en-IN"),paymentTerm:order.paymentTerms||"",ewayBillNo:order.ewbDetails?.ewbNo||"N/A",subOrders:order.subOrders||[],orderPaidAmount:Number(order.paidAmount??(order.payments||[]).reduce((sum,payment)=>sum+Number(payment.amount||0),0)),orderTotalCost:order.totalCost||0,orderSubTotal:round2(Number(order.totalCost||0)+Number(order.discountAmount||0)),orderDisRate:order.discountRate||0,orderDiscountAmount:order.discountAmount||0,orderShippingCharges:Number(order.shippingCharges||0),orderOtherCharges:Number(order.otherCharges||0),isInterStateSupply:taxBreakdown.isInterStateSupply,orderTax:taxBreakdown.orderTax,orderTaxAmount:taxBreakdown.orderTaxAmount,orderSgstTaxAmount:taxBreakdown.orderSgstTaxAmount,orderIgstTax:taxBreakdown.orderIgstTax,orderIgstTaxAmount:taxBreakdown.orderIgstTaxAmount,orderFinalRevenue:order.finalRevenue||0,orderFinalRevenueRoundOff:round2(getInvoiceRevenue(order)-Number(order.finalRevenue||0)),orderFinalRevenueAfterRoundOff:getInvoiceRevenue(order),orderFinalRevenueInWords:numberToWords(getInvoiceRevenue(order)),paymentStatus:order.paymentStatus,dueAmount:order.dueAmount||0,creditAppliedAmount:order.creditAppliedAmount||0,customerCreditAppliedAmount:order.customerCreditAppliedAmount||0,payments:order.payments||[]
     });
     return res.type("html").send(html);
   }catch(error){

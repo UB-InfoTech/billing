@@ -151,3 +151,26 @@
   .quotation-print-document { width: 210mm !important; min-height: 297mm !important; margin: 0 !important; padding: 18mm 16mm !important; box-shadow: none !important; }
   .quotation-print-table tr { break-inside: avoid; }
 }
+
+.quotation-version-label { display: inline-flex; align-items: center; padding: 4px 8px; border: 1px solid #e1e8f0; border-radius: 20px; color: #718094; font-size: 10px; font-weight: 650; }
+.quotation-revision-history { display: flex; flex-direction: column; gap: 8px; margin: 18px 0; padding: 13px; border: 1px solid #e7edf4; border-radius: 12px; background: #fbfcfe; }
+.quotation-revision-heading { display: flex; align-items: center; justify-content: space-between; color: #40546b; font-size: 12px; font-weight: 750; }
+.quotation-revision-row { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 9px; border: 1px solid transparent; border-radius: 9px; background: transparent; text-align: left; }
+.quotation-revision-row:hover { background: #f2f6fb; }
+.quotation-revision-row.is-active { border-color: #c9dced; background: #eff5fb; }
+.quotation-revision-number { display: grid; place-items: center; flex: 0 0 31px; width: 31px; height: 31px; border-radius: 8px; background: #e8eef5; color: #42658a; font-size: 10px; font-weight: 800; }
+.quotation-revision-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 3px; }
+.quotation-revision-copy b { color: #3f5269; font-size: 11px; }
+.quotation-revision-copy small { overflow: hidden; color: #8190a2; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.quotation-revision-current { flex: 0 0 auto; color: #2a7650; font-size: 9px; font-weight: 750; text-transform: uppercase; }
+@media (max-width: 767px) {
+  .quotation-revision-history { padding: 10px; }
+  .quotation-revision-row { gap: 7px; padding: 8px 5px; }
+  .quotation-revision-copy small { white-space: normal; }
+}
+
+.quotation-detail-financials { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 18px; padding: 13px 14px; border: 1px solid #e8edf3; border-radius: 12px; background: #fafbfd; }
+.quotation-detail-financials > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; color: #6d7b8e; font-size: 12px; }
+.quotation-detail-financials strong { color: #35485f; font-weight: 650; text-align: right; }
+.quotation-detail-financials .quotation-detail-financial-total { margin-top: 4px; padding-top: 10px; border-top: 1px solid #dfe7f0; color: #24384f; font-weight: 750; }
+.quotation-detail-financials .quotation-detail-financial-total strong { color: #173f69; font-size: 17px; }

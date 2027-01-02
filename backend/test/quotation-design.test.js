@@ -7,7 +7,8 @@ test("quotation designs retain the complete commercial field palette but strip i
   const source=createDefaultInvoiceDesign();
   source.enabled=true;
   source.templates[0].blocks.push(
-    {id:"malicious-paid",type:"field",fieldKey:"amount_paid",x:4,y:4,w:20,h:5},
+    {id:"quotation-grand-total",type:"field",fieldKey:"grand_total",x:4,y:4,w:20,h:5},
+    {id:"malicious-paid",type:"field",fieldKey:"amount_paid",x:4,y:10,w:20,h:5},
     {id:"malicious-credit",type:"field",fieldKey:"credit_note_adjustment",x:4,y:10,w:20,h:5},
     {id:"malicious-wallet",type:"field",fieldKey:"wallet_credit_applied",x:4,y:16,w:20,h:5},
     {id:"malicious-due",type:"field",fieldKey:"balance_due",x:4,y:22,w:20,h:5},

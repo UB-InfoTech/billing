@@ -75,6 +75,10 @@ test("customer portal serializer exposes commercial details but never internal a
     },
     businessSnapshot: {
       companyName: "Supplier",
+      bankName: "HDFC Bank",
+      accountNo: "123456789012",
+      branchName: "Ring Road, Surat",
+      ifsc: "HDFC0000123",
       logoUrl: "/uploads/organization-logos/0123456789abcdef01234567-89abcdef0123456789abcdef.png"
     },
     items: [{
@@ -96,6 +100,10 @@ test("customer portal serializer exposes commercial details but never internal a
   assert.equal(result.customer.displayName, "Customer");
   assert.equal(result.items[0].name, "Material");
   assert.equal(result.business.logoUrl, "/uploads/organization-logos/0123456789abcdef01234567-89abcdef0123456789abcdef.png");
+  for(const field of ["bankName","accountNo","branchName","ifsc"]){
+    assert.equal(Object.hasOwn(result.business,field),false,
+      "bank information is exposed only when the supplier deliberately places it in the quotation document: "+field);
+  }
   for (const field of [
     "createdBy", "clientId", "internalNotes", "customFields",
     "emailSendingToken", "publicAccessTokenHash", "rejectionReason"

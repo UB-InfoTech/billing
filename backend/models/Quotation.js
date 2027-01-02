@@ -27,6 +27,10 @@ const businessSnapshotSchema = new mongoose.Schema({
   stateCode: { type: String, trim: true, default: "" },
   phone: { type: String, trim: true, default: "" },
   email: { type: String, trim: true, default: "" },
+  bankName: { type: String, trim: true, default: "", maxlength: 120 },
+  accountNo: { type: String, trim: true, default: "", maxlength: 80 },
+  branchName: { type: String, trim: true, default: "", maxlength: 120 },
+  ifsc: { type: String, trim: true, uppercase: true, default: "", maxlength: 20 },
   logoUrl: { type: String, trim: true, default: "" }
 }, { _id: false });
 

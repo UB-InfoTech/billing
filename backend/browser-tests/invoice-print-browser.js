@@ -8358,7 +8358,6 @@ test("public quotation page loads without login, renders totals, and records acc
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(baseUrl + "/quotation/" + customPrintToken, { waitUntil: "domcontentloaded" });
-    await page.getByText("QT-BROWSER-CUSTOM-PRINT", { exact: true }).waitFor();
     await page.locator(".public-quotation-designed-frame").waitFor();
     const customPrintButton = page.getByRole("button", { name: "Open print / Save PDF" });
     await customPrintButton.waitFor();

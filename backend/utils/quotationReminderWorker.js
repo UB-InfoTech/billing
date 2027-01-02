@@ -69,6 +69,33 @@ async function updateReminderAttempt(quotationId, createdBy, attemptToken, updat
   );
 }
 
+async function restoreUnsentPublicLink(quotationId, createdBy, newTokenHash, previousAccess) {
+  if (!newTokenHash || !previousAccess) return false;
+  const current = await Quotation.findOne({
+    _id: quotationId,
+    createdBy,
+    publicAccessTokenHash: newTokenHash
+  }).select("status publicAccessTokenRevokedAt").lean();
+  if (!current) return false;
+
+  const update = {
+    $set: {
+      ...(previousAccess.tokenHash ? { publicAccessTokenHash: previousAccess.tokenHash } : {}),
+      publicAccessTokenIssuedAt: previousAccess.issuedAt,
+      publicAccessTokenExpiresAt: previousAccess.expiresAt,
+      // Keep any revocation recorded by a terminal staff action that raced
+      // with PDF preparation instead of accidentally reopening its link.
+      publicAccessTokenRevokedAt: current.publicAccessTokenRevokedAt || previousAccess.revokedAt || null
+    },
+    ...(!previousAccess.tokenHash ? { $unset: { publicAccessTokenHash: "" } } : {})
+  };
+  const restored = await Quotation.updateOne(
+    { _id: quotationId, createdBy, publicAccessTokenHash: newTokenHash },
+    update
+  );
+  return Boolean(restored.modifiedCount);
+}
+
 async function cancelStaleReminderAttempts(now) {
   const staleBefore = new Date(now.getTime() - STALE_ATTEMPT_MS);
   return Quotation.updateMany(
@@ -233,6 +260,9 @@ async function processClaimedReminder(quotation, attemptToken, dependencies = {}
       }
       publicUrl = newPublicToken.url;
       newPublicTokenPersisted = true;
+      if (typeof dependencies.afterPublicLinkPersisted === "function") {
+        await dependencies.afterPublicLinkPersisted(fresh, newPublicToken);
+      }
     }
 
     const finalSendDayStart = indiaDayStart(new Date());
@@ -247,6 +277,17 @@ async function processClaimedReminder(quotation, attemptToken, dependencies = {}
       $or: [{ expiryDate: null }, { expiryDate: { $gte: finalSendDayStart } }]
     });
     if (!stillSendable) {
+      if (newPublicTokenPersisted && newPublicToken) {
+        await restoreUnsentPublicLink(
+          quotationId,
+          createdBy,
+          newPublicToken.tokenHash,
+          previousPublicAccess
+        ).catch(restoreError => {
+          console.error("Unable to restore the previous customer quotation link after an unsent reminder:", restoreError?.message || "Unknown restoration error");
+        });
+        newPublicTokenPersisted = false;
+      }
       const manualEmailInProgress = await Quotation.exists({
         _id: quotationId,
         createdBy,

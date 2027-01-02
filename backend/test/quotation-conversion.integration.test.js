@@ -1309,6 +1309,44 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(publicView.payload.quotation.hasCustomPrintDesign,true);
     assert.equal(publicView.payload.canRespond, true);
     assert.equal(publicView.payload.quotation.customer.displayName, "Quotation Business " + suffix);
+
+    const customerLinkBeforeAbortedReminder = await Quotation.findById(revisionId)
+      .select("+publicAccessTokenHash")
+      .lean();
+    await Quotation.updateOne(
+      { _id: revisionId, createdBy: ownerId },
+      { $set: { "emailReminder.dueAt": new Date(Date.now() - 1000) } }
+    );
+    let abortedReminderMailCalls = 0;
+    const abortedDuringPdf = await quotationReminderWorker.processDueQuotationReminders({
+      now: new Date(),
+      batchSize: 1,
+      dependencies: {
+        renderHtml: async () => "<html><body>Customer response race test</body></html>",
+        renderPdf: async () => Buffer.concat([Buffer.from("%PDF-1.4\\n"), Buffer.alloc(700)]),
+        afterPublicLinkPersisted: async () => {
+          // Simulate a customer change request arriving after link rotation
+          // but before SMTP is contacted.
+          await Quotation.updateOne(
+            { _id: revisionId, createdBy: ownerId },
+            { $unset: { emailReminder: "" } }
+          );
+        },
+        sendMail: async () => {
+          abortedReminderMailCalls += 1;
+          return { messageId: "<should-not-send@example.test>" };
+        }
+      }
+    });
+    assert.equal(abortedDuringPdf.cancelled, 1, JSON.stringify(abortedDuringPdf));
+    assert.equal(abortedReminderMailCalls, 0,
+      "a customer response during PDF preparation must stop the reminder before SMTP is called.");
+    const customerLinkAfterAbortedReminder = await Quotation.findById(revisionId)
+      .select("+publicAccessTokenHash")
+      .lean();
+    assert.equal(customerLinkAfterAbortedReminder.publicAccessTokenHash, customerLinkBeforeAbortedReminder.publicAccessTokenHash,
+      "an unsent replacement link must be rolled back so the customer's existing link remains valid.");
+
     assert.equal(Object.hasOwn(publicView.payload.quotation, "internalNotes"), false);
     assert.equal(Object.hasOwn(publicView.payload.quotation, "clientId"), false);
     assert.equal(Object.hasOwn(publicView.payload.quotation, "createdBy"), false);

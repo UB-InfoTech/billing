@@ -373,10 +373,10 @@ export default function InvoicePrintBuilder({
   recordPreviewBaseUrl="/api/order",
   recordPreviewPathSuffix="/invoice-preview"
 }){
-  const builderFieldGroups=Array.isArray(fieldGroupsOverride)&&fieldGroupsOverride.length?fieldGroupsOverride:builderFieldGroups;
+  const builderFieldGroups=Array.isArray(fieldGroupsOverride)&&fieldGroupsOverride.length?fieldGroupsOverride:FIELD_GROUPS;
   const builderFieldLabels=Object.fromEntries(builderFieldGroups.flatMap(group=>group.items||[]));
-  const builderFieldIcons=builderFieldIcons;
-  const builderSampleValues={...builderSampleValues,...(sampleValuesOverride||{})};
+  const builderFieldIcons=FIELD_ICONS;
+  const builderSampleValues={...SAMPLE_VALUES,...(sampleValuesOverride||{})};
   const [localDesign,setLocalDesign]=useState(()=>design&&Array.isArray(design.templates)&&design.templates.length?design:makeInitialDesign());
   const [selectedBlockId,setSelectedBlockId]=useState("business-name");
   const [selectedBlockIds,setSelectedBlockIds]=useState(["business-name"]);

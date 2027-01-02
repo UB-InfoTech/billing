@@ -1,7 +1,13 @@
 const express = require("express");
 const nodemailer = require("nodemailer");
-const htmlPdf = require("html-pdf");
 const mongoose = require("mongoose");
+const fsPromises = require("fs/promises");
+const os = require("os");
+const path = require("path");
+const { execFile } = require("child_process");
+const { promisify } = require("util");
+const { pathToFileURL } = require("url");
+const execFileAsync = promisify(execFile);
 const auth = require("../middleware/auth");
 const Quotation = require("../models/Quotation");
 const QuotationCounter = require("../models/QuotationCounter");
@@ -49,44 +55,116 @@ const orderDocumentRenderer = require("./orderRoutes2");
 
 const MAX_QUOTATION_EMAIL_PDF_BYTES = 12 * 1024 * 1024;
 
-function buildQuotationPdfOptions(quotation) {
-  const design = sanitizeQuotationDesign(
-    quotation.documentDesign,
-    String(quotation.createdBy)
+function quotationPdfBrowserCandidates() {
+  const candidates = [
+    process.env.QUOTATION_PDF_BROWSER_PATH,
+    process.env.CHROME_BIN
+  ];
+  if (process.platform === "win32") {
+    for (const base of [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA]) {
+      if (!base) continue;
+      candidates.push(
+        path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+        path.join(base, "Google", "Chrome", "Application", "chrome.exe")
+      );
+    }
+  } else if (process.platform === "darwin") {
+    candidates.push(
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
+    );
+  }
+  candidates.push(
+    "chromium",
+    "chromium-browser",
+    "google-chrome",
+    "google-chrome-stable",
+    "chrome",
+    "microsoft-edge",
+    "msedge"
   );
-  const template = design?.templates?.find(item => item.id === design.activeTemplateId)
-    || design?.templates?.[0];
-  const requestedSize = template?.pageSize || quotation.pageSize || "A4";
-  const requestedOrientation = template?.orientation || quotation.orientation || "portrait";
-  return {
-    format: ["A4", "A5", "Letter"].includes(requestedSize) ? requestedSize : "A4",
-    orientation: ["portrait", "landscape"].includes(requestedOrientation)
-      ? requestedOrientation
-      : "portrait",
-    border: "0",
-    timeout: 45000,
-    renderDelay: 750
-  };
+  return [...new Set(candidates.filter(value => typeof value === "string" && value.trim()))];
 }
 
-function renderQuotationPdfBuffer(html, quotation) {
-  const options = buildQuotationPdfOptions(quotation);
-  return new Promise((resolve, reject) => {
+async function resolveQuotationPdfBrowser() {
+  for (const executable of quotationPdfBrowserCandidates()) {
     try {
-      htmlPdf.create(html, options).toBuffer((error, buffer) => {
-        if (error) return reject(error);
-        if (!Buffer.isBuffer(buffer) || buffer.length < 512 || buffer.subarray(0, 5).toString() !== "%PDF-") {
-          return reject(new Error("The quotation PDF renderer returned an invalid document."));
-        }
-        if (buffer.length > MAX_QUOTATION_EMAIL_PDF_BYTES) {
-          return reject(fail(413, "This quotation PDF is too large to attach. Use the secure customer link to share it instead."));
-        }
-        return resolve(buffer);
+      await execFileAsync(executable, ["--version"], {
+        timeout: 10000,
+        windowsHide: true,
+        maxBuffer: 1024 * 1024
       });
-    } catch (error) {
-      return reject(error);
+      return executable;
+    } catch {
+      // Continue through standard install locations and PATH commands.
     }
-  });
+  }
+  throw fail(
+    503,
+    "Quotation PDF attachments require Chromium, Google Chrome or Microsoft Edge on the server. Install a supported browser or set QUOTATION_PDF_BROWSER_PATH to its executable."
+  );
+}
+
+async function renderQuotationPdfBuffer(html) {
+  if (typeof html !== "string" || !/<html[\s>]/i.test(html)) {
+    throw new Error("The saved quotation design did not produce printable HTML.");
+  }
+  const executable = await resolveQuotationPdfBrowser();
+  const temporaryDirectory = await fsPromises.mkdtemp(path.join(os.tmpdir(), "billing-quotation-pdf-"));
+  const htmlPath = path.join(temporaryDirectory, "quotation.html");
+  const pdfPath = path.join(temporaryDirectory, "quotation.pdf");
+  const profilePath = path.join(temporaryDirectory, "browser-profile");
+
+  try {
+    await fsPromises.writeFile(htmlPath, html, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    const args = [
+      "--headless=new",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--disable-extensions",
+      "--disable-background-networking",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--no-pdf-header-footer",
+      "--hide-scrollbars",
+      "--run-all-compositor-stages-before-draw",
+      "--virtual-time-budget=10000",
+      "--disable-features=Translate",
+      "--user-data-dir=" + profilePath,
+      "--print-to-pdf=" + pdfPath,
+      pathToFileURL(htmlPath).href
+    ];
+    if (typeof process.getuid === "function" && process.getuid() === 0) {
+      args.unshift("--no-sandbox");
+    }
+    await execFileAsync(executable, args, {
+      timeout: 60000,
+      windowsHide: true,
+      maxBuffer: 2 * 1024 * 1024
+    });
+    const buffer = await fsPromises.readFile(pdfPath);
+    if (!Buffer.isBuffer(buffer) || buffer.length < 512 || buffer.subarray(0, 5).toString() !== "%PDF-") {
+      throw new Error("The browser did not produce a valid quotation PDF.");
+    }
+    if (buffer.length > MAX_QUOTATION_EMAIL_PDF_BYTES) {
+      throw fail(413, "This quotation PDF is too large to attach. Use the secure customer link to share it instead.");
+    }
+    return buffer;
+  } catch (error) {
+    if (error.status) throw error;
+    console.error("Quotation PDF browser rendering failed:", {
+      browser: executable,
+      error: error?.message || "Unknown rendering error"
+    });
+    throw fail(
+      503,
+      "Unable to prepare the quotation PDF. Check the server's Chromium, Chrome or Edge installation and its QUOTATION_PDF_BROWSER_PATH setting."
+    );
+  } finally {
+    await fsPromises.rm(temporaryDirectory, { recursive: true, force: true }).catch(cleanupError => {
+      console.error("Quotation PDF temporary files could not be removed:", cleanupError?.message || "Unknown cleanup error");
+    });
+  }
 }
 
 function quotationAttachmentFilename(quote) {
@@ -1583,7 +1661,7 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
       ? [customerMessage, "Your previously shared secure quotation link remains active. You can continue using it to review and respond to this quotation."].filter(Boolean).join("\n\n")
       : customerMessage;
     const quotationHtml = await orderDocumentRenderer.renderQuotationHtmlForEmail(claimed, req);
-    const quotationPdf = await renderQuotationPdfBuffer(quotationHtml, claimed);
+    const quotationPdf = await renderQuotationPdfBuffer(quotationHtml);
     const email = buildQuotationEmail(claimed, emailMessage, publicUrl, { pdfAttached: true });
     transporter = nodemailer.createTransport({
       service: "gmail",

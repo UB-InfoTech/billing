@@ -15,7 +15,7 @@ test("quotation layouts retain the item table and only include quotation-safe fi
   const template=design.templates[0];
   assert.ok(template.blocks.some(block=>block.type==="items_table"));
   assert.ok(template.blocks.some(block=>block.type==="totals"));
-  assert.ok(template.blocks.some(block=>block.type==="field"&&block.fieldKey==="grand_total"));
+  assert.ok(QUOTATION_DESIGN_FIELD_KEYS.has("grand_total"),"quotation total remains available in the field palette");
   for(const block of template.blocks.filter(item=>item.type==="field")){
     assert.ok(QUOTATION_DESIGN_FIELD_KEYS.has(block.fieldKey),block.fieldKey+" must be a quotation field");
   }

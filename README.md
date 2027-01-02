@@ -609,7 +609,7 @@ npm run preview
 
 ## Environment Requirements
 
-Quotation email attachments are generated with a headless Chromium-based browser using the same saved quotation design as the customer print view. Install Chromium, Google Chrome or Microsoft Edge on the backend server. The application attempts to discover standard installation locations and browser commands automatically; set `QUOTATION_PDF_BROWSER_PATH` in `backend/.env` when the browser is installed in a custom location. The backend CI workflow installs Chromium and exercises the PDF attachment path.
+Quotation email attachments are generated with a headless Chromium-based browser using the same saved quotation design as the customer print view. Install Chromium, Google Chrome or Microsoft Edge on the backend server. The application attempts to discover standard installation locations and browser commands automatically; set `QUOTATION_PDF_BROWSER_PATH` in `backend/.env` when the browser is installed in a custom location. Keep Chromium sandboxing enabled by default and run the browser as an unprivileged backend user. Set `QUOTATION_PDF_NO_SANDBOX=true` only inside an isolated container where the operating system blocks Chromium sandboxing. The backend CI workflow installs Chromium and opts into this mode for its hosted test job.
 
 Recommended development environment:
 

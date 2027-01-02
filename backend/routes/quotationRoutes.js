@@ -134,7 +134,7 @@ async function renderQuotationPdfBuffer(html) {
       "--print-to-pdf=" + pdfPath,
       pathToFileURL(htmlPath).href
     ];
-    if (typeof process.getuid === "function" && process.getuid() === 0) {
+    if (process.env.QUOTATION_PDF_NO_SANDBOX === "true") {
       args.unshift("--no-sandbox");
     }
     await execFileAsync(executable, args, {
@@ -158,7 +158,7 @@ async function renderQuotationPdfBuffer(html) {
     });
     throw fail(
       503,
-      "Unable to prepare the quotation PDF. Check the server's Chromium, Chrome or Edge installation and its QUOTATION_PDF_BROWSER_PATH setting."
+      "Unable to prepare the quotation PDF. Check the server's browser installation, sandbox support, QUOTATION_PDF_BROWSER_PATH and QUOTATION_PDF_NO_SANDBOX settings."
     );
   } finally {
     await fsPromises.rm(temporaryDirectory, { recursive: true, force: true }).catch(cleanupError => {

@@ -32,6 +32,7 @@ jobs:
           npx playwright install --with-deps chromium
           browser_path="$(node -e 'process.stdout.write(require("playwright").chromium.executablePath())')"
           echo "QUOTATION_PDF_BROWSER_PATH=$browser_path" >> "$GITHUB_ENV"
+          echo "QUOTATION_PDF_NO_SANDBOX=true" >> "$GITHUB_ENV"
       - name: Start MongoDB replica set for integration tests
         shell: bash
         run: |

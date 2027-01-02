@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   QUOTATION_DESIGN_FIELD_GROUPS,
   QUOTATION_DESIGN_FIELD_KEYS,
@@ -41,4 +42,16 @@ test("quotation designer preview values use the saved proposal snapshots",()=>{
   assert.equal(values.customer_address,"Surat");
   assert.equal(values.payment_terms,"Pay in advance");
   assert.equal(values.grand_total,"₹ 1,180.00");
+});
+
+test("quotation builder and custom PDF preview are wired through quotation-only routes",()=>{
+  const page=readFileSync(new URL("../pages/Quotations.jsx",import.meta.url),"utf8");
+  const builder=readFileSync(new URL("../components/InvoicePrintBuilder.jsx",import.meta.url),"utf8");
+  assert.ok(page.includes("InvoicePrintBuilder"));
+  assert.ok(page.includes("Customize layout"));
+  assert.ok(page.includes('"/api/order/"+encodeURIComponent(quote._id)+"/quotation-design-preview"'));
+  assert.ok(page.includes("frame.contentWindow.print()"));
+  assert.ok(builder.includes('documentType="invoice"')===false || builder.includes('documentType="quotation"'));
+  assert.ok(builder.includes("previewRecordsEndpoint"));
+  assert.ok(builder.includes("samplePreviewEndpoint"));
 });

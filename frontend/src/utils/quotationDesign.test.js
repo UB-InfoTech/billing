@@ -31,7 +31,10 @@ test("quotation layout field palette is organised for business owners",()=>{
 test("quotation designer preview values use the saved proposal snapshots",()=>{
   const values=buildQuotationDesignerSampleValues({
     quoteNumber:"QT-00025",quoteDate:"2027-01-02T00:00:00.000Z",expiryDate:"2027-01-17T00:00:00.000Z",
-    paymentTerms:"Advance",businessSnapshot:{companyName:"Sample Company",gstin:"24ABCDE1234F1Z5"},
+    paymentTerms:"Advance",businessSnapshot:{
+      companyName:"Sample Company",gstin:"24ABCDE1234F1Z5",bankName:"HDFC Bank",
+      accountNo:"123456789012",branchName:"Ring Road, Surat",ifsc:"HDFC0000123"
+    },
     customerSnapshot:{displayName:"Customer Ltd",billingAddress:"Surat",phone:"9999999999"},
     subTotal:1000,grandTotal:1180,amountInWords:"One thousand one hundred eighty only"
   });
@@ -42,6 +45,7 @@ test("quotation designer preview values use the saved proposal snapshots",()=>{
   assert.equal(values.customer_address,"Surat");
   assert.equal(values.payment_terms,"Pay in advance");
   assert.equal(values.grand_total,"₹ 1,180.00");
+  assert.equal(values.bank_details,"Bank: HDFC Bank\nAccount no.: 123456789012\nBranch: Ring Road, Surat\nIFSC: HDFC0000123");
 });
 
 test("quotation field palette and backend design API share an invoice-safe field policy",()=>{

@@ -100,6 +100,10 @@ test("quotation revisions preserve history and accepted conversion creates one f
     await Profile.create({
       createdBy: String(ownerId),
       companyName: "Supplier " + suffix,
+      bankName:"HDFC Bank",
+      accountNo:"123456789012",
+      branchName:"Ring Road, Surat",
+      ifsc:"HDFC0000123",
       state: "Gujarat",
       stateCode: 24,
       billNoPrefix: "INV-QT-",
@@ -233,6 +237,10 @@ test("quotation revisions preserve history and accepted conversion creates one f
       "unsupported document template names must never be stored.");
     assert.equal(defaultsQuotation.payload.quotation.pageSize, "A4");
     assert.equal(defaultsQuotation.payload.quotation.orientation, "landscape");
+    assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.bankName,"HDFC Bank");
+    assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.accountNo,"123456789012");
+    assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.branchName,"Ring Road, Surat");
+    assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.ifsc,"HDFC0000123");
     assert.equal(defaultsQuotation.payload.quotation.paymentTerms, "60",
       "a quotation without customer-specific terms uses the business default.");
 
@@ -490,6 +498,12 @@ test("quotation revisions preserve history and accepted conversion creates one f
 
     const publicQuotationDesign=createDefaultInvoiceDesign();
     publicQuotationDesign.enabled=true;
+    const bankField=publicQuotationDesign.templates[0].blocks.find(block=>block.type==="field");
+    assert.ok(bankField,"The default design fixture must expose a reusable field block.");
+    publicQuotationDesign.templates[0].blocks.push({
+      ...bankField,id:"quotation-bank-details",fieldKey:"bank_details",
+      label:"Bank details",x:6,y:92,w:88,h:4,showLabel:true
+    });
     const savedPublicDesign=await request("/quotations/"+revisionId+"/design",{
       method:"PATCH",body:{design:publicQuotationDesign}
     });
@@ -554,6 +568,9 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.match(String(publicPrint.payload),/QUOTATION/);
     assert.match(String(publicPrint.payload),/Quotation total/i);
     assert.match(String(publicPrint.payload),/public-quotation-print-toolbar/);
+    assert.match(String(publicPrint.payload),/HDFC Bank/);
+    assert.match(String(publicPrint.payload),/123456789012/);
+    assert.match(String(publicPrint.payload),/HDFC0000123/);
     assert.doesNotMatch(String(publicPrint.payload),/Paid\\s*<b>|Due\\s*<b>/i,
       "a customer print view must not disclose invoice settlements.");
     const revokedPublicPrint=await request("/order/public-quotation-print/"+firstPublicToken,{anonymous:true});

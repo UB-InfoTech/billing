@@ -66,7 +66,13 @@ function buildQuotationDesignerSampleValues(quotation={}) {
     cgst:money(quotation.cgstAmount),sgst:money(quotation.sgstAmount),igst:money(quotation.igstAmount),
     shipping_charges:money(quotation.shippingCharges),other_charges:money(quotation.otherCharges),
     round_off:money(quotation.roundOff),grand_total:money(quotation.grandTotal),
-    amount_words:quotation.amountInWords||"Amount in words",bank_details:"",
+    amount_words:quotation.amountInWords||"Amount in words",
+    bank_details:[
+      business.bankName&&"Bank: "+business.bankName,
+      business.accountNo&&"Account no.: "+business.accountNo,
+      business.branchName&&"Branch: "+business.branchName,
+      business.ifsc&&"IFSC: "+business.ifsc
+    ].filter(Boolean).join("\n")||"Bank details not added yet",
     terms:(quotation.termsAndConditions||[]).join("\n"),
     signature:"For, "+(business.companyName||business.legalName||"Your business")+" · Authorised Signatory"
   };

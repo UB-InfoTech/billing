@@ -1988,7 +1988,13 @@ function buildQuotationDesignPreview(quotation,request){
     sgst:money(quotation.sgstAmount),igst:money(quotation.igstAmount),
     shipping_charges:money(quotation.shippingCharges),other_charges:money(quotation.otherCharges),
     round_off:money(quotation.roundOff),grand_total:money(quotation.grandTotal),
-    amount_words:quotation.amountInWords||"",bank_details:"",
+    amount_words:quotation.amountInWords||"",
+    bank_details:[
+      business.bankName&&"Bank: "+business.bankName,
+      business.accountNo&&"Account no.: "+business.accountNo,
+      business.branchName&&"Branch: "+business.branchName,
+      business.ifsc&&"IFSC: "+business.ifsc
+    ].filter(Boolean).join("\n"),
     terms:(quotation.termsAndConditions||[]).join("\n"),
     signature:"For, "+(business.companyName||business.legalName||"Company")+" · Authorised Signatory"
   };

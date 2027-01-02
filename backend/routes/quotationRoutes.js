@@ -117,6 +117,10 @@ function businessSnapshot(profile = {}) {
     stateCode: profile.stateCode === undefined || profile.stateCode === null ? "" : String(profile.stateCode),
     phone: profile.phoneNumber1 || "",
     email: profile.emailAddress || "",
+    bankName: profile.bankName || "",
+    accountNo: profile.accountNo || "",
+    branchName: profile.branchName || "",
+    ifsc: profile.ifsc || "",
     logoUrl: profile.logoUrl || ""
   };
 }

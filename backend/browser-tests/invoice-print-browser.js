@@ -8565,8 +8565,8 @@ test("all shared quotation industry presets apply their theme colours and mobile
       overlay.remove();
       return result;
     });
-    assert.equal(audit.results.length, 15, "all industry presets must remain available to quotations");
-    for (const result of audit.results) {
+    assert.equal(audit.length, 15, "all industry presets must remain available to quotations");
+    for (const result of audit) {
       assert.ok(result.columnCount >= 6, result.key + " should provide a useful item table");
       assert.ok(result.hasDescription, result.key + " should show the item description");
       assert.ok(result.hasAmount, result.key + " should show the line amount");

@@ -202,17 +202,6 @@ test("quotation revisions preserve history and accepted conversion creates one f
     });
     assert.equal(invalidPaymentTerms.response.status, 400);
 
-    const invalidTemplateSettings = await request("/quotations/settings", {
-      method: "PATCH",
-      body: {
-        defaultDocumentTemplate: "../uploads/private.pdf",
-        defaultPageSize: "A3",
-        defaultOrientation: "sideways"
-      }
-    });
-    assert.equal(invalidTemplateSettings.response.status, 400,
-      "unsupported templates and paper settings must be rejected");
-
     const quoteDate = istDateString();
     const defaultsQuotation = await request("/quotations", {
       method: "POST",

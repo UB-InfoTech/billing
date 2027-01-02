@@ -167,3 +167,14 @@ test("saving quotation settings does not silently overwrite existing quotation r
   assert.ok(page.includes("setSettings(saved)"));
   assert.ok(page.includes("setSettingsDraft(saved)"));
 });
+
+ 
+test("quotation follow-ups can be edited from the customer detail workspace", () => {
+  assert.ok(page.includes("const editFollowUp = activity =>"));
+  assert.ok(page.includes('onClick={() => editFollowUp(activity)}'));
+  assert.ok(page.includes('axios.patch(url + "/" + encodeURIComponent(followUpEditingId), payload, authConfig)'));
+  assert.ok(page.includes('followUpEditingId ? "Edit customer follow-up" : "Schedule a customer follow-up"'));
+  assert.ok(page.includes('followUpEditingId ? "Save changes" : "Schedule follow-up"'));
+  assert.ok(page.includes("Follow-up updated in the customer timeline and calendar."));
+  assert.ok(page.includes('followUps: next.sort((left, right) => new Date(left.dueAt) - new Date(right.dueAt))'));
+});

@@ -542,7 +542,26 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(foreignFollowUp.response.status, 404,
       "a different business must not schedule a reminder on another business's quotation.");
 
-    const movedFollowUpAt = new Date(futureFollowUpAt.getTime() + 60 * 60 * 1000);
+    const editedFollowUpAt = new Date(futureFollowUpAt.getTime() + 30 * 60 * 1000);
+    const editedFollowUp = await request("/quotations/" + originalQuotationId + "/follow-ups/" + firstFollowUpId, {
+      method: "PATCH",
+      body: {
+        subject: "Discuss the revised delivery schedule",
+        description: "Confirm the updated lead time and dispatch plan.",
+        dueAt: editedFollowUpAt.toISOString()
+      }
+    });
+    assert.equal(editedFollowUp.response.status, 200, JSON.stringify(editedFollowUp.payload));
+    assert.equal(editedFollowUp.payload.activity.subject, "Discuss the revised delivery schedule");
+    assert.equal(editedFollowUp.payload.activity.description, "Confirm the updated lead time and dispatch plan.");
+    assert.equal(new Date(editedFollowUp.payload.activity.dueAt).toISOString(), editedFollowUpAt.toISOString());
+    const editedCalendarEvent = await CalendarEvent.findOne({ _id: firstCalendarEventId, createdBy: ownerId }).lean();
+    assert.equal(editedCalendarEvent.title, "Discuss the revised delivery schedule",
+      "editing a follow-up must update its linked calendar title.");
+    assert.equal(new Date(editedCalendarEvent.start).toISOString(), editedFollowUpAt.toISOString(),
+      "editing a follow-up must update its linked calendar time.");
+
+    const movedFollowUpAt = new Date(editedFollowUpAt.getTime() + 60 * 60 * 1000);
     const movedCalendarEvent = await request("/events/" + firstCalendarEventId, {
       method: "PUT",
       body: {

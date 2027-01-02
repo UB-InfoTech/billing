@@ -308,6 +308,22 @@ async function createDraft(rawInput, createdBy, options = {}) {
   throw fail(409, "The quotation could not be saved. Please try again.");
 }
 
+async function cancelQuotationFollowUps(quotationIds, createdBy, session = null) {
+  const ids = (Array.isArray(quotationIds) ? quotationIds : [quotationIds]).filter(Boolean);
+  if (!ids.length) return;
+  const options = session ? { session } : {};
+  await ClientActivity.updateMany(
+    { createdBy, relatedQuotationId: { $in: ids }, type: "follow_up", status: "open" },
+    { $set: { status: "cancelled", completedAt: null } },
+    options
+  );
+  await CalendarEvent.updateMany(
+    { createdBy, relatedQuotationId: { $in: ids }, status: "open" },
+    { $set: { status: "cancelled", color: "#94a3b8" } },
+    options
+  );
+}
+
 async function expireDueQuotations(createdBy) {
   const now = new Date();
   const todayStart = indiaDayStart(now);
@@ -322,12 +338,13 @@ async function expireDueQuotations(createdBy) {
     { _id: { $in: due.map(item => item._id) }, createdBy, status: { $in: ["Sent", "Viewed"] }, isCurrentRevision: true },
     { $set: { status: "Expired" }, $push: { statusHistory: { status: "Expired", timestamp: now, actor: null, note: "Expired automatically after the validity date." } } }
   );
+  await cancelQuotationFollowUps(due.map(item => item._id), createdBy);
 }
 
 async function loadQuote(req) {
   if (!mongoose.isValidObjectId(req.params.id)) throw fail(400, "Invalid quotation.");
   const now = new Date();
-  await Quotation.updateOne(
+  const expiryResult = await Quotation.updateOne(
     {
       _id: req.params.id,
       createdBy: owner(req),
@@ -343,6 +360,7 @@ async function loadQuote(req) {
       } }
     }
   );
+  if (expiryResult.modifiedCount) await cancelQuotationFollowUps(req.params.id, owner(req));
   const quote = await Quotation.findOne({ _id: req.params.id, createdBy: owner(req) });
   if (!quote) throw fail(404, "Quotation not found.");
   return quote;
@@ -369,6 +387,9 @@ async function transitionQuote(req, fromStatuses, status, note, extraSet = {}, e
   );
   if (!updated) {
     throw fail(409, "This quotation has changed since you opened it. Refresh the page and try again.");
+  }
+  if (["Rejected", "Expired", "Cancelled", "Converted"].includes(status)) {
+    await cancelQuotationFollowUps(updated._id, owner(req));
   }
   return updated;
 }
@@ -505,6 +526,7 @@ async function createInvoiceFromAcceptedQuotation(quotationId, createdBy) {
           { new: true, session }
         );
         if (!updated) throw fail(409, "This quotation changed while it was being converted. Refresh and try again.");
+        await cancelQuotationFollowUps(quote._id, createdBy, session);
         createdOrder = existing;
         resultingQuotation = updated;
         wasAlreadyConverted = true;
@@ -646,6 +668,7 @@ async function createInvoiceFromAcceptedQuotation(quotationId, createdBy) {
       if (!updated) {
         throw fail(409, "This quotation changed while it was being converted. Refresh and check the invoice list before retrying.");
       }
+      await cancelQuotationFollowUps(quote._id, createdBy, session);
       createdOrder = order;
       resultingQuotation = updated;
     });
@@ -1075,6 +1098,7 @@ router.post("/:id/revisions", auth, async (req, res) => {
       if (!retired.matchedCount) {
         throw fail(409, "Another user created a newer revision. Refresh the quotation history before continuing.");
       }
+      await cancelQuotationFollowUps(source._id, owner(req), session);
 
       revision = new Quotation(revisionData);
       await revision.save({ session });

@@ -9,6 +9,7 @@ const express=require("express");
 const jwt=require("jsonwebtoken");
 const invoiceConfigRoutes=require("../routes/invoiceConfigRoutes");
 const InvoiceConfiguration=require("../models/InvoiceConfiguration");
+const Quotation=require("../models/Quotation");
 const {
   getInvoiceBackgroundImageDimensions,
   isInvoiceBackgroundImageWithinLimits,
@@ -319,6 +320,7 @@ test("discarding a failed PDF import removes only its own unused source and page
   const previousSecret=process.env.JWT_SECRET;
   const secret=previousSecret||"invoice-background-discard-test-secret";
   const originalFindOne=InvoiceConfiguration.findOne;
+  const originalQuotationFind=Quotation.find;
   process.env.JWT_SECRET=secret;
   const ownerId=crypto.randomBytes(12).toString("hex");
   const otherOwnerId=crypto.randomBytes(12).toString("hex");
@@ -329,13 +331,19 @@ test("discarding a failed PDF import removes only its own unused source and page
     ownerId+"-"+fileToken+"-p1-print.png",
     ownerId+"-"+fileToken+"-p2-print.webp"
   ];
+  const quotationOnlyToken=crypto.randomBytes(12).toString("hex");
+  const quotationOnlySourceName=ownerId+"-"+quotationOnlyToken+".pdf";
+  const quotationOnlySidecar=ownerId+"-"+quotationOnlyToken+"-p1-print.png";
+  let quotationDesignRecords=[];
   const otherSidecar=ownerId+"-"+crypto.randomBytes(12).toString("hex")+"-p1-print.png";
   const foreignSidecar=otherOwnerId+"-"+fileToken+"-p1-print.png";
   const allPaths=[
     sourcePath,
     ...sidecarNames.map(name=>path.join(backgroundDirectory,name)),
     path.join(backgroundDirectory,otherSidecar),
-    path.join(backgroundDirectory,foreignSidecar)
+    path.join(backgroundDirectory,foreignSidecar),
+    path.join(backgroundDirectory,quotationOnlySourceName),
+    path.join(backgroundDirectory,quotationOnlySidecar)
   ];
   await fs.promises.mkdir(backgroundDirectory,{recursive:true});
   await fs.promises.writeFile(sourcePath,Buffer.from("%PDF-1.4\\nfixture\\n"));
@@ -362,12 +370,15 @@ test("discarding a failed PDF import removes only its own unused source and page
 
   t.after(async()=>{
     InvoiceConfiguration.findOne=originalFindOne;
+    Quotation.find=originalQuotationFind;
     await new Promise(resolve=>server.close(resolve));
     await Promise.all(allPaths.map(file=>fs.promises.unlink(file).catch(()=>{})));
     if(previousSecret===undefined)delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET=previousSecret;
   });
 
+  Quotation.find=()=>({select:()=>({lean:async()=>quotationDesignRecords})});
+  quotationDesignRecords=[];
   InvoiceConfiguration.findOne=()=>({
     select:()=>({lean:async()=>({design:{templates:[{
       background:{url:"/uploads/invoice-designs/"+sourceName,printImageUrl:""}
@@ -403,6 +414,24 @@ test("discarding a failed PDF import removes only its own unused source and page
   assert.equal(discarded.response.status,200);
   assert.deepEqual(discarded.data,{deleted:true,deletedPrintPages:1},
     "discarding the unused PDF should also remove its remaining page images");
+  quotationDesignRecords=[{
+    documentDesign:{enabled:true,templates:[{
+      background:{
+        url:"/uploads/invoice-designs/"+quotationOnlySourceName,
+        printImageUrl:"/uploads/invoice-designs/"+quotationOnlySidecar
+      }
+    }]}
+  }];
+  const protectedQuotationSource=await request("/uploads/invoice-designs/"+quotationOnlySourceName);
+  assert.equal(protectedQuotationSource.response.status,409,
+    "the original PDF reference used by a saved quotation must be retained");
+  assert.equal(fs.existsSync(path.join(backgroundDirectory,quotationOnlySourceName)),true);
+  const protectedQuotationSidecar=await request("/uploads/invoice-designs/"+quotationOnlySidecar);
+  assert.equal(protectedQuotationSidecar.response.status,409,
+    "the print-ready page image used by a saved quotation must be retained");
+  assert.equal(fs.existsSync(path.join(backgroundDirectory,quotationOnlySidecar)),true);
+
+  quotationDesignRecords=[];
   const wrongOwner=await request(
     "/uploads/invoice-designs/"+otherOwnerId+"-"+fileToken+".pdf"
   );

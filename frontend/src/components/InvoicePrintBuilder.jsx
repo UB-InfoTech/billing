@@ -278,7 +278,7 @@ function InvoiceMeasurementInput({label,value,min,max,disabled,onCommit}){
   );
 }
 
-function renderTemplateThumbnail(preset){
+function renderTemplateThumbnail(preset,documentType="invoice"){
   const template=createInvoiceDesignTemplate("gallery-"+preset.key,preset.key);
   const preview=getInvoiceTemplatePreviewData(preset.key);
   return (
@@ -4293,7 +4293,7 @@ export default function InvoicePrintBuilder({
                         <span>{preset.orientation==="landscape"?"Landscape":"Portrait"}</span>
                         {selectedTemplatePreset?.key===preset.key&&<span className="invoice-builder-template-selected-label"><i className="bi bi-check-circle-fill me-1"/>Selected</span>}
                       </div>
-                      <div className="invoice-builder-template-card-preview">{renderTemplateThumbnail(preset)}</div>
+                      <div className="invoice-builder-template-card-preview">{renderTemplateThumbnail(preset,documentType)}</div>
                       <div className="invoice-builder-template-card-copy">
                         <strong>{preset.name}</strong>
                         <small>{preset.category}</small>
@@ -4318,7 +4318,7 @@ export default function InvoicePrintBuilder({
                   <strong>{selectedTemplatePreset.name}</strong>
                   <small>{selectedTemplatePreset.category}</small>
                 </div>
-                <div className="invoice-builder-template-detail-preview">{renderTemplateThumbnail(selectedTemplatePreset)}</div>
+                <div className="invoice-builder-template-detail-preview">{renderTemplateThumbnail(selectedTemplatePreset,documentType)}</div>
                 <p className="invoice-builder-template-best-for"><strong>Best for</strong>{selectedTemplatePreset.description}</p>
                 <div className="invoice-builder-template-specs">
                   <span><i className="bi bi-file-earmark" aria-hidden="true"/>{selectedTemplatePreset.pageSize||"A4"} paper</span>

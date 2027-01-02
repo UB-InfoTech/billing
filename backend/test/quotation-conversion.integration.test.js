@@ -301,7 +301,12 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(sampleQuotationPrint.response.status, 200,
       String(sampleQuotationPrint.payload).slice(0, 500));
     assert.match(String(sampleQuotationPrint.payload), /QUOTATION/);
-    assert.match(String(sampleQuotationPrint.payload), /Quotation total/);
+    assert.match(String(sampleQuotationPrint.payload), /Quotation total/i);
+    assert.match(String(sampleQuotationPrint.payload), /Quotation Details/);
+    assert.match(String(sampleQuotationPrint.payload), /Quotation No\\.?/);
+    assert.match(String(sampleQuotationPrint.payload), /Valid Until/);
+    assert.doesNotMatch(String(sampleQuotationPrint.payload), /Challan No\\.:|E-Way Bill:/i,
+      "quotation output must not expose invoice-only challan or e-way bill fields.");
     assert.doesNotMatch(String(sampleQuotationPrint.payload), /Paid\\s*<b>|Due\\s*<b>/i,
       "quotation print output must not show invoice settlement lines.");
     assert.equal(await Order.countDocuments({ createdBy: ownerId }), invoicesBeforeQuotationPreview,

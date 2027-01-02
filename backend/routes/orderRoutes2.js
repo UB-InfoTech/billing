@@ -1932,6 +1932,7 @@ async function renderInvoice(order,res,request,designOverride,renderOptions={}){
       invoicePages,
       invoiceLineFinancials,
       documentType:renderOptions.documentType||"invoice",
+      quotationTerms:Array.isArray(renderOptions.termsAndConditions)?renderOptions.termsAndConditions:[],
       documentDesignValues:renderOptions.documentDesignValues||null,
       profileLogoUrl,
       publicUploadBaseUrl,
@@ -2020,6 +2021,7 @@ function quotationRenderOptions(quotation,request){
   const preview=buildQuotationDesignPreview(quotation,request);
   return {
     documentType:"quotation",
+    termsAndConditions:Array.isArray(quotation.termsAndConditions)?quotation.termsAndConditions:[],
     businessSnapshot:quotation.businessSnapshot||{},
     customerSnapshot:quotation.customerSnapshot||{},
     dueDate:quotation.expiryDate||null,

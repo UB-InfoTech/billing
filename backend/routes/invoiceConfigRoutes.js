@@ -192,6 +192,21 @@ router.post("/background-discard",auth,async(req,res)=>{
       catch{return "";}
     }).filter(Boolean);
 
+    const quotationAssetName=path.basename(requestedPath).toLowerCase();
+    const quotationDesignReferences=await Quotation.find({
+      createdBy:new mongoose.Types.ObjectId(accountId),
+      documentDesign:{$ne:null}
+    }).select("documentDesign").lean();
+    const hasSavedQuotationAsset=value=>{
+      if(typeof value==="string")return value.toLowerCase().includes(quotationAssetName);
+      if(Array.isArray(value))return value.some(hasSavedQuotationAsset);
+      if(value&&typeof value==="object")return Object.values(value).some(hasSavedQuotationAsset);
+      return false;
+    };
+    if(quotationDesignReferences.some(record=>hasSavedQuotationAsset(record.documentDesign))){
+      return res.status(409).json({message:"This reference is still used by a saved quotation design and cannot be removed yet."});
+    }
+
     if(pageMatch){
       if(references.includes(requestedPath)){
         return res.status(409).json({message:"This PDF page image is still used by a saved invoice design and cannot be removed yet."});
@@ -202,23 +217,6 @@ router.post("/background-discard",auth,async(req,res)=>{
       const filePath=path.join(backgroundDirectory,filename);
       let deleted=false;
       try{
-        const quotationAssetCandidates = Object.values(req.body || {})
-          .filter(value => typeof value === "string" && value.trim() && /[\\/.]/.test(value))
-          .map(value => require("path").basename(value.trim()).toLowerCase())
-          .filter(Boolean);
-        const quotationDesignReferences = quotationAssetCandidates.length
-          ? await Quotation.find({ createdBy: req.user?.id || req.user?._id, documentDesign: { $ne: null } })
-              .select("documentDesign").lean()
-          : [];
-        const hasSavedQuotationAsset = (value) => {
-          if (typeof value === "string") return quotationAssetCandidates.some(name => value.toLowerCase().includes(name));
-          if (Array.isArray(value)) return value.some(hasSavedQuotationAsset);
-          if (value && typeof value === "object") return Object.values(value).some(hasSavedQuotationAsset);
-          return false;
-        };
-        if (quotationDesignReferences.some(record => hasSavedQuotationAsset(record.documentDesign))) {
-          return res.json({ success: true, retained: true });
-        }
         await fs.promises.unlink(filePath);
         deleted=true;
       }catch(error){

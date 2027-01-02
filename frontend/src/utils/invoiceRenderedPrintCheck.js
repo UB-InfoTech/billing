@@ -2381,6 +2381,7 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
     });
   }
 
+  const pageLabel=(page,index)=>Number(page?.pageNumber)||index+1;
   // A page that exists in the preview but paints no invoice content is a
   // real blank-sheet risk. Only run this audit when the DOM visibility pass
   // supplied all counters; older or partial measurements remain advisory.
@@ -2435,7 +2436,6 @@ export function analyzeRenderedInvoiceMetrics(measurements={},expectedPage={}){
   const marginAuditEnabled=["top","right","bottom","left"].some(key=>printMargins[key]!==undefined);
   const firstPage=pages[0];
   const hasDeclaration=value=>value!==null&&value!==undefined&&value!=="";
-  const pageLabel=(page,index)=>Number(page?.pageNumber)||index+1;
   const pageNumbers=pages.map(pageLabel);
   const seenPageNumbers=new Set();
   const duplicatePageNumbers=new Set();

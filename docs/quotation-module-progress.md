@@ -62,7 +62,7 @@
 - An interrupted SMTP attempt is marked Needs review rather than automatically retried. Staff must check the sender's Sent folder and customer's mailbox before retrying, because SMTP may have accepted a message before a connection was lost.
 - The quotation print page supports A4/A5 and portrait/landscape with browser-generated named page rules. Automated Chromium and Edge tests compare actual PDF MediaBox dimensions for all four formats.
 - Revision comparison uses immutable saved revision snapshots and a restricted response projection. It excludes internal notes and compares each revision using its own currency.
-- The quotation print page is still a dedicated quotation layout. It is not yet a fully editable quotation version of the invoice visual builder.
+- The quotation detail workspace now opens the shared visual print builder in quotation mode, with a quotation-only field palette, a saved design snapshot per quotation, and a quotation-specific renderer/preview route. Invoice-only settlement fields are excluded from the quotation canvas and standard print output. Real-browser designer QA (including saved background-asset retention) remains an explicit verification item.
 
 - Quotation numbering and new-document defaults are configurable per business; settings changes do not rewrite existing quotation snapshots or numbers.
 

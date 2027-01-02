@@ -424,7 +424,7 @@
 
   <div class="header">
     <% if(profileLogoUrl) { %><img class="organization-logo" src="<%= profileLogoUrl %>" alt="Organization logo"><% } %>
-    <% if(invoiceConfig.header.showHeaderTitle){ %><div class="header-title"><%- renderInvoiceScriptText(profileHeaderTitle) %></div><% } %>
+    <% if(invoiceConfig.header.showHeaderTitle){ %><div class="header-title"><%- renderInvoiceScriptText(documentType==="quotation"?"QUOTATION":profileHeaderTitle) %></div><% } %>
     <% if(invoiceConfig.header.showCompanyName){ %><div class="company-name"><%- renderInvoiceScriptText(profileCompanyName) %></div><% } %>
     <% if(invoiceConfig.header.showGST){ %><div class="gst">GSTIN: <%= profileGstNumber %></div><% } %>
     <% if(invoiceConfig.header.showPhones || invoiceConfig.header.showAddress){ %>
@@ -446,8 +446,8 @@
 
   <table>
     <tr>
-      <td colspan="5" class="section-label">Receiver's Details</td>
-      <td colspan="7" class="section-label">Invoice Details</td>
+      <td colspan="5" class="section-label"><%= documentType==="quotation"?"Customer's Details":"Receiver's Details" %></td>
+      <td colspan="7" class="section-label"><%= documentType==="quotation"?"Quotation Details":"Invoice Details" %></td>
     </tr>
     <tr>
       <td colspan="5">
@@ -458,12 +458,12 @@
         <% if(invoiceConfig.receiver.showGSTIN){ %><span class="label">GSTIN:</span> <%= clientGstNumber %><% } %>
       </td>
       <td colspan="7">
-        <% if(invoiceConfig.invoiceDetails.showChallan){ %><span class="label">Challan No.:</span> <%= clientChallanNumber %><br><% } %>
-        <% if(invoiceConfig.invoiceDetails.showInvoiceNo){ %><span class="label">Invoice No.:</span> <%= orderNumber %><br><% } %>
-        <% if(invoiceConfig.invoiceDetails.showInvoiceDate){ %><span class="label">Invoice Date:</span> <%= createdAt %><br><% } %>
-        <% if(invoiceConfig.invoiceDetails.showDueDate){ %><span class="label">Due Date:</span> <%= dueDate %><br><% } %>
-        <% if(invoiceConfig.invoiceDetails.showPaymentTerms){ %><span class="label">Payment Terms:</span> Net <%= paymentTerm %> Days<br><% } %>
-        <% if(invoiceConfig.invoiceDetails.showEwayBill){ %><span class="label">E-Way Bill:</span> <%= ewayBillNo %><% } %>
+        <% if(documentType!=="quotation"&&invoiceConfig.invoiceDetails.showChallan){ %><span class="label">Challan No.:</span> <%= clientChallanNumber %><br><% } %>
+        <% if(invoiceConfig.invoiceDetails.showInvoiceNo){ %><span class="label"><%= documentType==="quotation"?"Quotation No.":"Invoice No.:" %></span> <%= orderNumber %><br><% } %>
+        <% if(invoiceConfig.invoiceDetails.showInvoiceDate){ %><span class="label"><%= documentType==="quotation"?"Quotation Date:":"Invoice Date:" %></span> <%= createdAt %><br><% } %>
+        <% if(invoiceConfig.invoiceDetails.showDueDate){ %><span class="label"><%= documentType==="quotation"?"Valid Until:":"Due Date:" %></span> <%= dueDate %><br><% } %>
+        <% if(invoiceConfig.invoiceDetails.showPaymentTerms){ %><span class="label">Payment Terms:</span> <%= documentType==="quotation"?(String(paymentTerm).trim().toLowerCase()==="advance"?"Advance payment":/^\d+$/.test(String(paymentTerm).trim())?"Net "+String(paymentTerm).trim()+" days":paymentTerm):"Net "+paymentTerm+" Days" %><br><% } %>
+        <% if(documentType!=="quotation"&&invoiceConfig.invoiceDetails.showEwayBill){ %><span class="label">E-Way Bill:</span> <%= ewayBillNo %><% } %>
       </td>
     </tr>
   </table>
@@ -568,9 +568,9 @@
 
     <tr><td colspan="2"><% if(invoiceConfig.summary.showRoundOff){ %>Round Off (+/-)<% } %></td><td class="right"><% if(invoiceConfig.summary.showRoundOff){ %><%= orderFinalRevenueRoundOff %><% } %></td></tr>
 
-    <tr><td colspan="2" class="grand">Invoice Total</td><td class="right grand"><%= orderFinalRevenueAfterRoundOff %></td></tr>
-    <% if(creditNoteAdjustmentForPrint>0){ %><tr><td colspan="2">Credit Note adjustments applied</td><td class="right">₹ <%= creditNoteAdjustmentForPrint.toFixed(2) %></td></tr><% } %>
-    <% if(customerWalletCreditForPrint>0){ %><tr><td colspan="2">Customer wallet credit applied</td><td class="right">₹ <%= customerWalletCreditForPrint.toFixed(2) %></td></tr><% } %>
+    <tr><td colspan="2" class="grand"><%= documentType==="quotation"?"Quotation Total":"Invoice Total" %></td><td class="right grand"><%= orderFinalRevenueAfterRoundOff %></td></tr>
+    <% if(documentType!=="quotation"&&creditNoteAdjustmentForPrint>0){ %><tr><td colspan="2">Credit Note adjustments applied</td><td class="right">₹ <%= creditNoteAdjustmentForPrint.toFixed(2) %></td></tr><% } %>
+    <% if(documentType!=="quotation"&&customerWalletCreditForPrint>0){ %><tr><td colspan="2">Customer wallet credit applied</td><td class="right">₹ <%= customerWalletCreditForPrint.toFixed(2) %></tr><% } %>
   </table>
 
   <% if(invoiceConfig.summary.showTerms){ %>
@@ -578,11 +578,18 @@
     <tr>
       <td colspan="9" class="terms">
         <b>TERMS &amp; CONDITIONS</b><br>
-        SUBJECT TO SURAT JURISDICTION E.&amp;O.E.<br>
-        Goods once sold will not be taken back or replaced.<br>
-        Any complaint of goods should be made within 7 days.<br>
-        Interest @ 4% per month will be charged on the bill.<br>
-        Receiver's Sign. ______________________________
+        <% if(documentType==="quotation"){ %>
+          <% (Array.isArray(quotationTerms)?quotationTerms:[]).forEach(term=>{ %>
+            <div><%- renderInvoiceScriptText(term) %></div>
+          <% }); %>
+          <b>Customer acceptance:</b> ______________________________
+        <% }else{ %>
+          SUBJECT TO SURAT JURISDICTION E.&amp;O.E.<br>
+          Goods once sold will not be taken back or replaced.<br>
+          Any complaint of goods should be made within 7 days.<br>
+          Interest @ 4% per month will be charged on the bill.<br>
+          Receiver's Sign. ______________________________
+        <% } %>
       </td>
       <td colspan="3" class="center">
         For, <%- renderInvoiceScriptText(profileCompanyName) %><br><br><br>

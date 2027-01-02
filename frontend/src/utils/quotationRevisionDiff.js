@@ -1,3 +1,4 @@
+import { getQuotationTemplatePreset } from "./quotationTemplateLibrary.js";
 const numberValue = value => {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -141,6 +142,9 @@ function buildQuotationRevisionComparison(previous, current) {
   const oldTerms = (Array.isArray(previous.termsAndConditions) ? previous.termsAndConditions : []).map(normalizedText).filter(Boolean);
   const newTerms = (Array.isArray(current.termsAndConditions) ? current.termsAndConditions : []).map(normalizedText).filter(Boolean);
   add("Terms and document", "Terms and conditions", oldTerms.join("\n"), newTerms.join("\n"));
+  const oldTemplate = getQuotationTemplatePreset(previous.documentTemplate);
+  const newTemplate = getQuotationTemplatePreset(current.documentTemplate);
+  add("Terms and document", "Document design", oldTemplate.name, newTemplate.name, previous.documentTemplate || "modern-business", current.documentTemplate || "modern-business");
   add("Terms and document", "Page layout", (previous.pageSize || "A4") + " " + (previous.orientation || "portrait"), (current.pageSize || "A4") + " " + (current.orientation || "portrait"));
   add("Terms and document", "Customer-facing notes", previous.customerNotes, current.customerNotes);
 

@@ -118,6 +118,17 @@ test("comparison omits fields that did not change and never exposes internal not
   assert.ok(!JSON.stringify(rows).includes("Private staff margin"));
 });
 
+test("comparison shows a change to the selected quotation design", () => {
+  const rows = buildQuotationRevisionComparison(
+    { ...previous, documentTemplate: "textile-wholesale" },
+    { ...previous, documentTemplate: "professional-services" }
+  );
+  const design = rows.find(row => row.label === "Document design");
+  assert.ok(design);
+  assert.equal(design.before, "Textile wholesale");
+  assert.equal(design.after, "Professional services");
+});
+
 test("comparison handles removed items and missing revision inputs", () => {
   const rows = buildQuotationRevisionComparison(previous, {
     ...previous,

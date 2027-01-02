@@ -126,6 +126,10 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(initialSettings.response.status, 200, JSON.stringify(initialSettings.payload));
     assert.equal(initialSettings.payload.prefix, "QT-");
     assert.equal(initialSettings.payload.defaultValidityDays, 15);
+    assert.equal(initialSettings.payload.defaultPaymentTerms, "30");
+    assert.equal(initialSettings.payload.defaultDocumentTemplate, "modern-business");
+    assert.equal(initialSettings.payload.defaultPageSize, "A4");
+    assert.equal(initialSettings.payload.defaultOrientation, "portrait");
 
     const configuredSettings = await request("/quotations/settings", {
       method: "PATCH",
@@ -135,7 +139,11 @@ test("quotation revisions preserve history and accepted conversion creates one f
         padding: 6,
         defaultValidityDays: 30,
         defaultTaxPercentage: 12.5,
-        defaultTerms: ["Payment due within 30 days.", "Delivery date to be confirmed."]
+        defaultPaymentTerms: "60",
+        defaultTerms: ["Payment due within 30 days.", "Delivery date to be confirmed."],
+        defaultDocumentTemplate: "textile-wholesale",
+        defaultPageSize: "A4",
+        defaultOrientation: "landscape"
       }
     });
     assert.equal(configuredSettings.response.status, 200, JSON.stringify(configuredSettings.payload));
@@ -144,31 +152,75 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(configuredSettings.payload.padding, 6);
     assert.equal(configuredSettings.payload.defaultValidityDays, 30);
     assert.equal(configuredSettings.payload.defaultTaxPercentage, 12.5);
+    assert.equal(configuredSettings.payload.defaultPaymentTerms, "60");
     assert.deepEqual(configuredSettings.payload.defaultTerms, [
       "Payment due within 30 days.",
       "Delivery date to be confirmed."
     ]);
+    assert.equal(configuredSettings.payload.defaultDocumentTemplate, "textile-wholesale");
+    assert.equal(configuredSettings.payload.defaultPageSize, "A4");
+    assert.equal(configuredSettings.payload.defaultOrientation, "landscape");
 
     const otherTenantSettings = await request("/quotations/settings", { token: otherToken });
     assert.equal(otherTenantSettings.response.status, 200, JSON.stringify(otherTenantSettings.payload));
     assert.equal(otherTenantSettings.payload.prefix, "QT-");
     assert.equal(otherTenantSettings.payload.defaultValidityDays, 15);
+    assert.equal(otherTenantSettings.payload.defaultPaymentTerms, "30");
+    assert.equal(otherTenantSettings.payload.defaultDocumentTemplate, "modern-business");
+    assert.equal(otherTenantSettings.payload.defaultPageSize, "A4");
+    assert.equal(otherTenantSettings.payload.defaultOrientation, "portrait");
     assert.notEqual(otherTenantSettings.payload.prefix, configuredSettings.payload.prefix);
 
     const invalidSettings = await request("/quotations/settings", {
       method: "PATCH",
-      body: { padding: 2, defaultValidityDays: 500, defaultTaxPercentage: 120 }
+      body: { padding: 2, defaultValidityDays: 500, defaultTaxPercentage: 120, defaultPaymentTerms: "weekly" }
     });
     assert.equal(invalidSettings.response.status, 400,
       "settings outside the supported ranges must be rejected");
+
+    const invalidTemplateSettings = await request("/quotations/settings", {
+      method: "PATCH",
+      body: { defaultDocumentTemplate: "../uploads/private-template.json" }
+    });
+    assert.equal(invalidTemplateSettings.response.status, 400);
+
+    const invalidPageSize = await request("/quotations/settings", {
+      method: "PATCH",
+      body: { defaultPageSize: "A3" }
+    });
+    assert.equal(invalidPageSize.response.status, 400);
+
+    const invalidOrientation = await request("/quotations/settings", {
+      method: "PATCH",
+      body: { defaultOrientation: "sideways" }
+    });
+    assert.equal(invalidOrientation.response.status, 400);
+
+    const invalidPaymentTerms = await request("/quotations/settings", {
+      method: "PATCH",
+      body: { defaultPaymentTerms: "weekly" }
+    });
+    assert.equal(invalidPaymentTerms.response.status, 400);
+
+    const invalidTemplateSettings = await request("/quotations/settings", {
+      method: "PATCH",
+      body: {
+        defaultDocumentTemplate: "../uploads/private.pdf",
+        defaultPageSize: "A3",
+        defaultOrientation: "sideways"
+      }
+    });
+    assert.equal(invalidTemplateSettings.response.status, 400,
+      "unsupported templates and paper settings must be rejected");
 
     const quoteDate = istDateString();
     const defaultsQuotation = await request("/quotations", {
       method: "POST",
       body: {
         quoteDate,
-        clientId,
+        companyName: "Quotation defaults buyer",
         subject: "Quotation defaults integration check",
+        documentTemplate: "../uploads/private-template.json",
         items: [{ name: "Defaulted service", qtyUnit: "JOB", quantity: 1, unitPrice: 100 }]
       }
     });
@@ -180,6 +232,26 @@ test("quotation revisions preserve history and accepted conversion creates one f
       "Payment due within 30 days.",
       "Delivery date to be confirmed."
     ]);
+    assert.equal(defaultsQuotation.payload.quotation.documentTemplate, "textile-wholesale");
+    assert.notEqual(defaultsQuotation.payload.quotation.documentTemplate, "../uploads/private-template.json",
+      "unsupported document template names must never be stored.");
+    assert.equal(defaultsQuotation.payload.quotation.pageSize, "A4");
+    assert.equal(defaultsQuotation.payload.quotation.orientation, "landscape");
+    assert.equal(defaultsQuotation.payload.quotation.paymentTerms, "60",
+      "a quotation without customer-specific terms uses the business default.");
+
+    const customerTermsQuotation = await request("/quotations", {
+      method: "POST",
+      body: {
+        quoteDate,
+        clientId,
+        subject: "Customer-specific payment terms take priority",
+        items: [{ name: "Customer-specific service", qtyUnit: "JOB", quantity: 1, unitPrice: 100 }]
+      }
+    });
+    assert.equal(customerTermsQuotation.response.status, 201, JSON.stringify(customerTermsQuotation.payload));
+    assert.equal(customerTermsQuotation.payload.quotation.paymentTerms, "30",
+      "the selected customer's saved payment terms take priority over the business default.");
 
     const expiryDate = addCalendarDays(quoteDate, 14);
     const created = await request("/quotations", {
@@ -243,6 +315,9 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(String(revision.payload.quotation.rootQuotationId), String(originalQuotationId));
     assert.equal(revision.payload.quotation.status, "Draft");
     assert.equal(revision.payload.quotation.paymentTerms, "60");
+    assert.equal(revision.payload.quotation.documentTemplate, "textile-wholesale");
+    assert.equal(revision.payload.quotation.pageSize, "A4");
+    assert.equal(revision.payload.quotation.orientation, "landscape");
 
     const history = await request("/quotations/" + revisionId + "/revisions");
     assert.equal(history.response.status, 200, JSON.stringify(history.payload));
@@ -257,8 +332,11 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.ok(previousSnapshot.businessSnapshot?.companyName);
     assert.equal(previousSnapshot.customerSnapshot.email, created.payload.quotation.customerSnapshot.email);
     assert.equal(previousSnapshot.currency, "INR");
+    assert.equal(previousSnapshot.documentTemplate, "textile-wholesale");
     assert.equal(previousSnapshot.pageSize, "A4");
-    assert.equal(previousSnapshot.orientation, "portrait");
+    assert.equal(previousSnapshot.orientation, "landscape");
+    assert.equal(currentSnapshot.documentTemplate, "textile-wholesale");
+    assert.equal(currentSnapshot.orientation, "landscape");
     assert.equal(currentSnapshot.items[0].name, product.productName);
     assert.equal(currentSnapshot.revisionReason, "Customer requested a revised proposal.");
     assert.equal(Object.hasOwn(previousSnapshot, "internalNotes"), false,

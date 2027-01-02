@@ -124,7 +124,7 @@ const quotationSchema = new mongoose.Schema({
   internalNotes: { type: String, trim: true, default: "", maxlength: 5000 },
   customerNotes: { type: String, trim: true, default: "", maxlength: 5000 },
   termsAndConditions: { type: [{ type: String, trim: true, maxlength: 1000 }], default: [] },
-  documentTemplate: { type: String, trim: true, default: "business", maxlength: 80 },
+  documentTemplate: { type: String, trim: true, default: "modern-business", maxlength: 80 },
   pageSize: { type: String, enum: ["A4", "A5"], default: "A4" },
   orientation: { type: String, enum: ["portrait", "landscape"], default: "portrait" },
   customFields: { type: Map, of: mongoose.Schema.Types.Mixed, default: {} },

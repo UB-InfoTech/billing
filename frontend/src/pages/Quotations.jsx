@@ -4,6 +4,10 @@ import { getQuotationPrintPageSetup } from "../utils/quotationPrintSettings.js";
 import { useSearchParams } from "react-router-dom";
 import { buildQuotationRevisionComparison } from "../utils/quotationRevisionDiff.js";
 import {
+  QUOTATION_DESIGN_PRESETS,
+  getQuotationTemplatePreset
+} from "../utils/quotationTemplateLibrary.js";
+import {
   buildQuotationWorkbook,
   collectConsistentQuotationExport
 } from "../utils/quotationExport.js";
@@ -30,7 +34,7 @@ const blankForm = settings => ({
   referenceNumber: "",
   projectReference: "",
   enquiryReference: "",
-  paymentTerms: "30",
+  paymentTerms: settings.defaultPaymentTerms || "30",
   clientId: "",
   customer: {
     companyName: "", customerName: "", contactName: "", email: "", phone: "",
@@ -45,13 +49,20 @@ const blankForm = settings => ({
   internalNotes: "",
   customerNotes: "",
   termsAndConditions: settings.defaultTerms || [],
-  pageSize: "A4",
-  orientation: "portrait"
+  documentTemplate: settings.defaultDocumentTemplate || "modern-business",
+  pageSize: settings.defaultPageSize || "A4",
+  orientation: settings.defaultOrientation || "portrait"
 });
 const money = value => "₹" + Number(value || 0).toLocaleString("en-IN", {
   minimumFractionDigits: 2, maximumFractionDigits: 2
 });
 const dateText = value => value ? new Date(value).toLocaleDateString("en-IN") : "—";
+const paymentTermsText = value => ({
+  "30": "30 days",
+  "60": "60 days",
+  "90": "90 days",
+  Advance: "Advance payment"
+}[String(value || "30")] || "30 days");
 const statusClass = status => "quotation-status quotation-status-" + String(status || "draft").toLowerCase();
 
 function calculatePreview(form) {
@@ -141,7 +152,35 @@ function calculatePreview(form) {
 }
 
 function PrintQuotation({ quote, onClose }) {
+  const template = getQuotationTemplatePreset(quote.documentTemplate);
+  const columns = template.columns.length
+    ? template.columns
+    : getQuotationTemplatePreset("modern-business").columns;
   const pageSetup = getQuotationPrintPageSetup(quote.pageSize, quote.orientation);
+  const templateStyle = {
+    "--quotation-accent": template.accent,
+    "--quotation-deep": template.deep,
+    "--quotation-soft": template.soft,
+    "--quotation-border": template.border
+  };
+  const cellValue = (item, index, key) => {
+    switch (key) {
+      case "sr": return index + 1;
+      case "designNumber": return item.sku || "—";
+      case "description": return item.name || "—";
+      case "hsnCode": return item.hsnSac || "—";
+      case "quantity": return item.quantity ?? "—";
+      case "qtyUnit": return item.qtyUnit || "—";
+      case "cut": return Number(item.cut || 0) > 0 ? Number(item.cut).toLocaleString("en-IN") : "—";
+      case "MTR": return Number(item.MTR || 0) > 0 ? Number(item.MTR).toLocaleString("en-IN", { maximumFractionDigits: 3 }) : "—";
+      case "shortPcs": return Number(item.shortPcs || 0) > 0 ? Number(item.shortPcs).toLocaleString("en-IN", { maximumFractionDigits: 3 }) : "—";
+      case "unitPrice": return money(item.unitPrice);
+      case "discount": return Number(item.discountAmount || 0) > 0 ? money(item.discountAmount) : "—";
+      case "taxable": return money(item.taxableAmount);
+      case "amount": return money(item.amount);
+      default: return "—";
+    }
+  };
   const logoPath = String(quote.businessSnapshot?.logoUrl || "");
   const logoUrl = /^\/uploads\/organization-logos\/[a-f0-9]{24}-[a-f0-9]{24}\.(?:jpg|png|webp)$/i.test(logoPath)
     ? API + logoPath
@@ -162,7 +201,11 @@ function PrintQuotation({ quote, onClose }) {
           <i className="bi bi-printer me-2" aria-hidden="true"/>Print / Save PDF
         </button>
       </div>
-      <article className={"quotation-print-document " + pageSetup.className}>
+      <article
+        className={"quotation-print-document " + pageSetup.className + " quotation-print-theme-" + template.header}
+        style={templateStyle}
+        data-quotation-template={template.key}
+      >
         <header className="quotation-print-header">
           <div>
             {logoUrl && <img className="quotation-print-logo" src={logoUrl} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = "none"; }}/>}
@@ -176,6 +219,7 @@ function PrintQuotation({ quote, onClose }) {
             <span>{quote.quoteNumber}</span>
             <small>Date: {dateText(quote.quoteDate)}</small>
             <small>Valid until: {dateText(quote.expiryDate)}</small>
+            <small>Payment terms: {paymentTermsText(quote.paymentTerms)}</small>
           </div>
         </header>
         <section className="quotation-print-customer">
@@ -188,15 +232,19 @@ function PrintQuotation({ quote, onClose }) {
           {quote.subject && <p className="mt-2"><strong>Subject:</strong> {quote.subject}</p>}
         </section>
         <table className="quotation-print-table">
-          <thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th>Qty</th><th>Rate</th><th className="text-end">Amount</th></tr></thead>
+          <colgroup>{columns.map(column => <col key={column.key} style={{ width: column.width + "%" }}/>)}</colgroup>
+          <thead><tr>{columns.map(column => (
+            <th key={column.key} className={["amount", "unitPrice", "taxable"].includes(column.key) ? "text-end" : ""}>{column.label}</th>
+          ))}</tr></thead>
           <tbody>{(quote.items || []).map((item, index) => (
             <tr key={item._id || index}>
-              <td>{index + 1}</td>
-              <td><strong>{item.name}</strong>{item.description && <small>{item.description}</small>}</td>
-              <td>{item.hsnSac || "—"}</td>
-              <td>{item.quantity} {item.qtyUnit || ""}</td>
-              <td>{money(item.unitPrice)}</td>
-              <td className="text-end">{money(item.amount)}</td>
+              {columns.map(column => (
+                <td key={column.key} className={["amount", "unitPrice", "taxable", "discount"].includes(column.key) ? "text-end" : ""}>
+                  {column.key === "description"
+                    ? <><strong>{item.name || "—"}</strong>{item.description && <small>{item.description}</small>}</>
+                    : cellValue(item, index, column.key)}
+                </td>
+              ))}
             </tr>
           ))}</tbody>
         </table>
@@ -231,8 +279,14 @@ export default function Quotations() {
   const [summary, setSummary] = useState({});
   const [clients, setClients] = useState([]);
   const [products, setProducts] = useState([]);
-  const [settings, setSettings] = useState({ prefix: "QT-", suffix: "", padding: 5, defaultValidityDays: 15, defaultTaxPercentage: 5, defaultTerms: [] });
-  const [settingsDraft, setSettingsDraft] = useState({ prefix: "QT-", suffix: "", padding: 5, defaultValidityDays: 15, defaultTaxPercentage: 5, defaultTerms: [] });
+  const defaultQuotationSettings = {
+    prefix: "QT-", suffix: "", padding: 5,
+    defaultValidityDays: 15, defaultTaxPercentage: 5,
+    defaultTerms: [], defaultDocumentTemplate: "modern-business",
+    defaultPageSize: "A4", defaultOrientation: "portrait"
+  };
+  const [settings, setSettings] = useState(defaultQuotationSettings);
+  const [settingsDraft, setSettingsDraft] = useState(defaultQuotationSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -332,10 +386,14 @@ export default function Quotations() {
         padding: Number(settingsDraft.padding),
         defaultValidityDays: Number(settingsDraft.defaultValidityDays),
         defaultTaxPercentage: Number(settingsDraft.defaultTaxPercentage),
+        defaultPaymentTerms: settingsDraft.defaultPaymentTerms || "30",
         defaultTerms: (Array.isArray(settingsDraft.defaultTerms) ? settingsDraft.defaultTerms : [])
           .map(value => String(value || "").trim().slice(0, 1000))
           .filter(Boolean)
-          .slice(0, 50)
+          .slice(0, 50),
+        defaultDocumentTemplate: settingsDraft.defaultDocumentTemplate || "modern-business",
+        defaultPageSize: settingsDraft.defaultPageSize || "A4",
+        defaultOrientation: settingsDraft.defaultOrientation || "portrait"
       };
       const response = await axios.patch(API + "/api/quotations/settings", payload, authConfig);
       const saved = response.data || payload;
@@ -510,7 +568,7 @@ export default function Quotations() {
         referenceNumber: data.referenceNumber || "",
         projectReference: data.projectReference || "",
         enquiryReference: data.enquiryReference || "",
-        paymentTerms: data.paymentTerms || "30",
+        paymentTerms: data.paymentTerms || settings.defaultPaymentTerms || "30",
         clientId: data.clientId || "",
         customer: {
           companyName: customer.companyName || customer.displayName || "",
@@ -524,6 +582,7 @@ export default function Quotations() {
           productId: item.productId || "", sku: item.sku || "", name: item.name || "",
           description: item.description || "", hsnSac: item.hsnSac || "",
           qtyUnit: item.qtyUnit || "PCS", quantity: item.quantity ?? 1,
+          cut: item.cut ?? 0, MTR: item.MTR ?? 0, shortPcs: item.shortPcs ?? 0,
           unitPrice: item.unitPrice ?? 0, customFields: item.customFields || {}
         })),
         taxPercentage: data.taxPercentage ?? 5,
@@ -533,8 +592,9 @@ export default function Quotations() {
         internalNotes: data.internalNotes || "",
         customerNotes: data.customerNotes || "",
         termsAndConditions: data.termsAndConditions || [],
-        pageSize: data.pageSize || "A4",
-        orientation: data.orientation || "portrait"
+        documentTemplate: data.documentTemplate || settings.defaultDocumentTemplate || "modern-business",
+        pageSize: data.pageSize || settings.defaultPageSize || "A4",
+        orientation: data.orientation || settings.defaultOrientation || "portrait"
       });
       setError("");
       setEditorOpen(true);
@@ -548,7 +608,7 @@ export default function Quotations() {
       ...previous,
       clientId: client?._id || "",
       discountRate: client?.discountRate ?? 0,
-      paymentTerms: client?.paymentTerms || "30",
+      paymentTerms: client?.paymentTerms || settings.defaultPaymentTerms || "30",
       customer: client ? {
         companyName: client.companyName || client.name || "",
         customerName: client.name || "",
@@ -568,7 +628,7 @@ export default function Quotations() {
       email: input.email,
       gstNumber: input.gstNumber,
       accountStatus: "Active",
-      paymentTerms: "30",
+      paymentTerms: settings.defaultPaymentTerms || "30",
       discountRate: 0
     }, authConfig);
     const client = response.data;
@@ -872,7 +932,7 @@ export default function Quotations() {
         description="Prepare clear proposals, follow customer decisions and keep every draft in one place."
         className="mb-3"
       >
-        <button type="button" className="btn btn-primary" onClick={openNew}>
+        <button type="button" className="btn btn-primary" onClick={openNew} disabled={!settingsLoaded || settingsLoading} title={!settingsLoaded ? "Quotation defaults are still loading. Retry settings if this takes too long." : undefined}>
           <i className="bi bi-plus-lg me-2" aria-hidden="true"/>New quotation
         </button>
       </BusinessPageHeader>
@@ -1082,8 +1142,49 @@ export default function Quotations() {
               <div className="col-12"><label className="form-label">Terms and conditions (one per line)</label><textarea className="form-control" rows="4" value={(form.termsAndConditions || []).join("\n")} onChange={event => setForm(previous => ({ ...previous, termsAndConditions: event.target.value.split("\n").map(value => value.trim()).filter(Boolean) }))} placeholder={"Payment terms\nDelivery schedule\nWarranty details"}/></div>
             </div>
           </section>
+          <section className="quotation-editor-section quotation-template-section">
+            <div className="quotation-section-title"><span>05</span><div><h3>Choose a quotation design</h3><p>Start with a professionally designed layout for your industry. You can still change the paper size below.</p></div></div>
+            <div className="quotation-template-gallery" role="group" aria-label="Quotation design">
+              {QUOTATION_DESIGN_PRESETS.map(preset => (
+                <button
+                  key={preset.key}
+                  type="button"
+                  aria-pressed={(form.documentTemplate || "modern-business") === preset.key}
+                  className={"quotation-template-card" + ((form.documentTemplate || "modern-business") === preset.key ? " is-selected" : "")}
+                  style={{
+                    "--quotation-template-accent": preset.accent,
+                    "--quotation-template-deep": preset.deep,
+                    "--quotation-template-soft": preset.soft,
+                    "--quotation-template-border": preset.border
+                  }}
+                  onClick={() => setForm(previous => ({
+                    ...previous,
+                    documentTemplate: preset.key,
+                    pageSize: preset.pageSize,
+                    orientation: preset.orientation
+                  }))}
+                >
+                  <span className={"quotation-template-card-preview quotation-template-preview-" + preset.header}>
+                    <span className="quotation-template-preview-brand"/>
+                    <span className="quotation-template-preview-meta"/>
+                    <span className="quotation-template-preview-table"><i/><i/><i/></span>
+                    <span className="quotation-template-preview-total"/>
+                  </span>
+                  <span className="quotation-template-card-copy">
+                    <strong>{preset.name}</strong>
+                    <small>{preset.category}</small>
+                  </span>
+                  <span className="quotation-template-selected"><i className="bi bi-check2-circle" aria-hidden="true"/></span>
+                </button>
+              ))}
+            </div>
+            <div className="quotation-template-current">
+              <i className="bi bi-palette2" aria-hidden="true"/>
+              <span><strong>{getQuotationTemplatePreset(form.documentTemplate).name}</strong> — {getQuotationTemplatePreset(form.documentTemplate).description} The print layout uses this design’s colours and item columns.</span>
+            </div>
+          </section>
           <section className="quotation-editor-section quotation-page-setup-section">
-            <div className="quotation-section-title"><span>05</span><div><h3>Page setup</h3><p>Choose the paper size and page orientation for print and Save as PDF.</p></div></div>
+            <div className="quotation-section-title"><span>06</span><div><h3>Page setup</h3><p>Choose the paper size and page orientation for print and Save as PDF.</p></div></div>
             <div className="row g-3">
               <div className="col-12 col-sm-6">
                 <label className="form-label" htmlFor="quotation-page-size">Paper size</label>
@@ -1204,6 +1305,36 @@ export default function Quotations() {
                 <div className="col-12 col-sm-6">
                   <label className="form-label" htmlFor="quotation-settings-tax">Default GST rate (%)</label>
                   <input id="quotation-settings-tax" className="form-control" type="number" min="0" max="100" step="0.01" required value={settingsDraft.defaultTaxPercentage ?? 5} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultTaxPercentage: event.target.value === "" ? "" : Number(event.target.value) }))}/>
+                </div>
+
+                <div className="col-12 col-sm-6">
+                  <label className="form-label" htmlFor="quotation-settings-payment-terms">Default payment terms</label>
+                  <select id="quotation-settings-payment-terms" className="form-select" value={settingsDraft.defaultPaymentTerms || "30"} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultPaymentTerms: event.target.value }))}>
+                    <option value="30">30 days</option>
+                    <option value="60">60 days</option>
+                    <option value="90">90 days</option>
+                    <option value="Advance">Advance payment</option>
+                  </select>
+                  <small className="quotation-settings-help">A customer’s own payment terms take priority when available.</small>
+                </div>
+                <div className="col-12">
+                  <label className="form-label" htmlFor="quotation-settings-template">Default quotation design</label>
+                  <select id="quotation-settings-template" className="form-select" value={settingsDraft.defaultDocumentTemplate || "modern-business"} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultDocumentTemplate: event.target.value }))}>
+                    {QUOTATION_DESIGN_PRESETS.map(preset => <option key={preset.key} value={preset.key}>{preset.name} · {preset.category}</option>)}
+                  </select>
+                  <small className="quotation-settings-help">This design is preselected on new quotations. You can change it on each quotation.</small>
+                </div>
+                <div className="col-12 col-sm-6">
+                  <label className="form-label" htmlFor="quotation-settings-page-size">Default paper size</label>
+                  <select id="quotation-settings-page-size" className="form-select" value={settingsDraft.defaultPageSize || "A4"} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultPageSize: event.target.value }))}>
+                    <option value="A4">A4</option><option value="A5">A5</option>
+                  </select>
+                </div>
+                <div className="col-12 col-sm-6">
+                  <label className="form-label" htmlFor="quotation-settings-orientation">Default page orientation</label>
+                  <select id="quotation-settings-orientation" className="form-select" value={settingsDraft.defaultOrientation || "portrait"} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultOrientation: event.target.value }))}>
+                    <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
+                  </select>
                 </div>
                 <div className="col-12">
                   <label className="form-label" htmlFor="quotation-settings-terms">Default terms and conditions</label>

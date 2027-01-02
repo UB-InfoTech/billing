@@ -8455,3 +8455,148 @@ test("quotation print uses its selected A4/A5 portrait or landscape physical pag
     }
   }
 });
+
+
+test("all shared quotation industry presets apply their theme colours and mobile print layout", {
+  timeout: 180000
+}, async () => {
+  const port = 4199;
+  const baseUrl = "http://127.0.0.1:" + port;
+  const frontendDirectory = path.join(__dirname, "../../frontend");
+  const vite = spawn(process.execPath, [
+    path.join(frontendDirectory, "node_modules", "vite", "bin", "vite.js"),
+    "--host", "127.0.0.1", "--port", String(port), "--strictPort"
+  ], {
+    cwd: frontendDirectory,
+    stdio: "ignore",
+    env: { ...process.env, VITE_API_URL: "http://127.0.0.1:5000" }
+  });
+  let browser = null;
+
+  try {
+    await waitForHttp(baseUrl, vite);
+    browser = await launchPrintBrowser();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+    const audit = await page.evaluate(async () => {
+      await import("/src/pages/Quotations.css");
+      const { QUOTATION_DESIGN_PRESETS } = await import("/src/utils/quotationTemplateLibrary.js");
+      const rgb = value => {
+        const probe = document.createElement("span");
+        probe.style.color = value;
+        document.body.appendChild(probe);
+        const computed = getComputedStyle(probe).color;
+        probe.remove();
+        return computed;
+      };
+      const results = [];
+
+      for (const preset of QUOTATION_DESIGN_PRESETS) {
+        const article = document.createElement("article");
+        article.className = "quotation-print-document quotation-print-a4-portrait quotation-print-theme-" + preset.header;
+        article.style.setProperty("--quotation-accent", preset.accent);
+        article.style.setProperty("--quotation-deep", preset.deep);
+        article.style.setProperty("--quotation-soft", preset.soft);
+        article.style.setProperty("--quotation-border", preset.border);
+
+        const header = document.createElement("header");
+        header.className = "quotation-print-header";
+        header.innerHTML = "<div><h1>Sample Business</h1><p>Surat, Gujarat</p></div><div class='quotation-print-title'><strong>QUOTATION</strong></div>";
+        const table = document.createElement("table");
+        table.className = "quotation-print-table";
+        const head = document.createElement("thead");
+        const row = document.createElement("tr");
+        for (const column of preset.columns) {
+          const cell = document.createElement("th");
+          cell.textContent = column.label;
+          row.appendChild(cell);
+        }
+        head.appendChild(row);
+        table.appendChild(head);
+        article.append(header, table);
+        document.body.appendChild(article);
+
+        const headerStyle = getComputedStyle(header);
+        const firstHeadingCell = getComputedStyle(row.children[0]);
+        const accent = rgb(preset.accent);
+        const soft = rgb(preset.soft);
+        const result = {
+          key: preset.key,
+          name: preset.name,
+          header: preset.header,
+          columnCount: preset.columns.length,
+          hasDescription: preset.columns.some(column => column.key === "description"),
+          hasAmount: preset.columns.some(column => column.key === "amount"),
+          tableBackground: firstHeadingCell.backgroundColor,
+          expectedSoft: soft,
+          headerAccent: headerStyle.borderBottomColor,
+          headerLeftAccent: headerStyle.borderLeftColor,
+          headerTopAccent: headerStyle.borderTopColor,
+          expectedAccent: accent,
+          headerDirection: headerStyle.flexDirection
+        };
+        results.push(result);
+        article.remove();
+      }
+
+      return results;
+    });
+
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobile = await page.evaluate(() => {
+      document.body.style.margin = "0";
+      const overlay = document.createElement("div");
+      overlay.className = "quotation-print-overlay";
+      const mobileArticle = document.createElement("article");
+      mobileArticle.className = "quotation-print-document quotation-print-a4-portrait quotation-print-theme-band";
+      mobileArticle.style.setProperty("--quotation-accent", "#214a70");
+      mobileArticle.style.setProperty("--quotation-deep", "#122f4d");
+      mobileArticle.style.setProperty("--quotation-soft", "#edf3f8");
+      mobileArticle.innerHTML = "<header class='quotation-print-header'><div><h1>Sample Business</h1><p>Surat</p></div><div class='quotation-print-title'><strong>QUOTATION</strong></div></header><table class='quotation-print-table'><thead><tr><th>Item</th><th>Qty</th><th>Amount</th></tr></thead><tbody><tr><td>Sample</td><td>2</td><td>₹ 240.00</td></tr></tbody></table>";
+      overlay.appendChild(mobileArticle);
+      document.body.appendChild(overlay);
+      const result = {
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+        articleWidth: mobileArticle.getBoundingClientRect().width,
+        viewportWidth: window.innerWidth
+      };
+      overlay.remove();
+      return result;
+    });
+    assert.equal(audit.results.length, 15, "all industry presets must remain available to quotations");
+    for (const result of audit.results) {
+      assert.ok(result.columnCount >= 6, result.key + " should provide a useful item table");
+      assert.ok(result.hasDescription, result.key + " should show the item description");
+      assert.ok(result.hasAmount, result.key + " should show the line amount");
+      assert.equal(result.tableBackground, result.expectedSoft, result.key + " table header uses its theme background");
+      if (["band", "dark", "minimal"].includes(result.header)) {
+        assert.equal(result.headerAccent, result.expectedAccent, result.key + " uses its theme accent in the header rule");
+      }
+      if (result.header === "split") {
+        assert.equal(result.headerLeftAccent, result.expectedAccent, result.key + " uses its theme accent on the split header");
+      }
+      if (result.header === "warm") {
+        assert.equal(result.headerTopAccent, result.expectedAccent, result.key + " uses its theme accent on the warm header");
+      }
+      if (result.header === "center") {
+        assert.equal(result.headerDirection, "column", result.key + " uses a centered header layout");
+      }
+    }
+
+    assert.ok(mobile.articleWidth <= mobile.viewportWidth + 1,
+      "mobile quotation preview should scale the page to the phone width");
+    assert.ok(mobile.scrollWidth <= mobile.clientWidth + 1,
+      "mobile quotation preview should not create horizontal page overflow");
+  } finally {
+    if (browser) await browser.close();
+    if (vite.exitCode === null) {
+      vite.kill("SIGTERM");
+      await new Promise(resolve => {
+        const timeout = setTimeout(resolve, 5000);
+        vite.once("exit", () => { clearTimeout(timeout); resolve(); });
+      });
+    }
+  }
+});

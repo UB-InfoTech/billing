@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const page = readFileSync(new URL("./Quotations.jsx", import.meta.url), "utf8");
+const templateLibrary = readFileSync(new URL("../utils/quotationTemplateLibrary.js", import.meta.url), "utf8");
+const revisionDiff = readFileSync(new URL("../utils/quotationRevisionDiff.js", import.meta.url), "utf8");
 
 test("quotation settings are accessible from the main quotation toolbar", () => {
   assert.ok(page.includes("onClick={openSettings}"));
@@ -44,6 +46,84 @@ test("quotation settings are loaded independently and can be retried after a fai
   assert.ok(page.includes("onClick={settingsLoaded ? openSettings : loadQuotationSettings}"));
   assert.ok(page.includes("settingsLoading ? \"Loading settings…\" : settingsLoadError ? \"Retry settings\""));
   assert.ok(page.includes("disabled={loading || settingsSaving || settingsLoading}"));
+});
+
+test("quotation design picker exposes the shared invoice template gallery and responsive print fields", () => {
+  assert.ok(page.includes('import {\n  QUOTATION_DESIGN_PRESETS,'));
+  assert.ok(page.includes('role="group" aria-label="Quotation design"'));
+  assert.ok(page.includes('aria-pressed={(form.documentTemplate || "modern-business") === preset.key}'));
+  assert.ok(page.includes("documentTemplate: preset.key"));
+  assert.ok(page.includes("pageSize: preset.pageSize"));
+  assert.ok(page.includes("orientation: preset.orientation"));
+  assert.ok(page.includes("selected design:"));
+  assert.ok(templateLibrary.includes('import { INVOICE_DESIGN_PRESETS } from "./invoiceTemplateLibrary.js"'));
+  assert.ok(templateLibrary.includes("QUOTATION_DESIGN_PRESETS"));
+  assert.ok(page.includes('quotation-print-theme-" + template.header'));
+  assert.ok(page.includes("columns.map(column => ("));
+  assert.ok(page.includes("cellValue(item, index, column.key)"));
+});
+
+test("business-level quotation defaults can save design, page size and orientation", () => {
+  for (const field of ["defaultDocumentTemplate", "defaultPageSize", "defaultOrientation"]) {
+    assert.ok(page.includes(field), field);
+  }
+  assert.ok(page.includes('id="quotation-settings-template"'));
+  assert.ok(page.includes('id="quotation-settings-payment-terms"'));
+  assert.ok(page.includes('defaultPaymentTerms: "30"'));
+  assert.ok(page.includes('paymentTerms: settings.defaultPaymentTerms || "30"'));
+  assert.ok(page.includes('disabled={!settingsLoaded || settingsLoading}'));
+  assert.ok(page.includes('id="quotation-settings-page-size"'));
+  assert.ok(page.includes('id="quotation-settings-orientation"'));
+  assert.ok(page.includes('settings.defaultDocumentTemplate || "modern-business"'));
+  assert.ok(page.includes('settings.defaultPageSize || "A4"'));
+  assert.ok(page.includes('settings.defaultOrientation || "portrait"'));
+});
+
+test("revision comparison reports the saved document design name", () => {
+  assert.ok(revisionDiff.includes('add("Terms and document", "Document design"'));
+  assert.ok(revisionDiff.includes("getQuotationTemplatePreset(previous.documentTemplate)"));
+});
+
+test("quotation design picker uses shared industry presets and renders item-column designs", () => {
+  assert.ok(page.includes('import {\n  QUOTATION_DESIGN_PRESETS,'));
+  assert.ok(page.includes('getQuotationTemplatePreset(form.documentTemplate)'));
+  assert.ok(page.includes('className="quotation-template-gallery" role="group"'));
+  assert.ok(page.includes('aria-pressed={(form.documentTemplate || "modern-business") === preset.key}'));
+  assert.ok(page.includes("preset.columns"));
+  assert.ok(page.includes('documentTemplate: preset.key'));
+  assert.ok(page.includes("pageSize: preset.pageSize"));
+  assert.ok(page.includes("orientation: preset.orientation"));
+  assert.ok(page.includes('className={"quotation-print-document " + pageSetup.className + " quotation-print-theme-" + template.header}'));
+  assert.ok(page.includes('columns.map(column => ('));
+  assert.ok(page.includes('case "MTR"'));
+  assert.ok(page.includes('case "shortPcs"'));
+});
+
+test("business quotation defaults include template, paper size and orientation", () => {
+  assert.ok(page.includes('defaultDocumentTemplate: "modern-business"'));
+  assert.ok(page.includes('defaultPageSize: "A4"'));
+  assert.ok(page.includes('defaultOrientation: "portrait"'));
+  assert.ok(page.includes('id="quotation-settings-template"'));
+  assert.ok(page.includes('id="quotation-settings-page-size"'));
+  assert.ok(page.includes('id="quotation-settings-orientation"'));
+  assert.ok(page.includes("settings.defaultDocumentTemplate || \"modern-business\""));
+  assert.ok(page.includes("settings.defaultPageSize || \"A4\""));
+  assert.ok(page.includes("settings.defaultOrientation || \"portrait\""));
+  assert.ok(page.includes("settings.defaultPaymentTerms || \"30\""));
+});
+
+test("payment terms defaults respect customer-specific preferences", () => {
+  assert.ok(page.includes("paymentTerms: settings.defaultPaymentTerms || \"30\""));
+  assert.ok(page.includes("paymentTerms: client?.paymentTerms || settings.defaultPaymentTerms || \"30\""));
+  assert.ok(page.includes('id="quotation-settings-payment-terms"'));
+  assert.ok(page.includes("customer’s own payment terms take priority"));
+  assert.ok(page.includes('disabled={!settingsLoaded || settingsLoading}'));
+});
+
+test("quotation print shows the saved payment terms", () => {
+  assert.ok(page.includes('const paymentTermsText = value =>'));
+  assert.ok(page.includes('Payment terms: {paymentTermsText(quote.paymentTerms)}'));
+  assert.ok(page.includes('"Advance": "Advance payment"'));
 });
 
 test("saving quotation settings does not silently overwrite existing quotation records", () => {

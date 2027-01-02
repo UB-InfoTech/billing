@@ -36,6 +36,25 @@ const { getTrackedProductUnitError } = require("../utils/trackedProductUnitValid
 const { syncClientDataSafely } = require("../utils/syncClientData");
 
 const router = express.Router();
+const QUOTATION_DOCUMENT_TEMPLATES = new Set([
+  "textile-wholesale",
+  "garment-workshop",
+  "embroidery-job-work",
+  "retail-counter",
+  "fashion-retail",
+  "jewellery-premium",
+  "electronics-distribution",
+  "pharma-distribution",
+  "building-materials",
+  "professional-services",
+  "transport-logistics",
+  "food-catering",
+  "gst-wholesale",
+  "modern-business",
+  "executive-minimal"
+]);
+const DEFAULT_QUOTATION_DOCUMENT_TEMPLATE = "modern-business";
+
 const owner = req => req.user.id;
 const STATUSES = Quotation.STATUSES;
 const SHARE_METHODS = ["Email", "WhatsApp", "Link", "In person", "Other"];
@@ -192,8 +211,8 @@ async function buildQuotationPayload(rawInput, createdBy, settings) {
     referenceDate,
     projectReference: String(input.projectReference || "").trim(),
     enquiryReference: String(input.enquiryReference || "").trim(),
-    paymentTerms: ["30", "60", "90", "Advance"].includes(String(input.paymentTerms || client?.paymentTerms || "30"))
-      ? String(input.paymentTerms || client?.paymentTerms || "30") : "30",
+    paymentTerms: ["30", "60", "90", "Advance"].includes(String(input.paymentTerms || client?.paymentTerms || settings.defaultPaymentTerms || "30"))
+      ? String(input.paymentTerms || client?.paymentTerms || settings.defaultPaymentTerms || "30") : "30",
     clientId,
     customerSnapshot,
     businessSnapshot: businessSnapshot(profile),
@@ -204,9 +223,17 @@ async function buildQuotationPayload(rawInput, createdBy, settings) {
     internalNotes: String(input.internalNotes || "").trim(),
     customerNotes: String(input.customerNotes || "").trim(),
     termsAndConditions: terms,
-    documentTemplate: String(input.documentTemplate || "business").trim(),
-    pageSize: ["A4", "A5"].includes(input.pageSize) ? input.pageSize : "A4",
-    orientation: ["portrait", "landscape"].includes(input.orientation) ? input.orientation : "portrait",
+    documentTemplate: QUOTATION_DOCUMENT_TEMPLATES.has(String(input.documentTemplate || ""))
+      ? String(input.documentTemplate)
+      : (QUOTATION_DOCUMENT_TEMPLATES.has(String(settings.defaultDocumentTemplate || ""))
+        ? String(settings.defaultDocumentTemplate)
+        : DEFAULT_QUOTATION_DOCUMENT_TEMPLATE),
+    pageSize: ["A4", "A5"].includes(input.pageSize)
+      ? input.pageSize
+      : (["A4", "A5"].includes(settings.defaultPageSize) ? settings.defaultPageSize : "A4"),
+    orientation: ["portrait", "landscape"].includes(input.orientation)
+      ? input.orientation
+      : (["portrait", "landscape"].includes(settings.defaultOrientation) ? settings.defaultOrientation : "portrait"),
     customFields: cleanCustomFields(input.customFields)
   };
 }
@@ -217,7 +244,9 @@ async function getSettings(createdBy, session = null) {
       { createdBy },
       { $setOnInsert: {
         prefix: "QT-", suffix: "", padding: 5, nextNumber: 0,
-        defaultValidityDays: 15, defaultTaxPercentage: 5, defaultTerms: []
+        defaultValidityDays: 15, defaultTaxPercentage: 5, defaultPaymentTerms: "30", defaultTerms: [],
+        defaultDocumentTemplate: DEFAULT_QUOTATION_DOCUMENT_TEMPLATE,
+        defaultPageSize: "A4", defaultOrientation: "portrait"
       } },
       { new: true, upsert: true, setDefaultsOnInsert: false, session: session || undefined }
     );
@@ -682,7 +711,14 @@ router.get("/settings", auth, async (req, res) => {
       padding: settings.padding,
       defaultValidityDays: settings.defaultValidityDays,
       defaultTaxPercentage: settings.defaultTaxPercentage,
-      defaultTerms: settings.defaultTerms || []
+      defaultPaymentTerms: ["30", "60", "90", "Advance"].includes(String(settings.defaultPaymentTerms || ""))
+        ? settings.defaultPaymentTerms : "30",
+      defaultTerms: settings.defaultTerms || [],
+      defaultDocumentTemplate: QUOTATION_DOCUMENT_TEMPLATES.has(String(settings.defaultDocumentTemplate || ""))
+        ? settings.defaultDocumentTemplate
+        : DEFAULT_QUOTATION_DOCUMENT_TEMPLATE,
+      defaultPageSize: ["A4", "A5"].includes(settings.defaultPageSize) ? settings.defaultPageSize : "A4",
+      defaultOrientation: ["portrait", "landscape"].includes(settings.defaultOrientation) ? settings.defaultOrientation : "portrait"
     });
   } catch (error) {
     res.status(500).json({ message: "Unable to load quotation settings." });
@@ -698,6 +734,23 @@ router.patch("/settings", auth, async (req, res) => {
     if (input.padding !== undefined) current.padding = finiteNumber(input.padding, 5, 3, 10, "Number padding");
     if (input.defaultValidityDays !== undefined) current.defaultValidityDays = finiteNumber(input.defaultValidityDays, 15, 1, 365, "Default validity");
     if (input.defaultTaxPercentage !== undefined) current.defaultTaxPercentage = finiteNumber(input.defaultTaxPercentage, 5, 0, 100, "Default tax");
+    if (input.defaultPaymentTerms !== undefined) {
+      if (!["30", "60", "90", "Advance"].includes(String(input.defaultPaymentTerms))) throw fail(400, "Choose a supported default payment term.");
+      current.defaultPaymentTerms = String(input.defaultPaymentTerms);
+    }
+    if (input.defaultDocumentTemplate !== undefined) {
+      const template = String(input.defaultDocumentTemplate || "").trim();
+      if (!QUOTATION_DOCUMENT_TEMPLATES.has(template)) throw fail(400, "Choose one of the available quotation designs.");
+      current.defaultDocumentTemplate = template;
+    }
+    if (input.defaultPageSize !== undefined) {
+      if (!["A4", "A5"].includes(input.defaultPageSize)) throw fail(400, "Choose A4 or A5 as the default paper size.");
+      current.defaultPageSize = input.defaultPageSize;
+    }
+    if (input.defaultOrientation !== undefined) {
+      if (!["portrait", "landscape"].includes(input.defaultOrientation)) throw fail(400, "Choose portrait or landscape as the default page orientation.");
+      current.defaultOrientation = input.defaultOrientation;
+    }
     if (input.defaultTerms !== undefined) {
       if (!Array.isArray(input.defaultTerms)) throw fail(400, "Default terms must be a list.");
       current.defaultTerms = input.defaultTerms.slice(0, 50)
@@ -708,7 +761,11 @@ router.patch("/settings", auth, async (req, res) => {
       prefix: current.prefix, suffix: current.suffix, padding: current.padding,
       defaultValidityDays: current.defaultValidityDays,
       defaultTaxPercentage: current.defaultTaxPercentage,
-      defaultTerms: current.defaultTerms || []
+      defaultPaymentTerms: current.defaultPaymentTerms || "30",
+      defaultTerms: current.defaultTerms || [],
+      defaultDocumentTemplate: current.defaultDocumentTemplate || DEFAULT_QUOTATION_DOCUMENT_TEMPLATE,
+      defaultPageSize: current.defaultPageSize || "A4",
+      defaultOrientation: current.defaultOrientation || "portrait"
     });
   } catch (error) {
     res.status(error.status || 400).json({ message: error.message || "Unable to save quotation settings." });
@@ -842,6 +899,7 @@ router.get("/:id/revisions", auth, async (req, res) => {
         "roundOff",
         "termsAndConditions",
         "customerNotes",
+        "documentTemplate",
         "pageSize",
         "orientation"
       ].join(" "))

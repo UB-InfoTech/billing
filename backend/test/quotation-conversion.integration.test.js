@@ -872,6 +872,41 @@ test("quotation revisions preserve history and accepted conversion creates one f
     });
     assert.equal(blankCustomerMessage.response.status, 400);
 
+    const beforeFailedRevisionRequest = await Quotation.findById(revisionId)
+      .select("revisionRequests sharingHistory status")
+      .lean();
+    const originalClientActivityCreate = ClientActivity.create;
+    try {
+      ClientActivity.create = async function(records, options) {
+        const candidate = Array.isArray(records) ? records[0] : records;
+        if (candidate?.subject === "Customer requested a quotation revision"
+          && String(candidate?.relatedQuotationId) === String(revisionId)) {
+          throw new Error("Injected customer timeline insert failure.");
+        }
+        return originalClientActivityCreate.apply(this, [records, options]);
+      };
+      const failedRevisionRequest = await request("/public/quotations/" + publicToken + "/request-revision", {
+        method: "POST",
+        anonymous: true,
+        body: {
+          name: "Customer Authorised Signatory",
+          note: "This request must roll back if the CRM timeline write fails."
+        }
+      });
+      assert.equal(failedRevisionRequest.response.status, 500,
+        "a CRM timeline write failure must fail the combined customer revision request.");
+    } finally {
+      ClientActivity.create = originalClientActivityCreate;
+    }
+    const afterFailedRevisionRequest = await Quotation.findById(revisionId)
+      .select("revisionRequests sharingHistory status")
+      .lean();
+    assert.deepEqual(afterFailedRevisionRequest.revisionRequests, beforeFailedRevisionRequest.revisionRequests,
+      "failed CRM timeline persistence must roll back the quotation revision request.");
+    assert.equal(afterFailedRevisionRequest.sharingHistory.length, beforeFailedRevisionRequest.sharingHistory.length,
+      "failed CRM timeline persistence must roll back the quotation sharing audit.");
+    assert.equal(afterFailedRevisionRequest.status, beforeFailedRevisionRequest.status);
+
     const changeRequest = await request("/public/quotations/" + publicToken + "/request-revision", {
       method: "POST",
       anonymous: true,
@@ -960,6 +995,44 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(nextPublicView.response.status, 200, JSON.stringify(nextPublicView.payload));
     assert.equal(nextPublicView.payload.quotation.status, "Viewed");
     assert.equal(Object.hasOwn(nextPublicView.payload.quotation, "revisionRequests"), false);
+
+    const beforeFailedAcceptance = await Quotation.findById(revisionId).select("status publicResponseAt").lean();
+    const originalCalendarUpdateMany = CalendarEvent.updateMany;
+    try {
+      CalendarEvent.updateMany = async function(filter, update, options) {
+        if (String(filter?.relatedQuotationId) === String(revisionId) && filter?.status === "open") {
+          throw new Error("Injected quotation reminder cancellation failure.");
+        }
+        return originalCalendarUpdateMany.apply(this, [filter, update, options]);
+      };
+      const failedAcceptance = await request("/public/quotations/" + currentPublicToken + "/respond", {
+        method: "POST",
+        anonymous: true,
+        body: {
+          response: "accepted",
+          name: "Customer Authorised Signatory",
+          note: "The first attempt must roll back."
+        }
+      });
+      assert.equal(failedAcceptance.response.status, 500,
+        "a reminder cancellation failure must prevent a partially committed customer acceptance.");
+    } finally {
+      CalendarEvent.updateMany = originalCalendarUpdateMany;
+    }
+    const afterFailedAcceptance = await Quotation.findById(revisionId).select("status publicResponseAt").lean();
+    const remindersAfterFailedAcceptance = await ClientActivity.find({
+      _id: activeFollowUpId, createdBy: ownerId
+    }).lean();
+    const calendarAfterFailedAcceptance = await CalendarEvent.findOne({
+      _id: activeCalendarEventId, createdBy: ownerId
+    }).lean();
+    assert.equal(afterFailedAcceptance.status, beforeFailedAcceptance.status,
+      "failed reminder cancellation must roll the quotation response status back.");
+    assert.equal(afterFailedAcceptance.publicResponseAt, beforeFailedAcceptance.publicResponseAt);
+    assert.equal(remindersAfterFailedAcceptance[0].status, "open",
+      "failed response processing must retain the active CRM reminder.");
+    assert.equal(calendarAfterFailedAcceptance.status, "open",
+      "failed response processing must retain the active calendar reminder.");
 
     const accepted = await request("/public/quotations/" + currentPublicToken + "/respond", {
       method: "POST",

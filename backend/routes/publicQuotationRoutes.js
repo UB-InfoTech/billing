@@ -162,6 +162,7 @@ router.get("/:token", readLimiter, async (req, res) => {
 });
 
 router.post("/:token/respond", responseLimiter, async (req, res) => {
+  let session;
   try {
     const response = String(req.body?.response || "").trim().toLowerCase();
     if (!["accepted", "rejected"].includes(response)) {
@@ -190,67 +191,76 @@ router.post("/:token/respond", responseLimiter, async (req, res) => {
     const historyNote = accepted
       ? "Customer accepted through the secure quotation link. Name: " + responseName + "."
       : "Customer rejected through the secure quotation link. Name: " + responseName + ". " + responseNote;
-    const updated = await Quotation.findOneAndUpdate(
-      {
-        ...loaded.filter,
-        _id: quote._id,
-        status: { $in: RESPONDABLE_STATUSES },
-        isCurrentRevision: true,
-        $and: [{
-          $or: [
-            { expiryDate: null },
-            { expiryDate: { $gte: indiaDayStart(now) } }
-          ]
-        }]
-      },
-      {
-        $set: {
-          status,
-          publicResponseAt: now,
-          publicResponseName: responseName,
-          publicResponseNote: responseNote,
-          ...(accepted ? {
-            acceptedAt: now,
-            acceptedBy: null,
-            acceptanceMethod: "Customer portal"
-          } : {
-            rejectedAt: now,
-            rejectionReason: responseNote
-          })
-        },
-        $push: {
-          statusHistory: {
-            status,
-            timestamp: now,
-            actor: null,
-            note: historyNote.slice(0, 500)
-          },
-          sharingHistory: {
-            method: "Link",
-            recipient: quote.customerSnapshot?.email || "",
-            recordedAt: now,
-            recordedBy: null,
-            result: "recorded",
-            note: status + " response submitted by " + responseName + " through the secure quotation page."
-          }
-        }
-      },
-      { new: true, runValidators: true }
-    );
+    session = await Quotation.startSession();
+    let updated = null;
 
-    if (!updated) {
-      throw fail(409, "Another response was already recorded or this quotation has expired. Refresh the page for the latest status.");
-    }
-    await Promise.all([
-      ClientActivity.updateMany(
+    await session.withTransaction(async () => {
+      updated = await Quotation.findOneAndUpdate(
+        {
+          ...loaded.filter,
+          _id: quote._id,
+          status: { $in: RESPONDABLE_STATUSES },
+          isCurrentRevision: true,
+          $and: [{
+            $or: [
+              { expiryDate: null },
+              { expiryDate: { $gte: indiaDayStart(now) } }
+            ]
+          }]
+        },
+        {
+          $set: {
+            status,
+            publicResponseAt: now,
+            publicResponseName: responseName,
+            publicResponseNote: responseNote,
+            ...(accepted ? {
+              acceptedAt: now,
+              acceptedBy: null,
+              acceptanceMethod: "Customer portal"
+            } : {
+              rejectedAt: now,
+              rejectionReason: responseNote
+            })
+          },
+          $push: {
+            statusHistory: {
+              status,
+              timestamp: now,
+              actor: null,
+              note: historyNote.slice(0, 500)
+            },
+            sharingHistory: {
+              method: "Link",
+              recipient: quote.customerSnapshot?.email || "",
+              recordedAt: now,
+              recordedBy: null,
+              result: "recorded",
+              note: status + " response submitted by " + responseName + " through the secure quotation page."
+            }
+          }
+        },
+        { new: true, runValidators: true, session }
+      );
+
+      if (!updated) {
+        throw fail(409, "Another response was already recorded or this quotation has expired. Refresh the page for the latest status.");
+      }
+
+      // These writes share the quotation status transition's transaction. A
+      // failed reminder update therefore cannot leave an Accepted/Rejected
+      // quotation with reminders that still appear active.
+      await ClientActivity.updateMany(
         { createdBy: updated.createdBy, relatedQuotationId: updated._id, type: "follow_up", status: "open" },
-        { $set: { status: "cancelled", completedAt: null } }
-      ),
-      CalendarEvent.updateMany(
+        { $set: { status: "cancelled", completedAt: null } },
+        { session }
+      );
+      await CalendarEvent.updateMany(
         { createdBy: updated.createdBy, relatedQuotationId: updated._id, status: "open" },
-        { $set: { status: "cancelled", color: "#94a3b8" } }
-      )
-    ]);
+        { $set: { status: "cancelled", color: "#94a3b8" } },
+        { session }
+      );
+    });
 
     res.set("Cache-Control", "no-store, private");
     res.set("Referrer-Policy", "no-referrer");
@@ -267,10 +277,13 @@ router.post("/:token/respond", responseLimiter, async (req, res) => {
       success: false,
       message: error.message || "Unable to record your response."
     });
+  } finally {
+    if (session) await session.endSession().catch(() => null);
   }
 });
 
 router.post("/:token/request-revision", responseLimiter, async (req, res) => {
+  let session;
   try {
     const responseName = String(req.body?.name || "")
       .trim()
@@ -294,42 +307,44 @@ router.post("/:token/request-revision", responseLimiter, async (req, res) => {
       throw fail(409, "This quotation has expired. Ask the supplier for an updated proposal.");
     }
 
-    const updated = await Quotation.findOneAndUpdate(
-      {
-        ...loaded.filter,
-        _id: quote._id,
-        status: { $in: RESPONDABLE_STATUSES },
-        isCurrentRevision: true,
-        $and: [{
-          $or: [
-            { expiryDate: null },
-            { expiryDate: { $gte: indiaDayStart(now) } }
-          ]
-        }]
-      },
-      {
-        $push: {
-          revisionRequests: { name: responseName, note: responseNote, requestedAt: now },
-          sharingHistory: {
-            method: "Link",
-            recipient: quote.customerSnapshot?.email || "",
-            recordedAt: now,
-            recordedBy: null,
-            result: "recorded",
-            note: "Customer requested quotation changes: " + responseName + "."
+    session = await Quotation.startSession();
+    let updated = null;
+    await session.withTransaction(async () => {
+      updated = await Quotation.findOneAndUpdate(
+        {
+          ...loaded.filter,
+          _id: quote._id,
+          status: { $in: RESPONDABLE_STATUSES },
+          isCurrentRevision: true,
+          $and: [{
+            $or: [
+              { expiryDate: null },
+              { expiryDate: { $gte: indiaDayStart(now) } }
+            ]
+          }]
+        },
+        {
+          $push: {
+            revisionRequests: { name: responseName, note: responseNote, requestedAt: now },
+            sharingHistory: {
+              method: "Link",
+              recipient: quote.customerSnapshot?.email || "",
+              recordedAt: now,
+              recordedBy: null,
+              result: "recorded",
+              note: "Customer requested quotation changes: " + responseName + "."
+            }
           }
-        }
-      },
-      { new: true, runValidators: true }
-    );
+        },
+        { new: true, runValidators: true, session }
+      );
 
-    if (!updated) {
-      throw fail(409, "This quotation changed before your request could be saved. Refresh the page and try again.");
-    }
+      if (!updated) {
+        throw fail(409, "This quotation changed before your request could be saved. Refresh the page and try again.");
+      }
 
-    if (updated.clientId) {
-      try {
-        await ClientActivity.create({
+      if (updated.clientId) {
+        await ClientActivity.create([{
           clientId: updated.clientId,
           createdBy: updated.createdBy,
           relatedQuotationId: updated._id,
@@ -338,11 +353,9 @@ router.post("/:token/request-revision", responseLimiter, async (req, res) => {
           description: "Requested by " + responseName + ":\n" + responseNote,
           occurredAt: now,
           status: "completed"
-        });
-      } catch (activityError) {
-        console.error("Unable to add quotation change request to the customer timeline:", activityError);
+        }], { session });
       }
-    }
+    });
 
     res.set("Cache-Control", "no-store, private");
     res.set("Referrer-Policy", "no-referrer");
@@ -357,7 +370,8 @@ router.post("/:token/request-revision", responseLimiter, async (req, res) => {
       success: false,
       message: error.message || "Unable to send your change request."
     });
+  } finally {
+    if (session) await session.endSession().catch(() => null);
   }
 });
-
 module.exports = router;

@@ -376,7 +376,7 @@ export default function Quotations() {
     prefix: "QT-", suffix: "", padding: 5,
     defaultValidityDays: 15, defaultTaxPercentage: 5,
     defaultTerms: [], defaultCustomerNotes: "", defaultShowSignature: false,
-    defaultSignatureLabel: "Authorized Signatory", defaultDocumentTemplate: "modern-business",
+    defaultSignatureLabel: "Authorized Signatory", defaultRequireEmailVerification: false, defaultDocumentTemplate: "modern-business",
     defaultPageSize: "A4", defaultOrientation: "portrait"
   };
   const [settings, setSettings] = useState(defaultQuotationSettings);
@@ -504,6 +504,7 @@ export default function Quotations() {
         defaultCustomerNotes: String(settingsDraft.defaultCustomerNotes || "").trim().slice(0, 5000),
         defaultShowSignature: settingsDraft.defaultShowSignature === true,
         defaultSignatureLabel: String(settingsDraft.defaultSignatureLabel || "Authorized Signatory").trim().slice(0, 80) || "Authorized Signatory",
+        defaultRequireEmailVerification: settingsDraft.defaultRequireEmailVerification === true,
         defaultDocumentTemplate: settingsDraft.defaultDocumentTemplate || "modern-business",
         defaultPageSize: settingsDraft.defaultPageSize || "A4",
         defaultOrientation: settingsDraft.defaultOrientation || "portrait"
@@ -1712,6 +1713,13 @@ export default function Quotations() {
                   <label className="form-label" htmlFor="quotation-settings-signature-label">Default signatory label</label>
                   <input id="quotation-settings-signature-label" className="form-control" type="text" maxLength={80} value={settingsDraft.defaultSignatureLabel || "Authorized Signatory"} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultSignatureLabel: event.target.value }))}/>
                   <small className="quotation-settings-help">The signatory name is taken from your business profile.</small>
+                </div>
+                <div className="col-12">
+                  <div className="form-check mt-2">
+                    <input id="quotation-settings-email-verification" className="form-check-input" type="checkbox" checked={settingsDraft.defaultRequireEmailVerification === true} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultRequireEmailVerification: event.target.checked }))}/>
+                    <label className="form-check-label" htmlFor="quotation-settings-email-verification">Require a customer email code before a response</label>
+                  </div>
+                  <small className="quotation-settings-help">New quotations will require a one-time code sent to the saved customer email before they can be accepted, declined or have a revision request submitted. A valid customer email and server email settings are required. Existing quotations are unchanged.</small>
                 </div>
                 <div className="col-12">
                   <label className="form-label" htmlFor="quotation-settings-terms">Default terms and conditions</label>

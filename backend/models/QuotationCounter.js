@@ -13,6 +13,7 @@ const quotationCounterSchema = new mongoose.Schema({
   defaultCustomerNotes: { type: String, trim: true, default: "", maxlength: 5000 },
   defaultShowSignature: { type: Boolean, default: false },
   defaultSignatureLabel: { type: String, trim: true, default: "Authorized Signatory", maxlength: 80 },
+  defaultRequireEmailVerification: { type: Boolean, default: false },
   defaultDocumentTemplate: { type: String, trim: true, default: "modern-business", maxlength: 80 },
   defaultPageSize: { type: String, enum: ["A4", "A5"], default: "A4" },
   defaultOrientation: { type: String, enum: ["portrait", "landscape"], default: "portrait" }

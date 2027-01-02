@@ -54,6 +54,11 @@ export default function PublicQuotation() {
   const [confirmation, setConfirmation] = useState(false);
   const [customPrintReady,setCustomPrintReady]=useState(false);
   const [customPrintError,setCustomPrintError]=useState(false);
+  const [emailChallengeId, setEmailChallengeId] = useState("");
+  const [emailCode, setEmailCode] = useState("");
+  const [emailCodeSending, setEmailCodeSending] = useState(false);
+  const [emailCodeChecking, setEmailCodeChecking] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
 
   const loadQuotation = useCallback(async () => {
     if (!token) {
@@ -65,6 +70,9 @@ export default function PublicQuotation() {
     setError("");
     setCustomPrintReady(false);
     setCustomPrintError(false);
+    setEmailChallengeId("");
+    setEmailCode("");
+    setEmailVerified(false);
     try {
       const result = await axios.get(
         API + "/api/public/quotations/" + encodeURIComponent(token),
@@ -114,6 +122,47 @@ export default function PublicQuotation() {
     return rows;
   }, [quotation]);
 
+  const sendEmailVerificationCode = async () => {
+    if (!quotation?.requiresEmailVerification || emailCodeSending) return;
+    setEmailCodeSending(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await axios.post(
+        API + "/api/public/quotations/" + encodeURIComponent(token) + "/email-verification/send",
+        {}
+      );
+      setEmailChallengeId(String(result.data?.challengeId || ""));
+      setEmailCode("");
+      setEmailVerified(false);
+      setMessage(result.data?.message || "A verification code was sent to the saved customer email address.");
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "The verification code could not be sent.");
+    } finally {
+      setEmailCodeSending(false);
+    }
+  };
+
+  const verifyCustomerEmail = async () => {
+    if (!emailChallengeId || !/^\d{6}$/.test(emailCode) || emailCodeChecking) return;
+    setEmailCodeChecking(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await axios.post(
+        API + "/api/public/quotations/" + encodeURIComponent(token) + "/email-verification/verify",
+        { challengeId: emailChallengeId, code: emailCode }
+      );
+      setEmailVerified(result.data?.verified === true);
+      setMessage(result.data?.message || "Email verified. You can now submit one response.");
+    } catch (requestError) {
+      setEmailVerified(false);
+      setError(requestError.response?.data?.message || "The verification code could not be confirmed.");
+    } finally {
+      setEmailCodeChecking(false);
+    }
+  };
+
   const submitResponse = async event => {
     event.preventDefault();
     if (!quotation || !canRespond || submitting) return;
@@ -137,6 +186,10 @@ export default function PublicQuotation() {
       setError("Confirm that you are authorised to respond to this quotation.");
       return;
     }
+    if (quotation.requiresEmailVerification && (!emailVerified || !emailChallengeId)) {
+      setError("Verify the saved customer email address before submitting this response.");
+      return;
+    }
 
     setSubmitting(true);
     setError("");
@@ -147,6 +200,7 @@ export default function PublicQuotation() {
       const body = isRevisionRequest
         ? { name: responseName.trim(), note: responseNote.trim() }
         : { response: responseType, name: responseName.trim(), note: responseNote.trim() };
+      if (quotation.requiresEmailVerification) body.challengeId = emailChallengeId;
       const result = await axios.post(
         API + "/api/public/quotations/" + encodeURIComponent(token) + endpoint,
         body
@@ -157,9 +211,14 @@ export default function PublicQuotation() {
       setResponseType("");
       setResponseNote("");
       setConfirmation(false);
+      setEmailChallengeId("");
+      setEmailCode("");
+      setEmailVerified(false);
     } catch (requestError) {
       if (requestError.response?.status === 409) {
         await loadQuotation();
+      } else if (requestError.response?.status === 403) {
+        setEmailVerified(false);
       }
       setError(requestError.response?.data?.message || "Your response could not be recorded.");
     } finally {
@@ -339,6 +398,30 @@ export default function PublicQuotation() {
                     <i className="bi bi-pencil-square" aria-hidden="true"/><span>Request a revision</span>
                   </button>
                 </div>
+                {quotation.requiresEmailVerification && (
+                  <section className="public-quotation-email-verification" aria-labelledby="public-quotation-email-verification-title">
+                    <strong id="public-quotation-email-verification-title">Verify your email address</strong>
+                    <p>A six-digit code will be sent to {quotation.customerEmailHint || "the email saved for this quotation"}. It is valid for 10 minutes and can be used once.</p>
+                    {!emailVerified ? (
+                      <>
+                        <button type="button" className="btn btn-outline-primary public-quotation-code-send" onClick={sendEmailVerificationCode} disabled={emailCodeSending}>
+                          {emailCodeSending ? "Sending code…" : emailChallengeId ? "Send a new code" : "Send verification code"}
+                        </button>
+                        {emailChallengeId && (
+                          <div className="public-quotation-code-entry">
+                            <label className="form-label" htmlFor="public-quotation-email-code">Six-digit code</label>
+                            <input id="public-quotation-email-code" className="form-control" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={emailCode} onChange={event => setEmailCode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="000000"/>
+                            <button type="button" className="btn btn-primary" onClick={verifyCustomerEmail} disabled={emailCodeChecking || !/^\d{6}$/.test(emailCode)}>
+                              {emailCodeChecking ? "Checking…" : "Verify email"}
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <span className="public-quotation-email-verified" role="status"><i className="bi bi-check-circle-fill" aria-hidden="true"/> Email verified for this response.</span>
+                    )}
+                  </section>
+                )}
                 {responseType && <>
                   <label className="form-label" htmlFor="public-quotation-name">Your full name</label>
                   <input id="public-quotation-name" className="form-control" value={responseName} onChange={event => setResponseName(event.target.value)} maxLength={120} autoComplete="name" required/>
@@ -358,7 +441,7 @@ export default function PublicQuotation() {
                     <input type="checkbox" checked={confirmation} onChange={event => setConfirmation(event.target.checked)}/>
                     <span>I confirm that I am authorised to submit this response on behalf of the customer.</span>
                   </label>
-                  <button type="submit" className={"btn public-quotation-submit " + (responseType === "accepted" ? "btn-success" : responseType === "revision" ? "btn-outline-primary" : "btn-danger")} disabled={submitting || !confirmation || !responseName.trim() || (responseType !== "accepted" && !responseNote.trim())}>
+                  <button type="submit" className={"btn public-quotation-submit " + (responseType === "accepted" ? "btn-success" : responseType === "revision" ? "btn-outline-primary" : "btn-danger")} disabled={submitting || !confirmation || !responseName.trim() || (responseType !== "accepted" && !responseNote.trim()) || (quotation.requiresEmailVerification && !emailVerified)}>
                     {submitting
                       ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Submitting…</>
                       : responseType === "accepted" ? "Confirm acceptance" : responseType === "revision" ? "Send change request" : "Confirm decline"}

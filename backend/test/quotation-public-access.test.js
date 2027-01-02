@@ -148,6 +148,16 @@ test("customer-safe quotation payload never returns a logo URL owned by another 
   assert.equal(result.business.logoUrl, "");
 });
 
+test("public quotation links do not reveal even a masked customer email unless verification is required", () => {
+  const result = publicQuotationPayload({
+    quoteNumber: "QT-00003",
+    requireEmailVerification: false,
+    customerSnapshot: { displayName: "Customer", email: "private@example.test" }
+  });
+  assert.equal(result.requiresEmailVerification, false);
+  assert.equal(result.customerEmailHint, "");
+});
+
 test("the quotation schema hides the token hash and indexes it uniquely", () => {
   const hash = Quotation.schema.path("publicAccessTokenHash");
   assert.equal(hash.options.select, false);
@@ -169,4 +179,15 @@ test("the quotation schema hides the token hash and indexes it uniquely", () => 
     options.name === "quotation_due_expiry_lookup"
   );
   assert.ok(expiryIndex, "the expiry sweep should use a tenant-scoped compound index");
+  for (const field of [
+    "publicResponseOtpChallengeHash",
+    "publicResponseOtpHash",
+    "publicResponseOtpExpiresAt",
+    "publicResponseOtpAttempts",
+    "publicResponseOtpLastSentAt",
+    "publicResponseOtpVerifiedAt"
+  ]) {
+    assert.equal(Quotation.schema.path(field).options.select, false, field + " must be excluded from default queries");
+  }
+  assert.equal(Quotation.schema.path("requireEmailVerification").default, false);
 });

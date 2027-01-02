@@ -1,5 +1,5 @@
 const express = require("express");
-const nodemailer = require("nodemailer");
+const { createQuotationMailTransport } = require("../utils/quotationMailTransport");
 const mongoose = require("mongoose");
 const fsPromises = require("fs/promises");
 const os = require("os");
@@ -293,6 +293,10 @@ async function buildQuotationPayload(rawInput, createdBy, settings) {
     stateCode: String(input.stateCode || client?.stateCode || "").trim()
   };
   if (!customerSnapshot.displayName) throw fail(400, "Choose a customer or enter a customer / business name.");
+  const requireEmailVerification = settings.defaultRequireEmailVerification === true;
+  if (requireEmailVerification && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerSnapshot.email)) {
+    throw fail(400, "Enter a valid customer email address before enabling email verification for new quotations.");
+  }
 
   const rawItems = Array.isArray(input.items) ? input.items : [];
   if (!rawItems.length) throw fail(400, "Add at least one product or service to the quotation.");
@@ -387,6 +391,7 @@ async function buildQuotationPayload(rawInput, createdBy, settings) {
     customerNotes,
     showSignature,
     signatureLabel: signatureLabel || "Authorized Signatory",
+    requireEmailVerification,
     termsAndConditions: terms,
     documentTemplate: QUOTATION_DOCUMENT_TEMPLATES.has(String(input.documentTemplate || ""))
       ? String(input.documentTemplate)
@@ -414,6 +419,7 @@ async function getSettings(createdBy, session = null) {
         prefix: "QT-", suffix: "", padding: 5, nextNumber: 0,
         defaultValidityDays: 15, defaultTaxPercentage: 5, defaultPaymentTerms: "30", defaultTerms: [],
         defaultCustomerNotes: "", defaultShowSignature: false, defaultSignatureLabel: "Authorized Signatory",
+        defaultRequireEmailVerification: false,
         defaultDocumentTemplate: DEFAULT_QUOTATION_DOCUMENT_TEMPLATE,
         defaultPageSize: "A4", defaultOrientation: "portrait"
       } },
@@ -512,7 +518,12 @@ async function expireDueQuotations(createdBy) {
       const expiryResult = await Quotation.updateMany(
         { ...dueFilter, _id: { $in: ids } },
         {
-          $set: { status: "Expired" },
+          $set: { status: "Expired", publicResponseOtpChallengeHash: "",
+            publicResponseOtpHash: "",
+            publicResponseOtpExpiresAt: null,
+            publicResponseOtpAttempts: 0,
+            publicResponseOtpLastSentAt: null,
+            publicResponseOtpVerifiedAt: null },
           $push: {
             statusHistory: {
               status: "Expired",
@@ -553,7 +564,12 @@ async function loadQuote(req) {
         const expired = await Quotation.findOneAndUpdate(
           dueFilter,
           {
-            $set: { status: "Expired" },
+            $set: { status: "Expired", publicResponseOtpChallengeHash: "",
+            publicResponseOtpHash: "",
+            publicResponseOtpExpiresAt: null,
+            publicResponseOtpAttempts: 0,
+            publicResponseOtpLastSentAt: null,
+            publicResponseOtpVerifiedAt: null },
             $push: {
               statusHistory: {
                 status: "Expired",
@@ -603,6 +619,16 @@ async function transitionQuote(req, fromStatuses, status, note, extraSet = {}, e
             status,
             ...(status === "Cancelled" ? { publicAccessTokenRevokedAt: now } : {})
           },
+          ...(closesFollowUps ? {
+            $unset: {
+              publicResponseOtpChallengeHash: "",
+              publicResponseOtpHash: "",
+              publicResponseOtpExpiresAt: "",
+              publicResponseOtpAttempts: "",
+              publicResponseOtpLastSentAt: "",
+              publicResponseOtpVerifiedAt: ""
+            }
+          } : {}),
           $push: {
             ...extraPush,
             statusHistory: {
@@ -992,6 +1018,7 @@ router.get("/settings", auth, async (req, res) => {
       defaultCustomerNotes: settings.defaultCustomerNotes || "",
       defaultShowSignature: settings.defaultShowSignature === true,
       defaultSignatureLabel: String(settings.defaultSignatureLabel || "Authorized Signatory"),
+      defaultRequireEmailVerification: settings.defaultRequireEmailVerification === true,
       defaultDocumentTemplate: QUOTATION_DOCUMENT_TEMPLATES.has(String(settings.defaultDocumentTemplate || ""))
         ? settings.defaultDocumentTemplate
         : DEFAULT_QUOTATION_DOCUMENT_TEMPLATE,
@@ -1051,6 +1078,12 @@ router.patch("/settings", auth, async (req, res) => {
       if (label.length > 80) throw fail(400, "The default signatory label must be 80 characters or fewer.");
       current.defaultSignatureLabel = label || "Authorized Signatory";
     }
+    if (input.defaultRequireEmailVerification !== undefined) {
+      if (typeof input.defaultRequireEmailVerification !== "boolean") {
+        throw fail(400, "Choose whether new quotations require customer email verification.");
+      }
+      current.defaultRequireEmailVerification = input.defaultRequireEmailVerification;
+    }
     await current.save();
     res.json({
       prefix: current.prefix, suffix: current.suffix, padding: current.padding,
@@ -1061,6 +1094,7 @@ router.patch("/settings", auth, async (req, res) => {
       defaultCustomerNotes: current.defaultCustomerNotes || "",
       defaultShowSignature: current.defaultShowSignature === true,
       defaultSignatureLabel: current.defaultSignatureLabel || "Authorized Signatory",
+      defaultRequireEmailVerification: current.defaultRequireEmailVerification === true,
       defaultDocumentTemplate: current.defaultDocumentTemplate || DEFAULT_QUOTATION_DOCUMENT_TEMPLATE,
       defaultPageSize: current.defaultPageSize || "A4",
       defaultOrientation: current.defaultOrientation || "portrait"
@@ -1504,6 +1538,12 @@ router.post("/:id/revisions", auth, async (req, res) => {
         publicResponseAt: null,
         publicResponseName: "",
         publicResponseNote: "",
+        publicResponseOtpChallengeHash: "",
+        publicResponseOtpHash: "",
+        publicResponseOtpExpiresAt: null,
+        publicResponseOtpAttempts: 0,
+        publicResponseOtpLastSentAt: null,
+        publicResponseOtpVerifiedAt: null,
         sentAt: null,
         acceptedAt: null,
         acceptedBy: null,
@@ -1538,7 +1578,13 @@ router.post("/:id/revisions", auth, async (req, res) => {
             isCurrentRevision: false,
             rootQuotationId: rootId,
             supersededBy: revisionId,
-            publicAccessTokenRevokedAt: now
+            publicAccessTokenRevokedAt: now,
+            publicResponseOtpChallengeHash: "",
+            publicResponseOtpHash: "",
+            publicResponseOtpExpiresAt: null,
+            publicResponseOtpAttempts: 0,
+            publicResponseOtpLastSentAt: null,
+            publicResponseOtpVerifiedAt: null
           }
         },
         { session }
@@ -1574,9 +1620,12 @@ router.post("/", auth, async (req, res) => {
 
 router.put("/:id", auth, async (req, res) => {
   try {
-    await loadQuote(req);
+    const existingQuotation = await loadQuote(req);
     const settings = await getSettings(owner(req));
     const payload = await buildQuotationPayload(req.body, owner(req), settings);
+    // Business defaults apply only when a new quotation is created. Editing an
+    // existing draft must preserve its original customer-response protection.
+    payload.requireEmailVerification = existingQuotation.requireEmailVerification === true;
     const updated = await Quotation.findOneAndUpdate(
       { _id: req.params.id, createdBy: owner(req), status: "Draft", isCurrentRevision: true, emailDeliveryStatus: { $ne: "Sending" } },
       { $set: payload },
@@ -1905,13 +1954,7 @@ const sendQuotationEmail = async (req, res, resendMode = false) => {
     const quotationHtml = await orderDocumentRenderer.renderQuotationHtmlForEmail(claimed, req);
     const quotationPdf = await renderQuotationPdfBuffer(quotationHtml);
     const email = buildQuotationEmail(claimed, emailMessage, publicUrl, { pdfAttached: true });
-    transporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-      connectionTimeout: 20000,
-      greetingTimeout: 20000,
-      socketTimeout: 45000
-    });
+    transporter = createQuotationMailTransport();
 
     let delivery;
     try {

@@ -45,6 +45,15 @@ function createPublicQuotationTokenRecord() {
   };
 }
 
+function maskCustomerEmail(value) {
+  const email = String(value || "").trim();
+  const match = email.match(/^([^@]+)@(.+)$/);
+  if (!match) return "";
+  const local = match[1];
+  const visible = local.slice(0, local.length <= 2 ? 1 : 2);
+  return visible + "•••@" + match[2];
+}
+
 function publicQuotationPayload(quote) {
   if (!quote) return null;
   const customer = quote.customerSnapshot || {};
@@ -63,6 +72,8 @@ function publicQuotationPayload(quote) {
     hasCustomPrintDesign: quote.documentDesign?.enabled===true,
     showSignature: quote.showSignature === true,
     signatureLabel: String(quote.signatureLabel || "Authorized Signatory"),
+    requiresEmailVerification: quote.requireEmailVerification === true,
+    customerEmailHint: quote.requireEmailVerification === true ? maskCustomerEmail(customer.email) : "",
     currency: String(quote.currency || "INR"),
     business: {
       companyName: String(business.companyName || "Supplier"),
@@ -126,6 +137,7 @@ function publicQuotationPayload(quote) {
 
 module.exports = {
   TOKEN_PATTERN,
+  maskCustomerEmail,
   buildPublicQuotationUrl,
   createPublicQuotationToken,
   createPublicQuotationTokenRecord,

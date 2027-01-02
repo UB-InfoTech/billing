@@ -147,6 +147,21 @@ test("business quotation defaults include template, paper size and orientation",
   assert.ok(page.includes("settings.defaultPaymentTerms || \"30\""));
 });
 
+test("quotation settings expose optional customer email verification on new quotations", () => {
+  assert.ok(page.includes("defaultRequireEmailVerification: false"));
+  assert.ok(page.includes("defaultRequireEmailVerification: settingsDraft.defaultRequireEmailVerification === true"));
+  assert.ok(page.includes('id="quotation-settings-email-verification"'));
+  assert.ok(page.includes("one-time code sent to the saved customer email"));
+  assert.ok(page.includes("Existing quotations are unchanged."));
+  const publicPage = readFileSync(new URL("./PublicQuotation.jsx", import.meta.url), "utf8");
+  assert.ok(publicPage.includes("/email-verification/send"));
+  assert.ok(publicPage.includes("/email-verification/verify"));
+  assert.ok(publicPage.includes("six-digit code will be sent"));
+  assert.ok(publicPage.includes("emailVerified"));
+  assert.ok(publicPage.includes("quotation.requiresEmailVerification && !emailVerified"));
+  assert.ok(publicPage.includes("body.challengeId = emailChallengeId"));
+});
+
 test("quotation defaults support customer notes and snapshotted signatory blocks", () => {
   assert.ok(page.includes('customerNotes: settings.defaultCustomerNotes || ""'));
   assert.ok(page.includes("showSignature: settings.defaultShowSignature === true"));

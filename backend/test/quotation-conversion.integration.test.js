@@ -151,6 +151,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(initialSettings.payload.defaultCustomerNotes, "");
     assert.equal(initialSettings.payload.defaultShowSignature, false);
     assert.equal(initialSettings.payload.defaultSignatureLabel, "Authorized Signatory");
+    assert.equal(initialSettings.payload.defaultRequireEmailVerification, false);
     assert.equal(initialSettings.payload.defaultDocumentTemplate, "modern-business");
     assert.equal(initialSettings.payload.defaultPageSize, "A4");
     assert.equal(initialSettings.payload.defaultOrientation, "portrait");
@@ -187,6 +188,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(configuredSettings.payload.defaultCustomerNotes, "Prices remain valid for the stated quotation period.");
     assert.equal(configuredSettings.payload.defaultShowSignature, true);
     assert.equal(configuredSettings.payload.defaultSignatureLabel, "Sales Director");
+    assert.equal(configuredSettings.payload.defaultRequireEmailVerification, false);
     assert.equal(configuredSettings.payload.defaultDocumentTemplate, "textile-wholesale");
     assert.equal(configuredSettings.payload.defaultPageSize, "A4");
     assert.equal(configuredSettings.payload.defaultOrientation, "landscape");
@@ -199,6 +201,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(otherTenantSettings.payload.defaultCustomerNotes, "");
     assert.equal(otherTenantSettings.payload.defaultShowSignature, false);
     assert.equal(otherTenantSettings.payload.defaultSignatureLabel, "Authorized Signatory");
+    assert.equal(otherTenantSettings.payload.defaultRequireEmailVerification, false);
     assert.equal(otherTenantSettings.payload.defaultDocumentTemplate, "modern-business");
     assert.equal(otherTenantSettings.payload.defaultPageSize, "A4");
     assert.equal(otherTenantSettings.payload.defaultOrientation, "portrait");
@@ -249,6 +252,11 @@ test("quotation revisions preserve history and accepted conversion creates one f
       body: { defaultCustomerNotes: "x".repeat(5001) }
     });
     assert.equal(invalidDefaultNotes.response.status, 400);
+    const invalidEmailVerificationSetting = await request("/quotations/settings", {
+      method: "PATCH",
+      body: { defaultRequireEmailVerification: "yes" }
+    });
+    assert.equal(invalidEmailVerificationSetting.response.status, 400);
 
     const quoteDate = istDateString();
     const defaultsQuotation = await request("/quotations", {
@@ -499,6 +507,261 @@ test("quotation revisions preserve history and accepted conversion creates one f
       assert.equal(afterResend.sharingHistory.filter(item => item.method === "Email" && item.result === "sent").length, 2);
       assert.equal(afterResend.grandTotal, emailTestQuotation.payload.quotation.grandTotal,
         "resending must not change the saved quotation value.");
+
+      const emailVerificationSettings = await request("/quotations/settings", {
+        method: "PATCH",
+        body: { defaultRequireEmailVerification: true }
+      });
+      assert.equal(emailVerificationSettings.response.status, 200, JSON.stringify(emailVerificationSettings.payload));
+      assert.equal(emailVerificationSettings.payload.defaultRequireEmailVerification, true);
+
+      const missingEmailQuotation = await request("/quotations", {
+        method: "POST",
+        body: {
+          quoteDate,
+          companyName: "Quotation customer without email",
+          items: [{ name: "Email verification test", quantity: 1, unitPrice: 100 }]
+        }
+      });
+      assert.equal(missingEmailQuotation.response.status, 400,
+        "new quotations cannot require email verification without a valid saved customer email.");
+
+      const emailVerifiedQuotation = await request("/quotations", {
+        method: "POST",
+        body: {
+          quoteDate,
+          companyName: "Email verified customer",
+          email: client.email,
+          items: [{ name: "Email verification acceptance", quantity: 1, unitPrice: 125 }]
+        }
+      });
+      assert.equal(emailVerifiedQuotation.response.status, 201, JSON.stringify(emailVerifiedQuotation.payload));
+      const emailVerifiedQuoteId = emailVerifiedQuotation.payload.quotation._id;
+      assert.equal(emailVerifiedQuotation.payload.quotation.requireEmailVerification, true);
+
+      const markEmailVerifiedSent = await request("/quotations/" + emailVerifiedQuoteId + "/send", {
+        method: "POST",
+        body: { method: "Link" }
+      });
+      assert.equal(markEmailVerifiedSent.response.status, 200, JSON.stringify(markEmailVerifiedSent.payload));
+      const emailVerifiedLink = await request("/quotations/" + emailVerifiedQuoteId + "/share-link", { method: "POST", body: {} });
+      assert.equal(emailVerifiedLink.response.status, 201, JSON.stringify(emailVerifiedLink.payload));
+      const emailVerifiedToken = new URL(emailVerifiedLink.payload.publicUrl).pathname.split("/").pop();
+      const emailVerifiedView = await request("/public/quotations/" + emailVerifiedToken, { anonymous: true });
+      assert.equal(emailVerifiedView.response.status, 200, JSON.stringify(emailVerifiedView.payload));
+      assert.equal(emailVerifiedView.payload.quotation.requiresEmailVerification, true);
+      assert.equal(emailVerifiedView.payload.quotation.customerEmailHint, client.email.slice(0, 2) + "•••@" + client.email.split("@")[1]);
+      assert.equal(Object.hasOwn(emailVerifiedView.payload.quotation.customer, "email"), false,
+        "the public customer serializer must continue to withhold the full email address.");
+
+      const bypassBeforeVerification = await request("/public/quotations/" + emailVerifiedToken + "/respond", {
+        method: "POST",
+        anonymous: true,
+        body: { response: "accepted", name: "Verified Customer" }
+      });
+      assert.equal(bypassBeforeVerification.response.status, 403,
+        "direct response requests must be blocked before email verification.");
+
+      rejectNextMail = true;
+      const failedVerificationEmail = await request("/public/quotations/" + emailVerifiedToken + "/email-verification/send", {
+        method: "POST",
+        anonymous: true,
+        body: {}
+      });
+      assert.equal(failedVerificationEmail.response.status, 502,
+        "a definite verification-email send failure must be reported without claiming delivery.");
+      const failedVerificationState = await Quotation.findById(emailVerifiedQuoteId)
+        .select("+publicResponseOtpChallengeHash +publicResponseOtpHash +publicResponseOtpLastSentAt")
+        .lean();
+      assert.ok(!failedVerificationState.publicResponseOtpChallengeHash);
+      assert.ok(!failedVerificationState.publicResponseOtpHash);
+      assert.ok(!failedVerificationState.publicResponseOtpLastSentAt,
+        "a failed code email must not leave the customer locked out by the resend cooldown.");
+
+      const emailCodeSent = await request("/public/quotations/" + emailVerifiedToken + "/email-verification/send", {
+        method: "POST",
+        anonymous: true,
+        body: {}
+      });
+      assert.equal(emailCodeSent.response.status, 200, JSON.stringify(emailCodeSent.payload));
+      assert.ok(emailCodeSent.payload.challengeId);
+      const verificationEmail = mailMessages.at(-1);
+      assert.equal(verificationEmail.to, client.email);
+      assert.match(verificationEmail.subject, /email verification/i);
+      const verificationCodeMatch = verificationEmail.text.match(/is (\d{6})\./i);
+      assert.ok(verificationCodeMatch, "the SMTP message should contain one six-digit code.");
+      const verificationCode = verificationCodeMatch[1];
+      const storedVerification = await Quotation.findById(emailVerifiedQuoteId)
+        .select("+publicResponseOtpHash +publicResponseOtpChallengeHash +publicResponseOtpExpiresAt")
+        .lean();
+      assert.match(storedVerification.publicResponseOtpHash, /^[a-f0-9]{64}$/);
+      assert.notEqual(storedVerification.publicResponseOtpHash, verificationCode,
+        "the six-digit code must never be stored in plaintext.");
+      assert.equal(JSON.stringify(emailCodeSent.payload).includes(verificationCode), false);
+
+      const cooldownCodeRequest = await request("/public/quotations/" + emailVerifiedToken + "/email-verification/send", {
+        method: "POST",
+        anonymous: true,
+        body: {}
+      });
+      assert.equal(cooldownCodeRequest.response.status, 429,
+        "a customer must wait before requesting another email code.");
+
+      const wrongVerificationCode = verificationCode === "999999" ? "888888" : "999999";
+      const wrongCodeResult = await request("/public/quotations/" + emailVerifiedToken + "/email-verification/verify", {
+        method: "POST",
+        anonymous: true,
+        body: { challengeId: emailCodeSent.payload.challengeId, code: wrongVerificationCode }
+      });
+      assert.equal(wrongCodeResult.response.status, 400);
+      const afterWrongCode = await Quotation.findById(emailVerifiedQuoteId)
+        .select("+publicResponseOtpAttempts")
+        .lean();
+      assert.equal(afterWrongCode.publicResponseOtpAttempts, 1);
+
+      const validVerification = await request("/public/quotations/" + emailVerifiedToken + "/email-verification/verify", {
+        method: "POST",
+        anonymous: true,
+        body: { challengeId: emailCodeSent.payload.challengeId, code: verificationCode }
+      });
+      assert.equal(validVerification.response.status, 200, JSON.stringify(validVerification.payload));
+      assert.equal(validVerification.payload.verified, true);
+      assert.equal(JSON.stringify(validVerification.payload).includes(verificationCode), false);
+      const repeatedVerification = await request("/public/quotations/" + emailVerifiedToken + "/email-verification/verify", {
+        method: "POST",
+        anonymous: true,
+        body: { challengeId: emailCodeSent.payload.challengeId, code: verificationCode }
+      });
+      assert.equal(repeatedVerification.response.status, 200,
+        "repeating the same successful verification must be safe and idempotent.");
+
+      const wrongChallengeResponse = await request("/public/quotations/" + emailVerifiedToken + "/respond", {
+        method: "POST",
+        anonymous: true,
+        body: { response: "accepted", name: "Verified Customer", challengeId: "A".repeat(43) }
+      });
+      assert.equal(wrongChallengeResponse.response.status, 403,
+        "email verification must be bound to the issued challenge ID.");
+
+      const verifiedAcceptance = await request("/public/quotations/" + emailVerifiedToken + "/respond", {
+        method: "POST",
+        anonymous: true,
+        body: {
+          response: "accepted",
+          name: "Verified Customer",
+          note: "Approved after email verification.",
+          challengeId: emailCodeSent.payload.challengeId
+        }
+      });
+      assert.equal(verifiedAcceptance.response.status, 200, JSON.stringify(verifiedAcceptance.payload));
+      assert.equal(verifiedAcceptance.payload.quotation.status, "Accepted");
+      const afterVerifiedAcceptance = await Quotation.findById(emailVerifiedQuoteId)
+        .select("+publicResponseOtpHash +publicResponseOtpChallengeHash +publicResponseOtpVerifiedAt")
+        .lean();
+      assert.equal(afterVerifiedAcceptance.publicResponseOtpHash, undefined);
+      assert.equal(afterVerifiedAcceptance.publicResponseOtpChallengeHash, undefined);
+      assert.equal(afterVerifiedAcceptance.publicResponseOtpVerifiedAt, undefined);
+
+      const emailRevisionQuotation = await request("/quotations", {
+        method: "POST",
+        body: {
+          quoteDate,
+          companyName: "Email verified revision customer",
+          email: client.email,
+          items: [{ name: "Email verification revision", quantity: 1, unitPrice: 95 }]
+        }
+      });
+      assert.equal(emailRevisionQuotation.response.status, 201, JSON.stringify(emailRevisionQuotation.payload));
+      const emailRevisionQuoteId = emailRevisionQuotation.payload.quotation._id;
+      await request("/quotations/" + emailRevisionQuoteId + "/send", {
+        method: "POST",
+        body: { method: "Link" }
+      });
+      const emailRevisionLink = await request("/quotations/" + emailRevisionQuoteId + "/share-link", { method: "POST", body: {} });
+      assert.equal(emailRevisionLink.response.status, 201, JSON.stringify(emailRevisionLink.payload));
+      const emailRevisionToken = new URL(emailRevisionLink.payload.publicUrl).pathname.split("/").pop();
+      const emailRevisionCodeSent = await request("/public/quotations/" + emailRevisionToken + "/email-verification/send", {
+        method: "POST",
+        anonymous: true,
+        body: {}
+      });
+      assert.equal(emailRevisionCodeSent.response.status, 200, JSON.stringify(emailRevisionCodeSent.payload));
+      const emailRevisionCode = mailMessages.at(-1).text.match(/is (\d{6})\./i)?.[1];
+      assert.ok(emailRevisionCode);
+      const emailRevisionVerified = await request("/public/quotations/" + emailRevisionToken + "/email-verification/verify", {
+        method: "POST",
+        anonymous: true,
+        body: { challengeId: emailRevisionCodeSent.payload.challengeId, code: emailRevisionCode }
+      });
+      assert.equal(emailRevisionVerified.response.status, 200, JSON.stringify(emailRevisionVerified.payload));
+      const revisionBypass = await request("/public/quotations/" + emailRevisionToken + "/request-revision", {
+        method: "POST",
+        anonymous: true,
+        body: { name: "Verified Customer", note: "Please add installation." }
+      });
+      assert.equal(revisionBypass.response.status, 403);
+      const verifiedRevisionRequest = await request("/public/quotations/" + emailRevisionToken + "/request-revision", {
+        method: "POST",
+        anonymous: true,
+        body: {
+          name: "Verified Customer",
+          note: "Please add installation.",
+          challengeId: emailRevisionCodeSent.payload.challengeId
+        }
+      });
+      assert.equal(verifiedRevisionRequest.response.status, 200, JSON.stringify(verifiedRevisionRequest.payload));
+      const afterVerifiedRevision = await Quotation.findById(emailRevisionQuoteId)
+        .select("+publicResponseOtpHash +publicResponseOtpVerifiedAt")
+        .lean();
+      assert.equal(afterVerifiedRevision.publicResponseOtpHash, undefined);
+      assert.equal(afterVerifiedRevision.publicResponseOtpVerifiedAt, undefined);
+
+      const preservedVerificationDraft = await request("/quotations", {
+        method: "POST",
+        body: {
+          quoteDate,
+          companyName: "Saved email verification preference",
+          email: client.email,
+          items: [{ name: "Saved verification draft", quantity: 1, unitPrice: 60 }]
+        }
+      });
+      assert.equal(preservedVerificationDraft.response.status, 201, JSON.stringify(preservedVerificationDraft.payload));
+      const preservedVerificationDraftId = preservedVerificationDraft.payload.quotation._id;
+      assert.equal(preservedVerificationDraft.payload.quotation.requireEmailVerification, true);
+
+      const savedVerificationSettings = await request("/quotations/settings", {
+        method: "PATCH",
+        body: { defaultRequireEmailVerification: false }
+      });
+      assert.equal(savedVerificationSettings.response.status, 200);
+      assert.equal(savedVerificationSettings.payload.defaultRequireEmailVerification, false);
+
+      const editedVerificationDraft = await request("/quotations/" + preservedVerificationDraftId, {
+        method: "PUT",
+        body: {
+          quoteDate,
+          companyName: "Saved email verification preference",
+          email: client.email,
+          subject: "Edited after default changed",
+          items: [{ name: "Updated saved verification draft", quantity: 2, unitPrice: 60 }]
+        }
+      });
+      assert.equal(editedVerificationDraft.response.status, 200, JSON.stringify(editedVerificationDraft.payload));
+      assert.equal(editedVerificationDraft.payload.quotation.requireEmailVerification, true,
+        "editing a saved draft must preserve its existing verification requirement.");
+
+      const newDefaultOffQuotation = await request("/quotations", {
+        method: "POST",
+        body: {
+          quoteDate,
+          companyName: "New quotation after verification default off",
+          email: client.email,
+          items: [{ name: "New unprotected quotation", quantity: 1, unitPrice: 60 }]
+        }
+      });
+      assert.equal(newDefaultOffQuotation.response.status, 201, JSON.stringify(newDefaultOffQuotation.payload));
+      assert.equal(newDefaultOffQuotation.payload.quotation.requireEmailVerification, false,
+        "turning off the business default only affects subsequently created quotations.");
     } finally {
       nodemailer.createTransport = savedEmailSettings.createTransport;
       if (savedEmailSettings.user === undefined) delete process.env.EMAIL_USER;

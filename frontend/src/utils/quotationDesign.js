@@ -12,16 +12,16 @@ const QUOTATION_FIELD_LABELS = Object.freeze({
 const QUOTATION_DESIGN_FIELD_KEYS = new Set(Object.keys(QUOTATION_FIELD_LABELS));
 
 const QUOTATION_DESIGN_FIELD_GROUPS = Object.freeze([
-  Object.freeze({title:"Business details",items:[
+  Object.freeze({title:"Business details",label:"Business details",items:[
     ["company_name","Business name"],["company_address","Business address"],["company_gstin","GSTIN"],["company_phone","Phone"],["company_email","Email"]
   ]}),
-  Object.freeze({title:"Customer details",items:[
+  Object.freeze({title:"Customer details",label:"Customer details",items:[
     ["customer_name","Customer name"],["customer_address","Billing address"],["customer_phone","Phone"],["customer_gstin","GSTIN"],["customer_state","State"]
   ]}),
-  Object.freeze({title:"Quotation details",items:[
+  Object.freeze({title:"Quotation details",label:"Quotation details",items:[
     ["invoice_title","Quotation title"],["invoice_no","Quotation number"],["invoice_date","Quotation date"],["due_date","Valid until"],["payment_terms","Payment terms"]
   ]}),
-  Object.freeze({title:"Pricing and terms",items:[
+  Object.freeze({title:"Pricing and terms",label:"Pricing and terms",items:[
     ["subtotal","Subtotal"],["discount","Discount"],["taxable_value","Taxable value"],["cgst","CGST"],["sgst","SGST"],["igst","IGST"],
     ["shipping_charges","Shipping charges"],["other_charges","Other charges"],["round_off","Round-off"],["grand_total","Quotation total"],
     ["amount_words","Amount in words"],["bank_details","Bank details"],["terms","Terms and conditions"],["signature","Authorised signatory"]

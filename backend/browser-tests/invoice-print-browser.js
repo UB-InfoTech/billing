@@ -18,6 +18,7 @@ async function launchPrintBrowser(){
 }
 
 const {buildInvoiceDesignPages}=require("../utils/invoiceDesignPagination");
+const {sanitizeQuotationDesign}=require("../utils/quotationDesign");
 
 const templatePath=path.join(__dirname,"../public/invoiceTable.ejs");
 const baseConfig={
@@ -8598,5 +8599,198 @@ test("all shared quotation industry presets apply their theme colours and mobile
         vite.once("exit", () => { clearTimeout(timeout); resolve(); });
       });
     }
+  }
+});
+
+
+test("shared quotation designer renders safe custom-layout PDFs in A4/A5, portrait/landscape and across pages", {
+  timeout: 180000
+}, async () => {
+  const browser = await launchPrintBrowser();
+  const ownerId = "0123456789abcdef01234567";
+  const layouts = [
+    ["A4", "portrait"],
+    ["A4", "landscape"],
+    ["A5", "portrait"],
+    ["A5", "landscape"]
+  ];
+
+  async function renderQuotationPdf(pageSize, orientation, items) {
+    const template = makeTemplate(pageSize, orientation);
+    template.blocks = template.blocks.map(block => {
+      if (block.id === "invoice-no") return { ...block, label: "Quotation No." };
+      if (block.id === "items-caption") return { ...block, text: "QUOTATION ITEMS", label: "Quotation items" };
+      return block;
+    });
+    template.blocks.push(
+      { id: "quotation-total-field", type: "field", fieldKey: "grand_total", label: "Quotation total", x: 65, y: 92, w: 30, h: 5, fontSize: 10, bold: true, visible: true },
+      { id: "invoice-paid-injection", type: "field", fieldKey: "amount_paid", label: "Paid", x: 5, y: 5, w: 20, h: 5, visible: true },
+      { id: "invoice-due-injection", type: "field", fieldKey: "balance_due", label: "Due", x: 5, y: 11, w: 20, h: 5, visible: true },
+      { id: "invoice-eway-injection", type: "field", fieldKey: "eway_bill", label: "E-Way Bill", x: 5, y: 17, w: 20, h: 5, visible: true },
+      { id: "invoice-challan-injection", type: "field", fieldKey: "challan_no", label: "Challan No.", x: 5, y: 23, w: 20, h: 5, visible: true }
+    );
+
+    const design = sanitizeQuotationDesign({
+      enabled: true,
+      activeTemplateId: template.id,
+      templates: [template]
+    }, ownerId);
+    const safeTemplate = design.templates[0];
+    const pages = buildInvoiceDesignPages(safeTemplate, items, {
+      itemColumns: baseConfig.itemColumns,
+      discountRate: 0
+    });
+    const subtotal = items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0);
+    const taxAmount = Math.round(subtotal * 0.18 * 100) / 100;
+    const grandTotal = subtotal + taxAmount;
+    const money = value => "₹ " + Number(value || 0).toLocaleString("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+    const html = await ejs.renderFile(templatePath, {
+      ...locals,
+      invoiceConfig: {
+        ...baseConfig,
+        invoiceTitle: "QUOTATION",
+        pageSize,
+        design
+      },
+      invoicePages: pages,
+      subOrders: items,
+      documentType: "quotation",
+      isPublicPrintView: true,
+      quotationTerms: [
+        "Prices are valid until 17/01/2027.",
+        "Delivery is subject to the agreed schedule."
+      ],
+      documentDesignValues: {
+        company_name: "Sample Supplier",
+        company_address: "Ring Road, Surat, Gujarat",
+        company_gstin: "24ABCDE1234F1Z5",
+        company_phone: "+91 98765 43210",
+        company_email: "sales@example.test",
+        customer_name: "Customer Ltd",
+        customer_address: "Adajan, Surat",
+        customer_phone: "+91 99999 88888",
+        invoice_title: "QUOTATION",
+        invoice_no: "QT-BROWSER-001",
+        invoice_date: "02/01/2027",
+        due_date: "17/01/2027",
+        payment_terms: "Net 30 days",
+        subtotal: money(subtotal),
+        discount: money(0),
+        taxable_value: money(subtotal),
+        cgst: money(taxAmount / 2),
+        sgst: money(taxAmount / 2),
+        grand_total: money(grandTotal),
+        amount_words: "Quotation value in words",
+        terms: "Prices and delivery as agreed.",
+        signature: "For Sample Supplier · Authorised Signatory"
+      },
+      profileHeaderTitle: "TAX INVOICE",
+      orderNumber: "QT-BROWSER-001",
+      createdAt: "02/01/2027",
+      dueDate: "17/01/2027",
+      paymentTerm: "30",
+      orderSubTotal: subtotal,
+      orderTotalCost: subtotal,
+      orderDiscountAmount: 0,
+      orderTax: 18,
+      orderTaxAmount: taxAmount / 2,
+      orderSgstTaxAmount: taxAmount / 2,
+      orderIgstTax: 18,
+      orderIgstTaxAmount: 0,
+      orderFinalRevenue: grandTotal,
+      orderFinalRevenueRoundOff: 0,
+      orderFinalRevenueAfterRoundOff: grandTotal,
+      orderFinalRevenueInWords: "Quotation value in words",
+      // Deliberately non-zero: quotation rendering must never print invoice settlement values.
+      orderPaidAmount: 1234,
+      dueAmount: 5678,
+      creditAppliedAmount: 90,
+      customerCreditAppliedAmount: 80,
+      ewayBillNo: "PRIVATE-EWAY-001",
+      clientChallanNumber: "PRIVATE-CHALLAN-001"
+    });
+    return { html, pages, subtotal, grandTotal };
+  }
+
+  try {
+    const browserPage = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    for (const [pageSize, orientation] of layouts) {
+      const items = makeItems(8, { multilingual: true });
+      const rendered = await renderQuotationPdf(pageSize, orientation, items);
+      const html = rendered.html;
+
+      assert.match(html, /QUOTATION/);
+      assert.match(html, /Quotation total/i);
+      assert.match(html, /public-quotation-print-toolbar/);
+      assert.doesNotMatch(html, /Paid\s*<b>|Due\s*<b>|PRIVATE-EWAY-001|PRIVATE-CHALLAN-001/i,
+        "customer quotation print must exclude invoice settlement and delivery-only values");
+      assert.doesNotMatch(html, /E-Way Bill|Challan No\.|Balance due/i,
+        "invoice-only field blocks must be removed from a quotation design");
+      assert.equal((html.match(/data-block-id="invoice-(?:paid|due|eway|challan)-injection"/g) || []).length, 0,
+        "the quotation allow-list must remove injected invoice-only blocks");
+
+      await browserPage.setContent(html, { waitUntil: "load" });
+      const renderedSheets = await browserPage.locator(".design-sheet").count();
+      const renderedRows = await browserPage.locator(".design-items tbody tr").count();
+      assert.equal(renderedSheets, rendered.pages.length,
+        pageSize + " " + orientation + " must render every calculated design page");
+      assert.equal(renderedRows, items.length,
+        pageSize + " " + orientation + " must preserve every quotation item exactly once");
+
+      const pdf = await browserPage.pdf({
+        preferCSSPageSize: true,
+        printBackground: true,
+        margin: { top: 0, right: 0, bottom: 0, left: 0 }
+      });
+      const pdfPages = countPdfPages(pdf);
+      assert.equal(pdfPages, rendered.pages.length,
+        pageSize + " " + orientation + " PDF pages must match the quotation preview pages");
+      const mediaBoxes = readAllMediaBoxes(pdf);
+      assert.ok(mediaBoxes.length === 1 || mediaBoxes.length === pdfPages,
+        pageSize + " " + orientation + " PDF must expose verifiable page dimensions");
+      const expectedWidthMm = pageSize === "A4" ? (orientation === "landscape" ? 297 : 210) : (orientation === "landscape" ? 210 : 148);
+      const expectedHeightMm = pageSize === "A4" ? (orientation === "landscape" ? 210 : 297) : (orientation === "landscape" ? 148 : 210);
+      const expectedWidthPt = expectedWidthMm * 72 / 25.4;
+      const expectedHeightPt = expectedHeightMm * 72 / 25.4;
+      for (const box of mediaBoxes) {
+        assert.ok(Math.abs(box.widthPt - expectedWidthPt) < 1.2,
+          pageSize + " " + orientation + " quotation PDF must preserve its physical width");
+        assert.ok(Math.abs(box.heightPt - expectedHeightPt) < 1.2,
+          pageSize + " " + orientation + " quotation PDF must preserve its physical height");
+      }
+      assertPdfCropBoxesMatchMediaBoxes(pdf, pdfPages, "Custom quotation " + pageSize + " " + orientation);
+      assertPdfPageTransformsAreIdentity(pdf, pdfPages, "Custom quotation " + pageSize + " " + orientation);
+    }
+
+    const longItems = makeItems(48, { longDescriptions: true, multilingual: true });
+    const multipage = await renderQuotationPdf("A4", "portrait", longItems);
+    assert.ok(multipage.pages.length > 1, "long custom quotations must use continuation pages");
+    await browserPage.setContent(multipage.html, { waitUntil: "load" });
+    const pageRows = await browserPage.locator(".design-sheet").evaluateAll(sheets => sheets.map(sheet => ({
+      pageNumber: Number(sheet.getAttribute("data-page-number")),
+      pageTotal: Number(sheet.getAttribute("data-page-total-pages")),
+      itemCount: Number(sheet.getAttribute("data-page-item-count")),
+      continuation: sheet.getAttribute("data-page-continuation") === "true"
+    })));
+    assert.equal(pageRows.length, multipage.pages.length);
+    assert.deepEqual(pageRows.map(page => page.pageNumber), pageRows.map((_, index) => index + 1));
+    assert.ok(pageRows.every(page => page.pageTotal === pageRows.length));
+    assert.equal(pageRows.reduce((sum, page) => sum + page.itemCount, 0), longItems.length,
+      "all quotation line items must be allocated once across continuation pages");
+    assert.ok(pageRows.slice(1).every(page => page.continuation),
+      "quotation continuation pages must be marked as continuations");
+
+    const longPdf = await browserPage.pdf({
+      preferCSSPageSize: true,
+      printBackground: true,
+      margin: { top: 0, right: 0, bottom: 0, left: 0 }
+    });
+    assert.equal(countPdfPages(longPdf), multipage.pages.length,
+      "custom quotation PDF pagination must match the visual builder's continuation pages");
+  } finally {
+    await browser.close();
   }
 });

@@ -15,6 +15,13 @@ test("quotation reporting separates pipeline values from realised sales", () => 
   assert.ok(analyticsPanel.includes("Converted proposals"));
 });
 
+test("saved quotation layouts use the quotation renderer for print and PDF", () => {
+  assert.ok(page.includes("QuotationDesignPrintPreview"));
+  assert.ok(page.includes('"/api/order/"+encodeURIComponent(quote._id)+"/quotation-design-preview"'));
+  assert.ok(page.includes("frame.contentWindow.print()"));
+  assert.ok(page.includes('quote?.documentDesign?.enabled'));
+});
+
 test("quotation details can open and save a quotation-specific visual layout", () => {
   assert.ok(page.includes("InvoicePrintBuilder"));
   assert.ok(page.includes("openQuotationDesign"));

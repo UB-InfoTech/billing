@@ -166,7 +166,56 @@ function calculatePreview(form) {
   };
 }
 
+function QuotationDesignPrintPreview({quote,onClose}) {
+  const frameRef=useRef(null);
+  const [html,setHtml]=useState("");
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    let active=true;
+    const token=localStorage.getItem("token")||"";
+    axios.post(
+      API+"/api/order/"+encodeURIComponent(quote._id)+"/quotation-design-preview",
+      {design:quote.documentDesign},
+      {headers:{"x-auth-token":token}}
+    ).then(response=>{
+      if(!active)return;
+      const markup=typeof response.data==="string"?response.data:(response.data?.html||"");
+      if(!markup)throw new Error("The quotation renderer did not return a printable document.");
+      setHtml(markup);
+    }).catch(requestError=>{
+      if(active)setError(requestError.response?.data?.message||requestError.message||"The quotation design preview could not be opened.");
+    }).finally(()=>{
+      if(active)setLoading(false);
+    });
+    return()=>{active=false;};
+  },[quote._id,quote.documentDesign]);
+  const print=()=>{
+    const frame=frameRef.current;
+    if(!frame?.contentWindow)return;
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+  };
+  return (
+    <div className="quotation-print-overlay quotation-designed-print-overlay">
+      <div className="quotation-print-toolbar">
+        <div className="quotation-designed-print-title"><strong>{quote.quoteNumber}</strong><span>Custom quotation layout</span></div>
+        <button type="button" className="btn btn-primary" onClick={print} disabled={!html||loading}><i className="bi bi-printer me-1" aria-hidden="true"/>Print / Save as PDF</button>
+        <button type="button" className="btn btn-light border" onClick={onClose}>Close</button>
+      </div>
+      {loading
+        ? <div className="quotation-designed-print-status"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Preparing your quotation…</div>
+        : error
+          ? <div className="quotation-designed-print-error" role="alert">{error}</div>
+          : <iframe ref={frameRef} className="quotation-designed-print-frame" title="Custom quotation print preview" srcDoc={html}/>}
+    </div>
+  );
+}
+
 function PrintQuotation({ quote, onClose }) {
+  if (quote?.documentDesign?.enabled) {
+    return <QuotationDesignPrintPreview quote={quote} onClose={onClose}/>;
+  }
   const template = getQuotationTemplatePreset(quote.documentTemplate);
   const columns = template.columns.length
     ? template.columns

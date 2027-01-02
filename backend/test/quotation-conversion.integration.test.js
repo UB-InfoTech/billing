@@ -13,6 +13,8 @@ const Client = require("../models/Client");
 const Product = require("../models/Product");
 const Profile = require("../models/Profile");
 const StockMovement = require("../models/StockMovement");
+const ClientActivity = require("../models/ClientActivity");
+const CalendarEvent = require("../models/Calendar");
 
 const mongoUri = process.env.MONGO_URI;
 const originalPublicAppUrl = process.env.PUBLIC_APP_URL;
@@ -47,6 +49,8 @@ test("quotation revisions preserve history and accepted conversion creates one f
   let originalQuotationId;
   let revisionId;
   let invoiceId;
+  let activeFollowUpId;
+  let activeCalendarEventId;
 
   try {
     process.env.PUBLIC_APP_URL = "https://billing.example.test";
@@ -58,7 +62,9 @@ test("quotation revisions preserve history and accepted conversion creates one f
       Client.init(),
       Product.init(),
       Profile.init(),
-      StockMovement.init()
+      StockMovement.init(),
+      ClientActivity.init(),
+      CalendarEvent.init()
     ]);
 
     ownerId = new mongoose.Types.ObjectId();
@@ -290,6 +296,70 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(isolatedQuotationReport.payload.metrics.totalQuotes, 0,
       "quotation reporting must remain isolated to the authenticated business account.");
 
+    const futureFollowUpAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const scheduledFollowUp = await request("/quotations/" + originalQuotationId + "/follow-ups", {
+      method: "POST",
+      body: {
+        subject: "Confirm quotation delivery schedule",
+        description: "Check availability with the customer.",
+        dueAt: futureFollowUpAt.toISOString()
+      }
+    });
+    assert.equal(scheduledFollowUp.response.status, 201, JSON.stringify(scheduledFollowUp.payload));
+    const firstFollowUpId = scheduledFollowUp.payload.activity._id;
+    const firstCalendarEventId = scheduledFollowUp.payload.calendarEvent._id;
+    assert.equal(String(scheduledFollowUp.payload.activity.relatedQuotationId), String(originalQuotationId));
+    assert.equal(String(scheduledFollowUp.payload.activity.relatedCalendarEventId), String(firstCalendarEventId));
+    assert.equal(scheduledFollowUp.payload.calendarEvent.status, "open");
+
+    const foreignFollowUp = await request("/quotations/" + originalQuotationId + "/follow-ups", {
+      method: "POST",
+      token: otherToken,
+      body: { subject: "Foreign reminder", dueAt: futureFollowUpAt.toISOString() }
+    });
+    assert.equal(foreignFollowUp.response.status, 404,
+      "a different business must not schedule a reminder on another business's quotation.");
+
+    const movedFollowUpAt = new Date(futureFollowUpAt.getTime() + 60 * 60 * 1000);
+    const movedCalendarEvent = await request("/events/" + firstCalendarEventId, {
+      method: "PUT",
+      body: {
+        start: movedFollowUpAt.toISOString(),
+        end: new Date(movedFollowUpAt.getTime() + 30 * 60 * 1000).toISOString()
+      }
+    });
+    assert.equal(movedCalendarEvent.response.status, 200, JSON.stringify(movedCalendarEvent.payload));
+    const movedActivity = await ClientActivity.findOne({ _id: firstFollowUpId, createdBy: ownerId }).lean();
+    assert.equal(new Date(movedActivity.dueAt).toISOString(), movedFollowUpAt.toISOString(),
+      "moving the calendar reminder must also move its CRM follow-up.");
+
+    const completedFollowUp = await request("/quotations/" + originalQuotationId + "/follow-ups/" + firstFollowUpId, {
+      method: "PATCH",
+      body: { status: "completed" }
+    });
+    assert.equal(completedFollowUp.response.status, 200, JSON.stringify(completedFollowUp.payload));
+    const completedCalendarEvent = await CalendarEvent.findOne({ _id: firstCalendarEventId, createdBy: ownerId }).lean();
+    assert.equal(completedCalendarEvent.status, "completed",
+      "completing a CRM follow-up must also complete its calendar event.");
+
+    const reopenedFollowUp = await request("/quotations/" + originalQuotationId + "/follow-ups/" + firstFollowUpId, {
+      method: "PATCH",
+      body: { status: "open" }
+    });
+    assert.equal(reopenedFollowUp.response.status, 200, JSON.stringify(reopenedFollowUp.payload));
+
+    const overdueFollowUpAt = new Date(Date.now() - 60 * 60 * 1000);
+    const overdueFollowUp = await request("/quotations/" + originalQuotationId + "/follow-ups", {
+      method: "POST",
+      body: { subject: "Overdue customer response", dueAt: overdueFollowUpAt.toISOString() }
+    });
+    assert.equal(overdueFollowUp.response.status, 201, JSON.stringify(overdueFollowUp.payload));
+    const followUpSummary = await request("/quotations/summary");
+    assert.equal(followUpSummary.response.status, 200, JSON.stringify(followUpSummary.payload));
+    assert.equal(followUpSummary.payload.followUpsDue, 1,
+      "upcoming reminders must not include already-overdue reminders.");
+    assert.equal(followUpSummary.payload.overdueFollowUps, 1);
+
     await Quotation.updateOne(
       { _id: originalQuotationId, createdBy: ownerId },
       { $set: {
@@ -322,6 +392,18 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(revision.payload.quotation.documentTemplate, "textile-wholesale");
     assert.equal(revision.payload.quotation.pageSize, "A4");
     assert.equal(revision.payload.quotation.orientation, "landscape");
+
+    const retiredActivities = await ClientActivity.find({
+      createdBy: ownerId, relatedQuotationId: originalQuotationId, type: "follow_up"
+    }).lean();
+    const retiredEvents = await CalendarEvent.find({
+      createdBy: ownerId, relatedQuotationId: originalQuotationId
+    }).lean();
+    assert.equal(retiredActivities.length, 2);
+    assert.ok(retiredActivities.every(activity => activity.status === "cancelled"),
+      "creating a revision must close open CRM reminders on the superseded proposal.");
+    assert.ok(retiredEvents.every(event => event.status === "cancelled"),
+      "creating a revision must close its linked calendar reminders.");
 
     const history = await request("/quotations/" + revisionId + "/revisions");
     assert.equal(history.response.status, 200, JSON.stringify(history.payload));
@@ -370,6 +452,17 @@ test("quotation revisions preserve history and accepted conversion creates one f
       body: { method: "In person" }
     });
     assert.equal(markedSent.response.status, 200, JSON.stringify(markedSent.payload));
+    const activeFollowUp = await request("/quotations/" + revisionId + "/follow-ups", {
+      method: "POST",
+      body: {
+        subject: "Confirm accepted proposal and prepare invoice",
+        dueAt: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString()
+      }
+    });
+    assert.equal(activeFollowUp.response.status, 201, JSON.stringify(activeFollowUp.payload));
+    activeFollowUpId = activeFollowUp.payload.activity._id;
+    activeCalendarEventId = activeFollowUp.payload.calendarEvent._id;
+
     const firstCustomerLink = await request("/quotations/" + revisionId + "/share-link", {
       method: "POST",
       body: {}
@@ -421,6 +514,24 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(accepted.payload.quotation.acceptanceMethod, undefined,
       "Customer-facing response data should not expose internal approval metadata.");
     assert.equal(accepted.payload.canRespond, false);
+
+    const acceptedFollowUp = await ClientActivity.findOne({ _id: activeFollowUpId, createdBy: ownerId }).lean();
+    const acceptedCalendarReminder = await CalendarEvent.findOne({ _id: activeCalendarEventId, createdBy: ownerId }).lean();
+    assert.equal(acceptedFollowUp.status, "cancelled",
+      "customer acceptance must close outstanding proposal reminders.");
+    assert.equal(acceptedCalendarReminder.status, "cancelled",
+      "customer acceptance must close linked calendar reminders.");
+    const addReminderAfterAcceptance = await request("/quotations/" + revisionId + "/follow-ups", {
+      method: "POST",
+      body: { subject: "This must be blocked", dueAt: new Date(Date.now() + 3600000).toISOString() }
+    });
+    assert.equal(addReminderAfterAcceptance.response.status, 409);
+    const reopenReminderAfterAcceptance = await request("/quotations/" + revisionId + "/follow-ups/" + activeFollowUpId, {
+      method: "PATCH",
+      body: { status: "open" }
+    });
+    assert.equal(reopenReminderAfterAcceptance.response.status, 409,
+      "a closed quotation must not reopen a completed or cancelled reminder.");
 
     const duplicatePublicResponse = await request("/public/quotations/" + publicToken + "/respond", {
       method: "POST",
@@ -559,6 +670,8 @@ test("quotation revisions preserve history and accepted conversion creates one f
         StockMovement.deleteMany({ createdBy: ownerId }),
         Product.deleteMany({ createdBy: ownerId }),
         Client.deleteMany({ createdBy: ownerId }),
+        ClientActivity.deleteMany({ createdBy: ownerId }),
+        CalendarEvent.deleteMany({ createdBy: ownerId }),
         Profile.deleteMany({ createdBy: String(ownerId) })
       ]);
     }

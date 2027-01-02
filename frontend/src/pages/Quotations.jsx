@@ -577,6 +577,29 @@ export default function Quotations() {
     }
   };
 
+  const revokeCustomerLink = async quote => {
+    if (!window.confirm(
+      "Revoke this customer link now? Anyone who already received it will no longer be able to open the quotation with that link. The quotation itself will remain unchanged."
+    )) return;
+    setPublicLinkCreating(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await axios.post(
+        API + "/api/quotations/" + quote._id + "/revoke-link",
+        {},
+        authConfig
+      );
+      if (response.data?.quotation) setViewing(response.data.quotation);
+      setMessage(response.data?.message || "Customer link revoked.");
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "The customer link could not be revoked.");
+    } finally {
+      setPublicLinkCreating(false);
+    }
+  };
+
   const startEmailSend = quote => {
     if (quote.emailDeliveryStatus === "Needs review" && !window.confirm(
       "The previous attempt may already have reached the customer. Check the sender's Sent folder and the customer's mailbox before retrying. Continue with another email attempt?"
@@ -878,7 +901,7 @@ export default function Quotations() {
           <section className="quotation-detail-panel" role="dialog" aria-modal="true" aria-labelledby="quotation-detail-title">
             <div className="quotation-detail-header"><div><small>QUOTATION DETAILS</small><h2 id="quotation-detail-title">{viewing.quoteNumber}</h2><div className="d-flex align-items-center flex-wrap gap-2"><span className={statusClass(viewing.status)}>{viewing.status}</span><span className="quotation-version-label">Version {Number(viewing.revisionNumber || 0) + 1}{viewing.isCurrentRevision === false ? " · Superseded" : " · Current"}</span></div></div><button type="button" className="btn btn-light border" onClick={() => setViewing(null)} aria-label="Close details"><i className="bi bi-x-lg" aria-hidden="true"/></button></div>
             <div className="quotation-detail-body">
-              <div className="quotation-detail-customer"><small>Customer</small><strong>{viewing.customerSnapshot?.displayName}</strong><span>{viewing.customerSnapshot?.phone || viewing.customerSnapshot?.email || ""}</span><span>{viewing.subject || "No subject"}</span>{viewing.emailDeliveryStatus && <span className="quotation-email-status">Email delivery: {viewing.emailDeliveryStatus}{viewing.emailSentAt ? " · " + dateText(viewing.emailSentAt) : ""}</span>}</div>
+              <div className="quotation-detail-customer"><small>Customer</small><strong>{viewing.customerSnapshot?.displayName}</strong><span>{viewing.customerSnapshot?.phone || viewing.customerSnapshot?.email || ""}</span><span>{viewing.subject || "No subject"}</span>{viewing.emailDeliveryStatus && <span className="quotation-email-status">Email delivery: {viewing.emailDeliveryStatus}{viewing.emailSentAt ? " · " + dateText(viewing.emailSentAt) : ""}</span>}{viewing.publicAccessTokenIssuedAt && <span className="quotation-email-status">Customer link: {viewing.publicAccessTokenRevokedAt ? "Revoked" : viewing.publicAccessTokenExpiresAt && new Date(viewing.publicAccessTokenExpiresAt).getTime() <= Date.now() ? "Expired" : "Active until " + dateText(viewing.publicAccessTokenExpiresAt)}</span>}{Number(viewing.publicViewCount || 0) > 0 && <span className="quotation-email-status">First viewed {viewing.publicViewedAt ? dateText(viewing.publicViewedAt) : "—"} · {Number(viewing.publicViewCount || 0)} opens</span>}</div>
               <div className="row g-2 my-3"><div className="col-6"><small>Quotation date</small><strong>{dateText(viewing.quoteDate)}</strong></div><div className="col-6"><small>Valid until</small><strong>{dateText(viewing.expiryDate)}</strong></div><div className="col-12"><small>Quotation value</small><strong className="quotation-detail-value">{money(viewing.grandTotal)}</strong></div></div>
               <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Item</th><th className="text-end">Qty</th><th className="text-end">Amount</th></tr></thead><tbody>{(viewing.items || []).map((item, index) => <tr key={item._id || index}><td>{item.name}{item.description && <small className="d-block text-secondary">{item.description}</small>}</td><td className="text-end">{item.quantity} {item.qtyUnit}</td><td className="text-end">{money(item.amount)}</td></tr>)}</tbody></table></div>
               <section className="quotation-detail-financials" aria-label="Quotation price breakdown">
@@ -906,6 +929,7 @@ export default function Quotations() {
               {viewing.status === "Draft" && <><button type="button" className="btn btn-outline-secondary" onClick={() => { const q = viewing; setViewing(null); openEdit(q); }} disabled={viewing.emailDeliveryStatus === "Sending"}>Edit</button><button type="button" className="btn btn-primary" onClick={() => startEmailSend(viewing)} disabled={viewing.emailDeliveryStatus === "Sending"}>{viewing.emailDeliveryStatus === "Failed" || viewing.emailDeliveryStatus === "Needs review" ? "Retry email" : "Send email"}</button><button type="button" className="btn btn-outline-secondary" onClick={() => runAction(viewing, "send", { method: "Other" })} disabled={viewing.emailDeliveryStatus === "Sending"}>Mark sent manually</button><button type="button" className="btn btn-outline-danger" onClick={() => runAction(viewing, "delete")} disabled={viewing.emailDeliveryStatus === "Sending"}>Delete draft</button></>}
               {viewing.status === "Draft" && viewing.emailDeliveryStatus === "Sending" && viewing.emailSendingAt && (Date.now() - new Date(viewing.emailSendingAt).getTime() > 120000) && <button type="button" className="btn btn-warning" onClick={() => recoverEmailStatus(viewing)} disabled={emailSending}>Resolve interrupted email</button>}
               {["Sent", "Viewed"].includes(viewing.status) && <><button type="button" className="btn btn-outline-primary" onClick={() => createCustomerLink(viewing)} disabled={publicLinkCreating}><i className="bi bi-link-45deg me-1" aria-hidden="true"/>{publicLinkCreating ? "Creating link…" : "Create customer link"}</button><button type="button" className="btn btn-outline-danger" onClick={() => setRejecting(viewing)}>Reject</button><button type="button" className="btn btn-success" onClick={() => runAction(viewing, "accept")}>Mark accepted</button></>}
+              {viewing.publicAccessTokenIssuedAt && !viewing.publicAccessTokenRevokedAt && viewing.publicAccessTokenExpiresAt && new Date(viewing.publicAccessTokenExpiresAt).getTime() > Date.now() && <button type="button" className="btn btn-outline-danger" onClick={() => revokeCustomerLink(viewing)} disabled={publicLinkCreating}><i className="bi bi-shield-x me-1" aria-hidden="true"/>{publicLinkCreating ? "Revoking…" : "Revoke customer link"}</button>}
               {viewing.status === "Accepted" && <button type="button" className="btn btn-success" onClick={() => runAction(viewing, "convert")}>Create invoice</button>}
               {viewing.status === "Converted" && viewing.convertedOrderId && <a className="btn btn-success" href={"/orders?openInvoice=" + encodeURIComponent(viewing.convertedOrderId)}>Open invoice</a>}
               {viewing.status !== "Converted" && viewing.status !== "Cancelled" && viewing.isCurrentRevision !== false && <button type="button" className="btn btn-outline-primary" onClick={() => startRevision(viewing)}>Create revision</button>}

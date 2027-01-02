@@ -368,6 +368,24 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(rejectedLinkReadOnly.response.status, 200);
     assert.equal(rejectedLinkReadOnly.payload.quotation.status, "Rejected");
 
+    const manualRevoke = await request("/quotations/" + rejectedQuotationId + "/revoke-link", {
+      method: "POST",
+      body: {}
+    });
+    assert.equal(manualRevoke.response.status, 200, JSON.stringify(manualRevoke.payload));
+    assert.ok(manualRevoke.payload.quotation.publicAccessTokenRevokedAt);
+    assert.equal(manualRevoke.payload.quotation.status, "Rejected",
+      "Revoking a public link must not cancel or change the quotation's commercial status.");
+
+    const manuallyRevokedView = await request("/public/quotations/" + rejectedToken, { anonymous: true });
+    assert.equal(manuallyRevokedView.response.status, 404);
+
+    const repeatedRevoke = await request("/quotations/" + rejectedQuotationId + "/revoke-link", {
+      method: "POST",
+      body: {}
+    });
+    assert.equal(repeatedRevoke.response.status, 409);
+
     const rejectedRevision = await request("/quotations/" + rejectedQuotationId + "/revisions", {
       method: "POST",
       body: { reason: "Customer asked for a different delivery schedule." }

@@ -1082,6 +1082,56 @@ router.post("/:id/share-link", auth, async (req, res) => {
   }
 });
 
+router.post("/:id/revoke-link", auth, async (req, res) => {
+  try {
+    const quote = await loadQuote(req);
+    if (!quote.isCurrentRevision) {
+      throw fail(409, "Only the current quotation version can have its customer link revoked.");
+    }
+
+    const now = new Date();
+    const updated = await Quotation.findOneAndUpdate(
+      {
+        _id: quote._id,
+        createdBy: owner(req),
+        isCurrentRevision: true,
+        publicAccessTokenHash: { $type: "string" },
+        publicAccessTokenRevokedAt: null,
+        publicAccessTokenExpiresAt: { $gt: now }
+      },
+      {
+        $set: { publicAccessTokenRevokedAt: now },
+        $push: {
+          sharingHistory: {
+            method: "Link",
+            recipient: quote.customerSnapshot?.email || "",
+            recordedAt: now,
+            recordedBy: owner(req),
+            result: "recorded",
+            note: "Staff manually revoked the active customer quotation link."
+          }
+        }
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!updated) {
+      throw fail(409, "There is no active customer link to revoke. It may already be expired or revoked.");
+    }
+
+    return res.json({
+      success: true,
+      quotation: updated,
+      message: "The customer quotation link has been revoked. Anyone opening the old link will see that it is unavailable."
+    });
+  } catch (error) {
+    return res.status(error.status || 400).json({
+      success: false,
+      message: error.message || "Unable to revoke the customer quotation link."
+    });
+  }
+});
+
 router.post("/:id/send-email", auth, async (req, res) => {
   const createdBy = owner(req);
   let transporter = null;

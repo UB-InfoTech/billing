@@ -8119,3 +8119,213 @@ test("print readiness counts only generated pseudo-element backgrounds in real b
     }
   }
 });
+
+
+test("public quotation page loads without login, renders totals, and records accept/reject in desktop and mobile layouts", {
+  timeout: 180000
+}, async () => {
+  const port = 4197;
+  const baseUrl = "http://127.0.0.1:" + port;
+  const apiBase = "http://127.0.0.1:5000";
+  const frontendDirectory = path.join(__dirname, "../../frontend");
+  const vite = spawn(process.execPath, [
+    path.join(frontendDirectory, "node_modules", "vite", "bin", "vite.js"),
+    "--host", "127.0.0.1", "--port", String(port), "--strictPort"
+  ], {
+    cwd: frontendDirectory,
+    stdio: "ignore",
+    env: { ...process.env, VITE_API_URL: apiBase }
+  });
+  let browser = null;
+
+  const createQuotation = quoteNumber => ({
+    quoteNumber,
+    quoteDate: "2027-01-02T00:00:00.000Z",
+    expiryDate: "2027-01-16T00:00:00.000Z",
+    subject: "Supply of production materials",
+    status: "Sent",
+    revisionNumber: 0,
+    currency: "INR",
+    business: {
+      companyName: "Sample Supplier",
+      address: "Surat, Gujarat",
+      phone: "9876543210",
+      email: "sales@example.test",
+      gstin: "24ABCDE1234F1Z5"
+    },
+    customer: {
+      displayName: "Customer & Sons",
+      contactName: "Accounts Department",
+      billingAddress: "Customer Road, Surat",
+      city: "Surat",
+      state: "Gujarat"
+    },
+    items: [{
+      name: "Cotton fabric",
+      description: "Premium blue fabric",
+      sku: "FAB-001",
+      hsnSac: "5208",
+      qtyUnit: "MTR",
+      quantity: 2,
+      unitPrice: 100,
+      amount: 200,
+      taxableAmount: 190,
+      discountAmount: 10
+    }],
+    taxPercentage: 18,
+    discountRate: 5,
+    subTotal: 200,
+    discountAmount: 10,
+    taxableValue: 190,
+    taxAmount: 34.2,
+    cgstAmount: 17.1,
+    sgstAmount: 17.1,
+    igstAmount: 0,
+    isInterStateSupply: false,
+    shippingCharges: 10,
+    otherCharges: 5,
+    roundOff: 0.8,
+    grandTotal: 240,
+    amountInWords: "Two Hundred Forty Rupees Only",
+    customerNotes: "Delivery within the agreed schedule.",
+    termsAndConditions: ["Payment within 30 days", "Subject to final approval"],
+    publicResponseAt: null,
+    publicResponseName: "",
+    publicResponseNote: "",
+    acceptedAt: null
+  });
+
+  const quotations = new Map([
+    ["A".repeat(43), createQuotation("QT-BROWSER-ACCEPT")],
+    ["B".repeat(43), createQuotation("QT-BROWSER-REJECT")]
+  ]);
+  const requests = [];
+
+  try {
+    await waitForHttp(baseUrl, vite);
+    browser = await launchPrintBrowser();
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 1
+    });
+
+    await page.route("**/api/public/quotations/**", async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const pathParts = url.pathname.split("/").filter(Boolean);
+      const token = pathParts[pathParts.indexOf("quotations") + 1];
+      const quotation = quotations.get(token);
+      requests.push({
+        method: request.method(),
+        token,
+        path: url.pathname
+      });
+
+      if (!quotation) {
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({ success: false, message: "This quotation link is unavailable." })
+        });
+        return;
+      }
+
+      if (request.method() === "GET") {
+        if (quotation.status === "Sent") quotation.status = "Viewed";
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          headers: { "cache-control": "no-store, private" },
+          body: JSON.stringify({
+            success: true,
+            quotation,
+            canRespond: ["Sent", "Viewed"].includes(quotation.status)
+          })
+        });
+        return;
+      }
+
+      if (request.method() === "POST" && pathParts.at(-1) === "respond") {
+        const body = request.postDataJSON();
+        quotation.status = body.response === "accepted" ? "Accepted" : "Rejected";
+        quotation.publicResponseAt = "2027-01-02T05:00:00.000Z";
+        quotation.publicResponseName = body.name;
+        quotation.publicResponseNote = body.note || "";
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          headers: { "cache-control": "no-store, private" },
+          body: JSON.stringify({
+            success: true,
+            quotation,
+            canRespond: false,
+            message: "Your response has been recorded."
+          })
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 405,
+        contentType: "application/json",
+        body: JSON.stringify({ success: false, message: "Method not supported." })
+      });
+    });
+
+    const acceptedToken = "A".repeat(43);
+    await page.goto(baseUrl + "/quotation/" + acceptedToken, { waitUntil: "domcontentloaded" });
+    await page.getByText("QT-BROWSER-ACCEPT", { exact: true }).waitFor();
+    await page.getByText("Cotton fabric", { exact: true }).waitFor();
+    await page.getByText("₹240.00", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => Boolean(localStorage.getItem("token"))), false,
+      "the customer page must not require an authenticated business login");
+
+    await page.getByRole("button", { name: "Accept quotation" }).click();
+    await page.locator("#public-quotation-name").fill("Customer Authorised Person");
+    await page.locator(".public-quotation-confirm input").check();
+    await page.getByRole("button", { name: "Confirm acceptance" }).click();
+    await page.getByText("You accepted this quotation", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Confirm acceptance" }).count(), 0,
+      "a customer must not be able to submit a second response from the same page");
+
+    const acceptedLayout = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth
+    }));
+    assert.ok(acceptedLayout.scrollWidth <= acceptedLayout.clientWidth + 1,
+      "desktop public quotation must not create horizontal page overflow");
+
+    const rejectedToken = "B".repeat(43);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(baseUrl + "/quotation/" + rejectedToken, { waitUntil: "domcontentloaded" });
+    await page.getByText("QT-BROWSER-REJECT", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Decline quotation" }).click();
+    await page.locator("#public-quotation-name").fill("Customer Authorised Person");
+    await page.locator("#public-quotation-reason").fill("The delivery date does not work for our schedule.");
+    await page.locator(".public-quotation-confirm input").check();
+    await page.getByRole("button", { name: "Confirm decline" }).click();
+    await page.getByText("You declined this quotation", { exact: true }).waitFor();
+
+    const mobileLayout = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      responsePanelWidth: document.querySelector(".public-quotation-response-panel")?.getBoundingClientRect().width
+    }));
+    assert.ok(mobileLayout.scrollWidth <= mobileLayout.clientWidth + 1,
+      "mobile public quotation must not overflow the viewport horizontally");
+    assert.ok(mobileLayout.responsePanelWidth <= 390,
+      "mobile response panel must remain inside the viewport");
+    assert.ok(requests.some(item => item.method === "GET" && item.path.endsWith(acceptedToken)));
+    assert.ok(requests.some(item => item.method === "POST" && item.path.endsWith(acceptedToken + "/respond")));
+    assert.ok(requests.some(item => item.method === "POST" && item.path.endsWith(rejectedToken + "/respond")));
+  } finally {
+    if (browser) await browser.close();
+    if (vite.exitCode === null) {
+      vite.kill("SIGTERM");
+      await new Promise(resolve => {
+        const timeout = setTimeout(resolve, 5000);
+        vite.once("exit", () => { clearTimeout(timeout); resolve(); });
+      });
+    }
+  }
+});

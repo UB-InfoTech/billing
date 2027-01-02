@@ -32,7 +32,7 @@
 | Carry payment terms, item, tax, discount and extra charge values into invoice | backend/routes/quotationRoutes.js, backend/models/Order2.js | Implemented |
 | Invoice form preview and editable print fields for shipping / other charges | frontend/src/pages/Order2.jsx, frontend/src/components/InvoicePrintBuilder.jsx, frontend/src/utils/invoiceTemplateLibrary.js | Implemented |
 | Print preview and printed invoice breakdown for extra charges | backend/utils/invoicePrintPreview.js, backend/utils/invoiceDesign.js, backend/public/invoiceTable.ejs | Implemented |
-| Calculation, input and invoice-design regression tests | backend/test/quotation-financials.test.js, backend/test/quotation-input.test.js, backend/test/order-financials.test.js, backend/test/order-edit-policy.test.js, backend/test/invoice-design.test.js | Added; new CI run pending |
+| Calculation, input, public portal, invoice-design and browser regression tests | backend/test/quotation-financials.test.js, backend/test/quotation-input.test.js, backend/test/quotation-public-access.test.js, backend/test/quotation-conversion.integration.test.js, backend/test/order-financials.test.js, backend/test/order-edit-policy.test.js, backend/test/invoice-design.test.js, backend/browser-tests/invoice-print-browser.js | Backend and existing invoice browser suites pass; customer page browser smoke test added in follow-up commit |
 | Real quotation email delivery | backend/routes/quotationRoutes.js, backend/utils/quotationEmail.js, frontend/src/pages/Quotations.jsx | Implemented through the existing server Gmail configuration; stores actual success / failure history, does not attach a PDF yet |
 | Secure customer quotation link and public accept/reject portal | backend/utils/quotationPublicAccess.js, backend/routes/publicQuotationRoutes.js, frontend/src/pages/PublicQuotation.jsx | Implemented: 256-bit random bearer token, SHA-256 hash only in storage, 90-day link expiry, no-login review, one-time accept/reject response, allow-list serializer, CORS origin support and rate limiting |
 | WhatsApp delivery and additional verified customer identity options | Provider-backed WhatsApp integration and stronger customer identity assurance still required | Not complete |
@@ -44,7 +44,7 @@
 ## Quality and verification notes
 
 - Base commit inspected before this implementation phase: 053561a450477683705e6bd367b52c41b33fbaa3 on main.
-- CI run 53255345406 completed successfully for commit d0bd2cd53fc1d2bd573250c8badd8bfb9dd64bdb across backend checks, frontend lint/tests/build, Chromium print checks and Microsoft Edge print checks.
+- CI run 53258701423 completed successfully for commit 91889d2c18e5f7a559aa95e39222c00d458b8a9d: 642 backend regression tests passed, the standalone MongoDB compensation integration test passed, frontend lint/tests/build passed, and Chromium plus Microsoft Edge invoice-print checks passed.
 - Conversion and revision routes intentionally use MongoDB transactions. Do not deploy these workflows against a standalone MongoDB server.
 - The Send email action uses the existing server EMAIL_USER / EMAIL_PASS Gmail configuration. It sends a formatted HTML and plain-text quotation body, records the mail-server result, and deliberately does not attach a PDF yet.
 - PUBLIC_APP_URL must be configured as the deployed frontend base URL to enable customer links and the email's response button. Its origin is automatically included in API CORS; production links require HTTPS and FRONTEND_URLS remains explicitly required.

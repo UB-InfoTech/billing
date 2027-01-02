@@ -48,6 +48,19 @@ test("quotation designer preview values use the saved proposal snapshots",()=>{
   assert.equal(values.bank_details,"Bank: HDFC Bank\nAccount no.: 123456789012\nBranch: Ring Road, Surat\nIFSC: HDFC0000123");
 });
 
+test("quotation designer signatory field uses the saved business name and quotation preference",()=>{
+  const enabled=buildQuotationDesignerSampleValues({
+    showSignature:true,signatureLabel:"Sales Director",
+    businessSnapshot:{companyName:"Sample Company",contactPerson:"Accounts Manager"}
+  });
+  const disabled=buildQuotationDesignerSampleValues({
+    showSignature:false,signatureLabel:"Sales Director",
+    businessSnapshot:{companyName:"Sample Company",contactPerson:"Accounts Manager"}
+  });
+  assert.equal(enabled.signature,"For, Sample Company · Accounts Manager · Sales Director");
+  assert.equal(disabled.signature,"");
+});
+
 test("quotation field palette and backend design API share an invoice-safe field policy",()=>{
   const backend=readFileSync(new URL("../../../backend/utils/quotationDesign.js",import.meta.url),"utf8");
   for(const forbidden of ["amount_paid","credit_note_adjustment","wallet_credit_applied","balance_due","eway_bill","lr_no","challan_no"]){

@@ -19,7 +19,7 @@
 | Requirement area | Implementation location | Current slice |
 |---|---|---|
 | Tenant-scoped quotation records and commercial snapshots | backend/models/Quotation.js | Implemented |
-| Independent per-business quotation numbering and defaults | backend/models/QuotationCounter.js, backend/routes/quotationRoutes.js, frontend/src/pages/Quotations.jsx, frontend/src/pages/Quotations.css | Implemented: prefix/suffix/digit padding, default validity, GST, payment terms, reusable terms, industry design, paper size and orientation; tenant-isolated, retryable and applied to new quotations |
+| Independent per-business quotation numbering and defaults | backend/models/QuotationCounter.js, backend/routes/quotationRoutes.js, frontend/src/pages/Quotations.jsx, frontend/src/pages/Quotations.css | Implemented: prefix/suffix/digit padding, default validity, GST, payment terms, reusable terms, customer-facing notes, signatory label and on/off preference, industry design, paper size and orientation; tenant-isolated and applied to new quotation snapshots |
 | Server-side input allow-list and paise-safe financial calculation | backend/utils/quotationInput.js, backend/utils/quotationFinancials.js | Implemented |
 | Dashboard, search, filters, summary and pagination API | backend/routes/quotationRoutes.js | Implemented |
 | Draft create/edit/delete, duplicate, send-recording, accept/reject/cancel | backend/routes/quotationRoutes.js | Implemented |
@@ -70,6 +70,7 @@
 - The quotation detail workspace opens the shared visual print builder in quotation mode, with a quotation-only field palette and a saved design snapshot per quotation. The secure customer portal exposes only a design-availability flag in its JSON payload and loads the saved layout through a separate hashed-token, expiring, rate-limited print route. Chromium and Edge browser tests verify the iframe request and print action; backend integration tests render the server HTML, reject rotated/revoked tokens, suppress invoice-only settlement fields and prevent deletion of background assets that remain referenced by saved quotation designs. A deployment-specific smoke test of the configured frontend/API origins and real uploaded asset URLs remains outstanding.
 
 - Quotation numbering and new-document defaults are configurable per business; settings changes do not rewrite existing quotation snapshots or numbers.
+- Signatory and customer-note defaults are stored on the business quotation counter. New quotations capture the business-profile contact person, customer-facing notes, signature visibility and signatory label in their own saved snapshots. Existing quotations remain unchanged; the public customer portal receives only the signatory name/label needed to display an enabled signature block.
 
 - Follow-up quality refinement: only the current Draft/Sent/Viewed quotation can schedule or reopen proposal follow-ups; accepted and terminal proposals preserve follow-up history as read-only. The dashboard separates upcoming reminders from overdue ones.
 

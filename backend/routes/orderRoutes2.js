@@ -2009,7 +2009,9 @@ function buildQuotationDesignPreview(quotation,request){
       business.ifsc&&"IFSC: "+business.ifsc
     ].filter(Boolean).join("\n"),
     terms:(quotation.termsAndConditions||[]).join("\n"),
-    signature:"For, "+(business.companyName||business.legalName||"Company")+" · Authorised Signatory"
+    signature:quotation.showSignature===true
+      ? ["For, "+(business.companyName||business.legalName||"Company"),business.contactPerson,quotation.signatureLabel||"Authorized Signatory"].filter(Boolean).join(" · ")
+      : ""
   };
   return {
     fields,items,itemColumns:defaultInvoiceConfiguration().itemColumns,

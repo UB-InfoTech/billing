@@ -147,6 +147,22 @@ test("business quotation defaults include template, paper size and orientation",
   assert.ok(page.includes("settings.defaultPaymentTerms || \"30\""));
 });
 
+test("quotation defaults support customer notes and snapshotted signatory blocks", () => {
+  assert.ok(page.includes('customerNotes: settings.defaultCustomerNotes || ""'));
+  assert.ok(page.includes("showSignature: settings.defaultShowSignature === true"));
+  assert.ok(page.includes('signatureLabel: settings.defaultSignatureLabel || "Authorized Signatory"'));
+  assert.ok(page.includes('id="quotation-settings-notes"'));
+  assert.ok(page.includes('id="quotation-settings-signature"'));
+  assert.ok(page.includes('id="quotation-settings-signature-label"'));
+  assert.ok(page.includes('id="quotation-show-signature"'));
+  assert.ok(page.includes('id="quotation-signature-label"'));
+  assert.ok(page.includes("quote.businessSnapshot?.contactPerson"));
+  assert.ok(page.includes("quotation-print-signature"));
+  const publicPage = readFileSync(new URL("./PublicQuotation.jsx", import.meta.url), "utf8");
+  assert.ok(publicPage.includes("public-quotation-signature"));
+  assert.ok(publicPage.includes("business.contactPerson"));
+});
+
 test("payment terms defaults respect customer-specific preferences", () => {
   assert.ok(page.includes("paymentTerms: settings.defaultPaymentTerms || \"30\""));
   assert.ok(page.includes("paymentTerms: client?.paymentTerms || settings.defaultPaymentTerms || \"30\""));

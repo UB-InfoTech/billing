@@ -59,6 +59,8 @@ test("customer portal serializer exposes commercial details but never internal a
   const result = publicQuotationPayload({
     quoteNumber: "QT-00001",
     status: "Sent",
+    showSignature: true,
+    signatureLabel: "Sales Director",
     createdBy: new (require("mongoose").Types.ObjectId)("0123456789abcdef01234567"),
     clientId: "private-client-id",
     internalNotes: "Staff-only margin discussion.",
@@ -75,6 +77,7 @@ test("customer portal serializer exposes commercial details but never internal a
     },
     businessSnapshot: {
       companyName: "Supplier",
+      contactPerson: "Accounts Manager",
       bankName: "HDFC Bank",
       accountNo: "123456789012",
       branchName: "Ring Road, Surat",
@@ -98,6 +101,9 @@ test("customer portal serializer exposes commercial details but never internal a
   assert.equal(Object.hasOwn(result,"documentDesign"),false,
     "the public payload may expose design availability but never the saved design itself");
   assert.equal(result.customer.displayName, "Customer");
+  assert.equal(result.showSignature, true);
+  assert.equal(result.signatureLabel, "Sales Director");
+  assert.equal(result.business.contactPerson, "Accounts Manager");
   assert.equal(result.items[0].name, "Material");
   assert.equal(result.business.logoUrl, "/uploads/organization-logos/0123456789abcdef01234567-89abcdef0123456789abcdef.png");
   for(const field of ["bankName","accountNo","branchName","ifsc"]){

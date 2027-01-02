@@ -28,6 +28,20 @@ test("quotation input discards client-supplied identity, lifecycle, totals and p
   assert.equal(result.subject, "Supply proposal");
 });
 
+test("quotation input accepts customer-facing notes and signatory fields but not business snapshots", () => {
+  const result = sanitizeQuotationInput({
+    customerNotes: "Delivery in two weeks.",
+    showSignature: true,
+    signatureLabel: "Sales Director",
+    businessSnapshot: { contactPerson: "Forged profile name" }
+  });
+  assert.equal(result.customerNotes, "Delivery in two weeks.");
+  assert.equal(result.showSignature, true);
+  assert.equal(result.signatureLabel, "Sales Director");
+  assert.equal(result.businessSnapshot, undefined,
+    "business contact details must be sourced from the saved business profile");
+});
+
 test("quotation input normalizes terms and custom fields", () => {
   const result = sanitizeQuotationInput({
     customFields: { source: "website" },

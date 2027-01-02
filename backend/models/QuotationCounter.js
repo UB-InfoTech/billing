@@ -10,6 +10,9 @@ const quotationCounterSchema = new mongoose.Schema({
   defaultTaxPercentage: { type: Number, min: 0, max: 100, default: 5 },
   defaultPaymentTerms: { type: String, enum: ["30", "60", "90", "Advance"], default: "30" },
   defaultTerms: { type: [{ type: String, trim: true, maxlength: 1000 }], default: [] },
+  defaultCustomerNotes: { type: String, trim: true, default: "", maxlength: 5000 },
+  defaultShowSignature: { type: Boolean, default: false },
+  defaultSignatureLabel: { type: String, trim: true, default: "Authorized Signatory", maxlength: 80 },
   defaultDocumentTemplate: { type: String, trim: true, default: "modern-business", maxlength: 80 },
   defaultPageSize: { type: String, enum: ["A4", "A5"], default: "A4" },
   defaultOrientation: { type: String, enum: ["portrait", "landscape"], default: "portrait" }

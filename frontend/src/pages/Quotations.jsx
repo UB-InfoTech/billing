@@ -55,7 +55,9 @@ const blankForm = settings => ({
   shippingCharges: 0,
   otherCharges: 0,
   internalNotes: "",
-  customerNotes: "",
+  customerNotes: settings.defaultCustomerNotes || "",
+  showSignature: settings.defaultShowSignature === true,
+  signatureLabel: settings.defaultSignatureLabel || "Authorized Signatory",
   termsAndConditions: settings.defaultTerms || [],
   documentTemplate: settings.defaultDocumentTemplate || "modern-business",
   pageSize: settings.defaultPageSize || "A4",
@@ -343,6 +345,16 @@ function PrintQuotation({ quote, onClose }) {
         {quote.amountInWords && <div className="quotation-print-amount-words"><strong>Amount in words:</strong> {quote.amountInWords}</div>}
         {quote.customerNotes && <section className="quotation-print-notes"><strong>Notes</strong><p>{quote.customerNotes}</p></section>}
         {!!quote.termsAndConditions?.length && <section className="quotation-print-notes"><strong>Terms & conditions</strong><ol>{quote.termsAndConditions.map((term, index) => <li key={index}>{term}</li>)}</ol></section>}
+        {quote.showSignature === true && (
+          <section className="quotation-print-signature" aria-label="Authorised signatory">
+            <div>
+              <strong>For, {quote.businessSnapshot?.companyName || quote.businessSnapshot?.legalName || "Supplier"}</strong>
+              <span className="quotation-print-signature-line"/>
+              {quote.businessSnapshot?.contactPerson && <span>{quote.businessSnapshot.contactPerson}</span>}
+              <small>{quote.signatureLabel || "Authorized Signatory"}</small>
+            </div>
+          </section>
+        )}
         <footer className="quotation-print-footer">Thank you for considering our proposal.</footer>
       </article>
     </div>
@@ -363,7 +375,8 @@ export default function Quotations() {
   const defaultQuotationSettings = {
     prefix: "QT-", suffix: "", padding: 5,
     defaultValidityDays: 15, defaultTaxPercentage: 5,
-    defaultTerms: [], defaultDocumentTemplate: "modern-business",
+    defaultTerms: [], defaultCustomerNotes: "", defaultShowSignature: false,
+    defaultSignatureLabel: "Authorized Signatory", defaultDocumentTemplate: "modern-business",
     defaultPageSize: "A4", defaultOrientation: "portrait"
   };
   const [settings, setSettings] = useState(defaultQuotationSettings);
@@ -488,6 +501,9 @@ export default function Quotations() {
           .map(value => String(value || "").trim().slice(0, 1000))
           .filter(Boolean)
           .slice(0, 50),
+        defaultCustomerNotes: String(settingsDraft.defaultCustomerNotes || "").trim().slice(0, 5000),
+        defaultShowSignature: settingsDraft.defaultShowSignature === true,
+        defaultSignatureLabel: String(settingsDraft.defaultSignatureLabel || "Authorized Signatory").trim().slice(0, 80) || "Authorized Signatory",
         defaultDocumentTemplate: settingsDraft.defaultDocumentTemplate || "modern-business",
         defaultPageSize: settingsDraft.defaultPageSize || "A4",
         defaultOrientation: settingsDraft.defaultOrientation || "portrait"
@@ -689,6 +705,8 @@ export default function Quotations() {
         otherCharges: data.otherCharges || 0,
         internalNotes: data.internalNotes || "",
         customerNotes: data.customerNotes || "",
+        showSignature: data.showSignature === true,
+        signatureLabel: data.signatureLabel || "Authorized Signatory",
         termsAndConditions: data.termsAndConditions || [],
         documentTemplate: data.documentTemplate || settings.defaultDocumentTemplate || "modern-business",
         pageSize: data.pageSize || settings.defaultPageSize || "A4",
@@ -1424,6 +1442,17 @@ export default function Quotations() {
               <div className="col-12 col-md-6"><label className="form-label">Customer-facing notes</label><textarea className="form-control" rows="3" value={form.customerNotes} onChange={event => setForm(previous => ({ ...previous, customerNotes: event.target.value }))} placeholder="Delivery, scope or other customer information"/></div>
               <div className="col-12 col-md-6"><label className="form-label">Internal notes (not printed)</label><textarea className="form-control" rows="3" value={form.internalNotes} onChange={event => setForm(previous => ({ ...previous, internalNotes: event.target.value }))} placeholder="Notes for your team only"/></div>
               <div className="col-12"><label className="form-label">Terms and conditions (one per line)</label><textarea className="form-control" rows="4" value={(form.termsAndConditions || []).join("\n")} onChange={event => setForm(previous => ({ ...previous, termsAndConditions: event.target.value.split("\n").map(value => value.trim()).filter(Boolean) }))} placeholder={"Payment terms\nDelivery schedule\nWarranty details"}/></div>
+              <div className="col-12 col-md-6">
+                <div className="form-check mt-2">
+                  <input id="quotation-show-signature" className="form-check-input" type="checkbox" checked={form.showSignature === true} onChange={event => setForm(previous => ({ ...previous, showSignature: event.target.checked }))}/>
+                  <label className="form-check-label" htmlFor="quotation-show-signature">Include an authorised signatory block</label>
+                </div>
+                <small className="quotation-settings-help">Uses the signatory name saved in your business profile. Add a handwritten signature separately if required.</small>
+              </div>
+              <div className="col-12 col-md-6">
+                <label className="form-label" htmlFor="quotation-signature-label">Signatory label</label>
+                <input id="quotation-signature-label" className="form-control" type="text" maxLength={80} value={form.signatureLabel || "Authorized Signatory"} disabled={!form.showSignature} onChange={event => setForm(previous => ({ ...previous, signatureLabel: event.target.value }))}/>
+              </div>
             </div>
           </section>
           <section className="quotation-editor-section quotation-template-section">
@@ -1667,6 +1696,22 @@ export default function Quotations() {
                   <select id="quotation-settings-orientation" className="form-select" value={settingsDraft.defaultOrientation || "portrait"} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultOrientation: event.target.value }))}>
                     <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
                   </select>
+                </div>
+                <div className="col-12">
+                  <label className="form-label" htmlFor="quotation-settings-notes">Default customer-facing notes</label>
+                  <textarea id="quotation-settings-notes" className="form-control" rows="3" maxLength={5000} value={settingsDraft.defaultCustomerNotes || ""} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultCustomerNotes: event.target.value }))} placeholder="Delivery scope, pricing notes or other information customers should see"/>
+                  <small className="quotation-settings-help">Added to new quotations automatically. You can edit or clear the note on each quotation.</small>
+                </div>
+                <div className="col-12 col-md-6">
+                  <div className="form-check mt-2">
+                    <input id="quotation-settings-signature" className="form-check-input" type="checkbox" checked={settingsDraft.defaultShowSignature === true} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultShowSignature: event.target.checked }))}/>
+                    <label className="form-check-label" htmlFor="quotation-settings-signature">Include a signatory block by default</label>
+                  </div>
+                </div>
+                <div className="col-12 col-md-6">
+                  <label className="form-label" htmlFor="quotation-settings-signature-label">Default signatory label</label>
+                  <input id="quotation-settings-signature-label" className="form-control" type="text" maxLength={80} value={settingsDraft.defaultSignatureLabel || "Authorized Signatory"} onChange={event => setSettingsDraft(previous => ({ ...previous, defaultSignatureLabel: event.target.value }))}/>
+                  <small className="quotation-settings-help">The signatory name is taken from your business profile.</small>
                 </div>
                 <div className="col-12">
                   <label className="form-label" htmlFor="quotation-settings-terms">Default terms and conditions</label>

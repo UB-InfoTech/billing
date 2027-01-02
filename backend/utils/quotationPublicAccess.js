@@ -61,9 +61,12 @@ function publicQuotationPayload(quote) {
     status: String(quote.status || ""),
     revisionNumber: Number(quote.revisionNumber || 0),
     hasCustomPrintDesign: quote.documentDesign?.enabled===true,
+    showSignature: quote.showSignature === true,
+    signatureLabel: String(quote.signatureLabel || "Authorized Signatory"),
     currency: String(quote.currency || "INR"),
     business: {
       companyName: String(business.companyName || "Supplier"),
+      contactPerson: String(business.contactPerson || ""),
       legalName: String(business.legalName || ""),
       gstin: String(business.gstin || ""),
       address: String(business.address || ""),

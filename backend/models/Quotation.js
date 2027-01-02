@@ -19,6 +19,7 @@ const customerSnapshotSchema = new mongoose.Schema({
 
 const businessSnapshotSchema = new mongoose.Schema({
   companyName: { type: String, trim: true, default: "" },
+  contactPerson: { type: String, trim: true, default: "", maxlength: 120 },
   legalName: { type: String, trim: true, default: "" },
   gstin: { type: String, trim: true, default: "" },
   address: { type: String, trim: true, default: "" },
@@ -138,6 +139,8 @@ const quotationSchema = new mongoose.Schema({
   cancellationReason: { type: String, trim: true, default: "", maxlength: 1000 },
   internalNotes: { type: String, trim: true, default: "", maxlength: 5000 },
   customerNotes: { type: String, trim: true, default: "", maxlength: 5000 },
+  showSignature: { type: Boolean, default: false },
+  signatureLabel: { type: String, trim: true, default: "Authorized Signatory", maxlength: 80 },
   termsAndConditions: { type: [{ type: String, trim: true, maxlength: 1000 }], default: [] },
   documentTemplate: { type: String, trim: true, default: "modern-business", maxlength: 80 },
   pageSize: { type: String, enum: ["A4", "A5"], default: "A4" },

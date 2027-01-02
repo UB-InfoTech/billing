@@ -239,6 +239,7 @@ function finiteNumber(value, fallback, min, max, label) {
 function businessSnapshot(profile = {}) {
   return {
     companyName: profile.companyName || profile.headerTitle || "",
+    contactPerson: profile.contactPerson || "",
     legalName: profile.legalName || "",
     gstin: profile.gstin || "",
     address: [profile.companyAddress, profile.addressLine2, profile.city, profile.state, profile.pinCode, profile.country]
@@ -349,6 +350,19 @@ async function buildQuotationPayload(rawInput, createdBy, settings) {
   const terms = Array.isArray(input.termsAndConditions)
     ? input.termsAndConditions
     : (settings.defaultTerms || []);
+  const customerNotes = input.customerNotes === undefined
+    ? String(settings.defaultCustomerNotes || "")
+    : String(input.customerNotes || "").trim();
+  if (customerNotes.length > 5000) throw fail(400, "Customer-facing notes must be 5,000 characters or fewer.");
+  const showSignature = input.showSignature === undefined
+    ? settings.defaultShowSignature === true
+    : input.showSignature;
+  if (typeof showSignature !== "boolean") throw fail(400, "Choose whether the quotation should include a signatory block.");
+  const signatureLabelInput = input.signatureLabel === undefined
+    ? settings.defaultSignatureLabel
+    : input.signatureLabel;
+  const signatureLabel = String(signatureLabelInput || "Authorized Signatory").trim();
+  if (signatureLabel.length > 80) throw fail(400, "The signatory label must be 80 characters or fewer.");
   const referenceDate = safeDate(input.referenceDate, "reference date", true);
 
   return {
@@ -370,7 +384,9 @@ async function buildQuotationPayload(rawInput, createdBy, settings) {
     amountInWords: numberToWords(financials.grandTotal),
     currency: "INR",
     internalNotes: String(input.internalNotes || "").trim(),
-    customerNotes: String(input.customerNotes || "").trim(),
+    customerNotes,
+    showSignature,
+    signatureLabel: signatureLabel || "Authorized Signatory",
     termsAndConditions: terms,
     documentTemplate: QUOTATION_DOCUMENT_TEMPLATES.has(String(input.documentTemplate || ""))
       ? String(input.documentTemplate)
@@ -397,6 +413,7 @@ async function getSettings(createdBy, session = null) {
       { $setOnInsert: {
         prefix: "QT-", suffix: "", padding: 5, nextNumber: 0,
         defaultValidityDays: 15, defaultTaxPercentage: 5, defaultPaymentTerms: "30", defaultTerms: [],
+        defaultCustomerNotes: "", defaultShowSignature: false, defaultSignatureLabel: "Authorized Signatory",
         defaultDocumentTemplate: DEFAULT_QUOTATION_DOCUMENT_TEMPLATE,
         defaultPageSize: "A4", defaultOrientation: "portrait"
       } },
@@ -972,6 +989,9 @@ router.get("/settings", auth, async (req, res) => {
       defaultPaymentTerms: ["30", "60", "90", "Advance"].includes(String(settings.defaultPaymentTerms || ""))
         ? settings.defaultPaymentTerms : "30",
       defaultTerms: settings.defaultTerms || [],
+      defaultCustomerNotes: settings.defaultCustomerNotes || "",
+      defaultShowSignature: settings.defaultShowSignature === true,
+      defaultSignatureLabel: String(settings.defaultSignatureLabel || "Authorized Signatory"),
       defaultDocumentTemplate: QUOTATION_DOCUMENT_TEMPLATES.has(String(settings.defaultDocumentTemplate || ""))
         ? settings.defaultDocumentTemplate
         : DEFAULT_QUOTATION_DOCUMENT_TEMPLATE,
@@ -1014,6 +1034,23 @@ router.patch("/settings", auth, async (req, res) => {
       current.defaultTerms = input.defaultTerms.slice(0, 50)
         .map(value => String(value || "").trim().slice(0, 1000)).filter(Boolean);
     }
+    if (input.defaultCustomerNotes !== undefined) {
+      if (typeof input.defaultCustomerNotes !== "string" || input.defaultCustomerNotes.length > 5000) {
+        throw fail(400, "Default customer-facing notes must be text of 5,000 characters or fewer.");
+      }
+      current.defaultCustomerNotes = input.defaultCustomerNotes.trim();
+    }
+    if (input.defaultShowSignature !== undefined) {
+      if (typeof input.defaultShowSignature !== "boolean") {
+        throw fail(400, "Choose whether new quotations should include a signatory block.");
+      }
+      current.defaultShowSignature = input.defaultShowSignature;
+    }
+    if (input.defaultSignatureLabel !== undefined) {
+      const label = String(input.defaultSignatureLabel || "").trim();
+      if (label.length > 80) throw fail(400, "The default signatory label must be 80 characters or fewer.");
+      current.defaultSignatureLabel = label || "Authorized Signatory";
+    }
     await current.save();
     res.json({
       prefix: current.prefix, suffix: current.suffix, padding: current.padding,
@@ -1021,6 +1058,9 @@ router.patch("/settings", auth, async (req, res) => {
       defaultTaxPercentage: current.defaultTaxPercentage,
       defaultPaymentTerms: current.defaultPaymentTerms || "30",
       defaultTerms: current.defaultTerms || [],
+      defaultCustomerNotes: current.defaultCustomerNotes || "",
+      defaultShowSignature: current.defaultShowSignature === true,
+      defaultSignatureLabel: current.defaultSignatureLabel || "Authorized Signatory",
       defaultDocumentTemplate: current.defaultDocumentTemplate || DEFAULT_QUOTATION_DOCUMENT_TEMPLATE,
       defaultPageSize: current.defaultPageSize || "A4",
       defaultOrientation: current.defaultOrientation || "portrait"

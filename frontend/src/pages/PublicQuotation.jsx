@@ -296,6 +296,16 @@ export default function PublicQuotation() {
 
             {quotation.customerNotes && <section className="public-quotation-notes"><h3>Notes</h3><p>{quotation.customerNotes}</p></section>}
             {!!quotation.termsAndConditions?.length && <section className="public-quotation-notes"><h3>Terms and conditions</h3><ol>{quotation.termsAndConditions.map((term, index) => <li key={index}>{term}</li>)}</ol></section>}
+            {quotation.showSignature === true && (
+              <section className="public-quotation-signature" aria-label="Authorised signatory">
+                <div>
+                  <strong>For, {business.companyName || business.legalName || "Supplier"}</strong>
+                  <span className="public-quotation-signature-line"/>
+                  {business.contactPerson && <span>{business.contactPerson}</span>}
+                  <small>{quotation.signatureLabel || "Authorized Signatory"}</small>
+                </div>
+              </section>
+            )}
 
             {quotation.status === "Accepted" && <div className="public-quotation-result is-accepted"><i className="bi bi-check-circle-fill" aria-hidden="true"/><div><strong>{quotation.publicResponseAt ? "You accepted this quotation" : "This quotation has been marked as accepted"}</strong><span>{quotation.publicResponseName ? "Response recorded from " + quotation.publicResponseName : ""}{quotation.publicResponseAt ? " · " + formatDate(quotation.publicResponseAt) : ""}</span>{quotation.publicResponseNote && <p>{quotation.publicResponseNote}</p>}</div></div>}
             {quotation.status === "Rejected" && <div className="public-quotation-result is-rejected"><i className="bi bi-info-circle-fill" aria-hidden="true"/><div><strong>{quotation.publicResponseAt ? "You declined this quotation" : "This quotation has been marked as declined"}</strong><span>{quotation.publicResponseName ? "Response recorded from " + quotation.publicResponseName : ""}{quotation.publicResponseAt ? " · " + formatDate(quotation.publicResponseAt) : ""}</span>{quotation.publicResponseNote && <p>{quotation.publicResponseNote}</p>}</div></div>}

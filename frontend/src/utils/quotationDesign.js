@@ -74,7 +74,9 @@ function buildQuotationDesignerSampleValues(quotation={}) {
       business.ifsc&&"IFSC: "+business.ifsc
     ].filter(Boolean).join("\n")||"Bank details not added yet",
     terms:(quotation.termsAndConditions||[]).join("\n"),
-    signature:"For, "+(business.companyName||business.legalName||"Your business")+" · Authorised Signatory"
+    signature:quotation.showSignature===true
+      ? ["For, "+(business.companyName||business.legalName||"Your business"),business.contactPerson,quotation.signatureLabel||"Authorized Signatory"].filter(Boolean).join(" · ")
+      : ""
   };
 }
 

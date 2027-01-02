@@ -4,7 +4,7 @@ const QUOTATION_FIELDS = Object.freeze([
   "companyName", "customerName", "contactName", "email", "phone", "gstNumber",
   "billingAddress", "shippingAddress", "state", "city", "pinCode", "stateCode",
   "taxPercentage", "discountRate", "shippingCharges", "otherCharges", "paymentTerms", "items",
-  "internalNotes", "customerNotes", "termsAndConditions", "customFields",
+  "internalNotes", "customerNotes", "showSignature", "signatureLabel", "termsAndConditions", "customFields",
   "documentTemplate", "pageSize", "orientation", "documentDesign"
 ]);
 

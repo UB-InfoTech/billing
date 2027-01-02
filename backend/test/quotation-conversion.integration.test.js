@@ -101,6 +101,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
     await Profile.create({
       createdBy: String(ownerId),
       companyName: "Supplier " + suffix,
+      contactPerson: "Accounts Manager",
       companyAddress:"15 Ring Road",
       addressLine2:"Unit 4",
       city:"Surat",
@@ -147,6 +148,9 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(initialSettings.payload.prefix, "QT-");
     assert.equal(initialSettings.payload.defaultValidityDays, 15);
     assert.equal(initialSettings.payload.defaultPaymentTerms, "30");
+    assert.equal(initialSettings.payload.defaultCustomerNotes, "");
+    assert.equal(initialSettings.payload.defaultShowSignature, false);
+    assert.equal(initialSettings.payload.defaultSignatureLabel, "Authorized Signatory");
     assert.equal(initialSettings.payload.defaultDocumentTemplate, "modern-business");
     assert.equal(initialSettings.payload.defaultPageSize, "A4");
     assert.equal(initialSettings.payload.defaultOrientation, "portrait");
@@ -161,6 +165,9 @@ test("quotation revisions preserve history and accepted conversion creates one f
         defaultTaxPercentage: 12.5,
         defaultPaymentTerms: "60",
         defaultTerms: ["Payment due within 30 days.", "Delivery date to be confirmed."],
+        defaultCustomerNotes: "Prices remain valid for the stated quotation period.",
+        defaultShowSignature: true,
+        defaultSignatureLabel: "Sales Director",
         defaultDocumentTemplate: "textile-wholesale",
         defaultPageSize: "A4",
         defaultOrientation: "landscape"
@@ -177,6 +184,9 @@ test("quotation revisions preserve history and accepted conversion creates one f
       "Payment due within 30 days.",
       "Delivery date to be confirmed."
     ]);
+    assert.equal(configuredSettings.payload.defaultCustomerNotes, "Prices remain valid for the stated quotation period.");
+    assert.equal(configuredSettings.payload.defaultShowSignature, true);
+    assert.equal(configuredSettings.payload.defaultSignatureLabel, "Sales Director");
     assert.equal(configuredSettings.payload.defaultDocumentTemplate, "textile-wholesale");
     assert.equal(configuredSettings.payload.defaultPageSize, "A4");
     assert.equal(configuredSettings.payload.defaultOrientation, "landscape");
@@ -186,6 +196,9 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(otherTenantSettings.payload.prefix, "QT-");
     assert.equal(otherTenantSettings.payload.defaultValidityDays, 15);
     assert.equal(otherTenantSettings.payload.defaultPaymentTerms, "30");
+    assert.equal(otherTenantSettings.payload.defaultCustomerNotes, "");
+    assert.equal(otherTenantSettings.payload.defaultShowSignature, false);
+    assert.equal(otherTenantSettings.payload.defaultSignatureLabel, "Authorized Signatory");
     assert.equal(otherTenantSettings.payload.defaultDocumentTemplate, "modern-business");
     assert.equal(otherTenantSettings.payload.defaultPageSize, "A4");
     assert.equal(otherTenantSettings.payload.defaultOrientation, "portrait");
@@ -221,6 +234,21 @@ test("quotation revisions preserve history and accepted conversion creates one f
       body: { defaultPaymentTerms: "weekly" }
     });
     assert.equal(invalidPaymentTerms.response.status, 400);
+    const invalidSignatureToggle = await request("/quotations/settings", {
+      method: "PATCH",
+      body: { defaultShowSignature: "yes" }
+    });
+    assert.equal(invalidSignatureToggle.response.status, 400);
+    const invalidSignatureLabel = await request("/quotations/settings", {
+      method: "PATCH",
+      body: { defaultSignatureLabel: "x".repeat(81) }
+    });
+    assert.equal(invalidSignatureLabel.response.status, 400);
+    const invalidDefaultNotes = await request("/quotations/settings", {
+      method: "PATCH",
+      body: { defaultCustomerNotes: "x".repeat(5001) }
+    });
+    assert.equal(invalidDefaultNotes.response.status, 400);
 
     const quoteDate = istDateString();
     const defaultsQuotation = await request("/quotations", {
@@ -246,6 +274,10 @@ test("quotation revisions preserve history and accepted conversion creates one f
       "unsupported document template names must never be stored.");
     assert.equal(defaultsQuotation.payload.quotation.pageSize, "A4");
     assert.equal(defaultsQuotation.payload.quotation.orientation, "landscape");
+    assert.equal(defaultsQuotation.payload.quotation.customerNotes, "Prices remain valid for the stated quotation period.");
+    assert.equal(defaultsQuotation.payload.quotation.showSignature, true);
+    assert.equal(defaultsQuotation.payload.quotation.signatureLabel, "Sales Director");
+    assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.contactPerson, "Accounts Manager");
     assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.bankName,"HDFC Bank");
     assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.accountNo,"123456789012");
     assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.branchName,"Ring Road, Surat");
@@ -266,6 +298,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
       accountNo:"999999999999",
       branchName:"Different branch",
       ifsc:"NEWBANK0001",
+      contactPerson:"Changed Contact Person",
       companyAddress:"Changed live address",
       website:"https://changed.example.test",
       logoUrl:"/uploads/organization-logos/"+String(ownerId)+"-0123456789abcdef01234567.png"
@@ -283,6 +316,7 @@ test("quotation revisions preserve history and accepted conversion creates one f
         companyAddress:"15 Ring Road",addressLine2:"Unit 4",city:"Surat",district:"Surat",
         pinCode:395002,country:"India",website:"https://supplier.example.test",pan:"ABCDE1234F",
         bankName:"HDFC Bank",
+        contactPerson:"Accounts Manager",
         accountNo:"123456789012",
         branchName:"Ring Road, Surat",
         ifsc:"HDFC0000123",
@@ -294,6 +328,9 @@ test("quotation revisions preserve history and accepted conversion creates one f
       "quotation print must use the bank name captured when the quotation was created.");
     assert.ok(String(quotationBankPreview.payload).includes("123456789012"),
       "quotation print must use the saved account number, not a live profile edit.");
+    assert.ok(String(quotationBankPreview.payload).includes("Accounts Manager"));
+    assert.ok(String(quotationBankPreview.payload).includes("Sales Director"));
+    assert.ok(!String(quotationBankPreview.payload).includes("Changed Contact Person"));
     assert.ok(!String(quotationBankPreview.payload).includes("Changed after quotation"));
     assert.equal(standardQuotationPrint.response.status,200,String(standardQuotationPrint.payload).slice(0,500));
     assert.match(String(standardQuotationPrint.payload),/HDFC Bank/);
@@ -313,12 +350,19 @@ test("quotation revisions preserve history and accepted conversion creates one f
         quoteDate,
         clientId,
         subject: "Customer-specific payment terms take priority",
+        customerNotes: "Only for this proposal.",
+        showSignature: false,
+        signatureLabel: "Project Lead",
         items: [{ name: "Customer-specific service", qtyUnit: "JOB", quantity: 1, unitPrice: 100 }]
       }
     });
     assert.equal(customerTermsQuotation.response.status, 201, JSON.stringify(customerTermsQuotation.payload));
     assert.equal(customerTermsQuotation.payload.quotation.paymentTerms, "30",
       "the selected customer's saved payment terms take priority over the business default.");
+    assert.equal(customerTermsQuotation.payload.quotation.customerNotes, "Only for this proposal.");
+    assert.equal(customerTermsQuotation.payload.quotation.showSignature, false,
+      "an explicit false must override the business default.");
+    assert.equal(customerTermsQuotation.payload.quotation.signatureLabel, "Project Lead");
 
     const expiryDate = addCalendarDays(quoteDate, 14);
     const created = await request("/quotations", {

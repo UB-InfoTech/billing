@@ -518,3 +518,49 @@
 .quotation-print-bank-grid dt { margin: 0; color: #34485f; font-weight: 750; }
 .quotation-print-bank-grid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 575px) { .quotation-print-bank-grid { grid-template-columns: 1fr; gap: 4px; } }
+
+
+/* Quotation email reminder command centre */
+.quotation-reminder-dashboard{margin:0 0 18px;padding:17px;background:#fff;border:1px solid #e5ebf2;border-radius:15px;box-shadow:0 3px 14px rgba(18,38,63,.035);min-width:0}
+.quotation-reminder-dashboard-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.quotation-reminder-eyebrow{display:block;color:#7b899a;font-size:9px;font-weight:800;letter-spacing:.1em}
+.quotation-reminder-dashboard-heading h2{margin:4px 0;color:#293b51;font-size:17px;font-weight:750}
+.quotation-reminder-dashboard-heading p{margin:0;color:#788699;font-size:11px;line-height:1.5}
+.quotation-reminder-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:15px 0}
+.quotation-reminder-metric{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:10px 12px;border:1px solid #e7edf4;border-radius:10px;background:#fafbfd;text-align:left}
+.quotation-reminder-metric span{color:#6e7d90;font-size:11px}
+.quotation-reminder-metric strong{color:#30445c;font-size:18px;font-weight:750}
+.quotation-reminder-metric.is-overdue strong{color:#b34d45}
+.quotation-reminder-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;min-width:0}
+.quotation-reminder-tabs{display:flex;gap:5px;min-width:0;max-width:100%;overflow-x:auto;padding:2px 0;scrollbar-width:thin}
+.quotation-reminder-tab{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:7px 9px;border:1px solid transparent;border-radius:8px;background:transparent;color:#64758a;font-size:10px;font-weight:650;white-space:nowrap}
+.quotation-reminder-tab span{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#eef2f6;color:#65758a;font-size:9px}
+.quotation-reminder-tab.is-active{border-color:#d8e5f3;background:#f0f6fc;color:#245c96}
+.quotation-reminder-search{display:flex;flex:0 1 330px;gap:5px;min-width:190px}
+.quotation-reminder-search .form-control{min-width:0;border-color:#dfe6ee;border-radius:8px;font-size:11px;box-shadow:none}
+.quotation-reminder-search .btn{white-space:nowrap;font-size:10px}
+.quotation-reminder-list{display:flex;flex-direction:column;gap:8px}
+.quotation-reminder-item{padding:12px;border:1px solid #e8edf3;border-radius:10px;background:#fff;min-width:0}
+.quotation-reminder-main{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.quotation-reminder-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.quotation-reminder-title-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.quotation-reminder-copy>strong{color:#3c4f66;font-size:12px;overflow-wrap:anywhere}
+.quotation-reminder-copy>small{color:#8491a1;font-size:10px;overflow-wrap:anywhere}
+.quotation-reminder-status,.quotation-reminder-overdue{display:inline-flex;align-items:center;padding:4px 7px;border-radius:12px;background:#eef2f6;color:#5f6e80;font-size:9px;font-weight:750;white-space:nowrap}
+.quotation-reminder-status.pending,.quotation-reminder-status.sending{background:#edf4ff;color:#315f9b}
+.quotation-reminder-status.sent{background:#eaf6ef;color:#287348}
+.quotation-reminder-status.failed,.quotation-reminder-status.needs-review{background:#fff0ef;color:#a14843}
+.quotation-reminder-status.cancelled{background:#f1f3f6;color:#657184}
+.quotation-reminder-overdue{background:#fff0ef;color:#a14843}
+.quotation-reminder-amount{flex:0 0 auto;color:#31465f;font-size:13px;text-align:right;overflow-wrap:anywhere}
+.quotation-reminder-meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:9px;color:#7d8b9c;font-size:10px}
+.quotation-reminder-error{margin:8px 0 0;color:#a14843;font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.quotation-reminder-guidance{margin:5px 0 0;color:#81652d;font-size:10px;line-height:1.45}
+.quotation-reminder-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-top:10px}
+.quotation-reminder-actions .btn{font-size:10px}
+.quotation-reminder-empty{display:flex;align-items:center;justify-content:center;min-height:74px;padding:15px;color:#8190a2;text-align:center;font-size:11px}
+.quotation-reminder-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid #edf1f5;color:#8190a2;font-size:10px}
+.quotation-reminder-pagination>div{display:flex;align-items:center;gap:7px}
+.quotation-reminder-pagination .btn{font-size:10px}
+@media(max-width:900px){.quotation-reminder-toolbar{align-items:stretch;flex-direction:column}.quotation-reminder-search{flex:1 1 auto;width:100%}}
+@media(max-width:575px){.quotation-reminder-dashboard{padding:12px;border-radius:12px}.quotation-reminder-dashboard-heading{align-items:stretch;flex-direction:column}.quotation-reminder-dashboard-heading>.btn{align-self:flex-end}.quotation-reminder-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.quotation-reminder-metric{padding:9px}.quotation-reminder-metric strong{font-size:16px}.quotation-reminder-toolbar{gap:8px}.quotation-reminder-tabs{margin-right:-2px}.quotation-reminder-search{min-width:0}.quotation-reminder-main{flex-direction:column;gap:6px}.quotation-reminder-amount{text-align:left}.quotation-reminder-pagination{align-items:flex-start;flex-direction:column}.quotation-reminder-pagination>div{width:100%;justify-content:space-between}}

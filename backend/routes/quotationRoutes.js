@@ -14,6 +14,11 @@ const { numberToWords } = require("../utils/numberToWords");
 const { buildQuotationEmail, safeHeader } = require("../utils/quotationEmail");
 const { normalizeScheduledQuotationReminderInput } = require("../utils/quotationReminder");
 const {
+  QUOTATION_REMINDER_STATUSES,
+  normalizeQuotationReminderQueueQuery,
+  buildQuotationReminderQueueQuery
+} = require("../utils/quotationReminderQueue");
+const {
   buildPublicQuotationUrl,
   createPublicQuotationTokenRecord,
   getPublicAppBaseUrl
@@ -1099,6 +1104,80 @@ router.post("/:id/reminder/cancel", auth, async (req, res) => {
     return res.status(error.status || 400).json({
       success: false,
       message: error.message || "Unable to cancel the scheduled customer email reminder."
+    });
+  }
+});
+
+
+router.get("/reminders", auth, async (req, res) => {
+  try {
+    await expireDueQuotations(owner(req));
+    const filters = normalizeQuotationReminderQueueQuery(req.query || {});
+    const now = new Date();
+    const query = buildQuotationReminderQueueQuery(owner(req), filters, now);
+    const businessScope = {
+      createdBy: new mongoose.Types.ObjectId(owner(req)),
+      isCurrentRevision: true,
+      "emailReminder.status": { $in: QUOTATION_REMINDER_STATUSES }
+    };
+    const overdueQuery = {
+      createdBy: owner(req),
+      isCurrentRevision: true,
+      status: { $in: ["Sent", "Viewed"] },
+      "emailReminder.status": "Pending",
+      "emailReminder.dueAt": { $lt: now }
+    };
+    const sort = ["Pending", "Upcoming", "Overdue"].includes(filters.status)
+      ? { "emailReminder.dueAt": 1, _id: 1 }
+      : filters.status === "Sent"
+        ? { "emailReminder.sentAt": -1, _id: -1 }
+        : filters.status === "Cancelled"
+          ? { "emailReminder.cancelledAt": -1, _id: -1 }
+          : { "emailReminder.dueAt": -1, _id: -1 };
+
+    const [reminders, total, statusRows, overdue] = await Promise.all([
+      Quotation.find(query)
+        .select([
+          "quoteNumber", "subject", "status", "expiryDate", "grandTotal", "currency",
+          "customerSnapshot.displayName", "customerSnapshot.email", "customerSnapshot.phone",
+          "emailReminder.dueAt", "emailReminder.recipient", "emailReminder.status",
+          "emailReminder.sentAt", "emailReminder.cancelledAt", "emailReminder.lastError",
+          "emailReminder.attempts", "emailReminder.messageId"
+        ].join(" "))
+        .sort(sort)
+        .skip((filters.page - 1) * filters.limit)
+        .limit(filters.limit)
+        .lean(),
+      Quotation.countDocuments(query),
+      Quotation.aggregate([
+        { $match: businessScope },
+        { $group: { _id: "$emailReminder.status", count: { $sum: 1 } } }
+      ]),
+      Quotation.countDocuments(overdueQuery)
+    ]);
+
+    const counts = Object.fromEntries(QUOTATION_REMINDER_STATUSES.map(status => [status, 0]));
+    statusRows.forEach(row => {
+      if (Object.prototype.hasOwnProperty.call(counts, row._id)) {
+        counts[row._id] = Number(row.count || 0);
+      }
+    });
+
+    return res.json({
+      reminders,
+      total,
+      page: filters.page,
+      limit: filters.limit,
+      pages: Math.max(1, Math.ceil(total / filters.limit)),
+      status: filters.status,
+      search: filters.search,
+      counts,
+      overdue,
+      serverTime: now
+    });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      message: error.message || "Unable to load scheduled quotation reminders."
     });
   }
 });

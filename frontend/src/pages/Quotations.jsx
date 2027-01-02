@@ -17,6 +17,7 @@ import BusinessPageHeader from "../components/BusinessPageHeader";
 import InvoiceCustomerPicker from "../components/InvoiceCustomerPicker";
 import InvoiceProductPicker from "../components/InvoiceProductPicker";
 import QuotationAnalyticsPanel from "../components/QuotationAnalyticsPanel";
+import QuotationReminderDashboard from "../components/QuotationReminderDashboard";
 import InvoicePrintBuilder from "../components/InvoicePrintBuilder";
 import {
   QUOTATION_DESIGN_FIELD_GROUPS,
@@ -370,6 +371,7 @@ export default function Quotations() {
   const authConfig = useMemo(() => ({ headers: { "x-auth-token": token } }), [token]);
   const [quotations, setQuotations] = useState([]);
   const [summary, setSummary] = useState({});
+  const [reminderQueueRefresh, setReminderQueueRefresh] = useState(0);
   const [clients, setClients] = useState([]);
   const [products, setProducts] = useState([]);
   const defaultQuotationSettings = {
@@ -473,6 +475,7 @@ export default function Quotations() {
       setQuotations(listResponse.data?.quotations || []);
       setTotalPages(listResponse.data?.pages || 1);
       setSummary(summaryResponse.data || {});
+      setReminderQueueRefresh(current => current + 1);
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Quotations could not be loaded. Try again.");
     } finally {
@@ -1288,7 +1291,14 @@ export default function Quotations() {
 
       {!editorOpen ? (
         <>
-          <div className="quotation-summary-grid">
+          <QuotationReminderDashboard
+            apiBase={API}
+            authConfig={authConfig}
+            onOpenQuotation={openView}
+            refreshToken={reminderQueueRefresh}
+          />
+
+      <div className="quotation-summary-grid">
             {summaryCards.map(([label, value, icon]) => (
               <div className="quotation-summary-card" key={label}>
                 <span className="quotation-summary-icon"><i className={"bi " + icon} aria-hidden="true"/></span>

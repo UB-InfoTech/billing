@@ -1796,11 +1796,13 @@ function renderSimpleInvoiceHtml({order,profile,client}){
   const dueDate=new Date(order.orderDate||new Date());
   const terms=Number(order.paymentTerms);
   if(Number.isFinite(terms))dueDate.setDate(dueDate.getDate()+terms);
-  const profileAddress=[
-    profile.companyAddress,
-    profile.addressLine2,
-    [profile.city,profile.district,profile.state,profile.pinCode,profile.country].filter(Boolean).join(", ")
-  ].filter(Boolean).join(", ");
+  const profileAddress=businessSnapshot
+    ?String(businessSnapshot.address||"")
+    :[
+      profile.companyAddress,
+      profile.addressLine2,
+      [profile.city,profile.district,profile.state,profile.pinCode,profile.country].filter(Boolean).join(", ")
+    ].filter(Boolean).join(", ");
   const profileLogoUrl=getPublicOrganizationLogoUrl(profile.logoUrl,order.createdBy);
 
   const invoiceTotal=getInvoiceRevenue(order);
@@ -1884,21 +1886,26 @@ async function renderInvoice(order,res,request,designOverride,renderOptions={}){
   const businessSnapshot=renderOptions.businessSnapshot||null;
   const profile=businessSnapshot?{
     ...storedProfile,
-    companyName:businessSnapshot.companyName||businessSnapshot.legalName||storedProfile.companyName||"Company",
+    companyName:businessSnapshot.companyName||businessSnapshot.legalName||"Company",
     companyAddress:businessSnapshot.address||"",
+    addressLine2:"",
     city:businessSnapshot.city||"",
+    district:"",
     state:businessSnapshot.state||"",
-    country:businessSnapshot.country||storedProfile.country||"",
+    country:businessSnapshot.country||"",
+    pinCode:businessSnapshot.pinCode||"",
     gstin:businessSnapshot.gstin||"",
+    pan:businessSnapshot.pan||"",
     phoneNumber1:businessSnapshot.phone||"",
     phoneNumber2:"",
     emailAddress:businessSnapshot.email||"",
+    website:businessSnapshot.website||"",
     stateCode:businessSnapshot.stateCode||"",
-    bankName:businessSnapshot.bankName??storedProfile.bankName??"",
-    accountNo:businessSnapshot.accountNo??storedProfile.accountNo??"",
-    branchName:businessSnapshot.branchName??storedProfile.branchName??"",
-    ifsc:businessSnapshot.ifsc??storedProfile.ifsc??"",
-    logoUrl:businessSnapshot.logoUrl||storedProfile.logoUrl||""
+    bankName:businessSnapshot.bankName||"",
+    accountNo:businessSnapshot.accountNo||"",
+    branchName:businessSnapshot.branchName||"",
+    ifsc:businessSnapshot.ifsc||"",
+    logoUrl:businessSnapshot.logoUrl||""
   }:storedProfile;
   const storedInvoiceConfig=await InvoiceConfiguration.findOne({createdBy:String(order.createdBy)}).lean()||defaultInvoiceConfiguration();
   const invoiceConfig={

@@ -110,11 +110,15 @@ function businessSnapshot(profile = {}) {
     companyName: profile.companyName || profile.headerTitle || "",
     legalName: profile.legalName || "",
     gstin: profile.gstin || "",
-    address: [profile.companyAddress, profile.addressLine2, profile.city, profile.state, profile.pinCode]
+    address: [profile.companyAddress, profile.addressLine2, profile.city, profile.state, profile.pinCode, profile.country]
       .filter(Boolean).join(", "),
     city: profile.city || "",
     state: profile.state || "",
     stateCode: profile.stateCode === undefined || profile.stateCode === null ? "" : String(profile.stateCode),
+    country: profile.country || "",
+    pinCode: profile.pinCode === undefined || profile.pinCode === null ? "" : String(profile.pinCode),
+    website: profile.website || "",
+    pan: profile.pan || "",
     phone: profile.phoneNumber1 || "",
     email: profile.emailAddress || "",
     bankName: profile.bankName || "",

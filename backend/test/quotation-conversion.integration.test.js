@@ -100,6 +100,14 @@ test("quotation revisions preserve history and accepted conversion creates one f
     await Profile.create({
       createdBy: String(ownerId),
       companyName: "Supplier " + suffix,
+      companyAddress:"15 Ring Road",
+      addressLine2:"Unit 4",
+      city:"Surat",
+      district:"Surat",
+      pinCode:395002,
+      country:"India",
+      website:"https://supplier.example.test",
+      pan:"ABCDE1234F",
       bankName:"HDFC Bank",
       accountNo:"123456789012",
       branchName:"Ring Road, Surat",
@@ -241,6 +249,11 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.accountNo,"123456789012");
     assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.branchName,"Ring Road, Surat");
     assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.ifsc,"HDFC0000123");
+    assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.address,"15 Ring Road, Unit 4, Surat, Gujarat, 395002, India");
+    assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.country,"India");
+    assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.pinCode,"395002");
+    assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.website,"https://supplier.example.test");
+    assert.equal(defaultsQuotation.payload.quotation.businessSnapshot.pan,"ABCDE1234F");
     const quotationBankPreviewDesign=createDefaultInvoiceDesign();
     quotationBankPreviewDesign.enabled=true;
     quotationBankPreviewDesign.templates[0].blocks.push({
@@ -251,19 +264,28 @@ test("quotation revisions preserve history and accepted conversion creates one f
       bankName:"Changed after quotation",
       accountNo:"999999999999",
       branchName:"Different branch",
-      ifsc:"NEWBANK0001"
+      ifsc:"NEWBANK0001",
+      companyAddress:"Changed live address",
+      website:"https://changed.example.test",
+      logoUrl:"/uploads/organization-logos/"+String(ownerId)+"-0123456789abcdef01234567.png"
     }});
-    let quotationBankPreview;
+    let quotationBankPreview,standardQuotationPrint;
     try{
       quotationBankPreview=await request("/order/"+defaultsQuotation.payload.quotation._id+"/quotation-design-preview",{
         method:"POST",body:{design:quotationBankPreviewDesign}
       });
+      standardQuotationPrint=await request("/order/"+defaultsQuotation.payload.quotation._id+"/quotation-design-preview",{
+        method:"POST",body:{design:{enabled:false,templates:[]}}
+      });
     }finally{
       await Profile.updateOne({createdBy:String(ownerId)},{$set:{
+        companyAddress:"15 Ring Road",addressLine2:"Unit 4",city:"Surat",district:"Surat",
+        pinCode:395002,country:"India",website:"https://supplier.example.test",pan:"ABCDE1234F",
         bankName:"HDFC Bank",
         accountNo:"123456789012",
         branchName:"Ring Road, Surat",
-        ifsc:"HDFC0000123"
+        ifsc:"HDFC0000123",
+        logoUrl:""
       }});
     }
     assert.equal(quotationBankPreview.response.status,200,String(quotationBankPreview.payload).slice(0,500));
@@ -272,6 +294,14 @@ test("quotation revisions preserve history and accepted conversion creates one f
     assert.ok(String(quotationBankPreview.payload).includes("123456789012"),
       "quotation print must use the saved account number, not a live profile edit.");
     assert.ok(!String(quotationBankPreview.payload).includes("Changed after quotation"));
+    assert.equal(standardQuotationPrint.response.status,200,String(standardQuotationPrint.payload).slice(0,500));
+    assert.match(String(standardQuotationPrint.payload),/HDFC Bank/);
+    assert.match(String(standardQuotationPrint.payload),/123456789012/);
+    assert.match(String(standardQuotationPrint.payload),/HDFC0000123/);
+    assert.match(String(standardQuotationPrint.payload),/supplier\.example\.test/);
+    assert.doesNotMatch(String(standardQuotationPrint.payload),/Changed Live Bank|999999999999|Different branch|NEWBANK0001|changed\.example\.test|Changed live address/);
+    assert.doesNotMatch(String(standardQuotationPrint.payload),/0123456789abcdef01234567\.png/,
+      "a quotation without a saved logo must not inherit a newly uploaded live logo.");
 
     assert.equal(defaultsQuotation.payload.quotation.paymentTerms, "60",
       "a quotation without customer-specific terms uses the business default.");
